@@ -1,17 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Category, Product, ProductVariant } from '@/lib/types';
 import { useCartStore } from '@/store/cart';
 import { usePosSettingsStore } from '@/store/pos-settings';
-import { nameToColor } from '@/lib/image-utils';
-import TagBadge from './DietaryBadge';
-import { productNeedsCustomizer } from '@/lib/product-variants';
-import api from '@/lib/api';
+import { ProductTile } from './ProductTile';
 import { useTranslations } from 'use-intl';
-import { fractionalQuantityStep, parseDbTimestamp } from '@/lib/utils';
+import { fractionalQuantityStep } from '@/lib/utils';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
 import { subscribeToQuickSearch } from '@/lib/quick-search';
@@ -43,14 +40,14 @@ function CategoryChip({
     <button
       onClick={onSelect}
       title={categoryName}
-      className={`${wrap ? `${isSelected ? 'max-w-80' : 'max-w-56'} shrink-0 line-clamp-2 break-words text-start leading-tight` : 'max-w-56 truncate whitespace-nowrap'} px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+      className={`${wrap ? `${isSelected ? 'max-w-80' : 'max-w-56'} shrink-0 line-clamp-2 break-words text-start leading-tight` : 'max-w-56 truncate whitespace-nowrap'} min-h-12 px-5 py-2 rounded-xl text-base font-semibold transition-colors touch-manipulation ${
         isSelected
           ? colorClasses
             ? `${colorClasses.activeBg} ${colorClasses.activeText}`
             : 'bg-brand text-white'
           : colorClasses
             ? `${colorClasses.bg} ${colorClasses.text} border ${colorClasses.border} hover:opacity-80`
-            : 'bg-card text-foreground border border-border hover:bg-muted'
+            : 'bg-card text-foreground border border-input hover:bg-accent active:bg-accent'
       }`}
     >
       {categoryName}
@@ -83,10 +80,10 @@ function CategoryRow({
     <button
       onClick={() => setSelectedCategory(null)}
       title={collapse ? allLabel : undefined}
-      className={`${collapse ? 'min-w-0 truncate ' : ''}px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+      className={`${collapse ? 'min-w-0 truncate ' : ''}min-h-12 px-5 py-2 rounded-xl text-base font-semibold whitespace-nowrap transition-colors touch-manipulation ${
         !selectedCategory
           ? 'bg-brand text-white'
-          : 'bg-card text-foreground border border-border hover:bg-muted'
+          : 'bg-card text-foreground border border-input hover:bg-accent active:bg-accent'
       }`}
     >
       {allLabel}
@@ -336,7 +333,6 @@ export default function ProductGrid({
   setSearch,
   onProductClick,
   onScannedVariant,
-  sidebarOpen = true,
   cartQuantities: cartQuantitiesOverride,
   onScaledProduct,
   formatPrice,
@@ -416,17 +412,23 @@ export default function ProductGrid({
   const sortedProducts = useMemo(() => sortProducts(products, itemSort), [products, itemSort]);
 
   const filtered = filterProductsByCategoryAndQuery(sortedProducts, filterCategoryId, activeQuery);
+  const menuHasPhotos = showProductImages && products.some((p) => p.has_image);
+  const categoryStripeClass = (product: Product): string | null => {
+    const own = product.category_id != null ? categoryById.get(String(product.category_id)) : null;
+    const parent = own?.parent_id != null ? categoryById.get(String(own.parent_id)) : null;
+    return getCategoryColorClasses(own?.color ?? parent?.color)?.activeBg ?? null;
+  };
 
   return (
     <div
       data-testid="pos-product-grid"
       className="flex-1 flex flex-col min-w-0 h-full overflow-hidden"
     >
-      <div className="shrink-0 mb-3">
+      <div className="shrink-0 mb-2">
         <div className="relative mb-2">
           <Search
-            size={16}
-            className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+            size={20}
+            className="absolute start-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
           />
           <input
             ref={searchInputRef}
@@ -490,7 +492,7 @@ export default function ProductGrid({
             }}
             placeholder={searchPlaceholder ?? `${t('searchProducts')} [/]`}
             data-testid="pos-product-search"
-            className="w-full ps-9 pe-9 py-2 bg-card border border-border rounded-xl focus:border-brand outline-none transition-colors text-sm"
+            className="w-full h-12 ps-11 pe-12 bg-card border border-input rounded-xl focus:border-rd-blue-text outline-none transition-colors text-base"
           />
           {search ? (
             <button
@@ -501,12 +503,12 @@ export default function ProductGrid({
               }}
               aria-label={tCommon('clear')}
               data-testid="pos-product-search-clear"
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="touch-target absolute end-0 top-0 rounded-xl text-muted-foreground hover:text-foreground transition-colors"
             >
-              <X size={14} />
+              <X size={20} />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex absolute end-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-border bg-muted text-[10px] font-mono text-muted-foreground pointer-events-none">
+            <kbd className="hidden sm:inline-flex absolute end-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-border bg-muted text-xs font-mono text-muted-foreground pointer-events-none">
               /
             </kbd>
           )}
@@ -558,106 +560,28 @@ export default function ProductGrid({
         <div
           className={`grid gap-3 p-1 ${
             gridClassName ??
-            (sidebarOpen
-              ? 'grid-cols-1 @[260px]:grid-cols-2 @[400px]:grid-cols-3 @[640px]:grid-cols-4'
-              : 'grid-cols-1 @[260px]:grid-cols-2 @[400px]:grid-cols-3 @[640px]:grid-cols-4 @[860px]:grid-cols-5')
+            'grid-cols-1 @[300px]:grid-cols-2 @[480px]:grid-cols-3 @[640px]:grid-cols-4 @[860px]:grid-cols-5 @[1080px]:grid-cols-6 @[1320px]:grid-cols-7'
           }`}
         >
           {filtered.map((product) => {
             const inCartQty = cartQuantities.get(product.id) || 0;
 
             return (
-              <button
+              <ProductTile
                 key={product.id}
-                data-testid="pos-product-card"
-                data-tour="pos-product-card"
-                type="button"
+                product={product}
+                inCartQty={inCartQty}
+                showPhoto={menuHasPhotos}
+                categoryStripeClass={categoryStripeClass(product)}
                 disabled={disabled}
-                onClick={() => {
+                formatPrice={fmt}
+                onPick={() => {
                   if (disabled) return;
                   const quantity = parsedSearch?.quantity ?? 1;
                   if (!validateSelectionQuantity(product, quantity)) return;
                   onProductClick(product, quantity);
                 }}
-                className="min-h-36 flex flex-col bg-card rounded-2xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {!!product.track_inventory && (
-                  <>
-                    {product.stock_quantity <= 0 ? (
-                      <span className="absolute top-2 start-2 bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-[10px] font-bold px-2 py-0.5 rounded-full z-10 shadow-sm border border-red-200 dark:border-red-800/40 pointer-events-none">
-                        {t('outOfStock')}
-                      </span>
-                    ) : product.stock_quantity <= (product.low_stock_threshold || 0) ? (
-                      <span className="absolute top-2 start-2 bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 text-[10px] font-bold px-2 py-0.5 rounded-full z-10 shadow-sm border border-orange-200 dark:border-orange-800/40 pointer-events-none">
-                        {t('lowStock')}
-                      </span>
-                    ) : null}
-                  </>
-                )}
-                {inCartQty > 0 && (
-                  <span className="absolute top-0 end-0 bg-brand text-white text-xs w-6 h-6 rounded-es-xl flex items-center justify-center font-bold z-10">
-                    {inCartQty}
-                  </span>
-                )}
-
-                {showProductImages && (
-                  <div className="w-full shrink-0 aspect-square rounded-lg mb-3 relative overflow-hidden">
-                    {/* Always-visible background tile — no flash when image loads */}
-                    <div
-                      className="absolute inset-0 flex items-center justify-center"
-                      style={{ backgroundColor: nameToColor(product.name) }}
-                    >
-                      <span className="text-2xl font-bold text-white/80">
-                        {product.name.substring(0, 2).toUpperCase()}
-                      </span>
-                    </div>
-
-                    {/* Image overlays the tile when available */}
-                    {product.has_image && (
-                      <img
-                        src={`${api.defaults.baseURL}/products/${product.id}/image?t=${product.updated_at ? parseDbTimestamp(product.updated_at).getTime() : 0}`}
-                        alt={product.name}
-                        className="absolute inset-0 w-full h-full object-cover rounded-lg"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                    )}
-
-                    {product.tags && product.tags.length > 0 && (
-                      <span className="absolute bottom-1.5 end-1.5 z-10">
-                        <TagBadge tag={product.tags[0]} />
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <h3 className="font-medium text-foreground text-sm line-clamp-2 leading-snug">
-                  {product.name}
-                </h3>
-                {product.requires_kitchen === false && (
-                  <p className="text-[11px] text-muted-foreground leading-snug">
-                    {t('readyMadeNoKitchen')}
-                  </p>
-                )}
-                <div className="mt-auto pt-1 flex items-center justify-between gap-1">
-                  <p className="text-brand font-bold">{fmt(Number(product.price))}</p>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {!showProductImages && product.tags && product.tags.length > 0 && (
-                      <TagBadge tag={product.tags[0]} />
-                    )}
-                    {productNeedsCustomizer(product) && (
-                      <span
-                        className="touch-target -me-2 -my-2 rounded-lg text-muted-foreground"
-                        title={t('customisable')}
-                        aria-label={t('customisable')}
-                      >
-                        <SlidersHorizontal size={16} />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
+              />
             );
           })}
         </div>

@@ -1,6 +1,11 @@
 import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 
+// Restaurant Desk ships dark-only (frontend/src/store/theme.ts DARK_ONLY). This suite
+// covers the light/system engine kept behind that switch, so it turns the chooser on;
+// tests/dark-only-theme.test.ts covers the shipped dark-only behaviour.
+process.env.NEXT_PUBLIC_THEME_CHOICE = '1';
+
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
   _resolveFilename: (...args: any[]) => string;

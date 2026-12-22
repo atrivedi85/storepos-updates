@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import { ArrowUpDown, LayoutPanelTop, SunMoon } from 'lucide-react';
 import api from '@/lib/api';
 import { clearKdsThemeOverride } from '@/lib/i18n/server-language';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, type ThemeMode } from '@/store/theme';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { usePosSortPreference } from '@/hooks/usePosSort';
 import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
@@ -191,6 +191,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
 
   return (
     <SettingsTabShell>
+      {DARK_ONLY !== true && (
       <SettingsSectionCard data-setting-section="appearance-theme">
         <SettingsSectionHeader
           icon={<SunMoon size={20} />}
@@ -236,6 +237,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
         </div>
         <AccentThemePicker />
       </SettingsSectionCard>
+      )}
 
       <SettingsSectionCard data-setting-section="orders-layout">
         <SettingsSectionHeader

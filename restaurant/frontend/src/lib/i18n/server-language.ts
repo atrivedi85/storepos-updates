@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { usePosSettingsStore } from '@/store/pos-settings';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, type ThemeMode } from '@/store/theme';
 import { isLanguage, type Language } from './languages';
 
 export type ServerInfo = {
@@ -39,7 +39,8 @@ export function clearKdsThemeOverride(): void {
   } catch {}
 }
 
-function applyResolvedThemeDom(isDark: boolean): void {
+function applyResolvedThemeDom(requestedDark: boolean): void {
+  const isDark = DARK_ONLY === true || requestedDark;
   if (typeof document !== 'undefined') {
     document.documentElement?.classList?.toggle('dark', isDark);
   }

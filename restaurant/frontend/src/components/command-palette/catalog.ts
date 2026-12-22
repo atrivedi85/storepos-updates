@@ -15,6 +15,7 @@ import {
 import { tourForRoute } from '@/lib/tour/tours';
 import type { Tenant } from '@/lib/types';
 import { normalizePathname } from '@/lib/utils';
+import { DARK_ONLY } from '@/store/theme';
 import type {
   CommandPaletteActionId,
   CommandPaletteCategory,
@@ -298,7 +299,7 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
     getTitle: (t) => t.commandPalette('actionToggleTheme'),
     getSubtitle: (t) => t.commandPalette('actionToggleThemeDesc'),
     keywords: ['theme', 'dark mode', 'light mode', 'appearance', 'toggle theme'],
-    isVisible: (ctx) => tenantCan(ctx.tenant, 'settings.manage'),
+    isVisible: (ctx) => DARK_ONLY !== true && tenantCan(ctx.tenant, 'settings.manage'),
   },
   {
     id: 'action-lock-terminal',

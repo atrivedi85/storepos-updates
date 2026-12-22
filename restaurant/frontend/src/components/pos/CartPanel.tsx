@@ -39,9 +39,9 @@ import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import type { Table, Order, OrderItem, CartItem } from '@/lib/types';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
-import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import { cartLineUnitPrice, cartVariantUnitPrice } from '@/lib/cart-price';
 import { tenantCan } from '@/lib/permissions';
+import { CartItemQuantityControl } from '@/components/pos/CartItemQuantityControl';
 import { CartPriceOverrideModal } from '@/components/pos/CartPriceOverrideModal';
 import { OrderDetailsDrawer } from '@/components/pos/OrderDetailsDrawer';
 import { CHECKOUT_PRIMARY_CTA_CLASS } from './checkout-ui';
@@ -105,112 +105,15 @@ export function resolveFullModeOrderTypeChromePx(
   return fullSpacingUnits * spacingUnitPx + ORDER_TYPE_ICON_PX + SUBPIXEL_FIT_GUARD_PX;
 }
 
-const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-
-function ItemQuantityControl({
-  item,
-  updateQuantity,
-}: {
-  item: CartItem;
-  updateQuantity: (cartItemId: string, quantity: number) => void;
-}) {
-  const t = useTranslations('pos');
-  const step = fractionalQuantityStep(item.product);
-  const [draft, setDraft] = useState(() => String(item.quantity));
-  const [lastQuantity, setLastQuantity] = useState(item.quantity);
-  if (lastQuantity !== item.quantity) {
-    setLastQuantity(item.quantity);
-    setDraft(String(item.quantity));
-  }
-
-  const commitDraft = () => {
-    if (step == null) return;
-    const parsed = Number(draft);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setDraft(String(item.quantity));
-      return;
-    }
-    const rounded = Math.max(step, roundToQuantityPrecision(parsed, step));
-    updateQuantity(item.id, rounded);
-    setDraft(String(rounded));
+/** Line ids and quantities, used to notice which check line was just added or increased. */
+function cartLineSnapshot(items: CartItem[]) {
+  return {
+    key: items.map((i) => `${i.id}:${i.quantity}`).join('|'),
+    qty: new Map(items.map((i) => [i.id, i.quantity])),
   };
-
-  const stepBy = (sign: 1 | -1) => {
-    if (step == null) {
-      updateQuantity(item.id, item.quantity + sign);
-      return;
-    }
-    const next = roundToQuantityPrecision(item.quantity + sign * step, step);
-    updateQuantity(item.id, next);
-    setDraft(String(next));
-  };
-
-  if (step == null) {
-    return (
-      <>
-        <button
-          type="button"
-          onClick={() => stepBy(-1)}
-          className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-          aria-label={t('remove')}
-        >
-          <Minus size={13} />
-        </button>
-        <span
-          data-testid="cart-item-qty"
-          className="min-w-6 px-1 text-center text-xs font-semibold tabular-nums text-foreground"
-        >
-          {item.quantity}
-        </span>
-        <button
-          type="button"
-          onClick={() => stepBy(1)}
-          data-tour="pos-cart-plus"
-          className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-          aria-label={t('addItems')}
-        >
-          <Plus size={13} />
-        </button>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => stepBy(-1)}
-        className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-        aria-label={t('remove')}
-      >
-        <Minus size={13} />
-      </button>
-      <input
-        type="number"
-        inputMode="decimal"
-        min={step}
-        step={step}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitDraft}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commitDraft();
-        }}
-        aria-label={t('quantity')}
-        className="w-12 text-center text-xs font-semibold tabular-nums border-0 bg-transparent px-0.5 outline-none focus:ring-1 focus:ring-brand/30 rounded"
-      />
-      <button
-        type="button"
-        onClick={() => stepBy(1)}
-        data-tour="pos-cart-plus"
-        className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-        aria-label={t('addItems')}
-      >
-        <Plus size={13} />
-      </button>
-    </>
-  );
 }
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export default function CartPanel({
   tables,
@@ -250,6 +153,17 @@ export default function CartPanel({
   const priceOverrideOpen = Boolean(priceOverrideTarget);
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [orderNotesExpanded, setOrderNotesExpanded] = useState(false);
+  const [activeLineId, setActiveLineId] = useState<string | null>(null);
+  const [seenLines, setSeenLines] = useState(() => cartLineSnapshot(cart.items));
+  const currentLines = cartLineSnapshot(cart.items);
+  if (currentLines.key !== seenLines.key) {
+    const touched = cart.items.findLast((i) => (seenLines.qty.get(i.id) ?? 0) < i.quantity);
+    setSeenLines(currentLines);
+    if (touched) setActiveLineId(touched.id);
+  }
+  const openLineId = cart.items.some((i) => i.id === activeLineId)
+    ? activeLineId
+    : (cart.items.at(-1)?.id ?? null);
   const effectiveDetailsDrawerOpen = detailsDrawerOpen && !existingOrder;
   useEffect(() => {
     onModalOpenChange?.(priceOverrideOpen || effectiveDetailsDrawerOpen);
@@ -547,20 +461,20 @@ export default function CartPanel({
       className={
         isDrawer
           ? 'flex flex-col w-full'
-          : 'pos-cart-shell w-full h-full bg-card rounded-2xl border border-border flex flex-col shadow-sm overflow-hidden'
+          : 'pos-cart-shell w-full h-full bg-card rounded-2xl border border-border flex flex-col overflow-hidden'
       }
     >
       {/* Order Type + Compact OrderDetailsSummary */}
-      <div className="px-2.5 py-1 border-b border-border dark:border-border space-y-1">
+      <div className="px-3 py-2 border-b border-border space-y-2">
         {existingOrder &&
           existingOrder.release_status &&
           existingOrder.release_status !== 'released' && (
             <div
               data-testid="cart-scheduled-existing-banner"
-              className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200"
+              className="flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-sm text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200"
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
-                <CalendarClock size={14} className="shrink-0" />
+                <CalendarClock size={16} className="shrink-0" />
                 <span className="truncate font-medium">
                   {t('scheduledAddingToBanner', {
                     number: existingOrder.order_number,
@@ -580,7 +494,7 @@ export default function CartPanel({
                   aria-label={t('close')}
                   className="rounded p-0.5 hover:bg-blue-100 dark:hover:bg-blue-900/50 shrink-0"
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               )}
             </div>
@@ -595,7 +509,7 @@ export default function CartPanel({
               data-testid="pos-order-type-tabs"
               data-tour="pos-order-types"
               data-compact={isOrderTypeCompact ? 'true' : 'false'}
-              className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted dark:bg-background/60 p-0.5"
+              className="flex h-12 w-full min-w-0 items-center gap-0.5 rounded-xl bg-background p-1"
             >
               {visibleOrderTypes.map((type) => {
                 const Icon = orderTypeIcons[type];
@@ -612,16 +526,16 @@ export default function CartPanel({
                         aria-pressed={isSelected}
                         disabled={Boolean(existingOrder && existingOrder.type !== type)}
                         onClick={() => cart.setOrderType(type)}
-                        className={`touch-target relative h-6 min-h-6 ${
+                        className={`touch-target relative h-10 min-h-10 ${
                           isCompactIconOnly
                             ? 'flex-none min-w-8 px-2.5'
                             : isOrderTypeCompact
                               ? 'flex-1 min-w-0 gap-1.5 px-2'
                               : 'flex-auto min-w-0 gap-0.5 px-0.5'
-                        } whitespace-nowrap rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-pressed:forced-colors:outline-1 aria-pressed:forced-colors:outline-[Highlight] ${
+                        } whitespace-nowrap rounded-lg text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-pressed:forced-colors:outline-1 aria-pressed:forced-colors:outline-[Highlight] ${
                           isSelected
-                            ? 'bg-card dark:bg-secondary text-brand shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
+                            ? 'bg-brand text-white shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground active:bg-accent'
                         }`}
                       >
                         <Icon size={ORDER_TYPE_ICON_PX} aria-hidden="true" className="shrink-0" />
@@ -653,21 +567,21 @@ export default function CartPanel({
         {!existingOrder && cart.orderType === 'dine_in' && (
           <div
             data-testid="pos-order-details-summary"
-            className="flex min-h-7 items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5"
+            className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5"
           >
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Users size={13} className="shrink-0" />
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Users size={16} className="shrink-0" />
               <span className="font-medium text-foreground">{t('pax')}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="inline-flex items-center rounded-full border border-border bg-card p-0.5">
+              <div className="inline-flex items-center rounded-full border border-input bg-secondary">
                 <button
                   type="button"
                   aria-label={t('decreasePax')}
                   onClick={() => cart.setGuestCount(Math.max(1, cart.guestCount - 1))}
-                  className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
+                  className="touch-target h-12 w-12 min-h-12 min-w-12 rounded-full text-foreground transition-colors hover:bg-accent active:bg-accent"
                 >
-                  <Minus size={12} />
+                  <Minus size={18} />
                 </button>
                 <input
                   aria-label={t('pax')}
@@ -679,25 +593,25 @@ export default function CartPanel({
                   onChange={(e) =>
                     cart.setGuestCount(Math.min(99, Math.max(1, Number(e.target.value) || 1)))
                   }
-                  className="w-8 text-center text-xs font-semibold tabular-nums border-0 outline-none bg-transparent"
+                  className="w-8 text-center text-base font-bold tabular-nums border-0 outline-none bg-transparent"
                 />
                 <button
                   type="button"
                   aria-label={t('increasePax')}
                   onClick={() => cart.setGuestCount(Math.min(99, cart.guestCount + 1))}
-                  className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
+                  className="touch-target h-12 w-12 min-h-12 min-w-12 rounded-full text-foreground transition-colors hover:bg-accent active:bg-accent"
                 >
-                  <Plus size={12} />
+                  <Plus size={18} />
                 </button>
               </div>
               <button
                 type="button"
                 data-testid="pos-order-details-edit-btn"
                 onClick={() => setDetailsDrawerOpen(true)}
-                className="inline-flex items-center gap-0.5 text-xs font-medium text-brand hover:underline"
+                className="inline-flex items-center gap-0.5 text-sm font-medium text-brand hover:underline"
               >
                 <span>{tCommon('edit')}</span>
-                <ChevronRight size={12} className="rtl-flip" />
+                <ChevronRight size={16} className="rtl-flip" />
               </button>
             </div>
           </div>
@@ -716,10 +630,10 @@ export default function CartPanel({
                   setDetailsDrawerOpen(true);
                 }
               }}
-              className="flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-xs transition-colors hover:bg-muted"
+              className="flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-sm transition-colors hover:bg-muted"
             >
               <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
-                <CalendarClock size={13} className="shrink-0 text-muted-foreground" />
+                <CalendarClock size={16} className="shrink-0 text-muted-foreground" />
                 {scheduleErrorMessage ? (
                   <span
                     role="alert"
@@ -753,7 +667,7 @@ export default function CartPanel({
                     title={t('sendImmediately')}
                     className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
                   >
-                    <X size={12} />
+                    <X size={18} />
                   </button>
                 )}
                 <button
@@ -766,7 +680,7 @@ export default function CartPanel({
                   className="inline-flex items-center gap-0.5 font-medium text-brand hover:underline"
                 >
                   <span>{tCommon('edit')}</span>
-                  <ChevronRight size={12} className="rtl-flip" />
+                  <ChevronRight size={16} className="rtl-flip" />
                 </button>
               </div>
             </div>
@@ -787,12 +701,12 @@ export default function CartPanel({
                   setDetailsDrawerOpen(true);
                 }
               }}
-              className="flex min-h-7 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-xs transition-colors hover:bg-muted"
+              className="flex min-h-12 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-sm transition-colors hover:bg-muted"
             >
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                 <span className="inline-flex min-w-0 flex-1 items-center gap-1 truncate">
                   <MapPin
-                    size={13}
+                    size={16}
                     className={
                       cart.deliveryAddress.trim()
                         ? 'shrink-0 text-muted-foreground'
@@ -804,20 +718,20 @@ export default function CartPanel({
                       {cart.deliveryAddress}
                     </span>
                   ) : (
-                    <span className="truncate rounded bg-amber-500/15 px-1 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <span className="truncate rounded bg-amber-500/15 px-1 py-0.5 text-sm font-medium text-amber-700 dark:text-amber-300">
                       {t('deliveryAddress')}
                     </span>
                   )}
                 </span>
                 <span className="shrink-0 text-muted-foreground/60">·</span>
-                <span className="max-w-16 shrink-0 truncate rounded border border-border/50 bg-background/80 px-1 py-0.5 text-[11px] text-muted-foreground">
+                <span className="max-w-16 shrink-0 truncate rounded border border-border/50 bg-background/80 px-1 py-0.5 text-sm text-muted-foreground">
                   {expectedPaymentSummaryLabel}
                 </span>
                 {scheduledOrdersEnabled && (
                   <>
                     <span className="shrink-0 text-muted-foreground/60">·</span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px]">
-                      <CalendarClock size={12} className="shrink-0 text-muted-foreground" />
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-sm">
+                      <CalendarClock size={16} className="shrink-0 text-muted-foreground" />
                       <span className="sr-only">{t('sendToKitchenAt')}</span>
                       {scheduleErrorMessage ? (
                         <span
@@ -844,7 +758,7 @@ export default function CartPanel({
                 )}
                 {cart.deliveryNote.trim().length > 0 && (
                   <StickyNote
-                    size={12}
+                    size={16}
                     className="shrink-0 text-brand"
                     aria-label={cart.deliveryNote}
                   />
@@ -863,7 +777,7 @@ export default function CartPanel({
                     title={t('sendImmediately')}
                     className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
                   >
-                    <X size={12} />
+                    <X size={18} />
                   </button>
                 )}
                 <button
@@ -876,7 +790,7 @@ export default function CartPanel({
                   className="inline-flex items-center gap-0.5 font-medium text-brand hover:underline"
                 >
                   <span>{tCommon('edit')}</span>
-                  <ChevronRight size={12} className="rtl-flip" />
+                  <ChevronRight size={16} className="rtl-flip" />
                 </button>
               </div>
             </div>
@@ -895,10 +809,10 @@ export default function CartPanel({
                 setDetailsDrawerOpen(true);
               }
             }}
-            className="flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-xs transition-colors hover:bg-muted"
+            className="flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-0.5 text-sm transition-colors hover:bg-muted"
           >
             <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
-              <Globe size={13} className="shrink-0 text-muted-foreground" />
+              <Globe size={16} className="shrink-0 text-muted-foreground" />
               {cart.onlinePlatform.trim() ? (
                 <span className="truncate font-medium text-foreground">
                   {cart.onlinePlatform}
@@ -921,7 +835,7 @@ export default function CartPanel({
               className="inline-flex shrink-0 items-center gap-0.5 font-medium text-brand hover:underline"
             >
               <span>{tCommon('edit')}</span>
-              <ChevronRight size={12} className="rtl-flip" />
+              <ChevronRight size={16} className="rtl-flip" />
             </button>
           </div>
         )}
@@ -934,8 +848,8 @@ export default function CartPanel({
         data-testid="cart-items-scroll"
         className={
           isDrawer
-            ? 'overflow-y-auto px-2.5 py-1.5 max-h-[40vh]'
-            : 'pos-cart-items flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5'
+            ? 'overflow-y-auto px-3 py-2 max-h-[40vh]'
+            : 'pos-cart-items flex-1 min-h-0 overflow-y-auto px-3 py-2'
         }
       >
         {/* Previously ordered items (add-items mode) */}
@@ -944,7 +858,7 @@ export default function CartPanel({
           existingOrder.items.filter((i: OrderItem) => !isTerminalItemStatus(i.status)).length >
             0 && (
             <div className="mb-2.5 pb-2.5 border-b border-dashed border-border">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+              <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
                 {t('alreadyOrdered')}
               </p>
               <div className="space-y-1">
@@ -952,10 +866,10 @@ export default function CartPanel({
                   .filter((i: OrderItem) => !isTerminalItemStatus(i.status))
                   .map((item: OrderItem) => (
                     <div key={item.id} className="flex justify-between items-center">
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         {item.quantity}× {item.product_name}
                       </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
+                      <span className="text-sm text-muted-foreground tabular-nums">
                         {fmt(Number(item.total))}
                       </span>
                     </div>
@@ -972,7 +886,7 @@ export default function CartPanel({
             <p className="mt-2 text-sm">{existingOrder ? t('addNewItemsAbove') : t('cartEmpty')}</p>
           </div>
         ) : (
-          <div className="divide-y divide-border/60">
+          <div className="space-y-1">
             {cart.items.map((item) => {
               const onlineSelected =
                 cart.orderType === 'online' && cart.onlinePlatform.trim().length > 0;
@@ -984,56 +898,56 @@ export default function CartPanel({
               const effectiveUnitPrice = unitPrice + addonUnitTotal;
               const lineTotal = effectiveUnitPrice * item.quantity;
               const hasSubtext = item.addons.length > 0 || Boolean(item.special_instructions);
+              const isActive = item.id === openLineId;
               return (
                 <div
                   key={item.id}
                   data-testid="cart-item"
                   data-tour="pos-cart-item"
-                  className="py-1.5 first:pt-0 last:pb-0"
+                  data-active={isActive ? 'true' : 'false'}
+                  className={`rounded-xl transition-colors ${isActive ? 'bg-selected-row' : ''}`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      data-testid="cart-item-remove-btn"
-                      onClick={() => cart.removeItem(item.id)}
-                      className="touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md text-red-500 dark:text-red-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-300 active:bg-red-100 dark:active:bg-red-950/60"
-                      aria-label={t('remove')}
-                      title={t('remove')}
+                  {/* Tap a line to open its controls; one line is open at a time. */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isActive}
+                    data-testid="cart-item-toggle"
+                    onClick={() => setActiveLineId(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setActiveLineId(item.id);
+                      }
+                    }}
+                    className="flex min-h-12 cursor-pointer items-start gap-2 rounded-xl px-2 py-2.5 touch-manipulation active:bg-accent"
+                  >
+                    <span
+                      data-testid={isActive ? undefined : 'cart-item-qty'}
+                      className="min-w-7 shrink-0 text-base font-bold tabular-nums text-rd-blue-text"
                     >
-                      <Trash2 size={13} />
-                    </button>
-                    <p className="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-foreground">
-                      {item.variant
-                        ? `${item.product.name} (${item.variant.name})`
-                        : item.product.name}
-                    </p>
-                    <div className="flex items-baseline gap-1.5 shrink-0">
-                      {item.quantity > 1 && (
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {fmt(effectiveUnitPrice)}
-                        </span>
-                      )}
-                      <span className="text-sm font-semibold tabular-nums text-foreground">
-                        {fmt(lineTotal)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-2">
+                      {item.quantity}×
+                    </span>
                     <div className="min-w-0 flex-1">
+                      <p className="break-words text-base font-semibold leading-snug text-foreground">
+                        {item.variant
+                          ? `${item.product.name} (${item.variant.name})`
+                          : item.product.name}
+                      </p>
                       {item.product.requires_kitchen === false && (
-                        <p className="text-xs text-muted-foreground leading-snug">
+                        <p className="text-sm text-muted-foreground leading-snug">
                           {t('readyMadeNoKitchen')}
                         </p>
                       )}
                       {item.price_override && (
-                        <p className="text-xs text-amber-600 dark:text-amber-400 leading-snug break-words">
+                        <p className="text-sm text-rd-amber leading-snug break-words">
                           {tOrders('priceOverriddenMenu', {
                             price: fmt(cartVariantUnitPrice(item, onlineSelected)),
                           })}
                         </p>
                       )}
                       {hasSubtext && (
-                        <div className="space-y-0.5 text-xs text-muted-foreground leading-snug break-words">
+                        <div className="mt-0.5 space-y-0.5 text-sm text-muted-foreground leading-snug break-words">
                           {item.addons.map((a) => {
                             const group = item.product.addon_groups?.find(
                               (entry) => entry.id === a.addon_group_id,
@@ -1057,28 +971,28 @@ export default function CartPanel({
                                       : ''
                                   }`}
                                 </span>
-                                {multiple && (
+                                {multiple && isActive && (
                                   <span className="inline-flex shrink-0 items-center rounded border border-border bg-card">
                                     <button
                                       type="button"
-                                      className="touch-target min-h-7 min-w-7 disabled:opacity-40"
+                                      className="touch-target min-h-12 min-w-12 disabled:opacity-40"
                                       disabled={group ? addonMinusBlocked(item, group) : false}
                                       onClick={() => stepCartAddon(item, a.id, -1)}
                                       aria-label={t('decreaseAddonQuantity', { name: a.name })}
                                     >
-                                      <Minus size={12} className="mx-auto" />
+                                      <Minus size={16} className="mx-auto" />
                                     </button>
                                     <span className="min-w-5 text-center font-semibold tabular-nums">
                                       {current}
                                     </span>
                                     <button
                                       type="button"
-                                      className="touch-target min-h-7 min-w-7 disabled:opacity-40"
+                                      className="touch-target min-h-12 min-w-12 disabled:opacity-40"
                                       disabled={plusDisabled}
                                       onClick={() => stepCartAddon(item, a.id, 1)}
                                       aria-label={t('increaseAddonQuantity', { name: a.name })}
                                     >
-                                      <Plus size={12} className="mx-auto" />
+                                      <Plus size={16} className="mx-auto" />
                                     </button>
                                   </span>
                                 )}
@@ -1086,39 +1000,68 @@ export default function CartPanel({
                             );
                           })}
                           {item.special_instructions && (
-                            <span className="block italic">{item.special_instructions}</span>
+                            <span className="block italic text-rd-amber">
+                              {item.special_instructions}
+                            </span>
                           )}
                         </div>
                       )}
                     </div>
-                    <div className="ms-auto flex items-center gap-1.5 shrink-0">
-                      {canOverridePrice && (
-                        <button
-                          type="button"
-                          onClick={() => setPriceOverrideItemId(item.id)}
-                          className="touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-                          aria-label={tOrders('overridePrice')}
-                          title={tOrders('overridePrice')}
-                        >
-                          <Tag size={13} />
-                        </button>
+                    <div className="shrink-0 text-end">
+                      <span className="block text-base font-bold tabular-nums text-foreground">
+                        {fmt(lineTotal)}
+                      </span>
+                      {item.quantity > 1 && (
+                        <span className="block text-sm text-muted-foreground tabular-nums">
+                          {fmt(effectiveUnitPrice)}
+                        </span>
                       )}
-                      {onEditItem && (
-                        <button
-                          type="button"
-                          onClick={() => onEditItem(item)}
-                          className="touch-target h-7 w-7 min-h-7 min-w-7 shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
-                          aria-label={tCommon('edit')}
-                          title={tCommon('edit')}
-                        >
-                          <SquarePen size={13} />
-                        </button>
-                      )}
-                      <div className="inline-flex items-center rounded-full border border-border bg-muted/50 p-0.5">
-                        <ItemQuantityControl item={item} updateQuantity={cart.updateQuantity} />
-                      </div>
                     </div>
                   </div>
+                  {isActive && (
+                    <div className="flex items-center gap-1 px-2 pb-2">
+                    <button
+                      type="button"
+                      data-testid="cart-item-remove-btn"
+                      onClick={() => cart.removeItem(item.id)}
+                      className="touch-target h-12 w-12 min-h-12 min-w-12 shrink-0 rounded-lg text-rd-red-text transition-colors hover:bg-rd-red-tint active:bg-rd-red-tint"
+                      aria-label={t('remove')}
+                      title={t('remove')}
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                      <div className="ms-auto flex items-center gap-1 shrink-0">
+                        {canOverridePrice && (
+                          <button
+                            type="button"
+                            onClick={() => setPriceOverrideItemId(item.id)}
+                            className="touch-target h-12 w-12 min-h-12 min-w-12 shrink-0 rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent"
+                            aria-label={tOrders('overridePrice')}
+                            title={tOrders('overridePrice')}
+                          >
+                            <Tag size={18} />
+                          </button>
+                        )}
+                        {onEditItem && (
+                          <button
+                            type="button"
+                            onClick={() => onEditItem(item)}
+                            className="touch-target h-12 w-12 min-h-12 min-w-12 shrink-0 rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent"
+                            aria-label={tCommon('edit')}
+                            title={tCommon('edit')}
+                          >
+                            <SquarePen size={18} />
+                          </button>
+                        )}
+                        <div className="inline-flex items-center rounded-full border border-input bg-card">
+                          <CartItemQuantityControl
+                            item={item}
+                            updateQuantity={cart.updateQuantity}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -1130,13 +1073,13 @@ export default function CartPanel({
       <div
         data-testid="cart-footer"
         data-tour="pos-cart-footer"
-        className="px-2.5 py-1 border-t border-border dark:border-border bg-card space-y-1"
+        className="px-3 pt-2 pb-3 border-t border-border bg-card space-y-2"
       >
         {/* Order Notes (shown only when non-empty or toggled open) */}
         {(cart.orderNotes.length > 0 || orderNotesExpanded) && (
           <div className="relative flex items-center">
             <StickyNote
-              size={13}
+              size={16}
               className="pointer-events-none absolute start-2 text-muted-foreground"
             />
             <input
@@ -1151,7 +1094,7 @@ export default function CartPanel({
               }}
               placeholder={t('orderNotesPlaceholder')}
               maxLength={200}
-              className="w-full h-7 ps-7 pe-7 text-xs border border-border bg-muted/40 rounded-md focus:outline-none focus:ring-1 focus:ring-brand/30 focus:border-brand"
+              className="w-full h-12 ps-8 pe-12 text-base border border-input bg-background rounded-lg focus:outline-none focus:ring-1 focus:ring-brand/30 focus:border-brand"
             />
             <button
               type="button"
@@ -1160,14 +1103,14 @@ export default function CartPanel({
                 setOrderNotesExpanded(false);
               }}
               aria-label={tCommon('clear')}
-              className="absolute end-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="touch-target absolute end-0 h-12 w-12 rounded-lg text-muted-foreground hover:text-foreground"
             >
-              <X size={12} />
+              <X size={18} />
             </button>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex items-end justify-between gap-x-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
             <span>
               {t('items')}{' '}
               <span className="ms-0.5 font-semibold text-foreground tabular-nums">
@@ -1179,28 +1122,28 @@ export default function CartPanel({
                 type="button"
                 data-testid="pos-order-note-toggle-btn"
                 onClick={() => setOrderNotesExpanded(true)}
-                className="inline-flex h-5 items-center gap-1 rounded border border-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
+                className="touch-target h-12 min-h-12 gap-1 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground active:bg-accent"
               >
                 <span>+ {orderNotesShortLabel}</span>
               </button>
             )}
           </span>
-          <span className="ms-auto flex flex-wrap items-baseline justify-end gap-1.5 min-w-0">
-            <span className="text-xs font-semibold text-foreground">{t('subtotal')}</span>
-            <span className="text-sm font-bold text-brand tabular-nums">
+          <span className="ms-auto flex flex-col items-end gap-1 min-w-0">
+            <span className="text-sm font-semibold text-muted-foreground">{t('subtotal')}</span>
+            <span data-testid="cart-subtotal" className="text-[32px] leading-none font-bold text-foreground tabular-nums">
               {fmt(cart.subtotal())}
             </span>
           </span>
         </div>
         {(appliedCharges.length > 0 || addableCharges.length > 0) && (
-          <div className="space-y-1 text-[11px] leading-tight" data-testid="cart-charges">
+          <div className="space-y-1 text-sm leading-tight" data-testid="cart-charges">
             {appliedCharges.map((charge) => {
               const definition = applicableCharges.find((c) => c.id === charge.id);
               const isOptional = definition?.is_optional ?? false;
               return (
                 <div
                   key={charge.id}
-                  className="flex items-center justify-between gap-2 text-[11px] leading-tight"
+                  className="flex items-center justify-between gap-2 text-sm leading-tight"
                 >
                   <span
                     className={
@@ -1222,7 +1165,7 @@ export default function CartPanel({
                         type="button"
                         onClick={() => cart.toggleWaiveCharge(charge.id)}
                         aria-pressed={charge.waived}
-                        className="text-[11px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground"
+                        className="touch-target min-h-12 px-3 text-sm rounded-lg border border-border text-muted-foreground hover:text-foreground active:bg-accent"
                       >
                         {charge.waived ? t('applyCharge') : t('waiveCharge')}
                       </button>
@@ -1232,7 +1175,7 @@ export default function CartPanel({
                         type="button"
                         onClick={() => cart.toggleOptedInCharge(charge.id)}
                         aria-pressed={!cart.optedInChargeIds.has(charge.id)}
-                        className="text-[11px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground"
+                        className="touch-target min-h-12 px-3 text-sm rounded-lg border border-border text-muted-foreground hover:text-foreground active:bg-accent"
                       >
                         {cart.optedInChargeIds.has(charge.id) ? t('removeCharge') : t('addCharge')}
                       </button>
@@ -1244,39 +1187,39 @@ export default function CartPanel({
             {addableCharges.map((charge) => (
               <div
                 key={charge.id}
-                className="flex items-center justify-between gap-2 text-[11px] leading-tight"
+                className="flex items-center justify-between gap-2 text-sm leading-tight"
               >
                 <span className="text-muted-foreground">{charge.name}</span>
                 <button
                   type="button"
                   onClick={() => cart.toggleOptedInCharge(charge.id)}
-                  className="text-[11px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground"
+                  className="touch-target min-h-12 px-3 text-sm rounded-lg border border-border text-muted-foreground hover:text-foreground active:bg-accent"
                 >
                   {t('addCharge')}
                 </button>
               </div>
             ))}
             {appliedCharges.length > 0 && (
-              <div className="flex justify-between text-[11px] leading-tight font-medium">
+              <div className="flex justify-between text-sm leading-tight font-medium">
                 <span>{t('chargesTotal')}</span>
                 <span>{fmt(chargeTotal)}</span>
               </div>
             )}
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 [&>button]:h-14 [&>button]:rounded-xl [&>button]:text-[17px] [&>button]:font-semibold">
           {canHold && (
             <Button
-              variant="outline"
+              variant="warning"
               onClick={handleHold}
               data-tour="pos-hold"
-              className="shrink-0 px-3"
+              className="shrink-0 px-4"
             >
-              <Pause size={14} className="me-1 shrink-0" />
+              <Pause size={18} className="me-1 shrink-0" />
               <span className="truncate">{t('holdButton')}</span>
               <span
                 aria-hidden="true"
-                className="hidden sm:inline-flex shrink-0 ms-1 px-1 py-0.2 rounded border border-border text-[10px] font-mono text-muted-foreground"
+                className="hidden sm:inline-flex shrink-0 ms-1 px-1 rounded border border-current/40 text-xs font-mono opacity-70"
               >
                 F8
               </span>
@@ -1294,7 +1237,7 @@ export default function CartPanel({
               {!submitting && (
                 <span
                   aria-hidden="true"
-                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-medium"
+                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-xs font-mono font-medium"
                 >
                   Space
                 </span>
@@ -1337,7 +1280,7 @@ export default function CartPanel({
                   {!submitting && (
                     <span
                       aria-hidden="true"
-                      className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-medium"
+                      className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-xs font-mono font-medium"
                     >
                       Space
                     </span>
@@ -1360,7 +1303,7 @@ export default function CartPanel({
               {!submitting && (
                 <span
                   aria-hidden="true"
-                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-medium"
+                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-xs font-mono font-medium"
                 >
                   Space
                 </span>
@@ -1392,7 +1335,7 @@ export default function CartPanel({
                 {!submitting && (
                   <span
                     aria-hidden="true"
-                    className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-medium"
+                    className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-xs font-mono font-medium"
                   >
                     Space
                   </span>
@@ -1410,7 +1353,7 @@ export default function CartPanel({
               {!submitting && (
                 <span
                   aria-hidden="true"
-                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-mono font-medium"
+                  className="hidden sm:inline-flex shrink-0 ms-1.5 px-1.5 py-0.5 rounded bg-white/20 text-xs font-mono font-medium"
                 >
                   Space
                 </span>

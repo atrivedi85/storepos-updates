@@ -4909,7 +4909,7 @@ export default function POSPage() {
           </div>
 
           {/* Desktop Cart — always open, hidden on mobile */}
-          <div className="hidden md:flex md:w-80 md:shrink-0 h-full">
+          <div className="hidden md:flex md:w-[clamp(360px,34%,460px)] md:shrink-0 h-full">
             <CartPanel {...cartPanelProps} />
           </div>
         </div>

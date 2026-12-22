@@ -49,6 +49,7 @@ import { getLandingPage } from '@/components/layout/AuthGuard';
 import api from '@/lib/api';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
+import { DARK_ONLY } from '@/store/theme';
 import type { PermissionId } from '@shared/permissions';
 import { tenantCan } from '@/lib/permissions';
 import { useDriveThroughConfig } from '@/lib/pos-order-types';
@@ -443,7 +444,7 @@ export default function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          {tenantCan(currentTenant, 'settings.manage') && (
+          {DARK_ONLY !== true && tenantCan(currentTenant, 'settings.manage') && (
             <SidebarMenuItem>
               <SidebarMenuButton
                 data-testid="sidebar-theme-toggle"
@@ -509,16 +510,18 @@ export default function AppSidebar() {
                     <span>{tTour('trainingTour')}</span>
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    closeMobile();
-                    window.setTimeout(() => setAccentOpen(true), 0);
-                  }}
-                  className="cursor-pointer flex items-center gap-2"
-                >
-                  <Palette className="size-4 shrink-0" />
-                  <span>{tSettings('themeTitle')}</span>
-                </DropdownMenuItem>
+                {DARK_ONLY !== true && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      closeMobile();
+                      window.setTimeout(() => setAccentOpen(true), 0);
+                    }}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <Palette className="size-4 shrink-0" />
+                    <span>{tSettings('themeTitle')}</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   data-testid="sidebar-change-credentials-button"
                   onClick={() => {

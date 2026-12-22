@@ -48,6 +48,42 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--flo-accent-solid, #3248FF);
 
+  /* Restaurant Desk navy palette: the one look for counter, tablet and kitchen.
+   * Surfaces step lighter towards the front; every text/background pair below
+   * measures at least 4.5:1 (tests/navy-theme-contrast.test.ts). */
+  --rd-navy-page: #0f1b2d;
+  --rd-navy-panel: #16243a;
+  --rd-navy-raised: #1f3050;
+  --rd-navy-pressed: #273b60;
+  --rd-navy-line: #34486b;
+  --rd-navy-outline: #5b7bab;
+  --rd-text: #eef3fa;
+  --rd-text-muted: #a9b9d1;
+
+  /* Action fills take white labels; the -text shades are for words and icons on navy. */
+  --rd-blue: #2563c9;
+  --rd-blue-hover: #1f56b0;
+  --rd-blue-pressed: #1a4996;
+  --rd-blue-text: #7db2ff;
+  --rd-blue-tint: #1b3765;
+  --rd-green: #1a7a48;
+  --rd-green-hover: #166a3e;
+  --rd-green-text: #5fd39a;
+  --rd-green-tint: #173e3e;
+  --rd-red: #c23333;
+  --rd-red-hover: #a82b2b;
+  --rd-red-text: #ff8f8f;
+  --rd-red-tint: #412838;
+  --rd-amber: #f2b84b;
+  --rd-amber-hover: #e0a63a;
+  --rd-amber-ink: #0f1b2d;
+  --rd-amber-tint: #393c3d;
+
+  /* Waiting-time backgrounds for kitchen tickets and table tiles. */
+  --rd-age-ok: #12402a;
+  --rd-age-warn: #4a2f0c;
+  --rd-age-late: #4d1717;
+
   /* Hoisted to :root so fixed app chrome can offset below the title bar;
    * consumed by both .flo-title-bar and the sidebar inset rules below. */
   --flo-titlebar-height: 40px;
@@ -74,8 +110,8 @@ input[type="number"] {
 
 @layer components {
   .touch-target {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: 48px;
+    min-width: 48px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -458,50 +494,113 @@ div:hover > .flo-toast-drain,
   --color-brand-light: var(--flo-brand-surface);
   --color-brand-hover: var(--flo-accent-hover, #2538d4);
   --color-brand-ring: var(--flo-accent-ring, #3248FF80);
-  --color-success: #00cc61;
-  --color-success-light: #dcfce7;
-  --color-success-hover: #00b355;
+  --color-success: var(--rd-green, #00cc61);
+  --color-success-light: var(--rd-green-tint, #dcfce7);
+  --color-success-hover: var(--rd-green-hover, #00b355);
+
+  /* Restaurant Desk action and status colours (values live in .dark). */
+  --color-rd-blue: var(--rd-blue);
+  --color-rd-blue-hover: var(--rd-blue-hover);
+  --color-rd-blue-pressed: var(--rd-blue-pressed);
+  --color-rd-blue-text: var(--rd-blue-text);
+  --color-rd-blue-tint: var(--rd-blue-tint);
+  --color-rd-green: var(--rd-green);
+  --color-rd-green-hover: var(--rd-green-hover);
+  --color-rd-green-text: var(--rd-green-text);
+  --color-rd-green-tint: var(--rd-green-tint);
+  --color-rd-red: var(--rd-red);
+  --color-rd-red-hover: var(--rd-red-hover);
+  --color-rd-red-text: var(--rd-red-text);
+  --color-rd-red-tint: var(--rd-red-tint);
+  --color-rd-amber: var(--rd-amber);
+  --color-rd-amber-hover: var(--rd-amber-hover);
+  --color-rd-amber-ink: var(--rd-amber-ink);
+  --color-rd-amber-tint: var(--rd-amber-tint);
+  --color-rd-age-ok: var(--rd-age-ok);
+  --color-rd-age-warn: var(--rd-age-warn);
+  --color-rd-age-late: var(--rd-age-late);
+  --color-rd-raised: var(--rd-navy-raised);
+  --color-rd-pressed: var(--rd-navy-pressed);
+  --color-rd-outline: var(--rd-navy-outline);
 }
 
 .dark {
   color-scheme: dark;
-  --flo-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --background: oklch(0.145 0.005 260);
-  --foreground: oklch(0.945 0.004 260);
-  --card: oklch(0.188 0.006 260);
-  --card-foreground: oklch(0.945 0.004 260);
-  --popover: oklch(0.218 0.007 260);
-  --popover-foreground: oklch(0.945 0.004 260);
-  --primary: oklch(0.935 0.004 260);
-  --primary-foreground: oklch(0.165 0.006 260);
-  --secondary: oklch(0.236 0.007 260);
-  --secondary-foreground: oklch(0.945 0.004 260);
-  --muted: oklch(0.224 0.006 260);
-  --muted-foreground: oklch(0.69 0.008 260);
-  --accent: oklch(0.244 0.008 260);
-  --accent-foreground: oklch(0.955 0.004 260);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 8.5%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.62 0.015 260);
-  --panel: var(--card);
-  --selected-row: var(--flo-accent-dark-tint, oklch(0.23 0.032 265));
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.166 0.006 260);
-  --sidebar-foreground: oklch(0.935 0.004 260);
-  --sidebar-primary: var(--flo-accent-solid, #6366f1);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: var(--flo-accent-dark-tint, oklch(0.236 0.008 260));
-  --sidebar-accent-foreground: var(--flo-accent-dark-text, oklch(0.955 0.004 260));
-  --sidebar-border: oklch(1 0 0 / 7.5%);
-  --sidebar-ring: var(--flo-accent-dark-text, #6366f1);
+  --flo-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a9b9d1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
-  /* Brand surface for bg-brand-light in dark mode. */
+  --background: var(--rd-navy-page);
+  --foreground: var(--rd-text);
+  --card: var(--rd-navy-panel);
+  --card-foreground: var(--rd-text);
+  --popover: var(--rd-navy-raised);
+  --popover-foreground: var(--rd-text);
+  --primary: var(--rd-blue);
+  --primary-foreground: #ffffff;
+  --secondary: var(--rd-navy-raised);
+  --secondary-foreground: var(--rd-text);
+  --muted: var(--rd-navy-raised);
+  --muted-foreground: var(--rd-text-muted);
+  --accent: var(--rd-navy-pressed);
+  --accent-foreground: var(--rd-text);
+  --destructive: var(--rd-red);
+  --border: var(--rd-navy-line);
+  --input: var(--rd-navy-outline);
+  --ring: var(--rd-blue-text);
+  --panel: var(--card);
+  --selected-row: var(--rd-blue-tint);
+  --chart-1: #5b9bff;
+  --chart-2: #5fd39a;
+  --chart-3: #f2b84b;
+  --chart-4: #c79bff;
+  --chart-5: #ff8f8f;
+  --sidebar: #0c1626;
+  --sidebar-foreground: var(--rd-text);
+  --sidebar-primary: var(--rd-blue);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--rd-blue-tint);
+  --sidebar-accent-foreground: var(--rd-blue-text);
+  --sidebar-border: var(--rd-navy-line);
+  --sidebar-ring: var(--rd-blue-text);
+
+  /* One fixed brand blue for every restaurant (the accent picker is hidden). */
+  --flo-accent-source: var(--rd-blue);
+  --flo-accent-solid: var(--rd-blue);
+  --flo-accent-hover: var(--rd-blue-hover);
+  --flo-accent-tint: var(--rd-blue-tint);
+  --flo-accent-ring: color-mix(in srgb, var(--rd-blue-text) 60%, transparent);
+  --flo-accent-dark-tint: var(--rd-blue-tint);
+  --flo-accent-dark-text: var(--rd-blue-text);
   --flo-brand-surface: var(--flo-accent-dark-tint, oklch(0.20 0.03 270));
+
+  /* Neutral greys lean navy so older gray/slate/zinc classes sit on the palette. */
+  --color-gray-50: #eef3fa;
+  --color-gray-100: #e1e9f5;
+  --color-gray-200: #cdd8e8;
+  --color-gray-300: #b9c7dc;
+  --color-gray-400: #9aadc8;
+  --color-gray-500: #8a9dbb;
+  --color-gray-600: #5b7bab;
+  --color-gray-700: #34486b;
+  --color-gray-800: #1f3050;
+  --color-gray-900: #16243a;
+  --color-gray-950: #0f1b2d;
+  --color-slate-50: var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-200: var(--color-gray-200);
+  --color-slate-300: var(--color-gray-300);
+  --color-slate-400: var(--color-gray-400);
+  --color-slate-500: var(--color-gray-500);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--color-gray-900);
+  --color-slate-950: var(--color-gray-950);
+  --color-zinc-200: var(--color-gray-200);
+  --color-zinc-300: var(--color-gray-300);
+  --color-zinc-400: var(--color-gray-400);
+  --color-zinc-500: var(--color-gray-500);
+  --color-zinc-700: var(--color-gray-700);
+  --color-zinc-900: var(--color-gray-900);
 }
 
 html.dark::-webkit-scrollbar-thumb,
@@ -520,6 +619,19 @@ html.dark::-webkit-scrollbar-thumb:hover,
     color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
   }
 
+  /* The fill reds/greens are too dim as words on navy; words use the -text shades. */
+  :where(.dark) .text-destructive {
+    color: var(--rd-red-text);
+  }
+
+  :where(.dark) .text-primary {
+    color: var(--rd-blue-text);
+  }
+
+  :where(.dark) .text-success {
+    color: var(--rd-green-text);
+  }
+
   @media (hover: hover) {
     :where(.dark) .hover\:text-brand:hover {
       color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
@@ -527,6 +639,86 @@ html.dark::-webkit-scrollbar-thumb:hover,
 
     :where(.dark) .hover\:text-brand-hover:hover {
       color: color-mix(in oklab, var(--flo-accent-dark-text, oklch(0.75 0.14 268)) 82%, white);
+    }
+
+    :where(.dark) .hover\:text-destructive:hover {
+      color: var(--rd-red-text);
+    }
+
+    :where(.dark) .hover\:bg-brand-hover:hover {
+      background-color: var(--rd-blue-hover);
+    }
+  }
+
+  /* Light-only classes written without a dark: partner land on navy surfaces.
+   * :where() keeps these weaker than any explicit dark: variant. */
+  :where(.dark) .bg-white,
+  :where(.dark) .bg-gray-50,
+  :where(.dark) .bg-slate-50,
+  :where(.dark) .bg-neutral-50 {
+    background-color: var(--card);
+  }
+
+  :where(.dark) .bg-gray-100,
+  :where(.dark) .bg-slate-100,
+  :where(.dark) .bg-gray-200,
+  :where(.dark) .bg-slate-200 {
+    background-color: var(--secondary);
+  }
+
+  :where(.dark) .bg-gray-300,
+  :where(.dark) .bg-gray-400 {
+    background-color: var(--rd-navy-outline);
+  }
+
+  :where(.dark) .text-gray-950,
+  :where(.dark) .text-gray-900,
+  :where(.dark) .text-gray-800,
+  :where(.dark) .text-gray-700,
+  :where(.dark) .text-slate-900,
+  :where(.dark) .text-slate-800,
+  :where(.dark) .text-slate-700,
+  :where(.dark) .text-zinc-900,
+  :where(.dark) .text-zinc-700 {
+    color: var(--foreground);
+  }
+
+  :where(.dark) .text-gray-600,
+  :where(.dark) .text-gray-500,
+  :where(.dark) .text-gray-400,
+  :where(.dark) .text-slate-600,
+  :where(.dark) .text-slate-500,
+  :where(.dark) .text-slate-400,
+  :where(.dark) .text-zinc-500,
+  :where(.dark) .text-zinc-400 {
+    color: var(--muted-foreground);
+  }
+
+  :where(.dark) .border-gray-50,
+  :where(.dark) .border-gray-100,
+  :where(.dark) .border-gray-200,
+  :where(.dark) .border-slate-200,
+  :where(.dark) .divide-gray-300 > :not(:last-child) {
+    border-color: var(--border);
+  }
+
+  :where(.dark) .border-gray-300,
+  :where(.dark) .border-gray-400,
+  :where(.dark) .border-zinc-300 {
+    border-color: var(--input);
+  }
+
+  @media (hover: hover) {
+    :where(.dark) .hover\:bg-gray-50:hover,
+    :where(.dark) .hover\:bg-gray-100:hover,
+    :where(.dark) .hover\:bg-slate-50:hover,
+    :where(.dark) .hover\:bg-slate-100:hover {
+      background-color: var(--accent);
+    }
+
+    :where(.dark) .hover\:border-gray-300:hover,
+    :where(.dark) .hover\:border-gray-400:hover {
+      border-color: var(--rd-blue-text);
     }
   }
 }

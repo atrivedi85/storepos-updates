@@ -6,7 +6,7 @@ import { useTranslations } from 'use-intl';
 import type { ConnectionMode } from '@/hooks/useKdsConnection';
 import type { KdsViewMode } from '@/hooks/useKdsView';
 import { persistKdsThemeOverride } from '@/lib/i18n/server-language';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { useThemeMode, DARK_ONLY, type ThemeMode } from '@/store/theme';
 import { TourHelpButton } from '@/components/tour/TourHelpButton';
 
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)';
@@ -153,6 +153,7 @@ export function KdsHeader({
             </button>
           )}
 
+          {DARK_ONLY !== true && (
           <button
             type="button"
             data-testid="kds-theme-toggle"
@@ -171,6 +172,7 @@ export function KdsHeader({
           >
             {isDark ? <Sun size={20} /> : <Moon size={20} />}
           </button>
+          )}
 
           <button
             onClick={onLogout}
