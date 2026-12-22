@@ -20,6 +20,7 @@ let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('P
 
 const browser = await playwright[ENGINE].launch(ENGINE === 'chromium' ? { args: ['--no-sandbox'] } : {});
 const phone = () => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark', bypassCSP: !!process.env.QA_BYPASS_CSP });
+const until = async (page, fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await page.evaluate(fn).catch(() => false)) return true; await page.waitForTimeout(150); } return false; };   // waitForFunction uses eval, which the pages forbid in older engines
 const fontPx = (page, sel) => page.locator(sel).first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
 
 // 1. PdfStudio on a phone that lacks the newest browser functions (any iPhone before iOS 26.2): a PDF still opens and draws.
@@ -41,9 +42,9 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const bytes = [...await d.save()];
   const c = await phone(); await c.addInitScript({ content: TAKE_AWAY }); const page = await c.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('http://localhost:' + srv.address().port + '/');
-  await page.waitForFunction(() => window.app && document.querySelector('#mhome'), null, { timeout: 20000 });
+  ok(await until(page, () => !!(window.app && document.querySelector('#mhome'))), 'PdfStudio starts');
   await page.evaluate(b => { void window.app.openBytes(Uint8Array.from(b), 'Sample.pdf'); }, bytes);   // not waited for: on the unfixed build it never finishes
-  await page.waitForFunction(() => window.app.view?.pages[0]?.rendered, null, { timeout: 15000 }).catch(() => {});
+  await until(page, () => !!window.app.view?.pages[0]?.rendered, 15000);
   const px = await page.evaluate(() => { const cv = document.querySelector('.page canvas'); return cv && [...cv.getContext('2d').getImageData(cv.width >> 1, cv.height >> 1, 1, 1).data]; });
   ok(px && px[2] > 150 && px[0] < 100, 'PdfStudio: a PDF opens and draws on an older iPhone ' + JSON.stringify(px) + (errors.length ? ' ' + errors[0] : ''));
   await c.close();
@@ -61,7 +62,7 @@ const PW = 'correct horse battery';
   await page.goto(h.url + '/signin?next=/books/'); await page.locator('#user').waitFor();
   ok(await fontPx(page, '#user') >= 16 && await fontPx(page, '#pw') >= 16, 'sign-in boxes are 16px on a phone');
   await page.locator('#user').fill('owner@example.com'); await page.locator('#pw').fill(PW); await page.locator('#go').click();
-  await page.waitForFunction(() => window.ledgerDeskApp && window.ledgerDeskApp.views.scan, null, { timeout: 20000 });
+  ok(await until(page, () => !!(window.ledgerDeskApp && window.ledgerDeskApp.views.scan)), 'Ledger Desk opens after sign-in');
   await page.evaluate(() => window.ledgerDeskApp.txnModal(null)); await page.locator('#mPayee').waitFor();
   const sizes = await page.evaluate(() => [...document.querySelectorAll('#modalCard input:not([type=checkbox]):not([type=radio]), #modalCard select, #modalCard textarea')].filter(e => e.offsetParent).map(e => parseFloat(getComputedStyle(e).fontSize)));
   ok(sizes.length >= 5 && sizes.every(s => s >= 16), 'Ledger Desk add / edit window: every box is 16px (' + sizes.join(' ') + ')');
@@ -70,6 +71,16 @@ const PW = 'correct horse battery';
   await page.goto(h.url + '/ai/'); await page.locator('#q').waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '14px'; });
   ok(await fontPx(page, '#q') >= 16, 'TrivediAI: the message box stays 16px with small iPhone text');
+  await page.setViewportSize({ width: 667, height: 375 });   // a small phone turned sideways
+  await page.reload(); await page.locator('#q').waitFor();
+  const back = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  ok(back === 'rgb(38, 38, 36)' || back === 'rgb(15, 21, 34)', 'TrivediAI: the page behind the chat is dark (' + back + ')');
+  const menu = page.locator('.top button[aria-label*=chats i], .top button[aria-label*=menu i], #menu').first();
+  if (await menu.isVisible()) await menu.click();
+  await page.waitForTimeout(400);
+  await page.locator('#setBtn').scrollIntoViewIfNeeded();
+  const b = await page.locator('#setBtn').boundingBox();
+  ok(b && b.y >= 0 && b.y + b.height <= 375, 'TrivediAI: Settings can be reached on a phone turned sideways');
   await c.close();
 }
 // 3. TrivediAI where the browser has no speech recognition (the iPhone app): the mic records for the AI PC when it can.

@@ -146,8 +146,8 @@ const AUDIT = ({ inset }) => {
   let mid = null; for (let n = document.elementFromPoint(W / 2, H / 2); n && mid === null; n = n.parentElement) mid = rgbOf(getComputedStyle(n).backgroundColor);
   const canvas = rgbOf(getComputedStyle(document.documentElement).backgroundColor) ?? rgbOf(getComputedStyle(document.body).backgroundColor) ?? (/dark/.test(getComputedStyle(document.documentElement).colorScheme) && matchMedia('(prefers-color-scheme: dark)').matches ? 20 : 255);
   if (mid !== null && mid < 80 && canvas > 180) add('white-bounce', 'dark screen on a white page background (shows white when pulled past the edge)');
-  if (mid !== null && mid < 80 && !/dark/.test(getComputedStyle(document.documentElement).colorScheme + getComputedStyle(top).colorScheme)) {
-    const f = [...top.querySelectorAll('select,input[type=date],input[type=time],input[type=month],input[type=file],input[type=checkbox],input[type=radio]')].filter(vis);
+  if (mid !== null && mid < 80) {
+    const f = [...top.querySelectorAll('select,input[type=date],input[type=time],input[type=month],input[type=file],input[type=checkbox],input[type=radio]')].filter(e => vis(e) && !/dark/.test(getComputedStyle(e).colorScheme));
     if (f.length) add('light-controls', 'dark screen without color-scheme:dark, phone controls show light: ' + f.slice(0, 3).map(name).join(', '));
   }
   for (const c of document.querySelectorAll('canvas')) if (c.width * c.height > 16777216 || c.width > 16384 || c.height > 16384) add('canvas-too-big', c.width + 'x' + c.height + ' ' + name(c));
@@ -171,6 +171,9 @@ async function step(cfg, label, fn) {
 }
 
 // ---------------- pages ----------------
+// Old Playwright (for the older iPhone engines) waits with eval, which the pages forbid, and never sees a button "hold still".
+const until = async (page, fn, arg, { timeout = 20000 } = {}) => { const end = Date.now() + timeout; for (;;) { if (await page.evaluate(fn, arg).catch(() => false)) return; if (Date.now() > end) throw new Error('timed out waiting on the page'); await page.waitForTimeout(150); } };
+const oldEngine = page => { if (!process.env.QA_BYPASS_CSP) return; const P = Object.getPrototypeOf(page.locator('body')); if (P.__old) return; P.__old = true; for (const k of ['click', 'tap']) { const f = P[k]; P[k] = function (o) { return f.call(this, { force: true, ...o }); }; } };
 let browser;
 // The iOS app's own helper (ios-suite/Resources/shim.js) with its "only on trivedipos.com" check taken out.
 const shimFile = path.join(root, 'ios-suite/Resources/shim.js');
@@ -188,6 +191,7 @@ async function open(cfg, { init, initArg, tool } = {}) {
   if (cfg.app && SHIM) await ctx.addInitScript({ content: `window.__app=[];if(!window.webkit)window.webkit={};if(!window.webkit.messageHandlers)window.webkit.messageHandlers={trivedi:{postMessage:m=>window.__app.push(m)}};window.__trivediTool=${JSON.stringify(tool || 'page')};window.__trivediVersion='1.0';` + SHIM });
   if (init) await ctx.addInitScript(init, initArg);
   const page = await ctx.newPage();
+  oldEngine(page);
   page.setDefaultTimeout(9000);
   page.on('pageerror', e => results.push({ cfg: cfg.id, screen: 'errors', issues: [{ kind: 'page-error', what: (page.url().replace(/^https?:\/\/[^/]+/, '') + ' ' + e.message).slice(0, 300) }] }));
   page.on('console', m => { if (m.type() === 'error' && !/status of 40[0-9]|Failed to load resource/.test(m.text())) results.push({ cfg: cfg.id, screen: 'errors', issues: [{ kind: 'console-error', what: (page.url().replace(/^https?:\/\/[^/]+/, '') + ' ' + m.text()).slice(0, 300) }] }); });
@@ -214,7 +218,7 @@ async function accountPart(cfg) {
 let booksMade = false;
 async function ledgerPart(cfg) {
   const { ctx, page } = await open(cfg, { tool: 'ledger' });
-  const ready = () => page.waitForFunction(() => window.ledgerDeskApp && window.ledgerDeskApp.views.scan && document.getElementById('coSwitch'), null, { timeout: 20000 });
+  const ready = () => until(page, () => window.ledgerDeskApp && window.ledgerDeskApp.views.scan && document.getElementById('coSwitch'), null, { timeout: 20000 });
   await step(cfg, 'ledger-signin', async () => { await signIn(page, 'owner@example.com', '/books/' + q(cfg)); await page.waitForURL(/\/books\//); await ready(); });
   if (!booksMade) await step(cfg, 'ledger-data', async () => {
     await page.evaluate(async () => {
@@ -303,7 +307,7 @@ async function aiPart(cfg) {
   await step(cfg, 'ai-answer', async () => {
     await page.locator('#q').fill('What should the weekly special be?'); await page.locator('#send').click();
     await page.getByText('Second point').waitFor(); await look(page, cfg, 'ai-streaming');
-    await page.waitForFunction(() => !document.querySelector('#send').classList.contains('stop'), null, { timeout: 20000 }); await look(page, cfg, 'ai-answer');
+    await until(page, () => !document.querySelector('#send').classList.contains('stop'), null, { timeout: 20000 }); await look(page, cfg, 'ai-answer');
   });
   await step(cfg, 'ai-keyboard', async () => { await page.locator('#q').focus(); const s = page.viewportSize(); await page.setViewportSize({ width: s.width, height: Math.round(s.height * 0.55) }); await look(page, cfg, 'ai-keyboard'); await page.setViewportSize(s); });
   await step(cfg, 'ai-report', async () => { await page.locator('[data-more]').last().click(); await page.locator('[data-report]').last().click(); await page.locator('#rdlg[open]').waitFor(); await look(page, cfg, 'ai-report'); await page.locator('[data-rclose]').click(); });
@@ -334,8 +338,8 @@ const FAKE_CAMERA = () => {
 async function pdfPart(cfg) {
   const { ctx, page } = await open(cfg, { tool: 'pdf', init: FAKE_CAMERA });
   const url = psUrl + q(cfg);
-  const home = async () => { await page.goto(url); await page.waitForFunction(() => window.app && document.querySelector('#mhome'), null, { timeout: 20000 }); await page.waitForTimeout(500); };
-  const openPdf = async bytes => { await page.evaluate(b => window.app.openBytes(Uint8Array.from(b), 'Sample lease.pdf'), bytes); await page.waitForFunction(() => window.app.view?.pages[0]?.rendered, null, { timeout: 20000 }); await page.waitForTimeout(500); };
+  const home = async () => { await page.goto(url); await until(page, () => window.app && document.querySelector('#mhome'), null, { timeout: 20000 }); await page.waitForTimeout(500); };
+  const openPdf = async bytes => { await page.evaluate(b => window.app.openBytes(Uint8Array.from(b), 'Sample lease.pdf'), bytes); await until(page, () => window.app.view?.pages[0]?.rendered, null, { timeout: 20000 }); await page.waitForTimeout(500); };
   const mob = () => page.evaluate(() => document.documentElement.classList.contains('mob'));
   await step(cfg, 'pdf-home', async () => { await home(); await page.evaluate(() => { window.api.authStatus = async () => ({ signedIn: true, username: 'sam', email: 'sam@sample-mail.com', role: 'admin' }); }); await look(page, cfg, 'pdf-home'); });
   await step(cfg, 'pdf-scan', async () => {

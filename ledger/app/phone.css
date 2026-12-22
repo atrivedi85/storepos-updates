@@ -219,3 +219,5 @@ html .mobile-nav .tv-search { display: none !important; }
 @media (pointer: coarse) and (max-width: 1100px) {
   :is(.field > input, .field > select, .field > textarea, .modal-card input:not([type=checkbox]):not([type=radio]), .modal-card select, .modal-card textarea, .ph-card-head select) { font-size: max(16px, 1rem) !important; }
 }
+/* QA WebKit Dec 22: an iPhone turned sideways in Safari put the side menu under the notch. */
+body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
