@@ -19,6 +19,8 @@ jobs:
           node-version: 22
       - name: Install build tools
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the PDF checking tool the safety checks use (qpdf)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf
       - name: Safety checks (quick tests without a browser; a failing one stops the publish)
         run: |
           for t in scripts/t-*.mjs; do
