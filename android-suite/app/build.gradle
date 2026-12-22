@@ -13,7 +13,7 @@ android {
         applicationId asTai ? 'com.trivedipos.trivediai' : 'com.trivedipos.suite'
         minSdk 26
         targetSdk 36
-        versionCode (asTai ? 100000 : 1) + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionCode((asTai ? 100000 : 1) + ((System.getenv('VERSION_CODE') ?: '1') as int))   // the outer brackets matter in Groovy
         versionName asTai ? '2.0.0' : (System.getenv('VERSION_NAME') ?: '1.0.0')
     }
     buildFeatures { buildConfig true }

@@ -1,0 +1,23 @@
+TrivediAI is now part of Trivedi: one app with three of our business tools and one sign-in. If you had the TrivediAI app, this update replaces it. Your AI assistant is still here, and your chats and projects stay in your account.
+
+Ledger Desk
+Bookkeeping for your business: import bank and card statements, sort transactions into categories, take a photo of a receipt and check it before saving, make invoices and see reports.
+
+PdfStudio
+Scan paper with your camera, fill in, mark up and sign PDF files, and send documents to other people to sign. Open a PDF from another app with PdfStudio, or share it to PdfStudio.
+
+TrivediAI
+An AI assistant that runs on computers we own. Ask questions, write, add photos and files, speak instead of typing, and have answers read aloud. It can search the web for current information. Some accounts can also make pictures, videos, ads and documents. AI answers can be wrong, so check important ones. You can report an answer from the menu under it.
+
+Also in the app
+• Share photos, files or text from another app to TrivediAI
+• Save files to Downloads, then open or share them
+• Print
+• App lock with your fingerprint or PIN
+• Delete your account from the account menu
+
+Trivedi is for people aged 13 and older.
+
+A Trivedi account is needed. You can create one on the sign-in screen; we approve it and turn on the tools you can use. A tool that is not turned on shows as "Not turned on for your account".
+
+The app needs an internet connection. The AI features need our AI computer to be on and can be busy at times.

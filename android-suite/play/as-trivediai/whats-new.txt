@@ -1,0 +1,5 @@
+TrivediAI is now part of Trivedi.
+• New Home screen: Ledger Desk (bookkeeping), PdfStudio (scan and sign PDFs) and TrivediAI
+• One sign-in for all three; you should stay signed in
+• Your chats and projects are unchanged
+• Optional app lock
