@@ -18,6 +18,13 @@
 - **Vape & Smoke Studio edition**: the same files plus `first-run-data.json` and `first-run-history.jsonl.gz`
   (store data — kept only on the NAS, never on GitHub).
 
+## Made-up demo store (`demo/`)
+`Make demo store.cmd` (double-click, Windows, Store POS installed) runs `make-demo-store.js` with the installed `Store POS.exe` as Node
+and writes "Sample Corner Shop" into its own folder `%APPDATA%\Store POS Demo`, opened with `--user-data-dir`. It uses the app's own
+schema, `putOrder` and `calc` (cut out of `main.js` / `index.html`), refuses if the normal folder holds a store, and is not part of
+the installer or updates. Made for Google Play's reviewer (`android-posoffice/play/listing/reviewer-login.md`).
+Test: `node --no-warnings source/test/demo-store.test.mjs`.
+
 ## Make an update file
 `python3 source/tools/build_update.py source/app updates "what changed"` → `updates/StorePOS-Update-x.y.z.posupdate`.
 Registers install it from Settings → Import / Backup (Check online, or open the file). Store data is never touched.
