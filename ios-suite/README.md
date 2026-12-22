@@ -43,7 +43,7 @@ the website's real stylesheets around made-up words (copied from the Android app
    `IOS_SUITE_TESTFLIGHT` = `yes`. Without it the upload steps for this app are skipped. Then run "iPhone / iPad apps" (or push).
 4. TestFlight: add testers; try on a real iPhone and iPad: sign in with two-step, Trust this device, all three apps, mic, camera, Listen,
    downloads, printing, "Open in Trivedi", app lock.
-5. Website: a privacy page that includes Ledger Desk, and an in-account "Delete my account" button (see `appstore/README.md`, risks).
+5. Website: merge `trivedi-suite-store` (the privacy page), and add an in-account "Delete my account" button (see `appstore/README.md`, risks).
 6. Listing: paste `appstore/` texts; screenshots iPhone 6.9" 1320x2868 and iPad 13" 2064x2752 (made-up data; the CI ones can be used
    once they show what the owner wants); create the demo login with made-up data and type it into App Store Connect.
 7. **The owner** clicks Save on App Privacy and Age Rating, and does the final Submit. Nobody else submits.

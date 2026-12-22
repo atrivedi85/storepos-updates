@@ -16,14 +16,16 @@ xcodebuild test -project Trivedi.xcodeproj -scheme Trivedi -destination "id=$PHO
   CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$OUT/test.log" | grep -E "Test (Case|Suite)|Executed|error:|WEBVIEW-CAN|TEST " || { tail -80 "$OUT/test.log"; exit 1; }
 
 APP="$DD/Build/Products/Debug-iphonesimulator/Trivedi.app"
-shot() { # device name demo [landscape]
-  xcrun simctl launch --terminate-running-process "$1" $BID -demo "$3" ${4:+-demoLandscape YES} >/dev/null
+shot() { # device name demo (the simulator cannot be turned from here, so there is no landscape picture)
+  xcrun simctl launch --terminate-running-process "$1" $BID -demo "$3" >/dev/null
   sleep "${WAIT:-7}"
   xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null
 }
 ready() {
   xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
   xcrun simctl install "$1" "$APP"
+  # the simulator's one-time "slide to type" tip would cover the keyboard picture
+  xcrun simctl spawn "$1" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
   xcrun simctl launch "$1" $BID -demo home >/dev/null; sleep 12; xcrun simctl terminate "$1" $BID || true   # first start is slow
 }
 ready "$PHONE"
@@ -36,7 +38,6 @@ xcrun simctl shutdown "$PHONE"
 xcrun simctl boot "$PAD"; xcrun simctl bootstatus "$PAD"
 ready "$PAD"
 for s in home off ledger ai; do shot "$PAD" "pad-$s" "$s"; done
-shot "$PAD" pad-home-landscape home landscape
 sips -g pixelWidth -g pixelHeight "$OUT"/*.png
 # the launch screen colour and icon are in the built app
 ls "$APP" | head -30

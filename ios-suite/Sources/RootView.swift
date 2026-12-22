@@ -239,6 +239,7 @@ struct ProfileSheet: View {
                     row("My account", "person.crop.circle") { model.openAccount() }
                     if AppAuth.status() == "ok" {
                         Toggle(isOn: Binding(get: { model.lockOn }, set: { model.setLock($0) })) { Label("App lock", systemImage: "lock") }
+                            .listRowBackground(Theme.surface)
                     }
                 }
                 let open = model.enabled.filter { model.panes[$0] != nil }
@@ -256,6 +257,7 @@ struct ProfileSheet: View {
                     Button(role: .destructive) { then { model.asking = .signOut } } label: {
                         Text("Sign out").frame(maxWidth: .infinity, minHeight: 28)
                     }
+                    .listRowBackground(Theme.surface)
                 } footer: {
                     Text("Trivedi \(WebPane.version)").frame(maxWidth: .infinity)
                 }

@@ -555,15 +555,6 @@ final class AppModel: ObservableObject, PaneHost {
         default:
             screen = .home
         }
-        if defaults.bool(forKey: "demoLandscape") {
-            Task {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if let scene = Presenter.window?.windowScene {
-                    Presenter.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-                }
-            }
-        }
     }
     #endif
 }
