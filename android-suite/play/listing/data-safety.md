@@ -1,29 +1,52 @@
 # Play Console > App content > Data safety: Trivedi
 
-Based on the code (`android-suite/`, the website's three apps) and the existing privacy pages (`cloud/site/pdfstudio-privacy.html`, `ai-privacy.html`, `delete-account.html`). Items marked **UNSURE** are judgement calls; read them before submitting.
+Checked against the code on December 21, 2026 (`android-suite/`, `cloud/src/`, `pdfstudio/worker/`, `ledger/`, `home/agent/`). If the code changes what is kept, change this file and `cloud/site/trivedi-privacy.html` together.
 
-**Privacy policy URL:** NOT READY. No page on the website covers all three apps in one. PdfStudio has https://trivedipos.com/pdfstudio-privacy and TrivediAI has https://trivedipos.com/ai/privacy; Ledger Desk has none. Publish a combined page first (draft in `privacy-draft.md`) and use its address.
+**Privacy policy URL:** https://trivedipos.com/trivedi-privacy (goes live when branch `trivedi-suite-store` is merged to main; open it in a browser before pasting it).
+**Delete account URL:** https://trivedipos.com/delete-account
+
+## Overview questions
 
 | Question | Answer |
 | --- | --- |
-| Collects or shares required user data types? | **Yes** |
-| All user data encrypted in transit? | **Yes** (HTTPS only) |
-| Users can request deletion? | **Yes**: https://trivedipos.com/delete-account (also in the app) |
-| Account creation | Username and password, with optional e-mail code (two-step) |
+| Does your app collect or share any of the required user data types? | **Yes** |
+| Is all of the user data collected encrypted in transit? | **Yes** |
+| Account creation methods | **Username and password** (two-step code is optional) |
+| Do you provide a way for users to request that their data is deleted? | **Yes**: https://trivedipos.com/delete-account |
+| Can users delete some data without deleting the account? | **Yes**: same page, Option 2 |
+| Independent security review | **No** |
 
-Purposes: "App functionality" and "Account management". Nothing is used for ads or analytics. No crash or analytics library in the app.
+## Data types
 
-| Type | Collected? | Required? | Notes |
+For every "Yes": **Collected**, **not shared**, **not processed only for a moment** (answer "No" to ephemeral), purpose **App functionality** (add **Account management** for name, e-mail and user ID). Nothing for analytics or advertising.
+
+| Play's type | Answer | Required or optional | Why (from the code) |
 | --- | --- | --- | --- |
-| Name, e-mail address, user IDs | Yes | Required | The account. |
-| Financial info > Other financial info | **Yes** | Optional | Ledger Desk books (business data). **UNSURE:** check how Ledger Desk encrypts books before claiming anything about it. |
-| Messages > Other in-app messages | **UNSURE: lean No** | | TrivediAI chats are not messages between people; declared as user content below. |
-| Photos and videos | Yes | Optional | Photos added to a TrivediAI question; photos and videos for making pictures, videos and ads; scanned pages saved to PdfStudio cloud files. |
-| Files and docs | Yes | Optional | PDFs saved to cloud files or sent for signature; files attached to a question. |
-| Audio > Voice or sound recordings | Yes | Optional | Only a voice recording the person uploads for an ad, or speech sent to the AI computer to be typed out in Ledger Desk (**UNSURE**). The TrivediAI mic uses the phone's own speech service. |
-| App activity > Other user-generated content | Yes | Optional | Questions, projects, memory, scheduled tasks. |
-| App activity > Other actions | **UNSURE: lean Yes** | | Sign-in times and account logs. |
-| Contacts | **UNSURE** | Optional | PdfStudio keeps saved signer contacts that the person types in; the phone's contacts are never read. |
-| Location, calendar, SMS, health, web history, device IDs | No | | |
+| Personal info > Name | Yes | Required | The account; signer and customer names typed in. |
+| Personal info > Email address | Yes | Required | The account; signers' e-mails. |
+| Personal info > User IDs | Yes | Required | User name. |
+| Personal info > Phone number, Address | Yes | Optional | Ledger Desk customers and suppliers have phone and address boxes. |
+| Personal info > other (race, politics, etc.) | No | | |
+| Financial info > User payment info | Yes | Optional | Imported bank statements carry the bank account number, saved inside the encrypted books. |
+| Financial info > Other financial info | Yes | Optional | Ledger Desk books. Encrypted, but the server keeps a locked copy of the key, so Play's "end-to-end" exception does NOT apply. |
+| Financial info > Purchase history, Credit score | No | | |
+| Messages > Other in-app messages | Yes | Optional | TrivediAI chats and the note sent with a document for signature. |
+| Photos and videos > Photos, Videos | Yes | Optional | Pictures added to questions or ads; scans saved to the cloud; receipt and check pictures read by the AI. |
+| Audio > Voice or sound recordings | Yes | Optional | Speech sent to our AI computer to be typed (deleted after); a voice recording uploaded for an ad (kept). |
+| Audio > Music files | Yes | Optional | Music uploaded to a TrivediAI brand kit. |
+| Files and docs | Yes | Optional | Cloud PDFs, documents for signature, files attached to questions. |
+| App activity > Other user-generated content | Yes | Optional | Books, projects, memory, scheduled tasks, signatures. |
+| App activity > Other actions | Yes | Required | Server keeps sign-in times and a security log. |
+| App activity > App interactions, search history, installed apps | No | | |
+| Contacts, Calendar | No | | The phone's contacts and calendar are never read (no permission). |
+| Location | No | | No permission. The sign-in IP address is kept for security, not used to find where anyone is. |
+| Health, Web browsing history, Device or other IDs, App info and performance | No | | No Firebase, analytics or crash library in the app (only AndroidX swiperefreshlayout). |
 
-**Shared with third parties: No.** Cloudflare (hosting), the e-mail sender and the phone's own speech service are service providers. The AI computer is the owner's own.
+## Sharing: **No**
+
+Cloudflare (hosting) and the e-mail provider work for us. The AI computers are ours. TrivediAI web search sends search words to DuckDuckGo, and the ad maker can look a business up with Google: these happen only because the person asks for it (Play's "user-initiated" exception). Documents sent for signature and shared books go to people the user picks.
+
+## Only the owner can confirm
+
+- The AI computers are used only by Indo American LLC. If someone else ran one, this would become "shared".
+- No Ollama "cloud" model is installed on the Mac or the PC (a model whose name ends in `-cloud` would send chats to another company; the code offers every model installed). Check the model list in TrivediAI.
