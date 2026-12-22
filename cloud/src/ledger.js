@@ -20,6 +20,7 @@ import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
+import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -874,13 +875,14 @@ export class Ledger extends DurableObject {
       if (p === '/api/admin/deletions') return json(200, { audit: this.rows('SELECT at, by, user, what FROM del_audit ORDER BY id DESC LIMIT 200'), waiting: this.rows('SELECT user, target, before, tries, last, err FROM del_purge ORDER BY id') });
       const b = req.method === 'POST' ? await jbody() : {};
       const u = this.findUser(b.username); if (!u) return json(404, { error: 'No such login' });
-      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); return json(200, { ok: true }); }
+      if (p === '/api/admin/2fa-reset' && req.method === 'POST') { delete u.tfa; this.saveUser(u); connForget(this, u.username, 'the owner reset two-step sign-in'); return json(200, { ok: true }); }
       if (p === '/api/admin/reset' && req.method === 'POST') {
         if (u.username === me.username) return json(400, { error: 'Change your own password with "Change password" instead.' });
         const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
         this.setPw(u, b.auth); u.mustChange = true; u.needRecovery = true; if (u.tfa) u.tfa.trusted = []; this.saveUser(u); this.dropSessionsOf(u.username);
         delete this.fails[u.username];   // a reset also lifts the "too many wrong passwords" wait for this login (Dec 15 2026)
         this.log(me.username, 'reset the password of', u.username);
+        connForget(this, u.username, 'the owner reset the password');
         return json(200, { ok: true, noBooks: !this.hasBooks(u.username) });
       }
       if (p === '/api/admin/delete' && req.method === 'POST') {   // delete a login for good (only one that owns no books; what is theirs alone goes with them)

@@ -93,7 +93,7 @@ function connHtml() {
   return '<section class="connect" aria-labelledby="connT"><h2 id="connT">E-mail and calendar</h2><p class="hint"><b>TrivediAI can read your e-mail and save drafts. It cannot send or delete.</b> Connect your own, then ask "How\'s my day?", "Anything urgent in my e-mail?", "What\'s on tomorrow?" or "Draft a reply to Lee saying yes". You press Send yourself. You can also say "every weekday at 7am: how\'s my day".</p>' +
     '<ul class="clist">' + CARDS.map(cardHtml).join('') + '</ul>' +
     '<p class="hint">It can: read subjects, senders and message text, read your events, and put an e-mail in your Drafts when you ask. It cannot: send, delete, move or mark anything as read, open attachments, or add or change events. ' +
-    'Only you can use your connection. The password or calendar address is locked on our server and never shown again. Your mailbox is not copied there; what is read to answer you goes only to our own AI computer, and the answer is saved in your chat. Disconnect erases the saved password.</p></section>';
+    'Only you can use your connection. The password or calendar address is locked on our server and never shown again. Your mailbox is not copied there; what is read to answer you goes only to our own AI computer, and the answer is saved in your chat. Disconnect erases the saved password. If your password or two-step sign-in is reset, you connect again.</p></section>';
 }
 const redraw = () => { const d = $('#appsdlg'); if (!d || !d.hasAttribute('open')) return; const y = d.scrollTop; draw(); d.scrollTop = y; };
 const setBtn = () => { const b = $('#appsBtn'); if (b) b.hidden = !(list.length || (conn && (conn.can || conn.gmail || conn.imap || conn.cal))); };

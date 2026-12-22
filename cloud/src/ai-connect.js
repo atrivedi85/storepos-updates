@@ -10,7 +10,9 @@
 //
 // What is kept (table tai_conn, one row per person and kind): the app password or calendar address SEALED with AES-GCM, plus what the page may show
 // (the e-mail address, or the calendar's website name and title). The sealed part is never sent to a browser, to the AI computer or to a log.
-// The key is the Worker secret MAIL_SECRET when it is set; otherwise a random key made once and kept in this object's settings (like the books-key copy).
+// The key is the Worker secret MAIL_SECRET, which is never in the database. Without it nothing can be connected (no stand-in key is made).
+// A password or two-step reset that somebody else (the owner) or an e-mail link can start erases the person's connections (connForget): whoever
+// gets in afterwards must not find the mailbox already open. The person connects again themselves.
 // Mail and events are never stored or cached here: they are fetched when a question needs them, and only the short text goes to the owner's AI computer.
 // Every query below is by the signed-in person's own user name; there is no way to name somebody else.
 import { withMail, search, summaries, readOne, replyHeaders, draftMime, appendDraft, decodeWords, MailError } from './ai-mail.js';
@@ -32,23 +34,30 @@ export function connInit(sql) {
 const subtle = globalThis.crypto.subtle, te = new TextEncoder(), td = new TextDecoder();
 const b64 = b => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function key(L, which) {
-  let secret = '';
-  if (which === 's') secret = String(L.env.MAIL_SECRET || '');
-  else { const c = L.cfg(); if (!/^[a-f0-9]{64}$/.test(c.mailKey || '')) { c.mailKey = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); L.setCfg(c); } secret = c.mailKey; }
-  if (!secret) throw new Error('no key');
+export const NOT_SET_UP = 'E-mail connections are not set up on this site yet';
+const sealSecret = L => String(L.env.MAIL_SECRET || '').trim();
+async function key(L) {
+  const secret = sealSecret(L);
+  if (!secret) throw new Error(NOT_SET_UP);
   return subtle.importKey('raw', await subtle.digest('SHA-256', te.encode('tai-connect|' + secret)), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 export async function seal(L, user, kind, obj) {
-  const k = L.env.MAIL_SECRET ? 's' : 'c', iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(kind) }, await key(L, k), te.encode(JSON.stringify(obj))));
-  return k + '.' + b64(iv) + '.' + b64(ct);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(kind) }, await key(L), te.encode(JSON.stringify(obj))));
+  return 's.' + b64(iv) + '.' + b64(ct);
 }
 async function open(L, row) {
-  try { const [k, iv, ct] = row.sealed.split('.'); return JSON.parse(td.decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(row.kind) }, await key(L, k), unb64(ct)))); }
+  try { const [, iv, ct] = row.sealed.split('.'); return JSON.parse(td.decode(await subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(row.kind) }, await key(L), unb64(ct)))); }
   catch (e) { return null; }
 }
 
+/** A password / two-step reset by the owner or by e-mail link: the saved app passwords and calendar address go. */
+export function connForget(L, user, why) {
+  const n = L.rows('SELECT kind FROM tai_conn WHERE user=?', user).length;
+  if (!n) return;
+  L.sql.exec('DELETE FROM tai_conn WHERE user=?', user);
+  L.log(user, 'TrivediAI: e-mail and calendar disconnected (' + why + ')');
+}
 const rowsOf = (L, user) => L.rows('SELECT kind, info, sealed, at FROM tai_conn WHERE user=?', user);
 const infoOf = r => { try { return JSON.parse(r.info); } catch (e) { return {}; } };
 /** What the page may show. Never anything sealed. */
@@ -269,6 +278,7 @@ export async function connectRoutes(L, req, p, me, H, can) {
     return H.json(200, { ok: true, can, ...status(L, user) });
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' });
+  if (!sealSecret(L)) return H.json(503, { error: NOT_SET_UP + '.' });
   if (tooMany(L, user)) return H.json(429, { error: 'Too many tries. Wait 10 minutes and try again.' });
 
   if (p === '/api/tai/connect/test') {

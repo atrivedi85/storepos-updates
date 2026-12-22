@@ -49,6 +49,7 @@ test('Gmail and Calendar cards: connect, a plain error, test, disconnect; the pa
   d.querySelector('#appsBtn').click();
   assert.ok(await until(() => d.querySelector('[data-card="gmail"]')));
   assert.match(d.querySelector('#appsdlg').textContent, /can read your e-mail and save drafts\. It cannot send or delete/);
+  assert.match(d.querySelector('#appsdlg').textContent, /If your password or two-step sign-in is reset, you connect again\./);
   d.querySelector('[data-cact="open"][data-kind="gmail"]').click();
   assert.match(d.querySelector('[data-card="gmail"]').textContent, /2-Step Verification/);
   const fill = (pw) => { d.querySelector('input[name="user"]').value = 'anna@example.com'; d.querySelector('input[name="password"]').value = pw; d.querySelector('form[data-form="gmail"] button[type="submit"]').click(); };

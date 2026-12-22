@@ -1,5 +1,6 @@
 // One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
 import { Buffer } from 'node:buffer';
+import { connForget } from './ai-connect.js';
 // Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
 //
 // - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
@@ -181,6 +182,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
+    connForget(L, u.username, 'password reset by e-mail link');
     L.saveUser(u); L.dropSessionsOf(u.username); L.log(u.username, 'reset their password by email', b.vaultPw ? '(books reopened)' : '(books need the recovery code)');
     return j(200, { ok: true, username: u.username });   // the page then signs in normally (two-step sign-in still applies)
   }
