@@ -69,7 +69,7 @@ jobs:
             android-suite/app/build/outputs/apk/release/app-release.apk
             android-suite/app/build/outputs/bundle/release/app-release.aab
       - name: Test build to the trivedi-suite-android-test release (other branches)
-        if: github.ref != 'refs/heads/main'   # so the owner can install the test copy on his phone before anything is published
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/suite-as-trivediai'   # so the owner can install the test copy on his phone before anything is published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -196,3 +196,153 @@ jobs:
           done
           tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=e2e-screenshots -f description="$tree" >/dev/null
+  # ---- The Google Play UPDATE of the separate TrivediAI app: same code with that app's id (gradle -PasTrivediAI). See android-suite/play/as-trivediai/.
+  # 1) Install the old app on a test phone, sign in, install the new one over it (both release builds, both signed with this runner's
+  #    throwaway debug key; no secrets in this job).
+  upgrade:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: The old TrivediAI app and the new build, both with a throwaway key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh release download trivediai-android-latest -p trivediai-android-build.json
+          OLD_CODE=$(jq -r .build trivediai-android-build.json)
+          VERSION_CODE=$OLD_CODE VERSION_NAME=1.0.8 gradle -p android-trivediai assembleRelease --no-daemon 2>&1 | tee build.log
+          cp android-trivediai/app/build/outputs/apk/release/app-release.apk old-trivediai.apk
+          VERSION_CODE=${{ github.run_number }} gradle -p android-suite assembleRelease -PasTrivediAI --no-daemon 2>&1 | tee -a build.log
+          cp android-suite/app/build/outputs/apk/release/app-release.apk new-trivedi.apk
+          gradle -p android-suite/test/sender assembleDebug --no-daemon
+          cp android-suite/test/sender/build/outputs/apk/debug/sender-debug.apk sender.apk
+          mkdir apks && cp new-trivedi.apk apks/app-debug.apk && cp new-trivedi.apk apks/app-release.apk   # the names run.sh looks for
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          for a in old-trivediai.apk new-trivedi.apk; do echo "== $a"; $BT/aapt2 dump badging $a | grep -E "^package|^targetSdk|^launchable"; $BT/apksigner verify --print-certs $a | grep SHA-256; done
+      - name: The local website (pages, Worker code, PdfStudio web editor)
+        run: |
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
+          bash cloud/build-public.sh
+          cd pdfstudio && npm ci --ignore-scripts --no-audit --no-fund && node build.mjs
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Upgrade test on the test phone
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E: upgrade
+          OLD_APK: old-trivediai.apk
+          NEW_APK: new-trivedi.apk
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 4G
+          ram-size: 4096M
+          disable-animations: true
+          script: sh android-suite/test/e2e/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivedi-suite-upgrade
+          path: out/
+      - name: Note where the pictures are (test branches)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out 2>/dev/null || exit 0
+          entries='[]'
+          for f in *; do
+            base64 -w0 "$f" > "$RUNNER_TEMP/b64"
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" -f encoding=base64 -F content=@"$RUNNER_TEMP/b64" --jq .sha)
+            entries=$(echo "$entries" | jq --arg p "$f" --arg s "$sha" '. + [{path:$p,mode:"100644",type:"blob",sha:$s}]')
+          done
+          tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=upgrade-screenshots -f description="$tree" >/dev/null
+  # 2) The signed bundle for Google Play, checked against the certificate of the published TrivediAI build. It does NOT go to Google from
+  #    here: it is put on the GitHub prerelease "trivedi-play-test" for a person (or Claude, with the owner) to upload in Play Console.
+  play:
+    needs: [build, upgrade]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/suite-as-trivediai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (the same repository secrets as the TrivediAI app; required)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KS_B64" ] || { echo "No signing key: a Play update cannot be built"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "KS_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Build the update
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          gradle -p android-suite assembleRelease bundleRelease -PasTrivediAI --no-daemon
+          cp android-suite/app/build/outputs/apk/release/app-release.apk Trivedi-play.apk
+          cp android-suite/app/build/outputs/bundle/release/app-release.aab Trivedi-play.aab
+      - name: App id, version, target, permissions and signing certificate, against the published TrivediAI build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh release download trivediai-android-latest -D old -p TrivediAI.aab -p TrivediAI.apk -p trivediai-android-build.json
+          curl -sSL -o bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          m() { java -jar bundletool.jar dump manifest --bundle "$1" --xpath "$2"; }
+          ID=$(m Trivedi-play.aab /manifest/@package); CODE=$(m Trivedi-play.aab /manifest/@android:versionCode)
+          NAME=$(m Trivedi-play.aab /manifest/@android:versionName); TARGET=$(m Trivedi-play.aab /manifest/uses-sdk/@android:targetSdkVersion)
+          OLDID=$(m old/TrivediAI.aab /manifest/@package); OLDCODE=$(jq -r .build old/trivediai-android-build.json)
+          echo "AAB applicationId=$ID versionCode=$CODE versionName=$NAME targetSdk=$TARGET"
+          echo "published TrivediAI applicationId=$OLDID versionCode=$(m old/TrivediAI.aab /manifest/@android:versionCode)"
+          [ "$ID" = "$OLDID" ] || { echo "different app id"; exit 1; }
+          [ "$CODE" -gt "$OLDCODE" ] && [ "$CODE" -gt 100000 ] || { echo "version code $CODE is not above every TrivediAI build ($OLDCODE)"; exit 1; }
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          jar() { keytool -printcert -jarfile "$1" | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f'; }
+          apk() { $BT/apksigner verify --print-certs "$1" | grep -m1 "certificate SHA-256" | sed 's/.*: *//'; }
+          NEWAAB=$(jar Trivedi-play.aab); OLDAAB=$(jar old/TrivediAI.aab); NEWAPK=$(apk Trivedi-play.apk); OLDAPK=$(apk old/TrivediAI.apk)
+          echo "signing certificate SHA-256, new bundle: $NEWAAB"
+          echo "signing certificate SHA-256, published TrivediAI bundle: $OLDAAB"
+          echo "signing certificate SHA-256, new apk: $NEWAPK ; published apk: $OLDAPK"
+          [ -n "$NEWAAB" ] && [ "$NEWAAB" = "$OLDAAB" ] && [ "$NEWAPK" = "$OLDAPK" ] && [ "$NEWAPK" = "$NEWAAB" ] || { echo "CERTIFICATES DIFFER: Play would refuse this update"; exit 1; }
+          echo "certificates match"
+          $BT/aapt2 dump permissions Trivedi-play.apk | grep -o "name='[^']*'" | cut -d"'" -f2 | grep -v DYNAMIC_RECEIVER | sort > perms.txt
+          diff perms.txt <(sort android-suite/test/permissions-astrivediai.txt) || { echo "The update's permissions changed"; exit 1; }
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml Trivedi-play.apk > manifest.txt
+          if grep -E "debuggable|usesCleartextTraffic.*(true|0xffffffff)" manifest.txt; then echo "release build is debuggable or allows http"; exit 1; fi
+          printf '{"applicationId":"%s","versionCode":%s,"versionName":"%s","targetSdk":%s,"certificateSha256":"%s","commit":"%s"}\n' "$ID" "$CODE" "$NAME" "$TARGET" "$NEWAAB" "${{ github.sha }}" > trivedi-play-build.json
+          cat trivedi-play-build.json
+      - name: Put it on the prerelease "trivedi-play-test"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view trivedi-play-test >/dev/null 2>&1 || gh release create trivedi-play-test --prerelease --latest=false --title "Trivedi as the TrivediAI update (for Google Play)" --notes "Not published anywhere. The bundle to upload to the TrivediAI app's Play listing."
+          gh release upload trivedi-play-test Trivedi-play.aab Trivedi-play.apk trivedi-play-build.json --clobber
+          gh api repos/$GITHUB_REPOSITORY/releases/tags/trivedi-play-test --jq '.assets[] | "asset \(.id) \(.name) \(.size) bytes"'

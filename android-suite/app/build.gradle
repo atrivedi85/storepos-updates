@@ -1,15 +1,25 @@
 plugins { id 'com.android.application' }
 
+// Two builds from the same code. Plain: "com.trivedipos.suite", the test app. With -PasTrivediAI: the Google Play UPDATE of the separate
+// TrivediAI app, so it must keep that app's id, be signed with the same key and have a higher versionCode than every TrivediAI build
+// (android-trivediai numbers its builds 1, 2, 3 ... by workflow run; this one starts at 100000). See play/as-trivediai/.
+def asTai = project.hasProperty('asTrivediAI')
+
 android {
     namespace 'com.trivedipos.suite'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.trivedipos.suite'
+        applicationId asTai ? 'com.trivedipos.trivediai' : 'com.trivedipos.suite'
         minSdk 26
         targetSdk 36
-        versionCode 1 + ((System.getenv('VERSION_CODE') ?: '1') as int)
-        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+        versionCode (asTai ? 100000 : 1) + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName asTai ? '2.0.0' : (System.getenv('VERSION_NAME') ?: '1.0.0')
+    }
+    buildFeatures { buildConfig true }
+    if (asTai) {   // the old app's launcher name, the "app was updated" receiver, notices that survive a restart
+        sourceSets.debug.manifest.srcFile 'src/asTrivediAI/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/asTrivediAI/AndroidManifest.xml'
     }
 
     signingConfigs {

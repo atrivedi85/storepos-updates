@@ -58,7 +58,7 @@ final class SharedIn {
 
     private static void add(List<Uri> out, Parcelable p) {
         // only other apps' content: never let a sender point us at our own private files
-        if (p instanceof Uri && "content".equals(((Uri) p).getScheme()) && !String.valueOf(((Uri) p).getAuthority()).startsWith("com.trivedipos.suite") && out.size() < 8) out.add((Uri) p);
+        if (p instanceof Uri && "content".equals(((Uri) p).getScheme()) && !String.valueOf(((Uri) p).getAuthority()).startsWith(BuildConfig.APPLICATION_ID) && out.size() < 8) out.add((Uri) p);
     }
 
     /** The files as [{name, mime, b64}]. Reads them, so not on the screen's thread. Throws with a plain message when too big. */

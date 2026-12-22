@@ -6,6 +6,14 @@
   try { if (window.top !== window || window.__trivediShim || !window.TrivediNative) return; } catch (e) { return; }
   window.__trivediShim = true;
   var tool = window.__trivediTool || 'page';
+  // The phone had the separate TrivediAI app: its switches (kept on the phone) become the website's own, once, never over a newer choice.
+  try {
+    var old = window.__trivediOld;
+    if (old && !window.localStorage.getItem('tai.fromApp')) {
+      for (var k in old) if (window.localStorage.getItem(k) === null) window.localStorage.setItem(k, old[k]);
+      window.localStorage.setItem('tai.fromApp', '1');
+    }
+  } catch (e) { /* storage not available: the website's defaults */ }
   var post = function (o) { try { window.TrivediNative.postMessage(JSON.stringify(o)); } catch (e) { /* app closing */ } };
 
   // Turning the phone (or the keyboard coming up) can leave the box being typed in behind the keyboard: bring it back into sight.

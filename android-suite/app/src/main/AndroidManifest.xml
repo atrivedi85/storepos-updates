@@ -88,7 +88,7 @@
 
         <provider
             android:name=".ShareProvider"
-            android:authorities="com.trivedipos.suite.files"
+            android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

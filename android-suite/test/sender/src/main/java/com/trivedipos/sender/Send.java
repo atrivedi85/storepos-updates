@@ -37,7 +37,8 @@ public class Send extends Activity {
                 i.setClipData(clip);
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
-            i.setComponent(new ComponentName("com.trivedipos.suite", "com.trivedipos.suite." + to));
+            String pkg = getIntent().getStringExtra("pkg");   // the TrivediAI update has another id; the class names stay
+            i.setComponent(new ComponentName(pkg != null ? pkg : "com.trivedipos.suite", "com.trivedipos.suite." + to));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
             Log.i("Sender", "sent " + what);

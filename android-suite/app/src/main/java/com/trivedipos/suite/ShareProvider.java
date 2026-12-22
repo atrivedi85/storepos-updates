@@ -14,10 +14,10 @@ import java.io.IOException;
 
 /**
  * Minimal replacement for AndroidX FileProvider. Serves files that live under the app's cache folder
- * (cache/shared/... and cache/camera/...) as content://com.trivedipos.suite.files/<folder>/<file>.
+ * (cache/shared/... and cache/camera/...) as content://<app id>.files/<folder>/<file>.
  */
 public class ShareProvider extends ContentProvider {
-    public static final String AUTHORITY = "com.trivedipos.suite.files";
+    public static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".files";
 
     private File resolve(Uri uri) throws FileNotFoundException {
         try {

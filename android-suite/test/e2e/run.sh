@@ -20,7 +20,7 @@ echo "web view on the test phone:"; adb shell dumpsys webviewupdate | grep -i "c
 sleep 20
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 RC=0
-node android-suite/test/e2e/e2e.mjs "$(find apks -name app-debug.apk)" sender.apk "$(find apks -name app-release.apk)" || RC=$?
+node android-suite/test/e2e/${E2E:-e2e}.mjs "$(find apks -name app-debug.apk)" sender.apk "$(find apks -name app-release.apk)" || RC=$?
 kill $SITE || true
 adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|chromium|cr_" | grep -v "nativeloader" | tail -150 > out/app-log.txt || true
 echo "--- site log (errors)"; grep -E "error| 5[0-9][0-9] " out/site.log | head -30 || true

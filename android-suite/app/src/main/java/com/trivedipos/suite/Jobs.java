@@ -59,7 +59,9 @@ public class Jobs extends JobService {
         if (store(c).getAll().isEmpty()) { s.cancel(ID); return; }
         if (s.getPendingJob(ID) != null) return;
         s.schedule(new JobInfo.Builder(ID, new ComponentName(c, Jobs.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15 * 60_000L).build());
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(15 * 60_000L)
+                // kept over a phone restart where the build asks for that permission (the TrivediAI update, which already had it)
+                .setPersisted(c.checkSelfPermission(Manifest.permission.RECEIVE_BOOT_COMPLETED) == PackageManager.PERMISSION_GRANTED).build());
     }
 
     @Override public boolean onStartJob(final JobParameters params) {

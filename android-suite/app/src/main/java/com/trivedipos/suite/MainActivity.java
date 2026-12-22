@@ -153,6 +153,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("suite", MODE_PRIVATE);
+        Upgrade.run(this);   // first start over the old TrivediAI app: take over what it kept
         files = new Files(this);
         look = new Ui(this);
         lock = new Lock(this, look);
@@ -712,7 +713,7 @@ public class MainActivity extends Activity {
             if (user == null || apps == null) return;
             String who = user.optString("email", "") + "|" + user.optString("name", "");
             String before = prefs.getString("who", "");
-            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); Jobs.clear(this); returnTo = null; }   // another person: nothing of the last one stays
+            if (!before.isEmpty() && !before.equals(who)) { dropPanes(); WebStorage.getInstance().deleteAllData(); Jobs.clear(this); Upgrade.forget(this); returnTo = null; }   // another person: nothing of the last one stays
             userName = user.optString("name", "");
             List<SuiteLogic.Tool> now = SuiteLogic.enabled(apps.optBoolean("books"), apps.optBoolean("pdf"), apps.optBoolean("ai"), apps.optBoolean("aimedia"));
             boolean changed = !now.equals(enabled);
@@ -841,6 +842,7 @@ public class MainActivity extends Activity {
     private void forgetPerson() {
         prefs.edit().clear().apply();
         Jobs.clear(this);
+        Upgrade.forget(this);
         ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
         gauge = "";
         userName = "";
@@ -1068,6 +1070,7 @@ public class MainActivity extends Activity {
         // The sign-in web view later becomes Ledger Desk's, so it (and the account screen) get the Ledger Desk script from the start.
         if (fresh) WebViewCompat.addDocumentStartJavaScript(web, "window.__trivediTool=" + JSONObject.quote("page".equals(kind) ? "ledger" : kind)
                 + ";" + SuiteLogic.appFlag(versionName())
+                + Upgrade.script(this)
                 + "window.__trivediVersion=" + JSONObject.quote(versionName()) + ";window.__trivediSpeech=" + Voice.available(this)
                 + ";window.__trivediLock={status:" + JSONObject.quote(lock.status()) + ",on:" + lock.on() + "};\n" + shim, ORIGINS);
     }
