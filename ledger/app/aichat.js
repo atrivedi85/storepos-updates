@@ -1,6 +1,6 @@
 /* Ledger Desk AI Bookkeeper: drop any file (bank/card statements, PDF statements with checks, receipts, bills),
    the AI does the work and only asks about what it can't figure out. Every answer is applied right away and
-   anything it did on its own can be undone. The AI runs on the Ledger Desk server PC; nothing goes anywhere else. */
+   anything it did on its own can be undone. The AI runs on the site owner's AI computer. */
 (function () {
   'use strict';
   const L = window.ledgerDeskApp, SV = window.ledgerServer;
@@ -40,7 +40,7 @@
     if (by.csv && L.readFiles) say('CSV files are read on the Import page. I opened it for you: pick the account there.');
     if (by.other) say(`I can't read ${esc(by.other.map(f => f.name).join(', '))}. I can read bank and card statements (.QBO, .QFX, .OFX), PDF statements with check pictures, and pictures or PDFs of receipts, bills and invoices.`);
     if (!ready() && by.pdf && !by.img && !by.stmt && L.readFiles) { BK.busy = ''; L.go('import'); await L.readFiles(by.pdf.concat(by.csv || [])); return; } // no AI: PDF statements still import on their own
-    if (!ready() && (by.pdf || by.img)) { say('The AI isn\'t ready right now, so I can\'t read PDFs or pictures. Check that Ledger Desk AI is running on your AI PC.', 'err'); delete by.pdf; delete by.img; }
+    if (!ready() && (by.pdf || by.img)) { say('The AI isn\'t ready right now, so I can\'t read PDFs or pictures. Try again when the AI computer is on.', 'err'); delete by.pdf; delete by.img; }
     const csvLast = async () => { if (by.csv && L.readFiles) { L.go('import'); await L.readFiles(by.csv); } };   // a CSV is read on the Import page, after the other files here
     if (by.csv && !by.stmt && !by.pdf && !by.img) { BK.busy = ''; await csvLast(); return; }
     try {
@@ -185,7 +185,7 @@
   // ---------------- sort what's waiting ----------------
   async function sortWaiting(fromFiles) {
     const h = H(); if (!h.candidates) return;
-    if (!ready()) { say('The AI isn\'t ready right now, so I can\'t sort. Check that Ledger Desk AI is running on your AI PC.', 'err'); return; }
+    if (!ready()) { say('The AI isn\'t ready right now, so I can\'t sort. Try again when the AI computer is on.', 'err'); return; }
     fixCardPayments();
     const rulesN = L.applyRulesToUncat ? L.applyRulesToUncat() : 0; if (rulesN) { L.save(); BK.stats.rules += rulesN; }
     const skip = queuedIds(), list = h.candidates().filter(t => !skip.has(t.id)).slice(0, 300);

@@ -51,7 +51,7 @@
   </div>
   <div id="invite" hidden>
     <h1 style="font-size:19px">Create your account</h1>
-    <p class="muted small" style="margin:6px 0 0" id="invMsg">You were invited to use Ledger Desk. Your books are private: other people who use Ledger Desk cannot see your companies.</p>
+    <p class="muted small" style="margin:6px 0 0" id="invMsg">You were invited to use Ledger Desk. Other people who use Ledger Desk cannot see your companies unless you share them. The person who runs this website keeps a locked copy of your key (for password resets), so is technically able to open your books.</p>
     <label class="field">Your name<input type="text" id="iName" autocomplete="name" maxlength="80"></label>
     <label class="field">Your company name (you can add more later)<input type="text" id="iCo" autocomplete="organization" maxlength="80"></label>
   </div>
@@ -61,7 +61,7 @@
   <p class="err" id="err" role="alert"></p>
   <button class="btn primary" id="go" type="submit">Sign in</button>
   <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> We'll email you a link.<br>New here? <button class="link" type="button" id="signup">Create an account</button></p>
-  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email.</p>
+  <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email. That means the person who runs this website is technically able to open them.</p>
 </form>
 <script src="/books/vault.js"></script>
 <script src="/books/login.js?v=20261221a"></script>

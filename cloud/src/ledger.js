@@ -1,7 +1,8 @@
 // Ledger Desk on trivedipos.com (moved from "Ledger Desk Server" on the owner's PC).
 // One Durable Object ("Ledger") keeps the logins, invites, sessions and the LOCKED company books in its own SQLite.
-// Books are locked (AES-256-GCM) in each person's browser with a key made from their password; this server only ever
-// stores locked files and can't open them. The AI runs on the owner's own AI PC ("Ledger Desk AI"), which connects out
+// Books are locked (AES-256-GCM) in each person's browser with a key made from their password; this server stores the locked files.
+// Where it also holds a copy of a person's key for password resets (accounts.js), it is able to open those books.
+// The AI runs on the site owner's AI PC ("Ledger Desk AI"), which connects out
 // to this server; the server passes AI requests to it.
 import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
@@ -337,7 +338,7 @@ export class Ledger extends DurableObject {
   /* --- the AI PC (Ledger Desk AI connects here and answers AI requests) --- */
   aiSocket() { return this.ctx.getWebSockets('ai')[0] || null; }
   async aiCall(path, body, timeout = 300e3) {
-    const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected. Start Ledger Desk AI on your AI PC.');
+    const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected right now. Try again later.');
     const id = rnd(8).toString('hex');
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);

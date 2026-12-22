@@ -1,6 +1,7 @@
 /* Ledger Desk vault: each person's books are locked (encrypted) in their own browser before they go to the server.
-   The server only ever stores locked files. The key comes from the person's password (and a recovery code),
-   so the server PC's owner can't open anyone's books from the files. AES-256-GCM, PBKDF2-SHA256. */
+   The server only ever stores locked books. The key comes from the person's password (and a recovery code). On the website a locked
+   copy of a person's key may also be held for password resets (cloud/src/accounts.js), and then whoever runs the website is able to
+   open those books. AES-256-GCM, PBKDF2-SHA256. */
 (function (root) {
   'use strict';
   const subtle = crypto.subtle, te = new TextEncoder(), td = new TextDecoder();
@@ -51,7 +52,7 @@
   // Ways to keep a copy of the recovery code. They open the person's own email; the server never sees the code.
   function recoveryMail(username, code) {
     const subject = 'My Ledger Desk recovery code (' + username + ')';
-    const body = 'Ledger Desk recovery code for user name: ' + username + '\n\n' + code + '\n\nKeep this email. If I forget my Ledger Desk password, I use this code on the sign-in page (Forgot your password?) to unlock my books. Nobody else can unlock them.\n';
+    const body = 'Ledger Desk recovery code for user name: ' + username + '\n\n' + code + '\n\nKeep this email. If I forget my Ledger Desk password, I use this code on the sign-in page (Forgot your password?) to unlock my books. Keep it private: someone who has this code and my user name could reset my password and open my books.\n';
     return { mailto: 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body), gmail: 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body), outlook: 'https://outlook.live.com/mail/0/deeplink/compose?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body) };
   }
 

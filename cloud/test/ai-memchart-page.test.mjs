@@ -149,7 +149,7 @@ test('Memory panel: opens from the sidebar, lists facts, adds, edits, deletes, r
   try {
     const $ = s => p.doc.querySelector(s), tick = () => sleep(60);
     $('#memBtn').click(); assert.ok(await until(() => p.doc.querySelectorAll('.memrow').length === 2));
-    assert.ok($('#memdlg').hasAttribute('open')); assert.match($('#memdlg').textContent, /Only you can see this/); assert.match($('#memdlg').textContent, /2 of 100/);
+    assert.ok($('#memdlg').hasAttribute('open')); assert.match($('#memdlg').textContent, /No other account can see this/); assert.match($('#memdlg').textContent, /2 of 100/);
     assert.ok($('#memOn').checked);
     $('#memNew').value = 'We open at 7'; $('#memAdd').dispatchEvent(new p.w.Event('submit', { bubbles: true, cancelable: true })); assert.ok(await until(() => p.doc.querySelectorAll('.memrow').length === 3)); assert.match($('.memlist').textContent, /We open at 7/);
     $('#memNew').value = 'my pin is 1234'; $('#memAdd').dispatchEvent(new p.w.Event('submit', { bubbles: true, cancelable: true })); assert.ok(await until(() => $('#memdlg .err'))); assert.match($('#memdlg .err').textContent, /do not keep/); assert.equal(p.doc.querySelectorAll('.memrow').length, 3);

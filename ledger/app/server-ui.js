@@ -178,9 +178,9 @@
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }
     const inv = US.inv || { invites: [] }, base = baseUrl();
-    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees only their own companies; yours stay private. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
+    return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees their own companies and the ones shared with them. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
-      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. The website also keeps a locked copy of each key so a forgotten password can be reset by email. You can't open other people's books from Ledger Desk.</div>
+      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. So that a forgotten password can be reset by email, the website also keeps a locked copy of each key. Ledger Desk has no screen for opening another person's books, but whoever runs this website is technically able to get into them.</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}
       ${(US.list || []).some(u => u.pending) ? `<div class="panel" style="padding:0;margin-bottom:16px;border:2px solid var(--accent)"><div style="padding:16px 16px 4px"><h2 style="margin:0">Waiting for your approval</h2><p class="small muted" style="margin:4px 0 0">Tick the apps this person may use, then Approve. They get an email when you approve them.</p></div>
         <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Apps</th><th></th></tr></thead><tbody>
@@ -208,7 +208,7 @@
         <div class="grid" style="gap:12px;max-width:640px">
           <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s2fa"${inv.require2fa ? ' checked' : ''}> Require two-step sign-in for everyone (a 6-digit code by email or an authenticator app after the password). Recommended.</label>
           <div><button class="btn" data-act="uSaveSet">Save settings</button></div></div>
-        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked on the Trivedi POS server; nobody can read them without the person's own password.</p></div>`;
+        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked on the Trivedi POS server. The server also keeps what is needed to unlock them after a password reset, so whoever runs the website is technically able to read them.</p></div>`;
   };
   acts.mailOff = async () => {
     if (!(await L.confirmBox('Stop sending invite emails?', 'Ledger Desk forgets the email account and app password. You can still make invite links and send them yourself.', 'Turn off', true))) return;
@@ -296,7 +296,7 @@
           const until = new Date(r.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
           const coNames = mine.filter(x => files.includes(x.file)).map(x => x.plainName || x.name);
           const msg = (name ? 'Hi ' + name.split(' ')[0] + ',\n\n' : 'Hi,\n\n') +
-            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Your books are private: only you can see your companies.\n\n') +
+            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Other people who use Ledger Desk cannot see your companies unless you share them. The books are saved locked. The person who runs this website keeps a locked copy of your key (so a forgotten password can be reset by email), so is technically able to open them.\n\n') +
             'Create your Ledger Desk account here (the link works once, until ' + until + '):\n' + link + '\n\n' +
             (coNames.length ? 'The companies show up in the company list at the top left once you\'re signed in. ' : '') +
             'After that, sign in any time at ' + base + ' (bookmark it).\n';
@@ -484,14 +484,14 @@
         <button class="btn danger" data-act="shLeave">Leave this company</button></div>`;
     } else {
       top = `<div class="panel"><h2>Who can open ${esc(L.S.company)}</h2>
-      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key, and nobody else can open it.</p>
+      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key. (The website also keeps a locked copy of each person's key, for password resets.)</p>
       ${SH.err ? '<div class="notice">' + esc(SH.err) + '</div>' : ''}
       ${SH.members && SH.members.length ? `<div class="table-wrap"><table><thead><tr><th>Person</th><th>Access</th><th>Since</th><th></th></tr></thead><tbody>
         ${SH.members.map(m => `<tr data-user="${esc(m.username)}"><td>${esc(m.name)} <span class="muted small">(${esc(m.username)})</span>${m.pending ? ' <span class="chip">waiting for them to sign up</span>' : ''}${m.disabled ? ' <span class="chip">login turned off</span>' : ''}</td>
           <td><select data-sh-role aria-label="Access"><option value="edit"${m.role === 'edit' ? ' selected' : ''}>Can edit</option><option value="view"${m.role === 'view' ? ' selected' : ''}>View only</option></select></td>
           <td class="small">${m.added ? esc(new Date(m.added).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : ''}</td>
           <td style="text-align:right"><button class="btn sm danger" data-act="shRemove">Remove access</button></td></tr>`).join('')}
-        </tbody></table></div>` : SH.members ? (SH.err ? '' : '<p class="small muted">Only you can open this company right now.</p>') : '<p class="small muted"><span class="spin"></span>Loading…</p>'}
+        </tbody></table></div>` : SH.members ? (SH.err ? '' : '<p class="small muted">You have not shared this company with anyone.</p>') : '<p class="small muted"><span class="spin"></span>Loading…</p>'}
       <h3 style="font-size:13px;margin:16px 0 6px">Share with someone who already has a login</h3>
       <div class="form-row">
         <label class="field">Their user name<input type="text" id="shUser" list="shUsers" autocapitalize="off" spellcheck="false" placeholder="user name" style="min-width:200px"></label>
