@@ -1,0 +1,174 @@
+package com.trivedipos.suite;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** The rules of the app, in plain Java with nothing from Android, so they can be tested on any computer (test/SuiteLogicTest.java). */
+public final class SuiteLogic {
+    private SuiteLogic() { }
+
+    public static final String HOST = "trivedipos.com";
+    public static final String BASE = "https://" + HOST;
+
+    /** The three apps inside "Trivedi". Nothing else belongs here. */
+    public enum Tool {
+        LEDGER("Ledger Desk", "/books/", "Bookkeeping and accounts for your business"),
+        PDF("PdfStudio", "/pdfstudio/app/", "Edit, scan and sign PDF files"),
+        AI("TrivediAI", "/ai/", "Your own AI assistant: ask, write and make things");
+
+        public final String title, path, line;
+        Tool(String title, String path, String line) { this.title = title; this.path = path; this.line = line; }
+        public String url() { return BASE + path; }
+    }
+
+    /** Which apps the login has, from the "apps" switches of /api/my-access (books, pdf, ai; aimedia is an older TrivediAI switch). */
+    public static List<Tool> enabled(boolean books, boolean pdf, boolean ai, boolean aimedia) {
+        List<Tool> out = new ArrayList<>();
+        if (books) out.add(Tool.LEDGER);
+        if (pdf) out.add(Tool.PDF);
+        if (ai || aimedia) out.add(Tool.AI);
+        return out;
+    }
+
+    /** With exactly one app, open it straight away (Home stays one tap away). Otherwise null: show Home. */
+    public static Tool shortcut(List<Tool> enabled) { return enabled.size() == 1 ? enabled.get(0) : null; }
+
+    /** The line under an app's name on its Home card. */
+    public static String cardLine(Tool t, boolean on) { return on ? t.line : "Not turned on for your account"; }
+
+    // ------------------------------------------------------------------ where a link goes
+
+    public enum Kind {
+        TOOL,       // a page of one of the three apps (see Route.tool)
+        SIGN_IN,    // the sign-in / sign-up page
+        HOME,       // the website's front page
+        ACCOUNT,    // My account, delete account, privacy pages: shown inside, on their own screen
+        INSIDE,     // files and data of the three apps (/api/..., blob:, data:, about:): load where it is
+        BROWSER,    // anything else on the web, e-mail and phone links: the phone's own apps
+        BLOCK       // schemes we never follow (file:, intent:, javascript: ...)
+    }
+
+    public static final class Route {
+        public final Kind kind; public final Tool tool;
+        Route(Kind kind, Tool tool) { this.kind = kind; this.tool = tool; }
+    }
+
+    public static boolean isOurHost(String h) {
+        if (h == null) return false;
+        String x = h.toLowerCase(Locale.ROOT);
+        return x.equals(HOST) || x.equals("www." + HOST);
+    }
+
+    private static Route r(Kind k) { return new Route(k, null); }
+
+    public static Route route(String url) {
+        if (url == null || url.isEmpty()) return r(Kind.BLOCK);
+        int colon = url.indexOf(':');
+        if (colon <= 0) return r(Kind.BLOCK);
+        String scheme = url.substring(0, colon).toLowerCase(Locale.ROOT);
+        if (scheme.equals("blob") || scheme.equals("data") || scheme.equals("about")) return r(Kind.INSIDE);
+        if (scheme.equals("mailto") || scheme.equals("tel") || scheme.equals("sms") || scheme.equals("geo") || scheme.equals("http")) return r(Kind.BROWSER);
+        if (!scheme.equals("https")) return r(Kind.BLOCK);
+        if (!url.startsWith("//", colon + 1)) return r(Kind.BLOCK);
+        int start = colon + 3, end = start;
+        while (end < url.length() && "/?#\\".indexOf(url.charAt(end)) < 0) end++;
+        String host = url.substring(start, end);
+        if (host.endsWith(":443")) host = host.substring(0, host.length() - 4);
+        if (!isOurHost(host)) return r(Kind.BROWSER);           // another site, or a look-alike (user@host, other ports)
+        int stop = end;
+        while (stop < url.length() && url.charAt(stop) != '?' && url.charAt(stop) != '#') stop++;
+        String p = url.substring(end, stop);
+        String low = p.toLowerCase(Locale.ROOT);
+        if (low.contains("\\") || low.contains("%2e") || low.contains("%2f") || low.contains("%5c") || (low + "/").contains("/../") || (low + "/").contains("/./")) return r(Kind.BROWSER);
+        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        if (p.isEmpty() || p.equals("/")) return r(Kind.HOME);
+        if (p.equals("/signin") || p.equals("/signup") || p.equals("/books/login") || p.equals("/books/invite")) return r(Kind.SIGN_IN);
+        if (p.equals("/account") || p.equals("/delete-account") || p.equals("/pdfstudio-privacy") || p.equals("/ai/privacy") || p.equals("/ai-privacy")) return r(Kind.ACCOUNT);
+        if (p.equals("/ai/android")) return r(Kind.BROWSER);    // an app download
+        if (under(p, "/books")) return new Route(Kind.TOOL, Tool.LEDGER);
+        if (under(p, "/pdfstudio")) return new Route(Kind.TOOL, Tool.PDF);
+        if (under(p, "/ai")) return new Route(Kind.TOOL, Tool.AI);
+        if (under(p, "/api")) return r(Kind.INSIDE);
+        return r(Kind.BROWSER);                                 // Hotel Desk, Store POS, the download page and the rest are not part of this app
+    }
+
+    private static boolean under(String p, String root) { return p.equals(root) || p.startsWith(root + "/"); }
+
+    // ------------------------------------------------------------------ names for downloaded files
+
+    public static String extensionFor(String mime) {
+        String m = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
+        int semi = m.indexOf(';');
+        if (semi >= 0) m = m.substring(0, semi);
+        switch (m.trim()) {
+            case "application/pdf": return ".pdf";
+            case "text/csv": return ".csv";
+            case "text/plain": return ".txt";
+            case "text/html": return ".html";
+            case "image/png": return ".png";
+            case "image/jpeg": return ".jpg";
+            case "image/webp": return ".webp";
+            case "image/gif": return ".gif";
+            case "image/svg+xml": return ".svg";
+            case "video/mp4": return ".mp4";
+            case "video/webm": return ".webm";
+            case "audio/mpeg": return ".mp3";
+            case "audio/wav": return ".wav";
+            case "application/zip": return ".zip";
+            case "application/json": return ".json";
+            case "application/msword": return ".doc";
+            case "application/vnd.ms-excel": return ".xls";
+            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": return ".xlsx";
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": return ".docx";
+            case "application/vnd.openxmlformats-officedocument.presentationml.presentation": return ".pptx";
+            default: return "";
+        }
+    }
+
+    /** The name from a Content-Disposition header, or null. */
+    static String dispositionName(String cd) {
+        if (cd == null) return null;
+        String plain = null;
+        for (String part : cd.split(";")) {
+            String x = part.trim(), l = x.toLowerCase(Locale.ROOT);
+            if (l.startsWith("filename*=")) {
+                String v = x.substring(10);
+                int q = v.indexOf("''");
+                if (q >= 0) v = v.substring(q + 2);
+                try { return java.net.URLDecoder.decode(v.replace("+", "%2B"), "UTF-8"); } catch (Exception ignored) { }
+            } else if (l.startsWith("filename=")) plain = x.substring(9).replace("\"", "");
+        }
+        return plain;
+    }
+
+    /**
+     * A safe file name: the name the page gave, else the server's, else the last part of the address, else "Trivedi file";
+     * no folders or odd characters, not hidden, not too long, and with the right ending for its kind.
+     */
+    public static String fileName(String suggested, String disposition, String url, String mime) {
+        String n = suggested;
+        if (blank(n)) n = dispositionName(disposition);
+        if (blank(n) && url != null && url.startsWith("https://")) {
+            String u = url.split("[?#]", 2)[0];
+            n = u.substring(u.lastIndexOf('/') + 1);
+            if (n.indexOf('.') < 0) n = "";                      // "/api/tai/file" is not a name
+        }
+        if (blank(n)) n = "Trivedi file";
+        n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
+        n = n.replaceAll("[\\x00-\\x1f\\x7f:*?\"<>|]", "_").trim();
+        while (n.startsWith(".")) n = n.substring(1);
+        if (n.isEmpty()) n = "Trivedi file";
+        String ext = extensionFor(mime);
+        int dot = n.lastIndexOf('.');
+        boolean has = dot > 0 && n.length() - dot <= 6 && n.length() - dot >= 2 && n.substring(dot + 1).matches("[A-Za-z0-9]+");
+        if (!has && !ext.isEmpty()) { n = n + ext; dot = n.lastIndexOf('.'); has = true; }
+        if (n.length() > 100) {
+            String e = has ? n.substring(dot) : "";
+            n = n.substring(0, 100 - e.length()).trim() + e;
+        }
+        return n;
+    }
+
+    private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+}

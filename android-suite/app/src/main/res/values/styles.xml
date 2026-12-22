@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="su_bg">#0B1424</color>
+    <color name="icon_blue">#1F5FBF</color>
+    <style name="SuiteTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/su_bg</item>
+        <item name="android:statusBarColor">@color/su_bg</item>
+        <item name="android:navigationBarColor">@color/su_bg</item>
+        <item name="android:colorAccent">#7CC0FF</item>
+    </style>
+</resources>
