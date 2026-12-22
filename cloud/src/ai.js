@@ -19,6 +19,7 @@ import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the A
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
 import { pendingFor } from './account-delete.js';
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
+import { SAFETY_RULES, checkPrompt, safetyInit, wantsUncensored, setUncensored, safeLists, modelFor, uncensored } from './ai-safety.js';   // Dec 21 2026: safety for a 13+ app
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -87,7 +88,7 @@ export const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You
   '3. Changing words in a PDF the person attached (a name, a date, a room number) while the PDF keeps its exact look: reply with a code block whose first line is ```pdfedit The attached file name.pdf containing a JSON list like [{"find": "exact text as it appears in the file", "replace": "new text"}]. Copy each find exactly from the attached file text. The page makes the new PDF.\n' +
   '4. A website, web page or landing page (Dec 19 2026): write ONE complete, self-contained HTML page inside a code block whose first line is ```webpage name.html . The page gets Open preview and Download .html buttons, so afterwards say only one short line: on the plain website "Press Open preview to see it."; inside the TrivediAI Desktop app the page opens by itself in the browser on the right, so say "It is open in the browser on the right." Never tell the person to save the code, save a file or open a file themselves, never say you cannot open a browser, never tell the person to upload it to Netlify or anywhere else, and never use a ```document block for a website (that is only for paper documents). When the person asks to change the page later ("make the header blue", "add a tax column"), reply with the COMPLETE updated page in a new ```webpage block with the same name, never only the changed lines. Page rules: all CSS inside one <style> (no frameworks, no outside links); plain JavaScript inside one <script> is fine when the page must calculate, add up or remember things (a calculator, a schedule, a form): keep what it must remember in localStorage; mobile first with <meta name="viewport" content="width=device-width, initial-scale=1"> and CSS grid / flex; sticky top bar, a hero with one clear headline, one sentence and one button, then sections for services, about, contact, and a footer; system font, body 16-18px, line-height 1.6, big headline with clamp(); ONE main colour that suits the business plus one accent, set as CSS variables, with strong text contrast; buttons with padding, rounded corners, hover and :focus-visible styles; cards with soft shadows; no pictures you do not have (use gradients or shapes, no emoji); real specific words about the business the person named, no lorem ipsum; NEVER invent prices, reviews, phone numbers or addresses: write placeholders such as [phone number] and [address].\n' +
   '5. A chart (Dec 19 2026): when your answer has numbers worth seeing as a picture (sales by month, a comparison, shares of a total), when the person says "chart this" / "graph this", or when they attach a spreadsheet or CSV and ask about it, write ONE code block whose first line is ```chart and whose content is JSON only: {"type":"bar","title":"Sales by month","labels":["Jan","Feb"],"series":[{"name":"Sales","values":[1200,1500]}]}. type is bar, line or pie (pie: one series). Use real numbers (no $ signs or commas) and the same number of values as labels, at most 30 labels and 6 series. Never invent numbers: use only numbers the person gave you or that you can read in their files. Then add one or two short lines saying what the chart shows. The page draws the chart with Download PNG and Download CSV buttons.\n' +
-  'Never say you cannot make files: use these blocks. Keep the words around a block short.';
+  'Never say you cannot make files: use these blocks. Keep the words around a block short.\n\n' + SAFETY_RULES;
 
 export const CHAT_MAX = 1500000;
 const CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
@@ -96,6 +97,7 @@ export function taiInit(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS tai_chat(user TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, upd INTEGER NOT NULL, PRIMARY KEY(user, id)); CREATE INDEX IF NOT EXISTS tai_chat_u ON tai_chat(user, upd)');
   // Projects (Dec 17 2026, like the Claude app): each person's own folders of chats, with notes the AI reads in every chat of the project
   sql.exec('CREATE TABLE IF NOT EXISTS tai_proj(user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT \'\', made INTEGER NOT NULL, PRIMARY KEY(user, id))');
+  safetyInit(sql);
   memInit(sql);   // memory facts (cloud/src/ai-memory.js)
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
@@ -131,6 +133,10 @@ async function reports(L, req, p, me, H, can) {
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
 function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function refused(L, me, H, no, what) {   // the words themselves are never logged
+  if (L.log) L.log(me.username, 'TrivediAI: a ' + what + ' request was refused by the safety check (' + no.kind + ')');
+  return H.json(400, { error: no.message, refused: true });
+}
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
 export async function aiUser(L, req, p, me, H) {
@@ -152,12 +158,19 @@ export async function aiUser(L, req, p, me, H) {
     try { return H.json(200, await SPEECH.transcribe(L, me.username, b)); }
     catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
   }
+  if (p === '/api/tai/safety' && req.method === 'POST') {   // the owner's own switch for uncensored models; nobody else has it
+    if (!me.admin) return H.json(403, { error: 'Only the owner can do this.' });
+    const b = await H.jbody(); setUncensored(L.sql, me, b.uncensored === true);
+    if (L.log) L.log(me.username, 'turned uncensored TrivediAI models ' + (b.uncensored === true ? 'on' : 'off') + ' for themselves');
+    return H.json(200, { ok: true, on: wantsUncensored(L.sql, me) });
+  }
   if (p === '/api/tai/report' || p === '/api/tai/reports' || p === '/api/tai/reports/done') return reports(L, req, p, me, H, can);
   if (p === '/api/tai/status' && req.method === 'GET') {
     if (!can) return H.json(200, { can: false, name: me.name, build: { allowed: codeOk }, desk: { allowed: deskOk } });
     if (!studioOnline(L) && !studioOnline(L, 'pc')) return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], build: { allowed: codeOk }, desk: { allowed: deskOk } });
     try {
-      const ms = await models(L), mac = ms.mac, pc = ms.pc;
+      const every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), mac = ms.mac, pc = ms.pc;
+      const hidden = new Set(Object.values(every).flatMap(c => (c.models || []).filter(uncensored).map(m => m.name))).size;
       if (!mac && !pc) throw new Error('Your Mac did not answer. Try again.');
       const names = new Set(((mac && mac.models) || []).map(m => m.name));   // the Mac's models, then the PC's that the Mac does not have
       const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
@@ -172,7 +185,7 @@ export async function aiUser(L, req, p, me, H) {
       const code = me.admin ? (ci ? { ready: !!ci.ready, why: String(ci.why || '').slice(0, 200), model: String(ci.model || ''), tests: !!ci.tests, vision: String(ci.vision || ''), projects: (ci.projects || []).slice(0, 30).map(x => ({ id: String(x.id), name: String(x.name) })) } : { ready: false, why: 'Update Trivedi Home on the Mac to use Code mode.', projects: [] }) : null;
       const schedMail = !!((L.cfg().mail || {}).user && /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[A-Za-z]{2,}$/.test(String(me.email || '').trim()));
       return H.json(200, { can: true, name: me.name, admin: !!me.admin, schedMail, online: true, ready: !!r.ready, models: (r.models || []).slice(0, 30), busy: r.busy || 0, max: r.max || 0, media: mediaSt, ad, doc, code, build: { allowed: codeOk }, desk: { allowed: deskOk },
-        computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined });
+        computers: me.admin ? { mac: !!mac, pc: !!pc } : undefined, uncensored: me.admin ? { on: showAll, count: hidden } : undefined });
     }
     catch (e) { return H.json(200, { can: true, name: me.name, admin: !!me.admin, online: false, models: [], why: e.message, build: { allowed: codeOk }, desk: { allowed: deskOk } }); }
   }
@@ -345,7 +358,8 @@ export async function aiUser(L, req, p, me, H) {
       if (prev) { try { const r = (await rpcOn(L, W(prev), 'ai_read', { id: bare(prev), from: 1e9 })).data; if (!r.done) return H.json(429, { error: 'Your last question is still being answered. Wait for it or press Stop.' }); } catch (e) { /* that answer is gone */ } M.run.delete(me.username); }
       // Which computer answers: the one that has the model asked for; if both have it, the less busy one; pictures in a question go to the
       // Mac's picture reader. If that computer cannot answer now (making a video, not connected), the other answers with its own model.
-      const want = typeof b.model === 'string' ? b.model.slice(0, 120) : '', ms = await models(L), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
+      const asked = typeof b.model === 'string' ? b.model.slice(0, 120) : '', every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
+      const want = ms.mac || ms.pc ? (has('mac', asked) || has('pc', asked) ? asked : '') : asked;   // a hidden model that is asked for is not used
       const load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
       let order = imgs.length ? ['mac', 'pc'] : want && has('pc', want) && !has('mac', want) ? ['pc', 'mac'] : want && has('pc', want) && load('pc') < load('mac') ? ['pc', 'mac'] : !want && load('pc') < load('mac') ? ['pc', 'mac'] : ['mac', 'pc'];
       order = order.filter(w => ms[w] || (w === 'mac' && studioOnline(L)));
@@ -360,7 +374,9 @@ export async function aiUser(L, req, p, me, H) {
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
 
       for (const x of order) {
-        const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(x, want) || x === order[0] ? want : '', media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const use = modelFor(every, ms, x, want);
+        if (use === null) { last = last || Object.assign(new Error('No AI model is available right now.'), { code: 503 }); continue; }
+        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -481,6 +497,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(40000), script = String(b.script || '').trim();
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
+        const no = checkPrompt(script); if (no) return refused(L, me, H, no, 'ad');
         const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)), photos: b.photos === 'still' ? 'still' : 'move' }));
         const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
@@ -498,6 +515,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
         const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
+        const no = checkPrompt(...scenes.flatMap(x => [x.say, x.show, x.caption])); if (no) return refused(L, me, H, no, 'ad');
         return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes, photos: ['move', 'still'].includes(b.photos) ? b.photos : undefined })))).data);
       }
       if (p === '/api/tai/ad/cancel' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'cancel', { ...WHO, job: jobId(b.job) })).data); }
@@ -541,6 +559,7 @@ export async function aiUser(L, req, p, me, H) {
         const b = await H.jbody(60000), mode = b.mode === 'video' ? 'video' : b.mode === 'image' ? 'image' : '', prompt = String(b.prompt || '').trim();
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
+        const no = checkPrompt(prompt, b.change); if (no) return refused(L, me, H, no, mode);
         if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });   // was 2,000 (owner, Dec 16 2026: a 6-scene video script did not fit)
         // Which computer makes it (Dec 18 2026): a new picture (no photo of his) on the PC when it is connected and has a picture model;
         // pictures from his photo (the "same person" model), videos and "Change this" of a Mac result on the Mac. If the right one is off, the other.

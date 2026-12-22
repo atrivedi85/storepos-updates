@@ -14,6 +14,7 @@
 // Limits: 10 tasks per person; nothing more often than once a day at a chosen time (so never more than hourly).
 import { studioRpc } from './studio.js';
 import { appOn } from './accounts.js';
+import { checkPrompt, wantsUncensored, safeLists, modelFor } from './ai-safety.js';   // Dec 21 2026
 import { SYSTEM, NO_MEDIA, CHAT_MAX, cleanMake, mediaInfo, models, W, bare, tag, tagJob } from './ai.js';
 
 export const MAX_TASKS = 10, MAX_PROMPT = 2000, RETRY_WINDOW = 2 * 3600 * 1000, RETRY_EVERY = 2 * 60 * 1000, POLL_EVERY = 4000, MAX_RUN = 25 * 60 * 1000, MAX_START = 3;
@@ -200,6 +201,7 @@ function keep(L, t, now, f) { setRow(L, t, { due: 0, tries: 0, runid: '', runfro
 
 async function startMedia(L, t, user, mk, canMake) {   // the AI chose a picture / video: start it as the normal job (the page then watches it, like any other)
   const who = { who: t.user, admin: !!user.admin }, mode = mk.mode, w = 'mac';   // the Mac makes pictures and video (PC pictures are off, see ai.js PC_PICTURES)
+  const no = checkPrompt(mk.prompt); if (no) throw new Error(no.message);
   const r = tagJob(w, (await studioRpc(L, 'media_new', { ...who, mode, prompt: mk.prompt, shape: mk.shape, seconds: mk.seconds || 5, source: false, from: '', change: '' }, null, w)).data);
   return r.job;
 }
@@ -244,9 +246,9 @@ async function stepRun(L, t, user, now, D, st) {
   if (!t.runid) {
     if (late) return giveUp(L, t, now, 'The AI computer was not available for 2 hours after ' + describe(t) + '.');
     if (st.started >= MAX_START) return;
-    const ms = await models(L), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m)), load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
+    const every = await models(L), showAll = wantsUncensored(L.sql, user), ms = safeLists(every, showAll), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m)), load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
     if (!ms.mac && !ms.pc) return waitRetry(L, t, now, 'the AI computer is not connected.');
-    const want = t.model, order = ['mac', 'pc'].filter(w => ms[w]).sort((a, b) => (want && has(a, want) !== has(b, want) ? (has(a, want) ? -1 : 1) : load(a) - load(b) || (a === 'mac' ? -1 : 1)));
+    const want = has('mac', t.model) || has('pc', t.model) ? t.model : '', order = ['mac', 'pc'].filter(w => ms[w]).sort((a, b) => (want && has(a, want) !== has(b, want) ? (has(a, want) ? -1 : 1) : load(a) - load(b) || (a === 'mac' ? -1 : 1)));
     const allow = !!user.admin || appOn(user, 'aimedia'), mi = allow ? mediaInfo(L) : null, canMake = { image: !!(mi && mi.ready && mi.image), video: !!(mi && mi.ready && mi.video) };
     let notes = '';
     if (t.proj) { const pr = one(L.sql, 'SELECT name, notes FROM tai_proj WHERE user=? AND id=?', t.user, t.proj); if (pr && pr.notes.trim()) notes += '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
@@ -254,7 +256,9 @@ async function stepRun(L, t, user, now, D, st) {
     notes += '\n\nThis is a scheduled task: the person asked for it to run by itself (' + describe(t) + '), and nobody is waiting to answer questions. Do the whole task now and give the finished result. Do not ask questions and do not offer options.';
     let err = null;
     for (const w of order) {
-      const body = new TextEncoder().encode(JSON.stringify({ model: !want || has(w, want) ? want : '', media: canMake, build: false, schedule: false, messages: [{ role: 'system', content: SYSTEM + notes }, { role: 'user', content: t.prompt }] }));
+      const use = modelFor(every, ms, w, want);
+      if (use === null) { err = new Error('No AI model is available right now.'); continue; }
+      const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: false, schedule: false, messages: [{ role: 'system', content: SYSTEM + notes }, { role: 'user', content: t.prompt }] }));
       try { const r = (await studioRpc(L, 'ai_start', {}, body, w)).data; st.started++; setRow(L, t, { runid: tag(w, r.id), runfrom: 0, runat: now, buf: '', retry: now + POLL_EVERY, note: 'Running…' }); return; }
       catch (e) { err = e; if (![400, 503].includes(e.code)) break; }
     }
