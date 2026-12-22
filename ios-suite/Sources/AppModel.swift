@@ -12,7 +12,7 @@ struct SavedFile: Identifiable, Equatable {
 
 /// A question asked from the bottom of the screen.
 enum Ask: Identifiable {
-    case signOut, privacy
+    case signOut
     case openWith([Tool])
     case report(String)
 
@@ -20,7 +20,6 @@ enum Ask: Identifiable {
     var title: String {
         switch self {
         case .signOut: return "Sign out?"
-        case .privacy: return "Privacy and delete account"
         case .openWith: return "Open this file in"
         case .report: return "Report a problem with an answer"
         }
@@ -57,6 +56,8 @@ final class AppModel: ObservableObject, PaneHost {
     @Published var problem: String?
     @Published var locked = false
     @Published var lockOn = false
+    @Published var showProfile = false
+    @Published var pageTitle = ""
 
     var entered = false
     private(set) var online = true
@@ -74,8 +75,16 @@ final class AppModel: ObservableObject, PaneHost {
 
     var last: Tool? { defaults.string(forKey: "last").flatMap(Tool.init(rawValue:)) }
     var greeting: String { Logic.greeting(hour: Calendar.current.component(.hour, from: Date()), name: userName) }
-    /// The switcher shows on the app and account screens (and Home), when there is more than one app.
-    var switcher: Bool { (screen == .tool || screen == .page || screen == .home) && enabled.count > 1 }
+    /// The tab bar shows on Home, the apps and the account pages (with one app too: it is the way Home).
+    var switcher: Bool { (screen == .tool || screen == .page || screen == .home) && knowAccess && !enabled.isEmpty }
+    /// The web page on the screen now (not Home).
+    var visiblePane: WebPane? {
+        switch screen {
+        case .tool: return panes[current]
+        case .signIn: return gate
+        default: return nil
+        }
+    }
 
     func start() async {
         guard !started else { return }
@@ -123,9 +132,10 @@ final class AppModel: ObservableObject, PaneHost {
             defaults.set(a.apps.map(\.rawValue), forKey: "apps")
             for t in Tool.allCases where !enabled.contains(t) { panes[t] = nil }
             if screen == .signIn || screen == .loading {
+                let justSignedIn = screen == .signIn
                 keepSignInView()
                 if incoming != nil { showHome(); offerIncoming() }
-                else if let only = Logic.shortcut(enabled) { open(only) }
+                else if let only = Logic.landing(enabled, justSignedIn: justSignedIn) { open(only) }
                 else { showHome() }
             } else if screen == .tool && !enabled.contains(current) { showHome() }
             askGauge()
@@ -223,6 +233,7 @@ final class AppModel: ObservableObject, PaneHost {
         if gate != nil && !knowAccess { screen = .signIn; return }   // not signed in: there is no Home yet
         popup = nil
         saved = nil
+        entered = entered || screen == .home
         dismissKeyboard()
         screen = .home
         askGauge()
@@ -231,6 +242,11 @@ final class AppModel: ObservableObject, PaneHost {
     private func dismissKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     func openAccount() { openPage("/account") }
+
+    func reload(_ t: Tool) {
+        panes[t]?.tryAgain()
+        open(t)
+    }
 
     /// My account, delete account and the privacy pages, on their own screen.
     func openPage(_ path: String) {
@@ -243,6 +259,7 @@ final class AppModel: ObservableObject, PaneHost {
         if screen != .page { cameFromTool = screen == .tool }
         let p = WebPane(kind: .page, host: self)
         page = p
+        pageTitle = url.path.contains("privacy") ? "Privacy policy" : url.path == "/delete-account" ? "Delete account" : "My account"
         screen = .page
         p.load(url)
     }
@@ -251,15 +268,6 @@ final class AppModel: ObservableObject, PaneHost {
         if let p = page, p.web.canGoBack { p.web.goBack(); return }
         page = nil
         if cameFromTool && panes[current] != nil { screen = .tool } else if knowAccess { showHome() } else { screen = .signIn }
-    }
-
-    func reloadCurrent() {
-        switch screen {
-        case .tool: panes[current]?.tryAgain()
-        case .signIn: gate?.load(Self.signInURL)
-        case .page: page?.tryAgain()
-        default: break
-        }
     }
 
     func popupClosed() { popup = nil }
@@ -499,6 +507,7 @@ final class AppModel: ObservableObject, PaneHost {
         userName = "Sam Sample"
         enabled = d == "off" ? [.ledger, .pdf] : d == "one" ? [.ai] : Tool.allCases
         knowAccess = true
+        entered = false
         gauge = d == "off" ? "" : "Mac: Ready"
         func stub(_ t: Tool) {
             let p = WebPane(kind: PaneKind(rawValue: t.rawValue)!, host: self)
@@ -522,6 +531,9 @@ final class AppModel: ObservableObject, PaneHost {
             online = false
             network.cancel()
             panes[.ai] = p; current = .ai; screen = .tool
+        case "profile":
+            stub(.ledger); screen = .home
+            Task { try? await Task.sleep(nanoseconds: 1_500_000_000); showProfile = true }
         default:
             screen = .home
         }

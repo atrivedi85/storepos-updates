@@ -1,99 +1,66 @@
 import SwiftUI
 
-/// Home, laid out like the Android app's: the app used last is large with the one amber button, the other two sit
-/// under it (beside it on a wide screen). An app the login does not have is an empty outline that says so.
+/// Home: the greeting, a round button for the account, and the three apps as one calm list, each with equal weight.
+/// An app the login does not have stays in the list, greyed, and says so.
 struct HomeView: View {
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.dynamicTypeSize) private var type
     @State private var shown = false
 
     var body: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width >= 600
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    header
-                    if !model.note.isEmpty {
-                        Text(model.note).font(.subheadline).foregroundColor(Theme.paper)
-                            .padding(.horizontal, 16).padding(.vertical, 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    cards(wide: wide)
-                    links
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                header
+                if !model.note.isEmpty {
+                    Text(model.note).font(.subheadline).foregroundColor(Theme.paper)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
-                .frame(maxWidth: 880)
-                .frame(maxWidth: .infinity)
+                VStack(spacing: 0) {
+                    ForEach(Array(Tool.allCases.enumerated()), id: \.element) { i, t in
+                        if i > 0 { Theme.line.frame(height: 0.5).padding(.leading, 76) }
+                        row(t, on: model.enabled.contains(t))
+                            .opacity(shown ? 1 : 0)
+                            .offset(y: shown ? 0 : 10)
+                            .animation(still ? nil : .easeOut(duration: 0.28).delay(Double(i) * 0.05), value: shown)
+                    }
+                }
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))   // 24 = 10 + 14
             }
-            .refreshable { await model.refreshAccess() }
+            .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 24)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
+        .refreshable { await model.refreshAccess() }
         .background(Theme.night.ignoresSafeArea())
         .onAppear {
-            if model.entered || still { shown = true; return }
-            model.entered = true
+            model.entered = model.entered || still
             shown = true
         }
+        .transaction { if model.entered { $0.animation = nil } }
+        .task { try? await Task.sleep(nanoseconds: 500_000_000); model.entered = true }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.greeting).font(.title.weight(.bold)).foregroundColor(Theme.paper).accessibilityAddTraits(.isHeader)
                 Text("Your apps, one sign-in").font(.subheadline).foregroundColor(Theme.mist)
             }
             Spacer(minLength: 0)
-            MoreMenu(model: model)
-        }
-    }
-
-    @ViewBuilder private func cards(wide: Bool) -> some View {
-        let big = Logic.featured(model.enabled, last: model.last)
-        let rest = Tool.allCases.filter { $0 != big }
-        let layout = wide && big != nil ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 12))
-        layout {
-            if let big = big { entrance(hero(big), 0) }
-            VStack(spacing: 12) {
-                ForEach(Array(rest.enumerated()), id: \.element) { i, t in
-                    entrance(row(t, on: model.enabled.contains(t)), i + (big == nil ? 0 : 1))
+            Button { model.showProfile = true } label: {
+                ZStack {
+                    Circle().fill(Theme.surface)
+                    if let c = model.userName.first { Text(String(c).uppercased()).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.paper) }
+                    else { Image(systemName: "person.fill").foregroundColor(Theme.paper) }
                 }
+                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
             }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Your account, privacy and sign out")
         }
-    }
-
-    /// The one entrance: the cards come up one after another, once per start.
-    private func entrance<V: View>(_ v: V, _ order: Int) -> some View {
-        v.opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 14)
-            .animation(still ? nil : .easeOut(duration: 0.24).delay(Double(order) * 0.07), value: shown)
-    }
-
-    private func hero(_ t: Tool) -> some View {
-        Button { model.open(t) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Image(Theme.picture(t)).resizable().frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(t.title).font(.title.weight(.bold)).foregroundColor(Theme.paper).padding(.top, 16)
-                Text(t.line).font(.subheadline).foregroundColor(Theme.heroLine).padding(.top, 4)
-                if t == .ai && !model.gauge.isEmpty { gauge.padding(.top, 8) }
-                MainButtonLabel(words: "Open \(t.title)", wide: true).padding(.top, 20)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card(t, 0.24), in: RoundedRectangle(cornerRadius: 30, style: .continuous))   // 30 = 12 + 18
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Open \(t.title). \(t.line)" + (t == .ai && !model.gauge.isEmpty ? ". \(model.gauge)" : ""))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("card-\(t.rawValue)")
-    }
-
-    private var gauge: some View {
-        Text(model.gauge).font(.caption.weight(.semibold)).foregroundColor(Theme.mist)
     }
 
     private func row(_ t: Tool, on: Bool) -> some View {
@@ -101,50 +68,28 @@ struct HomeView: View {
             HStack(spacing: 14) {
                 Image(Theme.picture(t)).resizable().frame(width: 48, height: 48)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .saturation(on ? 1 : 0).opacity(on ? 1 : 0.45)
+                    .saturation(on ? 1 : 0).opacity(on ? 1 : 0.4)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t.title).font(.title3.weight(.semibold)).foregroundColor(on ? Theme.paper : Theme.mist)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t.title).font(.headline).foregroundColor(on ? Theme.paper : Theme.mist)
                     Text(Logic.cardLine(t, on: on)).font(.subheadline).foregroundColor(Theme.mist)
-                    if on && t == .ai && !model.gauge.isEmpty { gauge }
+                    if on && t == .ai && !model.gauge.isEmpty { Text(model.gauge).font(.footnote).foregroundColor(Theme.mist) }
                 }
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if on { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Theme.mist.opacity(0.7)).accessibilityHidden(true) }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)   // 24 = 10 + 14
-                if on { shape.fill(Theme.card(t, 0.12)) } else { shape.strokeBorder(Theme.line, lineWidth: 1) }
-            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
+        .buttonStyle(RowStyle())
         .disabled(!on)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(t.title). \(Logic.cardLine(t, on: on))")
+        .accessibilityLabel("\(t.title). \(Logic.cardLine(t, on: on))" + (on && t == .ai && !model.gauge.isEmpty ? ". \(model.gauge)" : ""))
         .accessibilityAddTraits(on ? .isButton : [])
         .accessibilityIdentifier("card-\(t.rawValue)")
-    }
-
-    private var links: some View {
-        let layout = type > .xLarge ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            link("My account") { model.openAccount() }
-            link("Privacy and delete account") { model.asking = .privacy }
-            link("Sign out") { model.asking = .signOut }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func link(_ words: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Text(words).font(.footnote.weight(.semibold)).foregroundColor(Theme.mist)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
     }
 }

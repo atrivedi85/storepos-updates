@@ -49,6 +49,18 @@ enum Logic {
     /// With exactly one app, open it straight away (Home stays one tap away). Otherwise nil: show Home.
     static func shortcut(_ enabled: [Tool]) -> Tool? { enabled.count == 1 ? enabled[0] : nil }
 
+    /// Where a fresh start goes: a sign-in always ends on Home; a later start with exactly one app opens it.
+    static func landing(_ enabled: [Tool], justSignedIn: Bool) -> Tool? { justSignedIn ? nil : shortcut(enabled) }
+
+    /// Tells our own pages they are inside the app (they can leave out their website chrome).
+    static func inApp(_ url: URL) -> URL {
+        guard url.scheme == "https", isOurHost(url.host), var c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              !url.path.hasPrefix("/api/") else { return url }
+        if (c.queryItems ?? []).contains(where: { $0.name == "inapp" }) { return url }
+        c.percentEncodedQueryItems = (c.percentEncodedQueryItems ?? []) + [URLQueryItem(name: "inapp", value: "1")]
+        return c.url ?? url
+    }
+
     static func cardLine(_ t: Tool, on: Bool) -> String { on ? t.line : notTurnedOn }
 
     /// The large card on Home: the app used last if the login still has it, else the first one it has.

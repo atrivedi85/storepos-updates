@@ -12,29 +12,26 @@ enum Theme {
     static let raised = Color(uiColor: UIColor(rgb: 0x232E46))
     static let paper = Color(uiColor: UIColor(rgb: 0xF1F4F9))
     static let mist = Color(uiColor: UIColor(rgb: 0x9EABC2))
-    static let heroLine = Color(uiColor: UIColor(rgb: 0xC9D3E5))
     static let amber = Color(uiColor: amberUI)
     static let onAmber = Color(uiColor: UIColor(rgb: 0x231800))
-    static let line = Color(uiColor: UIColor(rgb: 0x2E3A54))
-
-    static func tint(_ t: Tool) -> UInt32 { t == .ledger ? 0x2F9C78 : t == .pdf ? 0x7A62F5 : 0x4573E8 }
-
-    /// The app's own colour, quietly, over the card colour.
-    static func card(_ t: Tool, _ amount: CGFloat) -> Color {
-        let o = UIColor(rgb: tint(t)), u = surfaceUI
-        var (r1, g1, b1, a1, r2, g2, b2, a2) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
-        o.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        u.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
-        return Color(.sRGB, red: Double(r1 * amount + r2 * (1 - amount)), green: Double(g1 * amount + g2 * (1 - amount)), blue: Double(b1 * amount + b2 * (1 - amount)), opacity: 1)
-    }
+    static let mistUI = UIColor(rgb: 0x9EABC2)
+    static let lineUI = UIColor(rgb: 0x2E3A54)
+    static let line = Color(uiColor: lineUI)
 
     static func picture(_ t: Tool) -> String { t == .ledger ? "AppLedger" : t == .pdf ? "AppPdf" : "AppAI" }
-    static func mark(_ t: Tool) -> String { t == .ledger ? "TabLedger" : t == .pdf ? "TabPdf" : "TabAI" }
+    static func symbol(_ t: Tool) -> String { t == .ledger ? "book.closed" : t == .pdf ? "doc.text" : "sparkles" }
 }
 
 extension UIColor {
     convenience init(rgb: UInt32) {
         self.init(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+}
+
+/// A list row lights up while pressed.
+struct RowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(Color.white.opacity(configuration.isPressed ? 0.06 : 0))
     }
 }
 

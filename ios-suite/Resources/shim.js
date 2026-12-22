@@ -12,13 +12,40 @@
   var tool = window.__trivediTool || 'page';
   var post = function (o) { try { window.webkit.messageHandlers.trivedi.postMessage(o); } catch (e) { /* app closing */ } };
 
-  // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own bars
+  // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own tab bar.
+  // On My account and the privacy pages the app has a Back bar, so the website's header and footer are left out.
+  var signIn = /^\/(signin|signup|books\/login)\/?$/.test(location.pathname);
   function style() {
     var s = document.createElement('style');
     s.textContent = '[data-account-bar]{display:none!important}';
+    if (tool === 'page' && !signIn) s.textContent += 'header.top,body>footer,footer.foot{display:none!important}';
+    if (signIn) s.textContent +=
+      // one calm "Sign in to Trivedi" screen on the app's background, not a small card from Ledger Desk
+      ':root{--side:#0F1522!important;--bg:#0F1522!important;--panel:#182032!important;--panel-2:#232E46!important;--line:#2E3A54!important;--ink:#F1F4F9!important;--muted:#9EABC2!important;--side-muted:#9EABC2!important;--accent:#F4B942!important;--accent-ink:#231800!important;--accent-soft:#232E46!important}'
+      + 'html,body{background:#0F1522!important}body{display:block!important;padding:24px 20px!important;font-family:-apple-system,system-ui,sans-serif!important}'
+      + '.card{background:transparent!important;box-shadow:none!important;padding:0!important;margin:4vh auto 0!important;width:100%!important;max-width:400px!important}'
+      + '.brand{flex-direction:column!important;text-align:center!important;gap:6px!important;margin-bottom:24px!important}.brand .mark{display:none!important}'
+      + '.brand::before{content:"";width:72px;height:72px;margin-bottom:10px;background:url(' + (window.__trivediMark || '') + ') center/contain no-repeat}'
+      + '.brand-name{font-size:0!important}.brand-name::after{content:"Sign in to Trivedi";font-size:24px;font-weight:700}'
+      + '.brand-co{max-width:none!important;white-space:normal!important;font-size:15px!important}'
+      + '.card .field{margin-top:16px!important;font-size:13px!important}.card input:not(.check){background:#182032!important;color:#F1F4F9!important;border:1px solid #2E3A54!important;border-radius:12px!important;padding:13px 14px!important;font-size:17px!important}'
+      + '.card input:focus{border-color:#F4B942!important;outline:none!important}.card .btn{border-radius:12px!important;min-height:50px!important;font-size:17px!important}'
+      + '.tip,.tip .link{font-size:15px!important;line-height:2.2!important}.err:empty{min-height:0!important}';
     (document.head || document.documentElement).appendChild(s);
   }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
+
+  // ---- the colour at the top of the page, so the app can carry it up behind the clock
+  var lastTop = null;
+  function top() {
+    var n = document.elementFromPoint(Math.floor(window.innerWidth / 2), 1), c = '';
+    while (n) { c = getComputedStyle(n).backgroundColor; if (c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)') break; n = n.parentElement; c = ''; }
+    if (!c && document.body) c = getComputedStyle(document.body).backgroundColor;
+    if (c !== lastTop) { lastTop = c; post({ t: 'top', color: c }); }
+  }
+  document.addEventListener('DOMContentLoaded', top);
+  window.addEventListener('load', top);
+  setInterval(top, 1200);
 
   // ---- printing (a web view ignores window.print)
   window.print = function () { post({ t: 'print' }); };

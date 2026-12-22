@@ -26,6 +26,22 @@ final class LogicTests: XCTestCase {
         XCTAssertNil(Logic.shortcut([]))
     }
 
+    func testSignInEndsOnHome() {
+        XCTAssertNil(Logic.landing([.ledger], justSignedIn: true))
+        XCTAssertNil(Logic.landing(all, justSignedIn: true))
+        XCTAssertEqual(Logic.landing([.ledger], justSignedIn: false), .ledger)
+        XCTAssertNil(Logic.landing(all, justSignedIn: false))
+    }
+
+    func testInAppMark() {
+        func m(_ s: String) -> String { Logic.inApp(URL(string: s)!).absoluteString }
+        XCTAssertEqual(m("https://trivedipos.com/ai/"), "https://trivedipos.com/ai/?inapp=1")
+        XCTAssertEqual(m("https://trivedipos.com/signin?next=%2Faccount"), "https://trivedipos.com/signin?next=%2Faccount&inapp=1")
+        XCTAssertEqual(m("https://trivedipos.com/books/?inapp=1"), "https://trivedipos.com/books/?inapp=1")
+        XCTAssertEqual(m("https://trivedipos.com/api/tai/file?job=1"), "https://trivedipos.com/api/tai/file?job=1")
+        XCTAssertEqual(m("https://example.com/"), "https://example.com/")
+    }
+
     func testGreetingAndGauge() {
         XCTAssertEqual(Logic.greeting(hour: 8, name: "Sam Sample"), "Good morning, Sam")
         XCTAssertEqual(Logic.greeting(hour: 13, name: "Sam"), "Good afternoon, Sam")

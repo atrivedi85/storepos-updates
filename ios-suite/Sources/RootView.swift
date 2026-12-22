@@ -3,26 +3,35 @@ import UIKit
 import WebKit
 import QuickLook
 
-/// The frame around everything: a slim bar on top, the pages, and the switcher (bar at the bottom on a phone,
-/// a rail on the left on a wide screen).
+/// The frame around everything. An app's own page is the only header on its screen; below it a standard tab bar
+/// (a rail on the left on a wide screen).
 struct RootView: View {
     @ObservedObject var model: AppModel
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var typing = false
+    @State private var afterProfile: (() -> Void)?
 
     var body: some View {
         let rail = width == .regular
         ZStack {
             Theme.night.ignoresSafeArea()
             HStack(spacing: 0) {
-                if model.switcher && rail { Switcher(model: model, vertical: true) }
+                if model.switcher && rail { Rail(model: model) }
                 VStack(spacing: 0) {
-                    if model.screen != .home && model.screen != .loading { TopBar(model: model) }
+                    if model.screen == .page { PageBar(model: model) }
                     content
                     if let file = model.saved { SavedBar(model: model, file: file) }
-                    if model.switcher && !rail && !typing { Switcher(model: model, vertical: false) }
+                    if model.screen == .signIn {
+                        Button { model.openPage("/ai/privacy") } label: {
+                            Text("Privacy policy").font(.footnote).foregroundColor(Theme.mist).frame(minWidth: 120, minHeight: 44)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                    if model.switcher && !rail && !typing { TabBar(model: model) }
                 }
+                .background(alignment: .top) { StatusStrip(model: model) }
             }
             if model.locked || (model.lockOn && phase != .active) { LockView(model: model) }
         }
@@ -32,6 +41,9 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .onChange(of: phase) { p in model.phaseChanged(p) }
         .onOpenURL { model.receive($0) }
+        .sheet(isPresented: $model.showProfile, onDismiss: { afterProfile?(); afterProfile = nil }) {
+            ProfileSheet(model: model) { next in afterProfile = next; model.showProfile = false }
+        }
         .sheet(item: $model.popup, onDismiss: { model.popupClosed() }) { pane in PopupView(model: model, pane: pane) }
         .sheet(item: $model.preview) { file in QuickLookView(url: file.url).ignoresSafeArea() }
         .confirmationDialog(model.asking?.title ?? "", isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.asking = nil } }),
@@ -40,11 +52,6 @@ struct RootView: View {
             case .signOut:
                 Button("Sign out", role: .destructive) { model.signOut() }
                 Button("Stay signed in", role: .cancel) {}
-            case .privacy:
-                Button("PdfStudio privacy policy") { model.openPage("/pdfstudio-privacy") }
-                Button("TrivediAI privacy policy") { model.openPage("/ai/privacy") }
-                Button("Delete my account", role: .destructive) { model.openPage("/delete-account") }
-                Button("Cancel", role: .cancel) {}
             case .openWith(let targets):
                 ForEach(targets) { t in Button(t == .pdf ? "Open in PdfStudio" : "Add to a TrivediAI chat") { model.deliver(to: t) } }
                 Button("Cancel", role: .cancel) { model.dropIncoming() }
@@ -72,6 +79,29 @@ struct RootView: View {
             if model.screen == .loading { LoadingView() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(still ? nil : .easeOut(duration: 0.16), value: model.screen)
+    }
+}
+
+/// The strip behind the clock takes the colour of the top of the page under it, so a page's header runs to the top edge.
+/// Only dark colours are used (the clock is white); otherwise it stays the app's background.
+struct StatusStrip: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        if let pane = model.visiblePane { Strip(pane: pane) }
+    }
+
+    private struct Strip: View {
+        @ObservedObject var pane: WebPane
+        var body: some View {
+            GeometryReader { g in
+                Color(uiColor: pane.topColor ?? Theme.nightUI)
+                    .frame(height: g.safeAreaInsets.top)
+                    .offset(y: -g.safeAreaInsets.top)
+            }
+            .accessibilityHidden(true)
+        }
     }
 }
 
@@ -86,115 +116,166 @@ struct LoadingView: View {
     }
 }
 
-struct TopBar: View {
+/// The only bar the app puts over a page: on My account, the privacy pages and delete account (their own website
+/// header is hidden inside the app).
+struct PageBar: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 4) {
-            if model.screen == .page {
-                icon("chevron.left", "Back") { model.leavePage() }
-            } else if model.screen == .tool && !model.switcher {
-                Button { model.showHome() } label: {
-                    Image("TabHome").resizable().frame(width: 22, height: 22).foregroundColor(Theme.paper).frame(width: 44, height: 44)
+        ZStack {
+            Text(model.pageTitle).font(.headline).foregroundColor(Theme.paper).accessibilityAddTraits(.isHeader)
+            HStack {
+                Button { model.leavePage() } label: {
+                    Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundColor(Theme.amber).frame(width: 44, height: 44)
                 }
-                .buttonStyle(PressStyle()).accessibilityLabel("Home")
+                .buttonStyle(PressStyle()).accessibilityLabel("Back")
+                Spacer()
             }
-            if model.screen == .tool && model.switcher {
-                Image(Theme.picture(model.current)).resizable().frame(width: 24, height: 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous)).padding(.leading, 12).accessibilityHidden(true)
-            }
-            Text(title).font(.headline).foregroundColor(Theme.paper).padding(.leading, 8).lineLimit(1).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            MoreMenu(model: model)
         }
         .padding(.horizontal, 4)
-        .frame(minHeight: 48)
-        .background(Theme.surface.ignoresSafeArea(edges: .top))
+        .frame(minHeight: 44)
+        .background(Theme.night)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
+}
 
-    private var title: String {
-        switch model.screen {
-        case .tool: return model.current.title
-        case .page: return "My account"
-        case .signIn: return "Sign in to Trivedi"
-        default: return ""
-        }
+/// The iPhone's own tab bar, so it looks and behaves like one (large-text viewer, VoiceOver "tab 2 of 4").
+struct TabBar: UIViewRepresentable {
+    @ObservedObject var model: AppModel
+
+    final class Source: NSObject, UITabBarDelegate {
+        var tools: [Tool] = []
+        var pick: (Tool?) -> Void = { _ in }
+        func tabBar(_ bar: UITabBar, didSelect item: UITabBarItem) { pick(item.tag == 0 ? nil : tools[item.tag - 1]) }
     }
 
-    private func icon(_ name: String, _ label: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: name).font(.body.weight(.semibold)).foregroundColor(Theme.paper).frame(width: 44, height: 44) }
-            .buttonStyle(PressStyle()).accessibilityLabel(label)
+    func makeCoordinator() -> Source { Source() }
+
+    func makeUIView(context: Context) -> UITabBar {
+        let bar = UITabBar()
+        bar.delegate = context.coordinator
+        let a = UITabBarAppearance()
+        a.configureWithOpaqueBackground()
+        a.backgroundColor = Theme.nightUI
+        a.shadowColor = Theme.lineUI
+        for l in [a.stackedLayoutAppearance, a.inlineLayoutAppearance, a.compactInlineLayoutAppearance] {
+            l.normal.iconColor = Theme.mistUI
+            l.normal.titleTextAttributes = [.foregroundColor: Theme.mistUI]
+            l.selected.iconColor = Theme.amberUI
+            l.selected.titleTextAttributes = [.foregroundColor: Theme.amberUI]
+        }
+        bar.standardAppearance = a
+        bar.scrollEdgeAppearance = a
+        bar.tintColor = Theme.amberUI
+        bar.unselectedItemTintColor = Theme.mistUI
+        bar.setContentHuggingPriority(.required, for: .vertical)
+        return bar
+    }
+
+    func updateUIView(_ bar: UITabBar, context: Context) {
+        let tools = model.enabled
+        if context.coordinator.tools != tools || bar.items == nil {
+            context.coordinator.tools = tools
+            let home = UITabBarItem(title: "Home", image: UIImage(systemName: "house"), tag: 0)
+            home.selectedImage = UIImage(systemName: "house.fill")
+            bar.items = [home] + tools.enumerated().map { i, t in
+                UITabBarItem(title: t.title, image: UIImage(systemName: Theme.symbol(t)), tag: i + 1)
+            }
+        }
+        context.coordinator.pick = { t in if let t = t { model.open(t) } else { model.showHome() } }
+        let index = model.screen == .tool ? (tools.firstIndex(of: model.current).map { $0 + 1 }) : model.screen == .home ? 0 : nil
+        bar.selectedItem = index.flatMap { bar.items?[$0] }
     }
 }
 
-struct MoreMenu: View {
+/// The same choices down the left side on a wide screen.
+struct Rail: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        Menu {
-            if model.screen == .tool || model.screen == .signIn || model.screen == .page {
-                Button { model.reloadCurrent() } label: { Label("Reload this page", systemImage: "arrow.clockwise") }
-            }
-            if model.screen != .signIn {
-                Button { model.openAccount() } label: { Label("My account", systemImage: "person") }
-                if AppAuth.status() == "ok" {
-                    Toggle(isOn: Binding(get: { model.lockOn }, set: { model.setLock($0) })) { Label("App lock", systemImage: "lock") }
-                }
-            }
-            if model.screen == .tool && model.current == .ai {
-                Button { model.asking = .report("") } label: { Label("Report a problem with an answer", systemImage: "exclamationmark.bubble") }
-            }
-            Button { model.asking = .privacy } label: { Label("Privacy and delete account", systemImage: "hand.raised") }
-            if model.screen != .signIn {
-                Button(role: .destructive) { model.asking = .signOut } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).foregroundColor(Theme.paper).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .accessibilityLabel("Account, settings and sign out")
-    }
-}
-
-struct Switcher: View {
-    @ObservedObject var model: AppModel
-    let vertical: Bool
-
-    var body: some View {
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
-        layout {
+        VStack(spacing: 12) {
             item(nil)
             ForEach(model.enabled) { item($0) }
-            if vertical { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, vertical ? 12 : 6)
-        .frame(width: vertical ? 96 : nil)
-        .frame(maxWidth: vertical ? nil : .infinity)
-        .background(Theme.surface.ignoresSafeArea(edges: vertical ? [.leading, .vertical] : .bottom))
+        .padding(.vertical, 16)
+        .frame(width: 92)
+        .background(Theme.night.ignoresSafeArea())
+        .overlay(alignment: .trailing) { Theme.line.frame(width: 0.5).ignoresSafeArea() }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     private func item(_ t: Tool?) -> some View {
-        let here = t != nil && model.screen == .tool && model.current == t
+        let here = t == nil ? model.screen == .home : model.screen == .tool && model.current == t
         let name = t?.title ?? "Home"
         return Button {
             if let t = t { model.open(t) } else { model.showHome() }
         } label: {
             VStack(spacing: 4) {
-                Image(t.map(Theme.mark) ?? "TabHome").resizable().frame(width: 22, height: 22)
-                    .frame(width: 60, height: 32)
-                    .background(here ? Theme.amber.opacity(0.16) : .clear, in: Capsule())
-                Text(name).font(.caption.weight(here ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: t.map(Theme.symbol) ?? "house").font(.title3).frame(height: 28)
+                Text(name).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundColor(here || (t == nil && model.screen == .home) ? Theme.amber : Theme.mist)
+            .foregroundColor(here ? Theme.amber : Theme.mist)
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityAddTraits(here || (t == nil && model.screen == .home) ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("tab-\(t?.rawValue ?? "home")")
+        .accessibilityAddTraits(here ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Account, privacy, app lock and sign out, from the round button on Home.
+struct ProfileSheet: View {
+    @ObservedObject var model: AppModel
+    /// Closes the sheet, then does the thing (so two screens never open over each other).
+    let then: (@escaping () -> Void) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    row("My account", "person.crop.circle") { model.openAccount() }
+                    if AppAuth.status() == "ok" {
+                        Toggle(isOn: Binding(get: { model.lockOn }, set: { model.setLock($0) })) { Label("App lock", systemImage: "lock") }
+                    }
+                }
+                let open = model.enabled.filter { model.panes[$0] != nil }
+                if !open.isEmpty {
+                    Section("If a page looks stuck") {
+                        ForEach(open) { t in row("Reload \(t.title)", "arrow.clockwise") { model.reload(t) } }
+                    }
+                }
+                Section("Privacy and help") {
+                    row("PdfStudio privacy policy", "hand.raised") { model.openPage("/pdfstudio-privacy") }
+                    row("TrivediAI privacy policy", "hand.raised") { model.openPage("/ai/privacy") }
+                    if model.enabled.contains(.ai) { row("Report an AI answer", "exclamationmark.bubble") { model.asking = .report("") } }
+                    row("Delete my account", "person.crop.circle.badge.xmark") { model.openPage("/delete-account") }
+                }
+                Section {
+                    Button(role: .destructive) { then { model.asking = .signOut } } label: {
+                        Text("Sign out").frame(maxWidth: .infinity, minHeight: 28)
+                    }
+                } footer: {
+                    Text("Trivedi \(WebPane.version)").frame(maxWidth: .infinity)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.night)
+            .navigationTitle(model.userName.isEmpty ? "Your account" : model.userName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.showProfile = false } } }
+        }
+        .tint(Theme.amber)
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ words: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button { then(run) } label: {
+            Label { Text(words).foregroundColor(Theme.paper) } icon: { Image(systemName: symbol).foregroundColor(Theme.mist) }
+        }
+        .listRowBackground(Theme.surface)
     }
 }
 

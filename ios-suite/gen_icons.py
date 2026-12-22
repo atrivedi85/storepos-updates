@@ -1,7 +1,7 @@
 # Makes the pictures in Resources/Assets.xcassets (needs Pillow and rsvg-convert). Run from ios-suite/.
 # The mark is the same as the Android app's (android-suite/gen_icons.py): blue tile, white panel with a T,
-# three keys for Ledger Desk (green), PdfStudio (purple) and TrivediAI (gold). The app pictures on Home and the
-# tab marks are copies of the Android app's too.
+# three keys for Ledger Desk (green), PdfStudio (purple) and TrivediAI (gold). The app pictures on Home
+# are copies of the Android app's too (the tab bar uses the iPhone's own symbols).
 import json, os, subprocess, tempfile
 from PIL import Image, ImageDraw
 
@@ -70,17 +70,4 @@ def svg_png(svg):
 app_picture('AppAI', svg_png('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#0B1437"/>'
     '<path fill="#FFC531" d="M32,9l6.8,16.2L55,32l-16.2,6.8L32,55l-6.8,-16.2L9,32l16.2,-6.8z"/></svg>'))
 
-# Tab marks: one colour (the app tints them), the Android app's shapes
-TABS = {
-    'TabHome': 'M12,3L2,12h3v8h5v-6h4v6h5v-8h3z',
-    'TabLedger': 'M19,3H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM17,17H7v-2h10zM14,13H7v-2h7zM17,9H7V7h10z',
-    'TabPdf': 'M6,2c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8l-6,-6zM13,9V3.5L18.5,9z',
-    'TabAI': 'M12,2l2.4,7.6L22,12l-7.6,2.4L12,22l-2.4,-7.6L2,12l7.6,-2.4z',
-}
-for name, d in TABS.items():
-    os.makedirs(A + '/%s.imageset' % name, exist_ok=True)
-    with open(A + '/%s.imageset/%s.svg' % (name, name), 'w') as f:
-        f.write('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#000" d="%s"/></svg>\n' % d)
-    put(name + '.imageset', 'Contents.json', {"images": [{"filename": name + ".svg", "idiom": "universal"}],
-        "info": INFO, "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"}})
 print('pictures written')

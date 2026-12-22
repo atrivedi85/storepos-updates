@@ -39,6 +39,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     @Published var loading = false
     @Published var failed = false
     @Published var loadedOnce = false
+    /// The colour at the top of the page, when it is dark enough for the white clock.
+    @Published var topColor: UIColor?
     var started = false
     var online: Bool { host?.online ?? true }
     var tool: Tool? { kind.tool }
@@ -114,15 +116,21 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         ucc.removeAllUserScripts()
         guard let u = Bundle.main.url(forResource: "shim", withExtension: "js"), let shim = try? String(contentsOf: u, encoding: .utf8) else { return }
         let tool = kind.tool?.rawValue ?? "page"
-        let setup = "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
+        let setup = "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + signInLook() + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
         ucc.addUserScript(WKUserScript(source: setup + "\n" + shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    /// The sign-in page gets the app mark for the picture at the top of its card.
+    private func signInLook() -> String {
+        guard kind == .gate || kind == .ledger, let png = UIImage(named: "LaunchMark")?.pngData() else { return "" }
+        return "window.__trivediMark='data:image/png;base64,\(png.base64EncodedString())';"
     }
 
     func load(_ url: URL) {
         started = true
         failed = false
         lastURL = url
-        web.load(URLRequest(url: url))
+        web.load(URLRequest(url: Logic.inApp(url)))
     }
 
     func tryAgain() {
@@ -160,8 +168,16 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         // only our own website's top page, and only this pane's own view (not a preview window)
         guard m.webView === web, m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == "https",
               Logic.isOurHost(m.frameInfo.securityOrigin.host), let d = m.body as? [String: Any], let t = d["t"] as? String else { return }
+        if t == "top" { topColor = Self.darkColor(d["color"] as? String ?? ""); return }
         if t == "pull" { if kind == .ledger { setPull((d["ok"] as? Bool) ?? false) }; return }
         host?.pane(self, message: d)
+    }
+
+    /// "rgb(18, 23, 21)" from the page, only if white text reads on it.
+    static func darkColor(_ css: String) -> UIColor? {
+        let n = css.split(whereSeparator: { !"0123456789.".contains($0) }).compactMap { Double($0) }
+        guard n.count >= 3, n.count < 4 || n[3] > 0.9, 0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2] < 110 else { return nil }
+        return UIColor(red: n[0] / 255, green: n[1] / 255, blue: n[2] / 255, alpha: 1)
     }
 
     // MARK: - navigation
