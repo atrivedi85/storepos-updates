@@ -60,7 +60,7 @@ test('two-step words work for new set-ups (Trivedi) and older ones (Ledger Desk)
   const r = await signIn('/signin', { reply: { need2fa: 'app', ticket: 't' } });
   assert.match(r.card, /Open your authenticator app/);
   assert.match(r.card, /code for <b>Trivedi<\/b> \(older set-ups show it as Ledger Desk\)/);
-  assert.match(r.card, /Trivedi account/); assert.match(r.card, /\/icon\.png/); assert.doesNotMatch(r.card, /class="mark"/);
+  assert.match(r.card, /Trivedi account/); assert.match(r.card, /\/trivedi-icon\.png/); assert.doesNotMatch(r.card, /class="mark"/);
 });
 
 let h, L, V;
@@ -80,7 +80,7 @@ test('the card: neutral Trivedi account at /signin, /signup and the old address'
     assert.equal(r.status, 200, p);
     assert.match(body, /Sign in to Trivedi<\/div>/, p);
     assert.match(body, /One account for all your apps/, p);
-    assert.match(body, /src="\/icon\.png"/, p);
+    assert.match(body, /src="\/trivedi-icon\.png"/, p);
     assert.doesNotMatch(body, /class="mark"|books\/icon\.png|>Ledger Desk</, p + ' has no Ledger Desk branding');
     assert.match(body, /\.card \.brand-co \{[^}]*white-space: normal/, 'the line under the title wraps');
   }

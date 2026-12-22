@@ -56,7 +56,7 @@
     } catch (e) { $('err').textContent = 'Could not reach the server. Check your internet connection.'; }
   }
   start();
-  const HEAD = sub => `<div class="brand"><img class="tv-mark" src="/icon.png" alt="" width="44" height="44"><div><div class="brand-name">Trivedi account</div><div class="brand-co">${esc(sub)}</div></div></div>`;
+  const HEAD = sub => `<div class="brand"><img class="tv-mark" src="/trivedi-icon.png" alt="" width="44" height="44"><div><div class="brand-name">Trivedi account</div><div class="brand-co">${esc(sub)}</div></div></div>`;
   const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
   const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
   const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
