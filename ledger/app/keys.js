@@ -1,83 +1,158 @@
 /* The recovery code step (Dec 22 2026). The website keeps no copy of anybody's books key, so before someone who has books goes on,
    they save a recovery code and type part of it back. Only then does the website erase the old copy of their key, if it had one.
    Used by the sign-in page (login.js), Ledger Desk (bridge.js) and "New recovery code" (server-ui.js). Also the one place for the
-   sentence that says who can open a person's books: it follows what the server reports (cloud/src/own-key.js, booksPrivacy). */
+   sentences that say who can open a person's books: they follow what the server reports (cloud/src/own-key.js, booksPrivacyOf). */
 (function (root) {
   'use strict';
   const WARNING = 'If you forget your password and lose your recovery code, nobody can recover your books, not even us.';
+  const TAKEN = 'A recovery code was already saved on another device. Use that one.';
+  const AI = 'If you use the AI features, what you send to them is read by the AI computer of the person who runs this website.';
+  const day = iso => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'the change'; };
   const SENTENCES = {
-    'only-you': 'Only you can open your books. If you use the AI features, what you send to them is read by the AI computer of the person who runs this website.',
-    'shared': 'Only you and the people you share a company with can open your books. If you use the AI features, what you send to them is read by the AI computer of the person who runs this website.',
-    'shared-copy': 'The website keeps no copy of your key. But someone you share a company with has not saved a recovery code yet, so the person who runs this website is still technically able to open what you share with them.',
-    'copy': 'The website still keeps a copy of your key (for password resets), so the person who runs this website is technically able to open your books. Saving a recovery code erases that copy.',
-    'no-code': 'The website keeps no copy of your key. Save a recovery code: without one, a forgotten password means your books are gone.'
+    'only-you': () => 'Only you can open your books. ' + AI,
+    'shared': () => 'Only you and the people you share a company with can open your books. ' + AI,
+    'had-copy': until => 'The website no longer keeps a copy of your key. A copy existed until ' + day(until) + '; see below.',
+    'shared-copy': () => 'The website keeps no copy of your key. But someone you share a company with has not saved a recovery code yet, so the person who runs this website is still technically able to open what you share with them.',
+    'copy': () => 'The website still keeps a copy of your key (for password resets), so the person who runs this website is technically able to open your books. Saving a recovery code erases that copy.',
+    'no-code': () => 'The website keeps no copy of your key. Save a recovery code: without one, a forgotten password means your books are gone.'
   };
-  const sentence = state => SENTENCES[state] || SENTENCES.copy;
+  const sentence = (state, until) => (SENTENCES[state] || SENTENCES.copy)(until);
+  // the "see below" part
+  const more = state => (state === 'had-copy' ? 'Your books (or a company you share) still use the same key as before, so an old backup of this website\'s database from before that date could still be used to open them. What the website holds now cannot. ' + AI : '');
+  const about = (state, until) => (sentence(state, until) + ' ' + more(state)).trim();
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CSS = '.ldk{text-align:left}.ldk h1{font-size:19px;margin:0 0 8px}.ldk p{margin:8px 0;font-size:13.5px;line-height:1.45}'
-    + '.ldk .ldk-warn{border:2px solid var(--neg,#b91c1c);border-radius:8px;padding:10px 12px;font-weight:600}'
-    + '.ldk .ldk-code{font:600 19px/1.6 var(--f-num,monospace);letter-spacing:.04em;background:var(--panel-2,#eef2f8);border:1px dashed var(--muted,#667);border-radius:8px;padding:12px 8px;text-align:center;margin:12px 0 8px;user-select:all}'
+  // Always dark (owner: everything dark); the colours are the dark "Sign in to Trivedi" card's.
+  const CSS = '.ldk{text-align:left;color-scheme:dark;--panel:#132033;--panel-2:#1a2a42;--ink:#e8eef7;--muted:#9fb0c7;--line:#2b3d59;--neg:#ff8d85;--accent:#7db4ff;background:#132033;color:#e8eef7;border:1px solid #2b3d59;border-radius:12px;padding:18px}'
+    + '.card .ldk{border:0;padding:0;border-radius:0}.ldk-dark{background:#132033!important;color:#e8eef7!important;border-color:#2b3d59!important}.ldk-dark .ldk{border:0;padding:0}'
+    + '.ldk h1,.ldk h2{font-size:19px;margin:0 0 8px;color:#e8eef7}.ldk p{margin:8px 0;font-size:13.5px;line-height:1.45}.ldk .muted{color:#9fb0c7}'
+    + '.ldk .ldk-warn{border:2px solid #ff8d85;border-radius:8px;padding:10px 12px;font-weight:600}'
+    + '.ldk .ldk-code{font:600 19px/1.6 var(--f-num,monospace);letter-spacing:.04em;background:#0b1526;color:#e8eef7;border:1px dashed #60779c;border-radius:8px;padding:12px 8px;text-align:center;margin:12px 0 8px;user-select:all}'
     + '.ldk .ldk-code span{white-space:nowrap;display:inline-block}'
-    + '.ldk .ldk-row{display:flex;gap:8px;flex-wrap:wrap}.ldk .ldk-row .btn{flex:1;width:auto;margin:0;padding:10px 6px;min-height:42px}'
-    + '.ldk .ldk-go{width:100%;margin-top:14px;padding:11px;min-height:44px}.ldk label{display:block;margin-top:10px;font-size:13px}'
-    + '.ldk input{display:block;width:100%;box-sizing:border-box;font-size:16px;padding:9px 10px;margin-top:4px}'
-    + '.ldk .ldk-two{display:flex;gap:10px}.ldk .ldk-two label{flex:1}.ldk .ldk-two input{text-transform:uppercase;font-family:var(--f-num,monospace);text-align:center}'
-    + '.ldk .ldk-err{color:var(--neg,#b91c1c);min-height:19px}.ldk .ldk-foot{display:flex;justify-content:space-between;gap:10px;margin-top:12px}'
+    + '.ldk .btn{background:#1a2a42;color:#e8eef7;border:1px solid #60779c}.ldk .btn.primary{background:#1f6fd1;border-color:#1f6fd1;color:#fff}.ldk .btn.danger{color:#ff8d85;border-color:#a4565a}.ldk .btn:disabled{opacity:.45;cursor:default}'
+    + '.ldk .link,.ldk a:not(.btn){color:#7db4ff}'
+    + '.ldk .ldk-row{display:flex;gap:8px;flex-wrap:wrap}.ldk .ldk-row .btn{flex:1;width:auto;margin:0;padding:10px 6px;min-height:44px}'
+    + '.ldk .ldk-go{width:100%;margin-top:14px;padding:11px;min-height:44px}.ldk label{display:block;margin-top:10px;font-size:13px;color:#e8eef7}'
+    + '.ldk input[type=text],.ldk input[type=password]{display:block;width:100%;box-sizing:border-box;font-size:16px;padding:9px 10px;margin-top:4px;min-height:44px;background:#0b1526;color:#e8eef7;border:1px solid #60779c;border-radius:6px}'
+    + '.ldk label.ldk-tick{display:flex;gap:10px;align-items:flex-start;min-height:44px;margin-top:12px;line-height:1.45;cursor:pointer}.ldk label.ldk-tick input{flex:none;width:22px;height:22px;margin:0;padding:0;accent-color:#1f6fd1}'
+    + '.ldk .ldk-two{display:flex;gap:10px}.ldk .ldk-two label{flex:1}.ldk .ldk-two input[type=text]{text-transform:uppercase;font-family:var(--f-num,monospace);text-align:center}'
+    + '.ldk .ldk-err{color:#ff8d85;min-height:19px}.ldk .ldk-foot{display:flex;justify-content:space-between;gap:10px;margin-top:12px}.ldk .ldk-foot .link{min-height:44px}'
     + '#ldPrint{display:none}@media print{body>*{display:none!important}body{background:#fff!important;display:block!important}body>#ldPrint{display:block!important;color:#000;padding:24px;font:16px/1.5 sans-serif}#ldPrint b{font:700 22px monospace;letter-spacing:1px}}';
+  function css() { if (!document.getElementById('ldkCss')) { const s = document.createElement('style'); s.id = 'ldkCss'; s.textContent = CSS; document.head.appendChild(s); } }
 
   function paper(username, code) {
     return 'Ledger Desk recovery code\r\nSign-in name: ' + username + '\r\n\r\n' + code + '\r\n\r\n' + WARNING + '\r\nKeep this somewhere safe. Anyone who has this code and can read your e-mail could get into your books.\r\n';
   }
+  // A page shown inside some other app (not a real browser, not the Trivedi app) usually cannot save a file or print, and fails silently.
+  function insideOtherApp() {
+    const ua = navigator.userAgent || '';
+    if (root.trivediApp || /TrivediApp/.test(ua)) return false;
+    return /; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|Twitter/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+  }
+  async function status() {
+    const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-LD': '1' } });
+    if (r.status === 401) return { signedOut: true };
+    if (!r.ok) throw new Error('Could not reach the server');
+    return r.json();
+  }
 
   /* opts: { username, vault, dek, password?, post(url, body), signOut?(), replace?, cancel?() }
-     Resolves with the sentence state after the server saved the code (and erased its copy). */
+     Resolves with the sentence state once a saved recovery code exists (this one, or one saved meanwhile on another device). */
   function step(el, opts) {
     const V = root.LDVault, username = opts.username;
-    if (!document.getElementById('ldkCss')) { const s = document.createElement('style'); s.id = 'ldkCss'; s.textContent = CSS; document.head.appendChild(s); }
+    css();
     return new Promise((resolve, reject) => {
       (async () => {
+        const first = await status();
+        const printed = () => { const p = document.getElementById('ldPrint'); if (p) p.remove(); };
+        let timer = 0, over = false;
+        const stop = () => { over = true; clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); printed(); };
+        const $ = q => el.querySelector(q);
+
+        // Someone else's screen (another device or tab) got there first: this code must never be shown as if it worked.
+        function taken(st) {
+          stop();
+          el.innerHTML = `<div class="ldk" data-step="taken">
+            <h1>Recovery code already saved</h1>
+            <p class="ldk-warn" role="alert">${esc(TAKEN)}</p>
+            <p>If you wrote down, printed, copied or downloaded a code from <b>this</b> screen, throw it away: it does not work.</p>
+            <button class="btn primary ldk-go" type="button" data-k="ok">Continue</button></div>`;
+          $('[data-k="ok"]').onclick = () => resolve(st.booksPrivacy);
+        }
+        function signedOut() {
+          stop();
+          el.innerHTML = `<div class="ldk" data-step="signed-out">
+            <h1>You were signed out</h1>
+            <p>Your password was changed or this device was signed out. Nothing was changed here, and the code that was on this screen does not work: throw away any copy of it.</p>
+            <button class="btn primary ldk-go" type="button" data-k="ok">Sign in again</button></div>`;
+          $('[data-k="ok"]').onclick = () => location.reload();
+        }
+        if (first.signedOut) return signedOut();
+        if (first.ownKey && !first.renewCode && !opts.replace) return taken(first);
+
+        const seen = first.codeId || null;
         const nr = await V.newRecovery(opts.dek), code = nr.recovery, groups = code.split('-');
         const pick = () => { const a = crypto.getRandomValues(new Uint32Array(2)); const i = a[0] % 5, j = (i + 1 + a[1] % 4) % 5; return [i, j].sort(); };
         const ask = pick();
-        let kept = false;
-        const printed = () => { const p = document.getElementById('ldPrint'); if (p) p.remove(); };
-        const $ = q => el.querySelector(q);
+        let kept = false, note = '';
+        // did a code get saved since this screen opened?
+        async function check() {
+          if (over) return true;
+          if (!el.isConnected) { stop(); return true; }
+          let st; try { st = await status(); } catch (e) { return false; }   // no internet: try again later
+          if (over) return true;
+          if (st.signedOut) { signedOut(); return true; }
+          if ((st.codeId || null) === seen) return false;
+          if (st.vault && st.vault.rec && st.vault.rec.ct === nr.rec.ct) { finished(st.booksPrivacy, st.booksPrivacyUntil); return true; }   // ours: only the answer got lost
+          taken(st); return true;
+        }
+        timer = setInterval(check, 4000); window.addEventListener('focus', check); document.addEventListener('visibilitychange', check);
+
         const foot = () => `<div class="ldk-foot">${opts.cancel ? '<button class="link" type="button" data-k="cancel">Not now</button>' : opts.signOut ? '<button class="link" type="button" data-k="out">Sign out</button>' : '<span></span>'}</div>`;
         const wire = () => {
-          const c = $('[data-k="cancel"]'); if (c) c.onclick = () => { printed(); opts.cancel(); reject(new Error('cancelled')); };
-          const o = $('[data-k="out"]'); if (o) o.onclick = () => { printed(); opts.signOut(); };
+          const c = $('[data-k="cancel"]'); if (c) c.onclick = () => { stop(); opts.cancel(); reject(new Error('cancelled')); };
+          const o = $('[data-k="out"]'); if (o) o.onclick = () => { stop(); opts.signOut(); };
         };
 
         function show() {
+          const other = insideOtherApp();
+          const canSave = !other && 'download' in HTMLAnchorElement.prototype, canPrint = !other && typeof window.print === 'function', canCopy = !!(navigator.clipboard && navigator.clipboard.writeText);
+          const intro = first.renewCode ? 'Your sign-in name changed, so save a new code. Your old one keeps working until you finish.'
+            : opts.replace ? 'This is a new code. Your old one keeps working until you finish.'
+              : 'Your books are locked with your password. This code is the only other way to open them.';
           el.innerHTML = `<div class="ldk" data-step="show">
             <h1>Save your recovery code</h1>
-            <p>${opts.replace ? 'This is a new code. Your old one stops working when you finish.' : 'Your books are locked with your password. From now on this code is the only other way to open them: the website keeps no copy of your key.'}</p>
+            <p>${esc(intro)} <b>Any recovery code you saved before stops working when you finish.</b></p>
             <p class="ldk-warn">${esc(WARNING)}</p>
             <div class="ldk-code" id="ldkCode">${groups.map((g, i) => '<span>' + esc(g) + (i < 4 ? '-' : '') + '</span>').join('<wbr>')}</div>
-            <div class="ldk-row"><button class="btn" type="button" data-k="save">Download</button><button class="btn" type="button" data-k="print">Print</button><button class="btn" type="button" data-k="copy">Copy</button></div>
-            <p class="ldk-note">${kept ? 'Next you type part of it back.' : 'Download, print or copy it, and keep it somewhere safe (not only on this device).'}</p>
+            <div class="ldk-row">${canSave ? '<button class="btn" type="button" data-k="save">Download</button>' : ''}${canPrint ? '<button class="btn" type="button" data-k="print">Print</button>' : ''}${canCopy ? '<button class="btn" type="button" data-k="copy">Copy</button>' : ''}</div>
+            <p class="ldk-note" role="status">${esc(note || (other ? 'This page is open inside another app, which cannot save or print a file. Write the code on paper, or open trivedipos.com in Safari or Chrome.' : 'Write it on paper, or download, print or copy it. Keep it somewhere safe, not only on this device.'))}</p>
+            <label class="ldk-tick"><input type="checkbox" data-k="wrote"${kept ? ' checked' : ''}><span>I saved it: I wrote it down, or I checked that the saved file or printed page is really there.</span></label>
             <button class="btn primary ldk-go" type="button" data-k="next"${kept ? '' : ' disabled'}>I saved it, continue</button>
             ${foot()}</div>`;
-          const done = what => { kept = true; $('[data-k="next"]').disabled = false; $('.ldk-note').textContent = what; };
-          $('[data-k="save"]').onclick = () => {
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([paper(username, code)], { type: 'text/plain' }));
-            a.download = 'Ledger Desk recovery code - ' + username + '.txt'; document.body.appendChild(a); a.click(); a.remove();
-            done('Downloaded. Keep the file somewhere safe.');
+          const say = what => { note = what; $('.ldk-note').textContent = what; };
+          $('[data-k="wrote"]').onchange = e => { kept = e.target.checked; $('[data-k="next"]').disabled = !kept; };
+          if (canSave) $('[data-k="save"]').onclick = () => {
+            try {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([paper(username, code)], { type: 'text/plain' }));
+              a.download = 'Ledger Desk recovery code - ' + username + '.txt'; document.body.appendChild(a); a.click(); a.remove();
+              say('If a file was saved, you will find it in Downloads. Check it is there, then tick the box.');
+            } catch (e) { say('This device could not save a file. Write the code on paper.'); }
           };
-          $('[data-k="print"]').onclick = () => {
+          if (canPrint) $('[data-k="print"]').onclick = () => {
             printed();
             const p = document.createElement('div'); p.id = 'ldPrint';
             p.innerHTML = `<h2>Ledger Desk recovery code</h2><p>Sign-in name: ${esc(username)}</p><p><b>${esc(code)}</b></p><p>${esc(WARNING)}</p>`;
-            document.body.appendChild(p); done('Keep the printed page somewhere safe.'); window.print();
+            document.body.appendChild(p); say('If the page printed, keep it with your important papers, then tick the box. If nothing happened, write the code down.');
+            try { window.print(); } catch (e) { say('This device could not print. Write the code on paper.'); }
           };
-          $('[data-k="copy"]').onclick = async () => {
-            try { await navigator.clipboard.writeText(code); done('Copied. Paste it somewhere safe now.'); }
-            catch (e) { $('.ldk-note').textContent = 'Could not copy here. Use Download or Print, or write it down and then use Download.'; }
+          if (canCopy) $('[data-k="copy"]').onclick = async () => {
+            try { await navigator.clipboard.writeText(code); say('Copied. Paste it somewhere safe now, then tick the box.'); }
+            catch (e) { say('Could not copy here. Write the code on paper.'); }
           };
-          $('[data-k="next"]').onclick = confirm;
-          wire();
+          $('[data-k="next"]').onclick = () => { if (kept) confirm(); };
+          wire(); check();
         }
 
         function confirm() {
@@ -92,7 +167,7 @@
             <button class="btn primary ldk-go" type="button" data-k="finish">Check and finish</button>
             <div class="ldk-foot"><button class="link" type="button" data-k="back">Show the code again</button></div>
             ${foot()}</div>`;
-          const err = m => { $('.ldk-err').textContent = m; const b = $('[data-k="finish"]'); b.disabled = false; b.textContent = 'Check and finish'; };
+          const err = m => { if (!$('.ldk-err')) return; $('.ldk-err').textContent = m; const b = $('[data-k="finish"]'); b.disabled = false; b.textContent = 'Check and finish'; };
           $('[data-k="back"]').onclick = show;
           const finish = async () => {
             const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -105,10 +180,13 @@
               const want = await raw(opts.dek);
               let a; try { a = await raw(await V.unlockWithPassword(opts.vault, pw)); } catch (e) { return err('That password doesn\'t open your books.'); }
               if (a !== want || await raw(await V.unlockWithRecovery({ rec: nr.rec }, code)) !== want) return err('The check failed. Nothing was changed. Reload the page and try again.');
-              const r = await opts.post('/api/me/own-key', { auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, code), vaultRec: nr.rec });
+              const r = await opts.post('/api/me/own-key', { auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, code), vaultRec: nr.rec, name: username, seen, replace: !!opts.replace });
               if (!r.erased) return err('The website could not finish. Nothing was changed. Try again.');
-              finished(r.privacy);
-            } catch (e) { err(e.message); }
+              finished(r.privacy, r.until);
+            } catch (e) {
+              if (await check()) return;
+              err(e instanceof TypeError ? 'No internet. Keep this code, then press the button again.' : e.message);
+            }
           };
           $('[data-k="finish"]').onclick = finish;
           el.querySelectorAll('input').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); finish(); } }; });
@@ -116,11 +194,13 @@
           wire();
         }
 
-        function finished(state) {
+        function finished(state, until) {
+          stop();
           el.innerHTML = `<div class="ldk" data-step="done">
             <h1>Your recovery code is saved</h1>
-            <p>The website holds no copy of your key.</p>
-            <p>${esc(sentence(state))}</p>
+            ${state === 'only-you' || state === 'shared' ? '<p>The website holds no copy of your key.</p>' : ''}
+            <p>${esc(sentence(state, until))}</p>
+            ${more(state) ? '<p class="muted">' + esc(more(state)) + '</p>' : ''}
             <p class="ldk-warn">${esc(WARNING)}</p>
             <button class="btn primary ldk-go" type="button" data-k="ok">Continue</button></div>`;
           $('[data-k="ok"]').onclick = () => resolve(state);
@@ -130,5 +210,5 @@
       })().catch(reject);
     });
   }
-  root.LDKeys = { step, sentence, WARNING };
+  root.LDKeys = { step, sentence, more, about, css, WARNING, TAKEN };
 })(window);

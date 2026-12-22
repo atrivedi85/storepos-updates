@@ -31,8 +31,9 @@
 
   // A new browser tab has no key yet: ask for the password to unlock.
   function askToUnlock(me) {
+    window.LDKeys.css();
     return new Promise(resolve => {
-      main.innerHTML = `<div class="panel" style="max-width:420px;margin:40px auto"><h2>🔒 Unlock your books</h2>
+      main.innerHTML = `<div class="ldk" style="max-width:420px;margin:40px auto"><h2>🔒 Unlock your books</h2>
         <p class="muted small" style="margin-top:0">Your books are locked. Type your password to unlock them in this browser window.</p>
         <form id="ulF"><label class="field">Password<input type="password" id="ulPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
         <p class="small" id="ulErr" style="color:var(--neg);min-height:18px"></p>
@@ -42,7 +43,7 @@
       document.getElementById('ulF').onsubmit = async e => {
         e.preventDefault();
         const b = document.getElementById('ulGo'); b.disabled = true; b.textContent = 'Unlocking…';
-        try { const dek = await V.unlockWithPassword(me.vault, document.getElementById('ulPw').value); await V.keepKey(me.username, dek); resolve(dek); }
+        try { const pw = document.getElementById('ulPw').value, dek = await V.unlockWithPassword(me.vault, pw); await V.keepKey(me.username, dek); await V.upgradeWrap(post, me.username, pw, me.vault, dek); resolve(dek); }
         catch (x) { document.getElementById('ulErr').textContent = 'That password doesn\'t unlock these books.'; b.disabled = false; b.textContent = 'Unlock'; }
       };
     });
@@ -50,8 +51,9 @@
 
   // The site owner reset this person's two-step sign-in: the books stay locked until they confirm with their password.
   function askToConfirm(me) {
+    window.LDKeys.css();
     return new Promise(resolve => {
-      main.innerHTML = `<div class="panel" style="max-width:420px;margin:40px auto"><h2>Confirm it's you</h2>
+      main.innerHTML = `<div class="ldk" style="max-width:420px;margin:40px auto"><h2>Confirm it's you</h2>
         <p class="muted small" style="margin-top:0">The site owner reset your two-step sign-in. Your books stay locked until you type your password. If you did not ask for this reset, change your password at <a href="/account">My account</a> after you continue.</p>
         <form id="cfF"><label class="field">Password<input type="password" id="cfPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
         <p class="small" id="cfErr" style="color:var(--neg);min-height:18px"></p>
@@ -63,7 +65,7 @@
         const b = document.getElementById('cfGo'), pw = document.getElementById('cfPw').value; b.disabled = true; b.textContent = 'Checking…';
         try {
           await post('/api/me/confirm', { auth: await V.authFor(me.username, pw) });
-          const dek = await V.unlockWithPassword(me.vault, pw); await V.keepKey(me.username, dek); resolve(dek);
+          const dek = await V.unlockWithPassword(me.vault, pw); await V.keepKey(me.username, dek); await V.upgradeWrap(post, me.username, pw, me.vault, dek); resolve(dek);
         } catch (x) { document.getElementById('cfErr').textContent = x.status ? x.message : 'That password doesn\'t unlock these books.'; b.disabled = false; b.textContent = 'Open my books'; }
       };
     });
@@ -81,7 +83,7 @@
     if (!dek) dek = await askToUnlock(me);
     // The website keeps no copy of the books key: before the books open, this person saves a recovery code (once).
     if (me.needsCode) {
-      main.innerHTML = '<div class="panel" style="max-width:440px;margin:24px auto"><div id="ldkHere"></div></div>';
+      main.innerHTML = '<div style="max-width:440px;margin:24px auto"><div id="ldkHere"></div></div>';
       try { await window.LDKeys.step(document.getElementById('ldkHere'), { username: me.username, vault: me.vault, dek, post, signOut: async () => { try { await post('/api/logout', {}); } catch (e) {} V.forgetKeys(); location.href = '/signin?next=%2Fbooks%2F'; } }); }
       catch (e) { fail('Could not save your recovery code: ' + esc(e.message) + ' Reload this page to try again.'); return; }
       try { me = await api('/api/me'); } catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Reload this page.'); return; }
@@ -192,9 +194,10 @@
     async function lookup(username) { return api('/api/users/lookup?username=' + enc(username)); }
     const share = {
       list: file => api('/api/share/list?file=' + enc(file)),
-      add: async (file, username, role) => {
+      // approve: the owner said yes to giving access back to someone who started over (the server refuses without it)
+      add: async (file, username, role, approve) => {
         const u = await lookup(username);
-        await post('/api/share/add', { file, username: u.username, role, key: await V.lockCompanyKeyFor(u.pub, cks[file]) });
+        await post('/api/share/add', { file, username: u.username, role, key: await V.lockCompanyKeyFor(u.pub, cks[file]), approve: !!approve });
         const it = co.list.find(x => x.file === file); if (it) it.shared = (it.shared || 0) + 1;
         return u;
       },
@@ -207,12 +210,14 @@
         const b = await api('/api/books?file=' + enc(file));
         const plain = await V.openBooks(cks[file], b.text), ck = await V.newCompanyKey();
         const keys = { [me.username]: await V.lockCompanyKeyFor(me.pub, ck) };
-        for (const m of rest) { try { keys[m.username] = await V.lockCompanyKeyFor((await lookup(m.username)).pub, ck); } catch (e) {} }
+        for (const m of rest) { if (m.again) continue; try { keys[m.username] = await V.lockCompanyKeyFor((await lookup(m.username)).pub, ck); } catch (e) {} }
         const r = await post('/api/share/rekey', { file, if: b.version, env: await V.sealBooks(ck, plain), keys });
         cks[file] = ck; if (file === cur) version = r.version;
         const it = co.list.find(x => x.file === file); if (it) it.shared = rest.length;
       },
       leave: async file => { await flushed(); await post('/api/share/leave', { file }); },
+      // People who started over after losing their recovery code: only the owner's yes gives them the company key again
+      approvals: async () => { try { return ((await api('/api/share/pending')).approvals || []).filter(x => cks[x.file]); } catch (e) { return []; } },
       // Finish shares for people I invited who have now signed up (my browser hands them the company key)
       finishPending: async () => {
         let n = 0;

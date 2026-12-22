@@ -19,6 +19,7 @@ const AI_ALL = ['aimedia', 'aicode', 'aidesk'];   // Dec 19 2026 (owner): ONE Tr
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
 export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
+import { keepCodeOnRename } from './own-key.js';
 import { note, tell, siteDate, emailFor, dropResetLinks, IF_NOT_YOU } from './privacy.js';
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
@@ -266,7 +267,8 @@ export async function acctUser(L, req, p, me, H) {
     if (from.includes('@')) return H.json(400, { error: 'You already sign in with your email.' });
     if (!H.validEmail(email) || email.length > 100) return H.json(400, { error: 'Type your full email address.' });
     if (!L.checkPw(me, b.auth)) return H.json(400, { error: 'Your password is not right.' });
-    if (H.pwProblem(b.newAuth) || H.pwProblem(b.recAuth) || !H.validWrap(b.vaultRec)) return H.json(400, { error: 'Bad key data. Reload the page and try again.' });
+    if (b.recAuth || b.vaultRec) return H.json(410, { error: 'Reload this page, then try again.' });   // an old page would show a new code that is not saved
+    if (H.pwProblem(b.newAuth)) return H.json(400, { error: 'Bad key data. Reload the page and try again.' });
     if (L.findUser(email) || L.emailTaken(email, from)) return H.json(409, { error: 'Another account already uses this email.' });
     if (email !== String(me.email || '').toLowerCase()) {   // not the email on file: needs the emailed code
       const c = (L.renameCodes || {})[from];
@@ -275,8 +277,7 @@ export async function acctUser(L, req, p, me, H) {
       delete L.renameCodes[from];
     }
     const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
-    L.setPw(u, b.newAuth); L.setRec(u, b.recAuth); u.vault = { pw: u.vault.pw, rec: H.cleanWrap(b.vaultRec) };
-    delete u.noCopy;   // the recovery code goes with the sign-in name and this new one has not been seen: the save-your-code step comes again (keys.js)
+    L.setPw(u, b.newAuth); keepCodeOnRename(u, from);   // the saved recovery code keeps working until the new one is typed back (own-key.js)
     L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
     renameEverywhere(L, from, email);
     L.log(from, 'now signs in as', email);

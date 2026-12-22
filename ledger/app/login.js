@@ -22,11 +22,13 @@
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
     .then(async r => { let d = {}; try { d = await r.json(); } catch (e) {} if (!r.ok) throw new Error(d.error || 'Could not reach the server'); return d; });
   // "Email or user name": the sign-in value is made with the user name, so an email is first turned into it
-  const resolveName = async id => { const t = String(id || '').trim().toLowerCase(); if (!t) return t; try { return (await post('/api/login/resolve', { id: t })).username || t; } catch (e) { return t; } };
+  // recName: after a sign-in name change the saved recovery code is still checked with the name it was made with
+  const resolveFull = async id => { const t = String(id || '').trim().toLowerCase(); if (!t) return { username: t }; try { const r = await post('/api/login/resolve', { id: t }); return { username: r.username || t, recName: r.recName }; } catch (e) { return { username: t }; } };
+  const resolveName = async id => (await resolveFull(id)).username;
   function newPassword(btn, sub) {
     $('title').textContent = 'Trivedi account'; $('toApp').hidden = true;
     $('pw2Row').hidden = false; $('tip').hidden = true; $('lockNote').hidden = false; $('go').textContent = btn; $('pw').autocomplete = 'new-password'; $('sub').textContent = sub;
-    $('pw').parentElement.firstChild.textContent = 'Password (at least 10 characters)';
+    $('pw').parentElement.firstChild.textContent = 'Password (at least 10 characters; a few unrelated words is best)';
     $('user').placeholder = 'letters or numbers, e.g. raj'; $('user').parentElement.firstChild.textContent = 'User name';
   }
   if (!window.crypto || !crypto.subtle || !window.CompressionStream) {
@@ -67,7 +69,7 @@
       <p class="muted small" style="margin:6px 0 0">One account for the Trivedi POS apps. After you confirm your email, the owner approves your account and turns on the apps you need.</p>
       <label class="field">Your name<input type="text" id="sName" autocomplete="name" maxlength="80"></label>
       <label class="field">Email (this is your sign-in name)<input type="email" id="sEmail" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100"></label>
-      <label class="field">Password (at least 10 characters)<input type="password" id="sPw" autocomplete="new-password"></label>
+      <label class="field">Password (at least 10 characters; a few unrelated words is best)<input type="password" id="sPw" autocomplete="new-password"></label>
       <label class="field">Type the password again<input type="password" id="sPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Create my account</button>
@@ -86,7 +88,7 @@
       if (name.length < 2) return err('Type your name.');
       if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) return err('Type your full email address.');
       if (pw !== $('sPw2').value) return err('The two passwords are not the same.');
-      const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      const bad = V.newPasswordProblem(pw, email); if (bad) return err(bad);
       $('go').disabled = true; $('go').textContent = 'Making your account…';
       try {
         const nv = await V.newVault(pw);
@@ -131,7 +133,7 @@
     $('f').innerHTML = HEAD(info.username) + `
       <h1 style="font-size:19px">Choose a new password</h1>
       <p class="muted small" style="margin:6px 0 0">Hi ${esc(info.name)}. ${info.dek ? 'Your books stay as they are.' : info.needsRecoveryCode ? 'Your books stay locked until you type your recovery code, which comes next. Have it ready.' : ''}</p>
-      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <label class="field">New password (at least 10 characters; a few unrelated words is best)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>`;
@@ -139,7 +141,7 @@
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
       const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.');
-      const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      const bad = V.newPasswordProblem(pw, info.username); if (bad) return err(bad);
       $('go').disabled = true; $('go').textContent = 'Saving…';
       try {
         const username = info.username, auth = await V.authFor(username, pw);
@@ -200,15 +202,15 @@
     mode = 'recover';
     $('f').innerHTML = `${HEAD(username)}
       <h1 style="font-size:19px">Choose a new password</h1>
-      <p class="muted small" style="margin:6px 0 0">Your password was reset. The temporary password worked. Now choose your own password; you will use it from now on.</p>
-      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <p class="muted small" style="margin:6px 0 0">Your password was reset. Now choose your own password; you will use it from now on.</p>
+      <label class="field">New password (at least 10 characters; a few unrelated words is best)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>`;
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
-      const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.'); const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      const pw = $('rPw').value; if (pw !== $('rPw2').value) return err('The two passwords are not the same.'); const bad = V.newPasswordProblem(pw, username); if (bad) return err(bad);
       $('go').disabled = true; $('go').textContent = 'Saving…';
       try {
         if (keyCopy) {   // same books key, locked again with the new password
@@ -231,14 +233,14 @@
       <h1 style="font-size:19px">Unlock your books</h1>
       <p class="muted small" style="margin:6px 0 0">Your password was reset. Your books are still locked: only your recovery code opens them.${linked ? '' : ' Then choose a new password.'}</p>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
-      <div id="rPws"${linked ? ' hidden' : ''}><label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <div id="rPws"${linked ? ' hidden' : ''}><label class="field">New password (at least 10 characters; a few unrelated words is best)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label></div>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">${linked ? 'Unlock my books' : 'Unlock and save new password'}</button>
       <p class="tip"><button class="link" type="button" id="lost">I lost my recovery code</button></p>`;
     if (linked) { $('rPw').value = linked; $('rPw2').value = linked; }
     const label = $('go').textContent, err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = label; };
-    const pwOk = () => { const p = $('rPw').value; if (p !== $('rPw2').value) { err('The two passwords are not the same.'); return null; } const bad = V.passwordProblem(p); if (bad) { err(bad); return null; } return p; };
+    const pwOk = () => { const p = $('rPw').value; if (p !== $('rPw2').value) { err('The two passwords are not the same.'); return null; } const bad = V.newPasswordProblem(p, username); if (bad) { err(bad); return null; } return p; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
       const pw = pwOk(); if (!pw) return;
@@ -252,18 +254,36 @@
     $('lost').onclick = async () => {
       $('err').textContent = '';
       const pw = pwOk(); if (!pw) { if (!$('rPw').value) err('First type a new password above, then click "I lost my recovery code" again.'); return; }
-      if (!confirm('Without the recovery code, your old books stay locked. Nobody can open them, not even us. They are not deleted. Your account works again and you start with empty books. Continue?')) return;
+      showLost(username, tempAuth, vault, pw);
+    };
+    $('rCode').focus();
+  }
+
+  // ----- "I lost my recovery code": stop and make sure, because it gives empty books -----
+  function showLost(username, tempAuth, vault, pw) {
+    $('f').onsubmit = e => e.preventDefault();
+    $('f').innerHTML = `${HEAD(username)}<h1 style="font-size:19px">Stop. Is your code really gone?</h1>
+      <p class="muted small" style="margin:6px 0 0">Check your papers, your Downloads folder and your notes first. If you might still find it, go back: your books wait for you.</p>
+      <p class="muted small" style="margin:10px 0 0">If you go on, you start with <b>empty books</b>. Your old books stay on the website, locked. You can bring them back later (Ledger Desk, Company &amp; Backup) only with the old recovery code or your old password.</p>
+      <label class="field">To go on, type the word EMPTY<input type="text" id="lostWord" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <p class="err" id="err" role="alert"></p>
+      <button class="btn primary" type="button" id="lostBack">Go back, I will look for it</button>
+      <button class="btn" type="button" id="lostYes">Start with empty books</button>`;
+    $('lostBack').onclick = () => showRecover(username, tempAuth, vault);
+    $('lostYes').onclick = async () => {
+      if ($('lostWord').value.trim().toUpperCase() !== 'EMPTY') { $('err').textContent = 'Type the word EMPTY to go on.'; return; }
+      $('lostYes').disabled = true;
       try {
         const nv = await V.newVault(pw);
         await post('/api/vault/restart', { old: tempAuth, auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nv.recovery), vault: nv.vault });
         await V.keepKey(username, nv.dek);
         $('f').innerHTML = `${HEAD(username)}<h1 style="font-size:19px">Your old books are locked away</h1>
-          <p class="muted small" style="margin:6px 0 0">They stay on the website, locked. They were not deleted, and nobody can open them without the old recovery code. You start with empty books, with a new key.</p>
+          <p class="muted small" style="margin:6px 0 0">They were not deleted. You start with empty books, with a new key. If you find your old recovery code, open them again in Ledger Desk, Company &amp; Backup.</p>
           <button class="btn primary" type="button" id="lostGo">Continue</button>`;
         $('lostGo').onclick = () => saveCode(username, pw, nv.vault, nv.dek);
-      } catch (x) { err(x.message); }
+      } catch (x) { $('err').textContent = x.message; $('lostYes').disabled = false; }
     };
-    $('rCode').focus();
+    $('lostWord').focus();
   }
 
   // ----- save a recovery code (keys.js): the website keeps no copy of the books key -----
@@ -283,7 +303,7 @@
       <p class="muted small" style="margin:6px 0 0">Type the recovery code you saved when you made your account, then choose a new password. Your books stay exactly as they are.</p>
       <label class="field">Email or user name<input type="text" id="fUser" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(typed)}"></label>
       <label class="field">Recovery code<input type="text" id="rCode" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:var(--f-num)"></label>
-      <label class="field">New password (at least 10 characters)<input type="password" id="rPw" autocomplete="new-password"></label>
+      <label class="field">New password (at least 10 characters; a few unrelated words is best)<input type="password" id="rPw" autocomplete="new-password"></label>
       <label class="field">New password again<input type="password" id="rPw2" autocomplete="new-password"></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn primary" id="go" type="submit">Save new password</button>
@@ -291,12 +311,12 @@
     const err = m => { $('err').textContent = m; $('go').disabled = false; $('go').textContent = 'Save new password'; };
     $('f').onsubmit = async e => {
       e.preventDefault(); $('err').textContent = '';
-      const username = await resolveName($('fUser').value), pw = $('rPw').value;
+      const { username, recName } = await resolveFull($('fUser').value), pw = $('rPw').value;
       if (pw !== $('rPw2').value) return err('The two passwords are not the same.');
-      const bad = V.passwordProblem(pw); if (bad) return err(bad);
+      const bad = V.newPasswordProblem(pw, username); if (bad) return err(bad);
       $('go').disabled = true; $('go').textContent = 'Checking…';
       try {
-        const recAuth = await V.recAuthFor(username, $('rCode').value);
+        const recAuth = await V.recAuthFor(recName || username, $('rCode').value);
         const r = await post('/api/recover/check', { username, recAuth });
         const dek = await V.unlockWithRecovery({ rec: r.rec }, $('rCode').value);
         await post('/api/recover', { username, recAuth, auth: await V.authFor(username, pw), vaultPw: await V.passwordWrap(dek, pw) });
@@ -317,6 +337,7 @@
     }
     let dek; try { dek = await V.unlockWithPassword(r.vault, pw); } catch (x) { throw new Error('Your books could not be unlocked with this password.'); }
     await V.keepKey(username, dek);
+    if (!SERVERPC && V.upgradeWrap) await V.upgradeWrap(post, username, pw, r.vault, dek);   // an older, weaker password lock is remade (vault.js)
     if (r.needsCode && !SERVERPC) return saveCode(username, pw, r.vault, dek);
     location.href = NEXT;
   }
@@ -363,7 +384,7 @@
       const username = mode === 'login' ? await resolveName($('user').value) : $('user').value.trim().toLowerCase(), pw = $('pw').value;
       if (mode !== 'login') {
         if (pw !== $('pw2').value) throw new Error('The two passwords are not the same.');
-        const bad = V.passwordProblem(pw); if (bad) throw new Error(bad);
+        const bad = V.newPasswordProblem(pw, username); if (bad) throw new Error(bad);
         $('go').textContent = 'Making your key…';
         const nv = await V.newVault(pw), auth = await V.authFor(username, pw), recAuth = await V.recAuthFor(username, nv.recovery);
         if (mode === 'setup') await post('/api/setup', { setupCode: $('setupCode').value, name: $('name').value, username, auth, recAuth, vault: nv.vault });

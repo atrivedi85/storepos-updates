@@ -72,3 +72,18 @@ Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in 
   Days are Indian days (`dayIST`). LR numbers run per branch (`JND-1`), LS per branch (`LS-JND-1`), bills per company (`INV-1`).
 - **Screens:** `site/flyfast/` (`app.js`, one page, `#/screen`). Prints LR (2 copies), loading sheet, bill, cash book, reports. Keys: F7-F10 booking types, F2 find LR, Alt+S save.
 - **Test:** `test/flyfast.test.mjs`. **Still to build (v2):** vehicle and truck-owner masters, crossing agents, DDM, branch fund transfer, LR credit, rate master, expense heads master, manual LR, e-way bill.
+
+## Recovery code step: the off switch (Ledger Desk, Dec 2026)
+
+The website keeps no copy of anyone's books key (`src/own-key.js`). People who have books are asked once to save a recovery code.
+`BOOKS_CODE_STEP` in `wrangler.toml` (`[vars]`) controls the asking. It is `"on"`; no value also means on.
+
+To stop asking (for example if the step goes wrong for people): change it to `"off"` and push to `main` (the publish takes about a minute).
+With it off:
+- nobody who has not saved a code is asked for one; they sign in as they did before;
+- codes already saved keep working, and their copies stay erased;
+- no copy of anybody's key is taken back, ever (`/api/me/escrow` answers 410 whatever this says);
+- people with no old copy and no saved code (new accounts) cannot get their books back after a forgotten password, so do not leave it off.
+
+**Never `git revert` the recovery-code change on the live website** (the old server code takes key copies again).
+See `docs/privacy-keys-go-live.md`.

@@ -10,8 +10,8 @@
 <link rel="icon" href="/icon.png">
 <style>
   /* The Trivedi account's own colours (the website's blue and navy), not Ledger Desk's green. :root:root beats style.css. */
-  :root:root { --accent: #1f6fd1; --accent-ink: #ffffff; --accent-soft: #e3eefc; --link: #1a5fb8; --side: #0b1526; --bg: #f3f6fb; --panel: #ffffff; --panel-2: #eef2f8; --line: #d7deea; --ink: #0f1b2d; --muted: #51607a; }
-  @media (prefers-color-scheme: dark) { :root:root { --accent-soft: #17304f; --link: #7db4ff; --side: #0b1526; --bg: #0b1526; --panel: #132033; --panel-2: #1a2a42; --line: #2b3d59; --ink: #e8eef7; --muted: #9fb0c7; } }
+  /* Always dark (owner: everything dark). */
+  :root:root { color-scheme: dark; --accent: #1f6fd1; --accent-ink: #ffffff; --accent-soft: #17304f; --link: #7db4ff; --side: #0b1526; --bg: #0b1526; --panel: #132033; --panel-2: #1a2a42; --line: #2b3d59; --ink: #e8eef7; --muted: #9fb0c7; --neg: #ff8d85; }
   .card .link, .card a:not(.btn) { color: var(--link); }
   .tv-mark { flex: none; display: block; }
   .card .brand { align-items: center; gap: 12px; }
@@ -24,9 +24,10 @@
   .brand { padding: 0; margin-bottom: 20px; }
   .brand-name { color: var(--ink); }
   .card .field { margin-top: 12px; }
+  .card input { background: var(--bg); color: var(--ink); border: 1px solid #60779c; border-radius: 6px; }
+  .card .btn:not(.primary) { background: var(--panel-2); color: var(--ink); border: 1px solid #60779c; }
   .card input { width: 100%; font-size: 15px; padding: 9px 10px; }
   .card input.check { width: 16px; height: 16px; flex: none; padding: 0; }
-  input[type=password] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .tip .link { font-size: 12px; }
   .card .btn { width: 100%; margin-top: 18px; padding: 10px; font-size: 15px; }
   .err { color: var(--neg); min-height: 20px; margin: 12px 0 0; font-size: 13px; }
@@ -63,8 +64,8 @@
   <p class="tip" id="tip"><button class="link" type="button" id="forgot">Forgot your password?</button> We'll email you a link.<br>New here? <button class="link" type="button" id="signup">Create an account</button></p>
   <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files and no copy of your key. You save a recovery code, so keep it safe.</p>
 </form>
-<script src="/books/vault.js"></script>
-<script src="/books/keys.js?v=20261222a"></script>
-<script src="/books/login.js?v=20261222k"></script>
+<script src="/books/vault.js?v=20261222r"></script>
+<script src="/books/keys.js?v=20261222r"></script>
+<script src="/books/login.js?v=20261222r"></script>
 </body>
 </html>

@@ -49,7 +49,8 @@ async function makeUser(username, extra, books) {
 // what keys.js sends after the code was typed back
 async function saveCode(username, nv, cookie, pw = PW) {
   const nr = await V.newRecovery(nv.dek);
-  const r = await post('/api/me/own-key', { auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nr.recovery), vaultRec: nr.rec }, cookie);
+  const seen = (await get('/api/me', cookie)).data.codeId;   // the state the page saw, as keys.js sends it
+  const r = await post('/api/me/own-key', { auth: await V.authFor(username, pw), recAuth: await V.recAuthFor(username, nr.recovery), vaultRec: nr.rec, name: username, seen }, cookie);
   return { ...r, code: nr.recovery };
 }
 const openCompany = async (dek, username, file) => {
@@ -98,7 +99,7 @@ test('nothing is erased without the password and good data', async () => {
 });
 
 test('after saving a code: that copy is gone, others are untouched, and the database-only read gets nothing of theirs', async () => {
-  const r = await saveCode('amy@example.com', amy, amy.cookie); assert.equal(r.status, 200, r.data.error); assert.equal(r.data.erased, true); assert.equal(r.data.privacy, 'only-you');
+  const r = await saveCode('amy@example.com', amy, amy.cookie); assert.equal(r.status, 200, r.data.error); assert.equal(r.data.erased, true); assert.equal(r.data.privacy, 'had-copy', 'a copy existed, so it does not claim only you'); assert.ok(r.data.until);
   amy.code = r.code;
   assert.ok(!('escrow' in JSON.parse(rowOf('amy@example.com'))));
   const got = await databaseOnly();
@@ -189,8 +190,8 @@ test('shared company: opens for the invited person, and the sentence is honest u
   const keys = JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', bob.file).keys);
   assert.equal(await V.openBooks(await V.unlockCompanyKey(await V.openPrivate(catDek, cat.priv), keys.members['cat@example.com'].key), L.getBlob('books:' + bob.file)), bob.json);
   assert.equal((await get('/api/me', cat.cookie)).data.booksPrivacy, 'copy');
-  assert.equal((await saveCode('cat@example.com', cat, cat.cookie)).data.privacy, 'shared');
-  assert.equal((await get('/api/me', bob.cookie)).data.booksPrivacy, 'shared');
+  assert.equal((await saveCode('cat@example.com', cat, cat.cookie)).data.privacy, 'had-copy');
+  assert.equal((await get('/api/me', bob.cookie)).data.booksPrivacy, 'had-copy');
   const list = (await get('/api/companies', cat.cookie)).data.list, co = list.find(x => x.file === bob.file);
   assert.equal(await V.openBooks(await V.unlockCompanyKey(await V.openPrivate(cat.dek, cat.priv), co.key), L.getBlob('books:' + bob.file)), bob.json);
   assert.ok(!(await databaseOnly())['cat@example.com']);
@@ -202,7 +203,18 @@ test('invited person who starts over waits for the owner to hand the key over ag
   assert.equal((await post('/api/vault/restart', { old: await V.authFor('cat@example.com', PW), auth: await V.authFor('cat@example.com', NEW), recAuth: await V.recAuthFor('cat@example.com', nv.recovery), vault: nv.vault }, cat.cookie)).status, 200);
   assert.equal(JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', bob.file).keys).members['cat@example.com'].key, null);
   const pk = await V.newPersonKeys(nv.dek); assert.equal((await post('/api/me/keys', pk, cat.cookie)).status, 200);
-  assert.deepEqual((await get('/api/share/pending', bob.cookie)).data.pending.map(p => p.username), ['cat@example.com']);
+  // Dec 22 2026: nothing is handed over by itself any more; the company's owner is asked first
+  const wait = (await get('/api/share/pending', bob.cookie)).data;
+  assert.deepEqual(wait.pending, []); assert.deepEqual(wait.approvals.map(p => p.username), ['cat@example.com']);
+  const key = await V.lockCompanyKeyFor(pk.pub, bob.ck), add = { file: bob.file, username: 'cat@example.com', role: 'edit', key };
+  const no = await post('/api/share/add', add, bob.cookie); assert.equal(no.status, 409, 'an old page adding it by itself is refused'); assert.match(no.data.error, /started over/);
+  // a re-key (made when somebody else is removed) does not slip it to them either
+  const k0 = JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', bob.file).keys), v = (await get('/api/books/version?file=' + bob.file, bob.cookie)).data.version;
+  assert.equal((await post('/api/share/rekey', { file: bob.file, if: v, env: await V.sealBooks(bob.ck, bob.json), keys: { 'bob@example.com': k0.members['bob@example.com'].key, 'cat@example.com': key } }, bob.cookie)).status, 200);
+  const k1 = JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', bob.file).keys).members['cat@example.com'];
+  assert.equal(k1.key, null); assert.ok(k1.again, 'still waiting');
+  assert.equal((await post('/api/share/add', { ...add, approve: true }, bob.cookie)).status, 200);
+  assert.equal(JSON.parse(L.one('SELECT keys FROM companies WHERE file=?', bob.file).keys).members['cat@example.com'].key, key);
 });
 
 test('the owner follows the same rule; with everyone done no key can be read from the database', async () => {

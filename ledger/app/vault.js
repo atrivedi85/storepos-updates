@@ -5,7 +5,10 @@
 (function (root) {
   'use strict';
   const subtle = crypto.subtle, te = new TextEncoder(), td = new TextDecoder();
-  const PW_ITER = 600000, REC_ITER = 200000, AUTH_ITER = 200000;
+  // PW_ITER: the lock made from the password (600,000 until Dec 22 2026; an older lock is remade at the next sign-in). The browser has no
+  // memory-hard method built in, so this is more rounds only; past about 1.5 million the sign-in value the server keeps would be the cheaper
+  // thing to guess. A good password matters far more (newPasswordProblem).
+  const PW_ITER = 1500000, REC_ITER = 200000, AUTH_ITER = 200000;
   const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const rand = n => crypto.getRandomValues(new Uint8Array(n));
@@ -86,6 +89,43 @@
   const newCompanyFile = () => 'c-' + Array.from(rand(8), b => b.toString(16).padStart(2, '0')).join('') + '.json';
   const passwordProblem = pw => (String(pw || '').length < 10 ? 'Use at least 10 characters for the password.' : '');
 
+  // For CHOOSING a password (never for checking an old one): no rules about capitals or symbols, only "would a guessing program try this early".
+  const COMMON = ('password passw0rd qwerty qwertyuiop qwertyui asdfghjkl asdfghjk zxcvbnm letmein welcome monkey dragon sunshine princess football baseball basketball '
+    + 'superman batman iloveyou trustno1 whatever starwars computer internet michael jennifer jessica ashley charlie jordan hunter shadow master killer '
+    + 'freedom summer winter spring autumn flower hello helloworld access secret admin administrator login changeme default temp test testing abc abcd abcdef abcdefg '
+    + 'qazwsx 1q2w3e4r 1q2w3e4r5t 1qaz2wsx zaq12wsx q1w2e3r4t5 mypassword myspace pokemon chocolate cheese cookie pepper ginger maggie buster daniel andrew '
+    + 'thomas robert george hockey soccer mustang corvette harley ranger yankees liverpool chelsea arsenal jesus christ blessed family forever lovely loveme '
+    + 'angel angels happy business company money office store hotel motel ledger trivedi ledgerdesk accounting bookkeeping india america evansville indiana '
+    + 'ganesh krishna shiva patel shah omsairam jaishreeram iloveyou1 loveyou welcome1 password1').split(' ');
+  const HINT = ' Three or four unrelated words make a strong password you can remember.';
+  function newPasswordProblem(pw, who) {
+    const short = passwordProblem(pw); if (short) return short;
+    const s = String(pw).toLowerCase().replace(/\s+/g, '');
+    const leet = t => t.replace(/@/g, 'a').replace(/\$/g, 's').replace(/0/g, 'o').replace(/3/g, 'e');
+    const core = t => t.replace(/^[^a-z]+|[^a-z]+$/g, '');   // "sunshine2024!" -> "sunshine"
+    const common = w => w && COMMON.some(c => c === w);
+    const twice = w => { for (let i = 3; i <= w.length - 3; i++) if (common(w.slice(0, i)) && common(w.slice(i))) return true; return false; };
+    const run = 'abcdefghijklmnopqrstuvwxyz0123456789012345678909876543210zyxwvutsrqponmlkjihgfedcba qwertyuiop asdfghjkl zxcvbnm poiuytrewq';
+    const bad = m => m + HINT;
+    if (common(s) || common(leet(s)) || common(core(s)) || common(leet(core(s))) || common(s.replace(/[^a-z]/g, '')) || twice(core(s)) || twice(leet(core(s)))) return bad('That password is one of the first a guesser would try.');
+    if (/^(.{1,4})\1+.{0,2}$/.test(s) || /^(.+)\1+$/.test(s)) return bad('That password just repeats itself.');
+    if (run.includes(s) || run.includes(core(s) || '~') && core(s).length >= 6 && s.length - core(s).length <= 6) return bad('That password is a simple run of keys.');
+    if (/^[\d\W_]+$/.test(s) && s.length < 16) return bad('Numbers alone (a phone number, a date) are quick to guess.');
+    const name = String(who || '').toLowerCase().split('@')[0].replace(/[^a-z0-9]/g, '');
+    if (name.length >= 4 && s.replace(/[^a-z0-9]/g, '').replace(name, '').replace(/\d/g, '').length < 4) return bad('Don\'t build the password on your name or e-mail.');
+    return '';
+  }
+  // Is this person's password lock an older, weaker one? If so, lock the same books key again (only the lock changes).
+  const weakWrap = vault => !!(vault && vault.pw && vault.pw.iter < PW_ITER);
+  async function upgradeWrap(post, username, password, vault, dek) {
+    if (!weakWrap(vault)) return false;
+    try {
+      const pw = await wrapWith(dek, password, PW_ITER);
+      await post('/api/me/rewrap', { auth: await authFor(username, password), vaultPw: pw });
+      vault.pw = pw; return true;
+    } catch (e) { return false; }   // tried again at the next sign-in
+  }
+
   // ----- sharing: each company has its own key; each person has a key pair so others can lock a company key for them -----
   const RSA = { name: 'RSA-OAEP', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
   async function newPersonKeys(dek) {
@@ -100,5 +140,5 @@
     try { return await subtle.unwrapKey('raw', unb64(wrapped), privKey, { name: 'RSA-OAEP' }, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); }
     catch (e) { throw new Error('This company\'s key can\'t be unlocked with your key.'); }
   }
-  root.LDVault = { newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
+  root.LDVault = { normRec, newPasswordProblem, weakWrap, upgradeWrap, PW_ITER, newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
 })(window);

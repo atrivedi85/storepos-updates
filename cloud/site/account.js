@@ -19,7 +19,7 @@
       '<div class="card"><h2>Profile</h2><dl class="kv"><dt>Name</dt><dd>' + esc(me.name) + '</dd><dt>User name</dt><dd>' + esc(me.username) + '</dd><dt>Email</dt><dd>' + (me.email ? esc(me.email) : '<span style="color:var(--muted);font-weight:500">Not set. Turning on two-step sign-in by email saves it.</span>') + '</dd><dt>Account type</dt><dd>' + (me.admin ? 'Site owner' : me.posOnly ? 'Store back office' : 'Standard') + '</dd></dl></div>' +
       '<div class="card"><h2>Change password</h2><p>The same password is used for the Store POS back office, Ledger Desk and PdfStudio. Your other devices are signed out when you change it.</p>' +
       '<label class="lbl" for="pOld">Current password</label><input class="f" id="pOld" type="password" autocomplete="current-password">' +
-      '<label class="lbl" for="pNew">New password (at least 10 characters)</label><input class="f" id="pNew" type="password" autocomplete="new-password">' +
+      '<label class="lbl" for="pNew">New password (at least 10 characters; a few unrelated words is best)</label><input class="f" id="pNew" type="password" autocomplete="new-password">' +
       '<label class="lbl" for="pNew2">New password again</label><input class="f" id="pNew2" type="password" autocomplete="new-password">' +
       msg('pw') + '<div class="row" style="margin-top:14px"><button class="btn pri sm" id="pSave">Save new password</button></div></div>' +
       '<div class="card"><h2>Two-step sign-in</h2>' + tfaBox(tfaOn) + '</div>' +
@@ -90,7 +90,7 @@
   // who can open this person's books: the one sentence from /books/keys.js, chosen by what the server reports
   function booksCard() {
     if (!me.apps || !me.apps.books || !window.LDKeys) return '';
-    return '<div class="card" id="whoOpens"><h2>Who can open your books</h2><p>' + esc(window.LDKeys.sentence(me.booksPrivacy)) + '</p>' +
+    return '<div class="card" id="whoOpens"><h2>Who can open your books</h2><p>' + esc(window.LDKeys.about(me.booksPrivacy, me.booksPrivacyUntil)) + '</p>' +
       (me.ownKey ? '' : '<div class="row"><a class="btn pri sm" href="/books/">Open Ledger Desk to save your recovery code</a></div>') + '</div>';
   }
   function activityBox() {
@@ -106,7 +106,7 @@
     on('pSave', async function () {
       var o = $('pOld').value, n = $('pNew').value, n2 = $('pNew2').value; note.pw = ''; note.pw_ok = false;
       if (n !== n2) note.pw = 'The two new passwords are not the same.';
-      else if (V.passwordProblem(n)) note.pw = V.passwordProblem(n);
+      else if (V.newPasswordProblem(n, me.username)) note.pw = V.newPasswordProblem(n, me.username);
       else {
         $('pSave').disabled = true; $('pSave').textContent = 'Saving…';
         try {

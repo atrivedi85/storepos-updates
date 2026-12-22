@@ -32,8 +32,7 @@ test('old user name moves to the email; books, shares, stores and kids move with
   L.sql.exec('INSERT INTO store_members(store_id,user,role,created) VALUES(?,?,?,?)', 's1', 'raj', 'owner', Date.now());
   L.sql.exec('INSERT INTO math_kids(user,name,grade,at) VALUES(?,?,?,?)', 'raj', 'Maya', 5, Date.now());
   const raj = new B(h.url); assert.equal((await raj.login('raj')).status, 200);
-  const dek = await V.unlockWithPassword(L.findUser('raj').vault, PW), nr = await V.newRecovery(dek);
-  const body = { email: 'raj@example.com', auth: await V.authFor('raj', PW), newAuth: await V.authFor('raj@example.com', PW), recAuth: await V.recAuthFor('raj@example.com', nr.recovery), vaultRec: nr.rec };
+  const body = { email: 'raj@example.com', auth: await V.authFor('raj', PW), newAuth: await V.authFor('raj@example.com', PW) };
   assert.equal((await raj.call('POST', '/api/me/rename', { ...body, auth: await V.authFor('raj', 'wrong password!!') })).status, 400);
   assert.equal((await raj.call('POST', '/api/me/rename', { ...body, email: 'sam@example.com' })).status, 409, "someone else's email");
   assert.match((await raj.call('POST', '/api/me/rename', { ...body, email: 'raj.new@example.com' })).data.error, /code/, 'another email needs the emailed code');
@@ -52,8 +51,15 @@ test('old user name moves to the email; books, shares, stores and kids move with
   const b2 = new B(h.url); const lg = await b2.login('raj@example.com'); assert.equal(lg.status, 200);
   assert.ok(await V.unlockWithPassword(lg.data.vault, PW));
   assert.equal((await new B(h.url).call('POST', '/api/login/resolve', { id: 'raj' })).data.username, 'raj@example.com');
-  // the new recovery code works, the old one doesn't
+  // Dec 22 2026: the old recovery code keeps working until a new one has been saved (its check was made with the old name, which
+  // sign-in tells the page: recName). Saving a new one replaces it.
+  const found = (await new B(h.url).call('POST', '/api/login/resolve', { id: 'raj@example.com' })).data; assert.equal(found.recName, 'raj');
+  const oldOk = async () => (await new B(h.url).call('POST', '/api/recover/check', { username: 'raj@example.com', recAuth: await V.recAuthFor('raj', nv.recovery) })).status;
+  assert.equal(await oldOk(), 200);
+  const dek = await V.unlockWithPassword(L.findUser('raj@example.com').vault, PW), nr = await V.newRecovery(dek);
+  const meNow = (await raj.call('GET', '/api/me')).data;
+  assert.equal((await raj.call('POST', '/api/me/own-key', { auth: await V.authFor('raj@example.com', PW), recAuth: await V.recAuthFor('raj@example.com', nr.recovery), vaultRec: nr.rec, name: 'raj@example.com', seen: meNow.codeId })).status, 200);
   assert.equal((await new B(h.url).call('POST', '/api/recover/check', { username: 'raj@example.com', recAuth: await V.recAuthFor('raj@example.com', nr.recovery) })).status, 200);
-  assert.equal((await new B(h.url).call('POST', '/api/recover/check', { username: 'raj@example.com', recAuth: await V.recAuthFor('raj@example.com', nv.recovery) })).status, 401);
+  assert.equal(await oldOk(), 401);
   assert.equal((await raj.call('POST', '/api/me/rename', body)).status, 400, 'already moved');
 });
