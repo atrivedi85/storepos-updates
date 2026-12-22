@@ -18,10 +18,13 @@ export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai
 const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tick box gives chat, coding and desktop helpers. Dec 21 2026 (owner): pictures, video and ads ('aimedia') are their OWN switch, off for new people
+// "Add your own hotel" (owner, Dec 22 2026): only after the site admin turns the Hotel Desk box from OFF to ON (u.hotelGrant).
+// "Hotel Desk is on" is not enough: old logins have it on by default, and so do hotel staff. The e-mail address must be proved.
+export const canAddHotel = u => !!u && !u.admin && !u.disabled && !u.pending && !!u.hotelGrant && appsOf(u).hotel && !!emailProved(u);
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
 export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
-import { note, tell, siteDate, emailFor, dropResetLinks, IF_NOT_YOU } from './privacy.js';
+import { note, tell, siteDate, emailFor, emailProved, dropResetLinks, IF_NOT_YOU } from './privacy.js';
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
 
@@ -180,7 +183,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (b.vaultPw !== undefined && !H.validWrap(b.vaultPw)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     useToken(L, H, b.token);
-    L.setPw(u, b.auth); delete u.mustChange;
+    L.setPw(u, b.auth); delete u.mustChange; u.emailProof = emailFor(u);   // the link went to that address and came back
     if (b.vaultPw) { u.vault = { pw: H.cleanWrap(b.vaultPw), rec: u.vault.rec }; delete u.needRecovery; }
     else u.needRecovery = true;   // no copy of the books key: the recovery code (or starting over) opens the books
     if (u.tfa && u.tfa.trusted) u.tfa.trusted = [];
@@ -206,7 +209,7 @@ export async function escrowDekOf(L, H, u) { return u && u.escrow ? await escrow
 
 export async function acctUser(L, req, p, me, H) {
   if (p === '/api/my-access' && req.method === 'GET') {   // My account page (index.js adds Hotel Desk): what this person can open here. Names, ids and roles only, no books or sales.
-    const apps = appsOf(me), out = { user: { name: me.name || me.username, email: String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase() }, apps, companies: [], stores: [] };
+    const apps = appsOf(me), out = { canAddHotel: canAddHotel(me), user: { name: me.name || me.username, email: String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase() }, apps, companies: [], stores: [] };
     if (apps.books) { try { out.companies = L.listCompanies(me).map(c => ({ file: c.file, role: c.role, ownerName: c.ownerName, own: c.owner === me.username, hdr: c.hdr || null, key: c.key || null })); } catch (e) { out.companiesError = true; } }
     if (apps.pos) { try { out.stores = L.rows('SELECT s.id, s.name, m.role, m.wrapped FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? ORDER BY s.name', me.username).map(r => ({ storeId: r.id, name: r.name, role: r.role, pending: !r.wrapped })); } catch (e) { out.storesError = true; } }
     return H.json(200, out);
@@ -324,7 +327,9 @@ export async function acctAdmin(L, req, p, me, H) {
   }
   const apps = cleanApps(b.apps, appsOf(u));
   if (b.apps && b.apps.ai === false && b.apps.aimedia !== true) apps.aimedia = false;   // TrivediAI switched off: its pictures switch goes off with it
+  const hadHotel = appsOf(u).hotel;
   u.apps = apps; if (apps.books) delete u.posOnly; else u.posOnly = true;
+  if (!apps.hotel) delete u.hotelGrant; else if (!hadHotel) u.hotelGrant = { at: new Date().toISOString(), by: me.username };   // off -> on: may set up one hotel (canAddHotel)
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });
     delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u);

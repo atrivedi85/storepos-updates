@@ -241,13 +241,17 @@ export default {
     if (path.startsWith('/hotel/api/')) {
       const sub = path.slice(10), h = new Headers(req.headers); for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('x-hd-')) h.delete(k);
       const dir = env.HOTEL.get(env.HOTEL.idFromName('directory'));
-      if (sub === '/auth/sso' && req.method === 'POST') {   // Hotel Desk opened by someone signed in with their Trivedi account (one account, Dec 2026)
+      if ((sub === '/auth/sso' || sub === '/auth/own') && req.method === 'POST') {   // /auth/own: "Set up your hotel" (who may is asked of Ledger Desk every time, never taken from the browser)   // Hotel Desk opened by someone signed in with their Trivedi account (one account, Dec 2026)
         let me = null; try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); if (r.ok) me = await r.json(); } catch (e) { /* not signed in */ }
         if (!me) return J({ error: 'Sign in first.' }, 401);
         if (!me.apps || !me.apps.hotel) return J({ error: 'Hotel Desk is turned off for this Trivedi account. Ask the owner to turn it on.' }, 403);
         const email = String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase();
         if (!email) return J({ error: 'Your Trivedi account has no e-mail address yet.' }, 403);
-        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email); return dir.fetch(new Request(req, { headers: h }));
+        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email);
+        // for a private hotel: did this account prove the address itself, and which account is it (hotel-dir.js /auth/sso)
+        if (String(me.emailProved || '') === email) h.set('x-hd-sso-proved', '1'); h.set('x-hd-sso-id', encodeURIComponent(String(me.username || '') + '|' + String(me.created || '')));
+        if (me.canAddHotel) { h.set('x-hd-own', '1'); h.set('x-hd-sso-name', encodeURIComponent(String(me.name || ''))); }
+        return dir.fetch(new Request(req, { headers: h }));
       }
       if (sub === '/auth/join' && req.method === 'POST') {   // a Hotel Desk login gets a Trivedi account with the same e-mail and password (made in the browser)
         const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
@@ -432,6 +436,7 @@ async function myAccess(req, env) {
       const d = await env.HOTEL.get(env.HOTEL.idFromName('directory')).fetch(new Request(new URL('/hotel/api/internal/access?email=' + encodeURIComponent(a.user.email), req.url), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
       if (!d.ok) throw new Error('hotel ' + d.status);
       const j = await d.json(); hotel = { ...hotel, linked: !!j.linked, master: !!j.master, hotels: Array.isArray(j.hotels) ? j.hotels : [] };
+      if (a.canAddHotel && !j.linked && !j.made) hotel.canAddHotel = true;
     } catch (e) { hotel.error = true; notes.push('Hotel Desk could not be reached just now.'); }
   }
   return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, notes });

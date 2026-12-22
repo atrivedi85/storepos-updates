@@ -54,6 +54,7 @@
     if (A.hotel) {
       h += appHead('Hotel Desk', 'Front desk for hotels');
       if (hot.error) h += none('Hotel Desk could not be reached just now.');
+      else if (!(hot.hotels || []).length && hot.canAddHotel) h += appRow('Your hotel', '<span class="pill">Private</span>', openBtn('/hotel/', 'Set up your hotel'));
       else if (!(hot.hotels || []).length) h += none(hot.linked ? 'No hotels yet.' : 'No hotels yet. The hotel owner adds your email (' + esc(access.user && access.user.email || 'not set') + ') in Hotel Desk, Setup, Logins.');
       else h += hot.hotels.map(function (x) { return appRow(esc(x.name), '<span class="pill">' + esc(HOTEL_ROLE[x.role] || x.roleName || x.role) + '</span>' + (x.status && x.status !== 'active' ? ' <span class="pill w">Turned off</span>' : ''), openBtn('/hotel/#hotel=' + encodeURIComponent(x.id), 'Open', ' aria-label="Open ' + esc(x.name) + ' in Hotel Desk"')); }).join('');
     }
