@@ -121,6 +121,7 @@ try {
     const owner = L.findUser('owner@example.com'); delete owner.escrow; owner.noCopy = { at: 'fixture' }; L.saveUser(owner);
     await signIn(page, 'owner@example.com', PW, '/account'); await page.locator('#codeCount').waitFor();
     ok((await page.locator('#codeCount').innerText()).startsWith('1 person has not saved a recovery code yet.'), 'owner, My account: a count only');
+    ok((await page.locator('#whoOpens').innerText()).includes('Only you can open your books.'), 'My account says who can open the books');
     await page.locator('#codeCount').scrollIntoViewIfNeeded(); await page.locator('#peopleCard').screenshot(OUT ? { path: path.join(OUT, 'keys-4-owner-count-desktop.png') } : {});
     await page.setViewportSize({ width: 390, height: 844 }); await page.locator('#codeCount').scrollIntoViewIfNeeded(); if (OUT) await page.screenshot({ path: path.join(OUT, 'keys-4-owner-count-phone.png') });
     await ctx.close(); }
