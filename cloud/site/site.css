@@ -42,7 +42,9 @@ a{color:var(--accent)}
 .nav .ddm a.all{border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px;color:var(--accent);font-weight:700;font-size:14px}
 /* Products menu in two columns on wider screens, so it is not one long list (owner, Dec 16 2026) */
 @media(min-width:701px){.dd[open] .ddm,.dd:hover .ddm{display:grid}.ddm{grid-template-columns:repeat(2,minmax(0,1fr));width:min(600px,calc(100vw - 40px));gap:2px 4px}.nav .ddm a.all{grid-column:1/-1}}
-@media(max-width:700px){.nav{order:3;width:100%;margin:0 0 8px -13px}.top .wrap{gap:6px 12px}.ddm{position:fixed;left:12px;right:12px;top:auto;min-width:0;margin-top:8px}}
+@media(max-width:700px){.nav{order:3;width:100%;margin:0 0 8px -13px}.top .wrap{gap:6px 12px}.ddm{position:fixed;left:12px;right:12px;top:auto;min-width:0;margin-top:8px;max-height:calc(100vh - 135px);max-height:calc(100dvh - 135px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  /* Phones (owner, Dec 22 2026): the Products list was taller than the screen and could not be scrolled to its end. It now scrolls inside itself, and each row is shorter. */
+  .nav .ddm a{padding:8px 12px}}
 
 /* buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:700 16px/1 var(--font);padding:15px 24px;border-radius:12px;border:1px solid transparent;text-decoration:none;cursor:pointer;transition:background .15s,transform .15s,border-color .15s}
