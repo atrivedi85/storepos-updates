@@ -221,7 +221,7 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = (S().company || 'company').replace(/[^\w ]+/g, '') + ' tax lines ' + VS.year + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
   acts.txAI = async () => {
-    if (!SV) return; VS.aiBusy = true; VS.ai = null; L.render();
+    if (!SV || (window.LedgerAI && !(await window.LedgerAI.ready()))) return; VS.aiBusy = true; VS.ai = null; L.render();
     const s = savings(VS.year), f = s.f, ctx = L.viewState.ai && L.viewState.ai.ctxExtra ? L.viewState.ai.ctxExtra.map(fn => fn('')).join('\n') : GUIDE;
     try {
       const r = await SV.post('/api/ai/ask', { question: `Look at ${S().company}'s ${VS.year} tax lines. Give the owner up to 6 specific, practical ideas to legally lower taxes or costs, based only on the TAX GUIDE and these figures. For each: one line on what to do and why, mentioning the actual amounts from the books. Don't repeat generic advice that doesn't fit these numbers. End with one line: confirm with your tax preparer.`, context: `Company: ${S().company}\n${ctx}\nIdeas the app already listed: ${s.items.map(x => x.t).join('; ')}`, history: [] });

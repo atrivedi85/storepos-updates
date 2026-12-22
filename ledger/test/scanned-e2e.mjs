@@ -113,6 +113,8 @@ const goImport = async () => { await page.evaluate(() => window.ledgerDeskApp.go
 
 // 1. AI PC offline: the PDF waits on the Import page
 await goImport(); await page.setInputFiles('#pdfIn', PDF);
+// the first time in a company: "Use the AI computer for ...?" (aiconsent.js)
+await page.waitForSelector('dialog.aic', { timeout: 20000 }); ok(seen.pages.length === 0, 'asked before any page is sent'); await page.click('dialog.aic [data-v="yes"]');
 await page.waitForSelector('[data-wid]', { timeout: 20000 });
 ok(/not connected/i.test(await page.locator('[data-wid]').innerText()), 'AI PC offline: clear message and the PDF waits on the Import page');
 ok(await page.locator('[data-wid] [data-act=scanRetry]').count() === 1 && seen.pages.length === 0, 'Try again / Remove buttons are there and nothing was sent');

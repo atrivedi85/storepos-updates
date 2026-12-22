@@ -147,7 +147,7 @@
     if (!canEdit()) { toast('This company was shared with you to look at only.'); return; }
     const item = (key, ic, title, note) => `<button type="button" class="ph-option ph-action" data-add="${key}"><em>${ICONS[ic]}</em><span><b>${title}</b><small>${note}</small></span></button>`;
     openSheet(sheetHead('Add', esc(L.S.company)) +
-      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI PC reads it') +
+      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI computer reads it') +
       item('expense', 'expense', 'Add expense', 'Type a transaction') +
       item('income', 'income', 'Record income', 'Money you earned') +
       item('invoice', 'invoice', 'New invoice', 'For a customer') +

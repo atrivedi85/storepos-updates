@@ -3,6 +3,8 @@
 // until that person saves a recovery code; in the same step the copy is erased and u.noCopy records it. It is never accepted again.
 // The browser side of the step is ledger/app/keys.js.
 
+import { note } from './privacy.js';
+
 export const saved = u => !!(u && u.noCopy && !u.escrow);
 
 // Which sentence is true for this person. 'only-you' | 'shared' (only you and the people you share with) |
@@ -42,6 +44,7 @@ export async function ownKeyUser(L, req, p, me, H) {
   L.saveUser(u);
   const stored = L.findUser(me.username);   // read it back: say "erased" only when it is
   if (!saved(stored)) return H.json(500, { error: 'The copy could not be erased. Try again.' });
+  note(L, me.username, 'You saved a recovery code. The website erased its copy of your books key.');
   L.log(me.username, 'saved a recovery code; the website copy of their books key is erased');
   return H.json(200, { ok: true, erased: true, privacy: booksPrivacy(L, stored) });
 }

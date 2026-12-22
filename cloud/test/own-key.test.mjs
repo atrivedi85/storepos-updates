@@ -122,12 +122,11 @@ test('the server cannot unwrap with what it is sent at sign-in', async () => {
   await assert.rejects(V.unlockWithRecovery(u.vault, await V.recAuthFor('amy@example.com', amy.code)));
 });
 
-test('owner reset (temporary password and two-step): signs in, gets no key, books stay locked', async () => {
+test('owner reset: he cannot set a password; even the state an older reset left behind gives no key and the books stay locked', async () => {
   const TEMP = 'owner chose this';
   assert.equal((await post('/api/admin/2fa-reset', { username: 'amy@example.com' }, boss.cookie)).status, 200);
-  const set = await post('/api/admin/reset', { username: 'amy@example.com', auth: await V.authFor('amy@example.com', TEMP) }, boss.cookie);
-  if (set.status === 404) return;   // the owner can no longer set passwords at all (privacy-fixes)
-  assert.equal(set.status, 200);
+  assert.equal((await post('/api/admin/reset', { username: 'amy@example.com', auth: await V.authFor('amy@example.com', TEMP) }, boss.cookie)).status, 410);
+  const x = L.findUser('amy@example.com'); L.setPw(x, await V.authFor('amy@example.com', TEMP)); x.mustChange = true; x.needRecovery = true; delete x.booksHold; L.saveUser(x); L.dropSessionsOf(x.username);
   const r = await login('amy@example.com', TEMP); assert.equal(r.data.needRecovery, true);
   const o = await post('/api/vault/reopen', {}, r.cookie); assert.equal(o.data.dek, null, 'the audit proof now fails');
   assert.equal((await get('/api/books?file=' + amy.file, r.cookie)).status, 403);

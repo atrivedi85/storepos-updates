@@ -159,17 +159,19 @@
   }
   async function read() {
     if (!ST.pages.length || ST.step === 'reading') return;
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) { typeIt('AI is turned off for this company, so the photo was not sent to be read. Type it in below; the photo is kept with it. You can turn AI on in Company & Backup.'); return; }
+    if (ST.step === 'reading') return;
     const token = ++ST.token;
-    ST.step = 'reading'; ST.progress = 'Asking your AI PC…'; ST.note = ''; top();
+    ST.step = 'reading'; ST.progress = 'Asking the AI computer…'; ST.note = ''; top();
     const gone = () => token !== ST.token;
     try {
       const status = await SV.api('/api/ai/status');
       if (gone()) return;
-      if (!status.ok) { typeIt('Your AI PC is not connected, so nothing was read. Type it in below; the photo is kept with it.'); return; }
-      if (status.hasVision === false) { typeIt('Your AI PC is not ready to read pictures yet. Type it in below; the photo is kept with it.'); return; }
+      if (!status.ok) { typeIt('The AI computer is not connected, so nothing was read. Type it in below; the photo is kept with it.'); return; }
+      if (status.hasVision === false) { typeIt('The AI computer is not ready to read pictures yet. Type it in below; the photo is kept with it.'); return; }
       const categories = expenses().map(a => a.name), answers = [];
       for (let i = 0; i < ST.pages.length; i++) {
-        ST.progress = status.busy ? 'Your AI PC is busy with another job. This one is waiting its turn…' : 'Reading' + (ST.pages.length > 1 ? ' page ' + (i + 1) + ' of ' + ST.pages.length : ' it') + '…';
+        ST.progress = status.busy ? 'The AI computer is busy with another job. This one is waiting its turn…' : 'Reading' + (ST.pages.length > 1 ? ' page ' + (i + 1) + ' of ' + ST.pages.length : ' it') + '…';
         show();
         answers.push(await SV.post('/api/ai/document', { image: ST.pages[i], categories }));
         if (gone()) return;
@@ -332,7 +334,7 @@
   views.scan = () => {
     if (!canEdit()) return head('Scan a bill or receipt', L.S.company) + '<div class="panel scan-box"><p>This company was shared with you to look at only, so nothing can be added.</p></div>';
     if (ST.step === 'start') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">
-      <p class="muted">Take a clear photo of the whole page. Your AI PC reads it, you check it, and then you save it.</p>
+      <p class="muted">Take a clear photo of the whole page. An AI computer run by the person who runs this website reads it, you check it, and then you save it.</p>
       <div class="scan-buttons"><button type="button" class="btn primary scan-big scan-cta" data-act="scanCamera">Take a photo</button>
       <button type="button" class="btn scan-big" data-act="scanChoose">Choose a photo or PDF</button></div>
       ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}</div>`;

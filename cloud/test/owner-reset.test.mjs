@@ -1,7 +1,8 @@
 // Run:  node --import ./cloud/test/hooks.mjs --test cloud/test/owner-reset.test.mjs
-// The owner resets someone's password (People and logins). A login with no books signs in with the temporary password and just chooses
-// a new one. A login with books that still has an OLD copy of its key on the website (made before Dec 22 2026, no recovery code saved yet)
-// gets that key back and locks it with the new password; without a copy the books need the recovery code (own-key.test.mjs).
+// The owner can no longer set someone's password (Dec 21 2026, owner's privacy rule): /api/admin/reset is refused. Logins that the owner
+// reset BEFORE that change are still marked "must choose a new password" with a temporary one, and must be able to finish: a login with no
+// books just chooses a new one; a login with
+// books that still has an OLD copy of its key (made before Dec 22 2026) gets it back; without a copy the books need the recovery code (own-key.test.mjs).
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './harness.mjs';
@@ -22,7 +23,7 @@ const login = async (u, pw) => post('/api/login', { username: u, auth: await V.a
 before(async () => { h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main'); });
 after(() => h.close());
 
-test('owner password reset: sign in with the temporary password, choose a new one, no recovery code; books open again with the same key', async () => {
+test('the owner cannot set a password; a login reset before that change still finishes it, and its books open again with the same key', async () => {
   await makeUser('boss', 'Boss', { admin: true }); await makeUser('clerk@example.com', 'Front Desk', { apps: { hotel: true } }); 
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books1', 'keeper@example.com', JSON.stringify({ members: {} }));
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books2', 'boss', JSON.stringify({ members: { 'sharer@example.com': { role: 'edit', key: 'x' } } }));
@@ -31,7 +32,12 @@ test('owner password reset: sign in with the temporary password, choose a new on
   const kv = await makeUser('keeper@example.com', 'Book Keeper', { apps: { books: true } }); const raw = Buffer.from(await crypto.subtle.exportKey('raw', kv.dek)).toString('base64');
   { const k = await login('keeper@example.com', PW); assert.equal((await post('/api/me/escrow', { dek: raw }, k.cookie)).status, 410, 'no new copies'); await oldCopy('keeper@example.com', raw); assert.equal((await post('/api/vault/reopen', {}, k.cookie)).status, 400, 'the key copy is only handed out right after a reset'); }
   const boss = (await login('boss', PW)).cookie;
-  for (const u of ['clerk@example.com', 'keeper@example.com', 'sharer@example.com']) assert.equal((await post('/api/admin/reset', { username: u, auth: await V.authFor(u, TEMP) }, boss)).status, 200);
+  for (const u of ['clerk@example.com', 'keeper@example.com', 'sharer@example.com']) {
+    assert.equal((await post('/api/admin/reset', { username: u, auth: await V.authFor(u, TEMP) }, boss)).status, 410, 'the owner cannot choose a password for someone');
+    assert.equal((await login(u, TEMP)).status, 401); assert.equal((await login(u, PW)).status, 200, 'their own password still works');
+    // the state an older owner reset left behind
+    const x = L.findUser(u); L.setPw(x, await V.authFor(u, TEMP)); x.mustChange = true; x.needRecovery = true; L.saveUser(x); L.dropSessionsOf(u);
+  }
 
   // no books: the temporary password signs in and says so; nothing else opens until the new password is saved
   assert.equal((await login('clerk@example.com', PW)).status, 401, 'the old password is gone');

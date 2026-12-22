@@ -54,7 +54,7 @@
 
 <h2>2. Store data and encryption</h2>
 <p>Items, prices, stock, sales, employees and settings that Cloud Sync carries between your store computer and your other devices are <b>encrypted on your devices with your store's key</b> before they are sent. Our server passes these sealed messages along and holds changes for the store computer while it is off. It does not get your store key in readable form: each member's copy is locked with that member's own account key.</p>
-<p><b>One limit you should know about.</b> So that a password reset by email still lets you into your data, our server keeps a copy of your account's unlocking key, itself locked with a key that our server holds. This means the encryption is not the kind where nobody but you could ever unlock it: we, as the operator of the service, would technically be able to. We use that copy only for password reset and account features, not to look at your store.</p>
+<p><b>One limit you should know about.</b> Accounts from before December 2026 had a copy of their account's unlocking key kept on our server for password resets. It stays until a recovery code is saved in Ledger Desk and is then erased; until then we, as the operator of the service, would technically be able to unlock the data. We do not take new copies. We publish the pages that do the locking, so this also relies on us not changing them.</p>
 
 <h2>3. What our server can read</h2>
 <p>The store computer sends these so that the widget, notifications and daily numbers work. They are <b>not</b> encrypted with your store key:</p>

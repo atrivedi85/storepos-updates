@@ -41,7 +41,7 @@
       try {
         const d = await post('/api/invite/check', { code });
         mode = 'invite'; $('invite').hidden = false; newPassword('Create my account', 'Invitation');
-        if (d.name) { $('iName').value = d.name; $('invMsg').textContent = 'Hi ' + d.name + '! You were invited to use Ledger Desk. Your books are private: other people who use Ledger Desk cannot see your companies.'; }
+        if (d.name) { $('iName').value = d.name; $('invMsg').textContent = 'Hi ' + d.name + '! You were invited to use Ledger Desk. Other people who use Ledger Desk cannot see your companies unless you share them. The website keeps no copy of your key: when you first open Ledger Desk you save a recovery code.'; }
         $('invMsg').textContent += ' This invite works once and expires ' + new Date(d.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.';
         ($('iName').value ? $('iCo') : $('iName')).focus();
       } catch (e) { $('err').textContent = e.message; $('user').focus(); }

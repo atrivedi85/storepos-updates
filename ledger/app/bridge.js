@@ -48,6 +48,27 @@
     });
   }
 
+  // The site owner reset this person's two-step sign-in: the books stay locked until they confirm with their password.
+  function askToConfirm(me) {
+    return new Promise(resolve => {
+      main.innerHTML = `<div class="panel" style="max-width:420px;margin:40px auto"><h2>Confirm it's you</h2>
+        <p class="muted small" style="margin-top:0">The site owner reset your two-step sign-in. Your books stay locked until you type your password. If you did not ask for this reset, change your password at <a href="/account">My account</a> after you continue.</p>
+        <form id="cfF"><label class="field">Password<input type="password" id="cfPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
+        <p class="small" id="cfErr" style="color:var(--neg);min-height:18px"></p>
+        <div class="toolbar"><button class="btn primary" id="cfGo" type="submit">Open my books</button><button class="link" type="button" id="cfOut">Sign out</button></div></form></div>`;
+      document.getElementById('cfPw').focus();
+      document.getElementById('cfOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
+      document.getElementById('cfF').onsubmit = async e => {
+        e.preventDefault();
+        const b = document.getElementById('cfGo'), pw = document.getElementById('cfPw').value; b.disabled = true; b.textContent = 'Checking…';
+        try {
+          await post('/api/me/confirm', { auth: await V.authFor(me.username, pw) });
+          const dek = await V.unlockWithPassword(me.vault, pw); await V.keepKey(me.username, dek); resolve(dek);
+        } catch (x) { document.getElementById('cfErr').textContent = x.status ? x.message : 'That password doesn\'t unlock these books.'; b.disabled = false; b.textContent = 'Open my books'; }
+      };
+    });
+  }
+
   async function start() {
     if (!window.crypto || !crypto.subtle || !window.CompressionStream) { fail('This browser is too old for locked books. Use a current Microsoft Edge or Google Chrome, and the https:// address.'); return; }
     let me, co, cur, text = null, version = null, dek, isNew = false;
@@ -55,7 +76,8 @@
     catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Check your internet connection, then reload this page.'); return; }
     if (((me.apps && me.apps.books === false) || me.posOnly) && !me.admin) { main.innerHTML = '<div class="empty" style="max-width:460px;margin:12vh auto;text-align:center"><h2 style="margin:0 0 8px">Ledger Desk is not turned on for you</h2><p>Your account is for the store back office. Ask the owner to turn on Ledger Desk.</p><p><a class="btn primary" href="/pos/" style="display:inline-block;padding:10px 18px;text-decoration:none">Open the store back office</a></p></div>'; return; }
     if (me.needRecovery) { V.forgetKeys(); try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; return; }
-    dek = await V.keptKey(me.username);
+    if (me.booksHold) { V.forgetKeys(); dek = await askToConfirm(me); }
+    else dek = await V.keptKey(me.username);
     if (!dek) dek = await askToUnlock(me);
     // The website keeps no copy of the books key: before the books open, this person saves a recovery code (once).
     if (me.needsCode) {
@@ -261,7 +283,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js', 'aiconsent.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }
