@@ -27,6 +27,7 @@ website's code only. **Nothing has been tried signed in, on a real iPhone, with 
 | Voice typing: English, Gujarati, Hindi | yes with a note: the web view's own speech typing (Apple's); Gujarati depends on what Apple's speech service supports | test (it exists); speaking needs a real iPhone |
 | Listen (read aloud) | yes (the iPhone's voice) | test (it exists); hearing needs a real iPhone |
 | Copy, Share, Ask again under an answer | yes, added by the app | test (buttons); needs a signed-in check |
+| "Ask TrivediAI" shortcut on Home | yes (opens a new chat with the box ready) | screenshot with a made-up page; needs a signed-in check |
 | Report an answer | yes (new; starts an e-mail) | test (button), code |
 | Copy your own message | yes (press and hold, select) | code |
 | Fix spelling as I type, Did you mean | yes (website's) | code |

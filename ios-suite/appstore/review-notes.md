@@ -17,6 +17,6 @@
 > while switching; Face ID / Touch ID app lock; opening files from other apps into PdfStudio or TrivediAI; downloads saved to the Files app with
 > preview and share; AirPrint; offline screen; iPhone and iPad layouts.
 > New accounts are approved by the business owner before they can use anything, and can be turned off (that is how abusive users are blocked).
-> To report an AI answer: tap "Report" under it, or the top-right menu > "Report a problem with an answer".
-> Account deletion: top-right menu (or the links on Home) > Privacy and delete account > Delete my account.
+> To report an AI answer: tap "Report" under it, or the round account button on Home > "Report an AI answer".
+> Account deletion: Home > the round account button (top right) > Delete my account.
 > No purchases or subscriptions are sold in the app.

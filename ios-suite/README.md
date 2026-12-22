@@ -15,6 +15,14 @@ Look and words follow the Android app (`android-suite/`, DESIGN section of its R
 | `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers) |
 | `TRIVEDIAI-PARITY.md`, `appstore/` | what matches the old app; App Store listing drafts and review risks |
 
+Look: no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page's header leads); one standard tab bar (a rail on iPad);
+Home has the date, a greeting, the three apps as equal rows, two shortcuts (Ask TrivediAI, Scan to PDF) and the account button. Inside the
+app `shim.js` (`SKIN`, the same list as Android's) moves Ledger Desk's and PdfStudio's own bottom tabs to the top and restyles the sign-in
+page as "Trivedi". Pages also get `?inapp=1`, `TrivediApp/<version>` in the user agent and `window.trivediApp`. A sign-in always ends on Home.
+
+**When the neutral sign-in page (branch `unified-signin`) goes live:** change `AppModel`'s sign-in address, add the new path to
+`Logic.route` (an unknown path opens in Safari), to `SKIN.signinPaths` in `shim.js`, and to the tests.
+
 Sign-in: the website's `/signin` page. Its web view then becomes Ledger Desk's, so the books it unlocked stay unlocked. After iOS closes the app,
 Ledger Desk asks for the password once again (the books' key lives only in the open page), as on Android.
 Downloads go to the app's own folder, visible in the Files app as "Trivedi". They stay after Sign out.
@@ -24,7 +32,8 @@ Downloads go to the app's own folder, visible in the Files app as "Trivedi". The
 `ios.yml` (matrix `ios-suite`): simulator build, then `ci.sh` (XCTest on a simulator, screenshots of made-up screens at 1320x2868 and
 2064x2752; artifact `suite-ios-screenshots`, and a `SCREENSHOTS_TREE=` line in the log of branch builds). Nothing is signed or uploaded.
 On a Mac: `brew install xcodegen`, `cd ios-suite && xcodegen generate`, open `Trivedi.xcodeproj`. Pictures: `python3 gen_icons.py`.
-Demo screens (debug builds): launch argument `-demo home|off|one|ledger|pdf|ai|saved|offline|signin`.
+Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|saved|offline|signin|quickask|quickscan`. The three demo pages are
+the website's real stylesheets around made-up words (copied from the Android app's demo pages; refresh them if the website's look changes).
 
 ## Steps still to do (owner / main session)
 
