@@ -32,6 +32,14 @@ public class SuiteLogicTest {
         eq(SuiteLogic.cardLine(Tool.PDF, false), "Not turned on for your account", "greyed card words");
         eq(SuiteLogic.cardLine(Tool.PDF, true), Tool.PDF.line, "card words");
 
+        // the neutral sign-in address, and where signing in lands
+        eq(SuiteLogic.SIGNIN_URL, "https://trivedipos.com/signin?next=%2Faccount", "the one Trivedi account sign-in");
+        eq(SuiteLogic.SIGNIN_URL.contains("/books"), false, "not the Ledger Desk address");
+        eq(SuiteLogic.openAfterSignIn(true, all), null, "after sign-in: Home");
+        eq(SuiteLogic.openAfterSignIn(true, SuiteLogic.enabled(true, false, false, false)), null, "after sign-in: Home, even with only Ledger Desk");
+        eq(SuiteLogic.openAfterSignIn(false, SuiteLogic.enabled(true, false, false, false)), Tool.LEDGER, "starting up signed in with one app opens it");
+        eq(SuiteLogic.openAfterSignIn(false, all), null, "starting up with three apps: Home");
+
         // the large card on Home
         eq(SuiteLogic.featured(all, Tool.AI), Tool.AI, "last used is large");
         eq(SuiteLogic.featured(all, null), Tool.LEDGER, "first time: Ledger Desk is large");
