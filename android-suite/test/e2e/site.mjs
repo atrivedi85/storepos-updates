@@ -43,7 +43,15 @@ export async function startSite({ port = 0, cert, key, log = () => {} } = {}) {
     return new Response('Not found', { status: 404 });
   };
   const state = { down: false };
-  const pdf = makeEnv({ ASSETS: { fetch: async req => file(pdfDir, decodeURIComponent(new URL(req.url).pathname)) }, BUCKET: { get: async () => null }, LEDGER_SVC: { fetch: req => handle(req) } });
+  // PdfStudio's editor uses JavaScript that the test phone's (older) web view does not have, so without this no PDF opens there.
+  // Added by this pretend site only; see the report about the website. NO_PDF_POLYFILL=1 shows the site as it is.
+  const fill = process.env.NO_PDF_POLYFILL ? '' : fs.readFileSync(path.join(here, 'old-webview-fill.js'), 'utf8');
+  const pdfFile = p => {
+    const r = file(pdfDir, p);
+    if (!fill || !/^\/(app\.js|pdf\.worker\.min\.mjs)$/.test(p) || r.status !== 200) return r;
+    return new Response(fill + '\n' + fs.readFileSync(path.join(pdfDir, p), 'utf8'), { headers: { 'Content-Type': 'text/javascript' } });
+  };
+  const pdf = makeEnv({ ASSETS: { fetch: async req => pdfFile(decodeURIComponent(new URL(req.url).pathname)) }, BUCKET: { get: async () => null }, LEDGER_SVC: { fetch: req => handle(req) } });
   h.env.ASSETS = { fetch: async req => file(publicDir, decodeURIComponent(new URL(req.url).pathname)) };
 
   async function handle(req) {
@@ -90,7 +98,7 @@ export async function startSite({ port = 0, cert, key, log = () => {} } = {}) {
       const hs = {}; for (const [k, v] of r.headers) if (k !== 'set-cookie') hs[k] = v;
       const sc = r.headers.getSetCookie(); if (sc.length) hs['set-cookie'] = sc;
       const data = Buffer.from(await r.arrayBuffer());
-      log(`${inc.method} ${inc.url} ${r.status} ${data.length} ${/TrivediApp/.test(inc.headers['user-agent'] || '') ? 'app' : (inc.headers['user-agent'] || '').slice(0, 30)}`);
+      log(`${new Date().toISOString().slice(11, 19)} ${inc.method} ${inc.url} ${r.status} ${data.length} ${/TrivediApp/.test(inc.headers['user-agent'] || '') ? 'app' : (inc.headers['user-agent'] || '').slice(0, 30)}`);
       out.writeHead(r.status, hs); out.end(data);
     } catch (e) { console.error('site error', inc.url, e); out.writeHead(500); out.end('error'); }
   };

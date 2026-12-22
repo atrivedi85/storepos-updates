@@ -22,6 +22,12 @@ public final class SuiteLogic {
         public String url() { return BASE + path; }
     }
 
+    /** The app with this name (as kept while Android has the app closed), or null. */
+    public static Tool tool(String name) {
+        for (Tool t : Tool.values()) if (t.name().equals(name)) return t;
+        return null;
+    }
+
     /** Which apps the login has, from the "apps" switches of /api/my-access (books, pdf, ai; aimedia is an older TrivediAI switch). */
     public static List<Tool> enabled(boolean books, boolean pdf, boolean ai, boolean aimedia) {
         List<Tool> out = new ArrayList<>();
@@ -366,7 +372,8 @@ public final class SuiteLogic {
         if (n.isEmpty()) n = "Trivedi file";
         String ext = extensionFor(mime);
         int dot = n.lastIndexOf('.');
-        boolean has = dot > 0 && n.length() - dot <= 6 && n.length() - dot >= 2 && n.substring(dot + 1).matches("[A-Za-z0-9]+");
+        // up to 10 letters after the dot: Ledger Desk's ".ldbackup" is one
+        boolean has = dot > 0 && n.length() - dot <= 11 && n.length() - dot >= 2 && n.substring(dot + 1).matches("[A-Za-z0-9]+");
         if (!has && !ext.isEmpty()) { n = n + ext; dot = n.lastIndexOf('.'); has = true; }
         if (n.length() > 100) {
             String e = has ? n.substring(dot) : "";

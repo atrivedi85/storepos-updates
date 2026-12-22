@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { totp, PASSWORD, USERS } from './site.mjs';
 
-const P = 'com.trivedipos.suite', APK = process.argv[2], SENDER = process.argv[3], OUT = 'out';
+const P = 'com.trivedipos.suite', APK = process.argv[2], SENDER = process.argv[3], RELEASE = process.argv[4], OUT = 'out';
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 fs.mkdirSync(OUT, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 80e6, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -83,7 +83,9 @@ async function page(re, ms = 30000) {
       /** A real finger tap on an element (CSS selector, or a JS expression that gives the element). */
       tap: async sel => {
         const find = sel.startsWith('js:') ? sel.slice(3) : `document.querySelector(${JSON.stringify(sel)})`;
-        const r = await wait(() => ev(`(()=>{const e=${find};if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});const r=e.getBoundingClientRect();return r.width?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`), 'element ' + sel, 15000);
+        await wait(() => ev(`(()=>{const e=${find};if(e)e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});return !!e})()`), 'element ' + sel, 15000);
+        await sleep(500);
+        const r = await wait(() => ev(`(()=>{const e=${find};if(!e)return null;e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const r=e.getBoundingClientRect();return r.width?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`), 'element ' + sel, 15000);
         await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [r] });
         await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await sleep(900);
@@ -99,9 +101,11 @@ const results = [];
 async function check(name, fn) {
   if (only && !only.test(name)) return;
   const t0 = Date.now();
+  sh(`log -t TrivediSuite "test: ${name.replace(/[^\w ,.-]/g, '')}"`);
   try { const note = await fn(); results.push(['PASS', name, note || '']); }
   catch (e) { results.push(['FAIL', name, e.message.split('\n')[0]]); shot('fail-' + name.replace(/\W+/g, '-').slice(0, 50)); try { console.log('screen words: ' + ui().filter(n => n.text || n['content-desc']).map(n => n.text || n['content-desc']).slice(0, 40).join(' | ').slice(0, 900)); } catch (x) { /* none */ } }
   const r = results[results.length - 1];
+  try { const b = (await targets()).find(t => /\/books\//.test(t.url) && !/login/.test(t.url)); if (b && await (await cdp(b)).send('Runtime.evaluate', { expression: "/Unlock your books/.test(document.body.innerText)", returnByValue: true }).then(x => x.result.value)) console.log('note: Ledger Desk is asking for the password'); } catch (e) { /* no books open */ }
   console.log(`${r[0]} ${r[1]} ${r[2]} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 }
 const need = (c, m) => { if (!c) throw new Error(m); };
@@ -112,6 +116,8 @@ async function home() {
   for (let i = 0; i < 6; i++) {
     if (!inFront()) await launch();
     const l = ui();
+    const alert = l.find(n => n.package === P && n.text === 'OK' && /Button/.test(n.class));   // a page's message box
+    if (alert) { tapNode(alert); await sleep(900); continue; }
     if (l.some(n => says(n, HOME_WORDS))) return;
     const row = l.find(n => says(n, /^Apps\. Switch to Home/));
     if (row) { tapNode(row); await sleep(900); const h = find('Home'); if (h) { tapNode(h); await sleep(900); continue; } }
@@ -217,7 +223,7 @@ await check('TrivediAI opens signed in', async () => {
 await check('Apps row and switcher: switching keeps each page as it was', async () => {
   let p = await openApp('TrivediAI');
   await p.type('#q', 'typed and left here');
-  await back(1200);   // keyboard, if it came up
+  if (ime()) await back(1200);
   p = await page(AI);
   await switcher(); shot('11-apps-sheet'); await tap('PdfStudio');
   await page(PDF);
@@ -246,7 +252,7 @@ await check('Back in Ledger Desk: closes a sheet, then goes back, then Home, the
 await check('Back closes a PdfStudio document, then Home', async () => {
   sh('am start -n com.trivedipos.sender/.Send --es what pdf --es to OpenInPdf'); await sleep(2500);
   const p = await page(PDF);
-  await p.until("/shared-doc/.test(document.body.innerText)", 'the shared PDF', 30000); await sleep(1500); shot('13-pdf-shared-in');
+  await p.until("!!document.querySelector('#mdocShare')?.offsetParent", 'the shared PDF open in the editor', 30000); await sleep(1500); shot('13-pdf-shared-in');
   await back(2000); need(inFront(), 'Back left the app'); 
   need(!await p.ev("/1 page/.test(document.querySelector('#mdocName')?.offsetParent?document.querySelector('#mdocName').innerText:'')"), 'the document did not close');
 });
@@ -254,7 +260,8 @@ await check('Back closes a PdfStudio document, then Home', async () => {
 await check('share a PDF into PdfStudio, Open with a PDF', async () => {
   sh('am start -n com.trivedipos.sender/.Send --es what view-pdf --es to OpenInPdf'); await sleep(2500);
   const p = await page(PDF);
-  await p.until("/opened-doc/.test(document.body.innerText)", 'the opened PDF', 30000);
+  await p.until("!!document.querySelector('#mdocShare')?.offsetParent&&/opened-doc/.test(document.querySelector('#mdocName').innerText)", 'the opened PDF in the editor', 30000);
+  await sleep(1200); shot('13b-pdf-opened');
 });
 
 await check('share OUT of a PDF opens the phone share list', async () => {
@@ -312,6 +319,7 @@ await check('the camera opens from a page and closing it leaves the page working
   await wait(() => /camera/i.test(resumed()), 'the camera app', 20000); await sleep(3000); shot('19-camera');
   const shutter = find(/^(Shutter|Take photo|Capture)/i); if (shutter) { tapNode(shutter); await sleep(3000); const done = find(/^(Done|OK|Accept|Confirm)$|^Done/i); if (done) { tapNode(done); await sleep(3000); } }
   let took = inFront();
+  // whatever happens next, the test's own visible camera button is put away again
   for (let i = 0; i < 4 && !inFront(); i++) await back(2000);
   need(inFront(), 'did not come back from the camera');
   const q = await page(AI);
@@ -394,8 +402,9 @@ await check('microphone: asks permission only when the button is pressed', async
   need(!find(/While using the app/), 'asked before the button was pressed');
   await p.tap('#mic');
   await see(/While using the app|Only this time/, 15000); shot('25-mic-question');
-  await tap(/Don.t allow/); await sleep(1500); shot('26-mic-denied');
+  await tap(/Don.t allow/); await sleep(800); shot('26-mic-denied');
   need(inFront(), 'left the app');
+  need(!find('OK'), 'the page showed a browser message about the microphone');
 });
 
 await check('rotate in each app: nothing is lost and the bars fit the new shape', async () => {
@@ -553,8 +562,29 @@ await check('delete account (a made-up login), then the app is signed out', asyn
   await page(SIGNIN, 25000); await sleep(1500); shot('46-after-delete');
 });
 
+await check('release build (R8): signs in, opens the three apps, no test-only doors', async () => {
+  if (!RELEASE) return 'no release apk given';
+  adb('uninstall', P); adb('install', RELEASE); sh(`pm grant ${P} android.permission.POST_NOTIFICATIONS`);
+  sh(`am start -n ${P}/.MainActivity --ez demo true --es screen home`);
+  await see('Privacy and delete account', 40000);
+  need(!find(HOME_WORDS), 'the release build showed the demo screens');
+  const fields = await wait(() => { const l = ui().filter(n => /EditText/.test(n.class)); return l.length >= 2 ? l : null; }, 'the sign-in fields', 30000);
+  tapNode(fields[0]); await sleep(1500); sh('input text ' + USERS.sam);
+  if (ime()) await back(1500);
+  tapNode(ui().filter(n => /EditText/.test(n.class))[1]); await sleep(1500); sh(`input text '${PASSWORD.replace(/ /g, '%s')}'`);
+  if (ime()) await back(1500);
+  await tap(/^Sign in$/);
+  await see(HOME_WORDS, 30000); await sleep(1500); shot('50-release-home');
+  for (const [n, words, k] of [['Ledger Desk', /Chart of Accounts|Dashboard/, 'ledger'], ['PdfStudio', /^Scan$|Open a PDF/, 'pdf'], ['TrivediAI', /New chat|TrivediAI/, 'ai']]) {
+    await home(); await tap(n); await see(words, 30000); await sleep(2000); shot('51-release-' + k);
+  }
+  const pid = sh('pidof ' + P).trim();
+  need(pid && !sh('cat /proc/net/unix').includes('webview_devtools_remote_' + pid), 'the release build lets its pages be inspected');
+});
+
 // ------------------------------------------------------------------ the end
 const log = sh('logcat -d');
+console.log('---- what happened to the screens\n' + log.split('\n').filter(l => /TrivediSuite: (life|test:)|TrivediSuite {0,}: (life|test:)/.test(l)).map(l => l.slice(6, 18) + ' ' + l.split(/TrivediSuite\s*: /)[1]).join('\n'));
 const crashes = log.split('\n').filter(l => /FATAL EXCEPTION|ANR in com\.trivedipos/.test(l));
 if (crashes.length) { results.push(['FAIL', 'no crashes', crashes[0]]); console.log(sh('logcat -d | grep -A30 "FATAL EXCEPTION" | head -60')); }
 fs.writeFileSync(`${OUT}/results.txt`, results.map(r => r.join(' | ')).join('\n') + '\n');

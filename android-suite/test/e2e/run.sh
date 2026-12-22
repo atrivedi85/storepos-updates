@@ -16,10 +16,11 @@ adb push $T/ca.pem /data/local/tmp/$HASH.0 >/dev/null
 adb push android-suite/test/e2e/trust.sh /data/local/tmp/trust.sh >/dev/null
 adb shell sh /data/local/tmp/trust.sh $HASH.0
 adb shell am force-stop com.android.providers.downloads || true
+echo "web view on the test phone:"; adb shell dumpsys webviewupdate | grep -i "current webview" || true
 sleep 20
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 RC=0
-node android-suite/test/e2e/e2e.mjs "$(find apks -name app-debug.apk)" sender.apk || RC=$?
+node android-suite/test/e2e/e2e.mjs "$(find apks -name app-debug.apk)" sender.apk "$(find apks -name app-release.apk)" || RC=$?
 kill $SITE || true
 adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|chromium|cr_" | grep -v "nativeloader" | tail -150 > out/app-log.txt || true
 echo "--- site log (errors)"; grep -E "error| 5[0-9][0-9] " out/site.log | head -30 || true

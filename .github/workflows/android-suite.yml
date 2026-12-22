@@ -45,6 +45,17 @@ jobs:
         if: failure()
         run: |
           [ -f build.log ] && grep -E "error:|FAILURE|What went wrong" -A3 build.log | head -150 || true
+      - name: The release build's permissions, libraries and settings
+        run: |
+          APK=android-suite/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt2 dump badging $APK | grep -E "^package|sdkVersion|targetSdkVersion|native-code" || true
+          $BT/aapt2 dump permissions $APK | grep -o "name='[^']*'" | cut -d"'" -f2 | grep -v DYNAMIC_RECEIVER | sort > perms.txt
+          diff perms.txt <(sort android-suite/test/permissions.txt) || { echo "The app's permissions changed: each one needs a reason in android-suite/test/permissions.txt"; exit 1; }
+          if unzip -l $APK | grep -E " lib/"; then echo "native libraries: check 16 KB page alignment"; exit 1; else echo "no native libraries (16 KB page sizes do not apply)"; fi
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml $APK > manifest.txt
+          if grep -E "debuggable|usesCleartextTraffic.*(true|0xffffffff)" manifest.txt; then echo "release build is debuggable or allows http"; exit 1; fi
+          ls -l $APK | awk '{print "release apk " $5 " bytes"}'
       - name: Build the test phone's stand-in "other app" (shares files, answers Choose file)
         run: |
           gradle -p android-suite/test/sender assembleDebug --no-daemon
