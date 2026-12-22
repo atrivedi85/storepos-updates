@@ -12,7 +12,10 @@ start() { adb shell am force-stop $P; adb shell am start -n $P/.MainActivity --e
 shot() { adb exec-out screencap -p > "out/$1.png"; }
 # the real splash screen and the real sign-in page of the website, signed out (no data on it)
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 0.4; shot splash; sleep 25; shot signin-real
-adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|FATAL|$P|am_crash" | head -80 > out/first-start.txt || true
+{ echo "process: $(adb shell pidof $P)"; adb shell dumpsys activity activities | grep -E "ResumedActivity"
+  adb logcat -d | grep -E "TrivediSuite|AndroidRuntime|FATAL|$P|am_crash|chromium|ANR in" | grep -vE "AppsFilter|AiAi|WindowManager|nativeloader" | head -150; } > out/first-start.txt || true
+# the signed-out app must still be in front after its first start
+adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$P" || { cat out/first-start.txt; echo "the app was not in front after the first start"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 10; shot signin-real-again; LEFT=1; }
 adb logcat -d | grep -q "FATAL EXCEPTION" && { cat out/first-start.txt; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }
 # large phone (411 x 914 dp)
 for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; done
@@ -59,4 +62,5 @@ for w in "shared file suite shared.csv 12" "shared text please check this" "open
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
 # a redesigned page must be told how much the Apps row covers, and have it
 grep -q "inset told 40 page has \"40px\"" out/all-log.txt || { echo "MISSING: the redesigned page was not given the bottom inset"; exit 1; }
+[ -z "${LEFT:-}" ] || { echo "MISSING: the first start did not stay in front"; exit 1; }
 echo "self-test passed"
