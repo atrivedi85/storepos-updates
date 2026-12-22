@@ -1,6 +1,7 @@
 // One Trivedi account (Dec 2026): sign up with an email, the owner approves, per-app switches, password reset by email.
 import { Buffer } from 'node:buffer';
 import { connForget } from './ai-connect.js';
+import { moveName, moveNameInMemory } from './account-names.js';
 // Runs inside the Ledger Durable Object (ledger.js), next to the existing logins.
 //
 // - Sign-up: anyone can make an account with their email as the user name. They confirm the email (link), then the
@@ -195,37 +196,8 @@ export async function acctPublic(L, req, p, H, ip) {
 
 /* --- move an old user name (e.g. "raj") to the person's email as the sign-in name --- */
 // The password check and the recovery-code check are both made with the user name, so the browser sends new ones
-// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one.
-function renameEverywhere(L, from, to) {
-  const x = (q, ...a) => L.sql.exec(q, ...a);
-  x('UPDATE sessions SET user=? WHERE user=?', to, from);
-  x('UPDATE usettings SET username=? WHERE username=?', to, from);
-  x('UPDATE tai_conn SET user=? WHERE user=?', to, from);   // connected Gmail / calendar follow too
-  for (const t of ['tai_priv', 'tai_gone', 'tai_jobdel']) x('UPDATE ' + t + ' SET user=? WHERE user=?', to, from);
-  x('UPDATE tai_chat SET user=? WHERE user=?', to, from); x('UPDATE tai_proj SET user=? WHERE user=?', to, from);   // TrivediAI saved chats follow the new sign-in name
-  x('UPDATE companies SET owner=? WHERE owner=?', to, from);
-  for (const r of L.rows('SELECT file, keys FROM companies')) {
-    const k = JSON.parse(r.keys); let ch = false;
-    if (k.owner === from) { k.owner = to; ch = true; }
-    if (k.members && k.members[from]) { k.members[to] = k.members[from]; delete k.members[from]; ch = true; }
-    if (k.members) for (const m of Object.values(k.members)) if (m && m.by === from) { m.by = to; ch = true; }
-    if (ch) x('UPDATE companies SET keys=? WHERE file=?', JSON.stringify(k), r.file);
-  }
-  x('UPDATE store_members SET user=? WHERE user=?', to, from);
-  x('UPDATE store_members SET added_by=? WHERE added_by=?', to, from);
-  x('UPDATE stores SET owner=? WHERE owner=?', to, from);
-  x('UPDATE pos_push_sub SET user=? WHERE user=?', to, from); x('UPDATE pos_push_pref SET user=? WHERE user=?', to, from);   // the phone app's notifications follow too
-  x('UPDATE conflicts SET username=? WHERE username=?', to, from);
-  try { x('UPDATE math_scores SET user=? WHERE user=?', to, from); x('UPDATE math_kids SET user=? WHERE user=?', to, from); } catch (e) { /* no math tables */ }
-  x('DELETE FROM acct_tokens WHERE user=?', from);
-  x('UPDATE acct_activity SET user=? WHERE user=?', to, from);
-  for (const r of L.rows('SELECT id, hash, data FROM invites')) {
-    const i = JSON.parse(r.data); let ch = false;
-    if (i.by === from) { i.by = to; ch = true; } if (i.usedBy === from) { i.usedBy = to; ch = true; }
-    if (ch) x('UPDATE invites SET data=? WHERE id=?', JSON.stringify(i), r.id);
-  }
-  for (const u of L.users()) if (u.invitedBy === from || u.approvedBy === from) { if (u.invitedBy === from) u.invitedBy = to; if (u.approvedBy === from) u.approvedBy = to; L.saveUser(u); }
-}
+// (made with the same password and a NEW recovery code). Everything owned under the old name moves to the new one:
+// the list of places is account-names.js.
 
 /* --- signed in: keep the books-key copy; app switches --- */
 // The saved copy of a login's books key, for the moment right after a password reset (the person is signed in with the temporary password and
@@ -295,10 +267,16 @@ export async function acctUser(L, req, p, me, H) {
       if (H.sha(String(b.code || '').replace(/\D/g, '') + '|' + from) !== c.h) { if (++c.tries >= 5) delete L.renameCodes[from]; return H.json(400, { error: 'That code isn\'t right.' }); }
       delete L.renameCodes[from];
     }
-    const u = { ...me, username: email, email, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
+    if (await H.stillGoing(email)) return H.json(409, { error: 'The old account with this email is still being removed. Try again in a few minutes.' });
+    const u = { ...me, username: email, email, aiName: me.aiName || from, formerUsernames: [...(me.formerUsernames || []), from].slice(-5) };
     L.setPw(u, b.newAuth); L.setRec(u, b.recAuth); u.vault = { pw: u.vault.pw, rec: H.cleanWrap(b.vaultRec) };
-    L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u);
-    renameEverywhere(L, from, email);
+    try {   // all of it or none of it
+      L.ctx.storage.transactionSync(() => { L.sql.exec('DELETE FROM users WHERE username=?', from); L.saveUser(u); moveName(L, from, email); });
+    } catch (e) {
+      L.log('rename of', from, 'failed, nothing changed:', e && e.message);
+      return H.json(409, { error: 'Your sign-in name could not be changed, so nothing was changed. Ask the owner for help.' });
+    }
+    moveNameInMemory(L, from, email);
     L.log(from, 'now signs in as', email);
     return H.json(200, { ok: true, username: email });
   }

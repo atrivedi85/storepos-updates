@@ -515,7 +515,7 @@ export async function aiUser(L, req, p, me, H) {
     if (p.startsWith('/api/tai/ad') || p.startsWith('/api/tai/brand')) {   // Ad Maker and its brand kit: the site owner only, for now
       if (!media) return H.json(403, { error: MEDIA_OFF });
       // a new login under the name of a deleted one must not see the old brand kit before the Mac has removed it (account-delete.js)
-      if (!me.admin && pendingFor(L, me.username, 'mac')) return H.json(503, { error: 'Old files under this name are still being removed from the AI computer. Try again later.' });
+      if (!me.admin && (pendingFor(L, me.username, 'mac') || pendingFor(L, me.aiName || me.username, 'mac'))) return H.json(503, { error: 'Old files under this name are still being removed from the AI computer. Try again later.' });
       const piece = async () => { const bytes = new Uint8Array(await req.arrayBuffer()); return bytes; };
       if (p === '/api/tai/ad' && req.method === 'POST') {
         const b = await H.jbody(40000), script = String(b.script || '').trim();

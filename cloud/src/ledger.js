@@ -25,6 +25,7 @@ import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from '.
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
 import { runJobDeletes } from './ai-private.js';
+import { oldNameOfSomeone } from './account-names.js';
 
 const VERSION = '3.0.0-web';
 // The very first login (the owner) needs this one-time code, so nobody else can claim the owner login on the public website.
@@ -458,7 +459,7 @@ export class Ledger extends DurableObject {
       if (!inv || invStatus(inv) !== 'waiting') { this.noteFail('#invite'); return json(410, { error: 'This invite link can\'t be used. Ask the owner for a new one.' }); }
       const username = normUser(b.username);
       if (!validUser(username)) return json(400, { error: 'Use 2–32 letters or numbers for the user name (dots, dashes and underscores are OK).' });
-      if (this.findUser(username) || await stillGoing(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
+      if (this.findUser(username) || oldNameOfSomeone(this, username) || await stillGoing(username)) return json(400, { error: 'That user name is taken. Pick another one.' });
       const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
       if (!validVault(b.vault) || pwProblem(b.recAuth)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
       const u = { username, name: clip(b.name, 80) || inv.name || username, admin: false, created: new Date().toISOString(), lastLogin: new Date().toISOString(), invitedBy: inv.by, vault: { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) } };

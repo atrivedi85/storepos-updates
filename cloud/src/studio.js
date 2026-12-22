@@ -9,6 +9,8 @@
 //
 // Agent key: made by the owner on the page (shown once); the server keeps only its SHA-256 in cfg.studioKeyHash.
 
+import { aiNameOf } from './account-names.js';
+
 const POLL_MS = 25000;        // how long one "anything for me?" call waits
 const RPC_MS = 30000;         // how long the phone waits for the Mac to answer one request
 const ONLINE_MS = 45000;      // the Mac counts as online if it asked within this time
@@ -32,6 +34,13 @@ function st(L, w = 'mac') {   // in memory only; gone when the object sleeps (th
 }
 const online = S => Date.now() - S.seen < ONLINE_MS;
 
+// The computers know a person by the sign-in name they were first told (account-names.js): a renamed login keeps its pictures and brand kit.
+function asKnown(L, args) {
+  const a = args || {};
+  if (typeof a.who === 'string') return { ...a, who: aiNameOf(L, a.who) };
+  if (Array.isArray(a.who)) return { ...a, who: [...new Set(a.who.flatMap(n => [n, aiNameOf(L, n)]))] };
+  return a;
+}
 // Hand one request to a computer (the Mac unless w = 'pc') and wait for its answer. body = bytes to send along, or null.
 function rpc(L, op, args, body, w = 'mac') {
   const S = st(L, w);
@@ -40,7 +49,7 @@ function rpc(L, op, args, body, w = 'mac') {
     const id = 'r' + (++S.n) + Math.random().toString(36).slice(2, 8);
     const to = setTimeout(() => { S.pending.delete(id); const i = S.queue.findIndex(q => q.id === id); if (i >= 0) S.queue.splice(i, 1); reject(Object.assign(new Error('Your ' + WHO_NAME[w] + ' did not answer in time. Try again.'), { code: 504 })); }, RPC_MS);
     S.pending.set(id, { resolve, reject, to });
-    const item = { id, op, args: args || {}, body: body || null };
+    const item = { id, op, args: asKnown(L, args), body: body || null };
     const w = S.waiters.shift();
     if (w) { clearTimeout(w.to); w.resolve(item); } else S.queue.push(item);
   });
