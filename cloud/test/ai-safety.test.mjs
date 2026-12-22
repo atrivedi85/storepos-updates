@@ -87,7 +87,8 @@ test('every chat question and scheduled task carries the safety rules', async ()
   let now = Date.UTC(2026, 11, 19, 12, 0, 0); L.schedNow = () => now;
   const t = await member.call('POST', '/api/tai/sched', { prompt: 'Tell me a fact.', repeat: 'daily', time: '07:00', tz: 'America/Chicago' });
   assert.equal(t.status, 200, JSON.stringify(t.data));
-  started = []; now += 65 * 6e4;   // 7:05 AM in Chicago await schedTick(L, now, {});
+  started = []; now += 65 * 6e4;   // 7:05 AM in Chicago
+  await schedTick(L, now, {});
   assert.ok(started[0].messages[0].content.includes(SAFETY_RULES));
 });
 
