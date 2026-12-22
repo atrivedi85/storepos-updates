@@ -1570,6 +1570,9 @@ console.log(
       '@/hooks/useFormatCurrency': {
         useFormatCurrency: () => (n: number) => String(n),
       },
+      '@/hooks/use-tip-step': {
+        useTipStep: () => ({ addTipToLines: (lines: unknown) => lines, TipDialog: null }),
+      },
       '@/hooks/useFormatNumber': {
         useFormatNumber: () => (n: number) => String(n),
       },

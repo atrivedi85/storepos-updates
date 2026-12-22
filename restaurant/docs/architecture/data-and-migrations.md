@@ -237,6 +237,13 @@ created the first time codes are listed or sent, for every active table. Both ta
 backups and JSON exports, and a restore or import leaves them alone: the printed codes are physical.
 Deleting a table removes its code; archiving it replaces the token and switches the code off.
 
+## Tips
+
+The `add_bill_tip_amount` migration adds `bills.tip_amount` (`NOT NULL`, default `0`), the running sum
+of the tips on the bill's payments. Each tip itself is `tip_amount` on its line in
+`bills.payment_details`; a line without one had no tip. Existing bills keep their payment lines as they
+were. The rules are in [Tips](order-lifecycle.md#tips).
+
 ## Archived and anonymized records
 
 | Record                                               | Archived when                      |
