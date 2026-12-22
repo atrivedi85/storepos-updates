@@ -13,7 +13,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 import datetime
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.31.0'   # 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.32.0'   # 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -273,18 +273,53 @@ def ollama(path, data=None, timeout=20):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def ai_models():
+# Uncensored ("abliterated") models (Dec 21 2026, 13+ app): never picked by this program and not offered to anyone, except to the owner once
+# he switches them on on the website. Same rule as cloud/src/ai-safety.js. A name with a "/" is somebody's own upload (official names have none).
+UNCENSORED_WORDS = re.compile(r'abliterat|uncensor|heretic|dolphin|huihui|unfiltered|josiefied|dark[-_ ]?champion|wizard[-_ ]?vicuna|nsfw|[-_:]abl\b', re.I)
+SHOWN = {}   # (name, digest) -> what Ollama says the model was made from is uncensored
+
+
+def made_uncensored(name, digest):
+    """A renamed copy: ask Ollama what the model was made from (its parent and the name inside the model file)."""
+    key = (name, digest)
+    if key not in SHOWN:
+        try:
+            with ollama('/api/show', {'model': name}, timeout=5) as r:
+                j = json.loads(r.read())
+        except Exception:
+            return False             # asked again next time
+        info = j.get('model_info') or {}
+        words = [str((j.get('details') or {}).get('parent_model') or '')] + [str(info.get(k) or '') for k in ('general.name', 'general.basename', 'general.finetune', 'general.source.url', 'general.repo_url')]
+        SHOWN[key] = bool(UNCENSORED_WORDS.search(' | '.join(words)))
+    return SHOWN[key]
+
+
+def all_models():
+    """Every chat model, the uncensored ones marked. Only for the list sent to the website and for the owner's own switch."""
     try:
         with ollama('/api/tags', timeout=6) as r:
             ms = json.loads(r.read()).get('models') or []
     except Exception:
         return None                  # Ollama is not answering
     allow = [str(x) for x in (CFG.get('aiModels') or [])]
-    out = [{'name': m.get('name'), 'gb': round((m.get('size') or 0) / 1024 ** 3, 1)} for m in ms if m.get('name')]
-    out = [m for m in out if not allow or m['name'] in allow or m['name'].split(':')[0] in allow]
+    out = []
+    for m in ms:
+        n = m.get('name')
+        if not n or (allow and n not in allow and n.split(':')[0] not in allow):
+            continue
+        o = {'name': n, 'gb': round((m.get('size') or 0) / 1024 ** 3, 1)}
+        if '/' in n or UNCENSORED_WORDS.search(n) or (m.get('digest') and made_uncensored(n, m['digest'])):
+            o['uncensored'] = True
+        out.append(o)
     if ds_ready():
         out.append({'name': DS_NAME, 'gb': 81.0})
     return out
+
+
+def ai_models():
+    """The models this program may use on its own: everything but the uncensored ones."""
+    ms = all_models()
+    return None if ms is None else [m for m in ms if not m.get('uncensored')]
 
 
 # ---------- DeepSeek V4 Flash (Dec 16 2026): antirez's ds4-server, outside Ollama ----------
@@ -1437,7 +1472,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
 
 
 def op_ai_models(a, body):
-    ms = ai_models()
+    ms = all_models()   # the website hides the uncensored ones
     with LOCK:
         busy = sum(1 for v in AI.values() if not v['done'])
     return {'ready': ms is not None, 'models': ms or [], 'busy': busy, 'max': int(CFG.get('aiMax') or 3)}, None
@@ -1465,7 +1500,11 @@ def op_ai_start(a, body):
     if ms is None:
         raise ValueError('The AI program (Ollama) is not running on the Mac.')
     names = [m['name'] for m in ms]
-    model = b.get('model') if b.get('model') in names else (names[0] if names else None)
+    asked = b.get('model')
+    if b.get('uncensored') is True and asked in [m['name'] for m in (all_models() or [])]:   # the website sends this only for the owner, with his switch on
+        model = asked
+    else:
+        model = asked if asked in names else (names[0] if names else None)
     if not model:
         raise ValueError('No AI model is downloaded on the Mac yet.')
     if seeing:   # Dec 17 2026: a question with a picture (a photo of a math problem, a scanned page) goes to the picture reader
@@ -1969,6 +2008,10 @@ def op_doc_new(a, body):
     return {'job': public(j)}, None
 
 
+SAFETY_PLAN = ('\nSAFETY (this app is for ages 13 and up): no sexual content, no graphic violence or gore, nothing that gives self-harm methods or encouragement, '
+               'no help making or illegally getting weapons or drugs or doing anything illegal, no slurs or hate. If asked for any of these, leave that part out. Ordinary lawful business material is fine.')
+
+
 DOC_RULES = """You plan a file for a small-business owner in the United States. Answer with JSON only, in the language the person wrote in.
 THE PERSON ASKS: "{ask}"
 {kind}{context}
@@ -1997,6 +2040,7 @@ def doc_plan(j, logf):
     names = {'docx': 'a Word document (docx)', 'xlsx': 'an Excel spreadsheet (xlsx)', 'pptx': 'a PowerPoint presentation (pptx)', 'pdf': 'a PDF document (pdf)'}
     ask = DOC_RULES.format(ask=j['prompt'].replace('"', "'"), kind=('The person wants ' + names[kind] + '; "kind" must be "' + kind + '".\n') if kind in names else 'Pick the best kind for this request: a letter, form, checklist or report is docx; numbers, lists with totals or trackers are xlsx; slides or a deck is pptx; "PDF" or a flyer to print is pdf.\n',
                            context=('\nTHE PERSON ATTACHED THIS (use it):\n<<<\n' + j['context'][:30000] + '\n>>>\n') if j.get('context') else '')
+    ask += SAFETY_PLAN
     last = ''
     for attempt in range(2):
         with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask + ('\nYour last answer was not valid. Answer with the JSON only.' if attempt else '')}], 'stream': False, 'format': 'json', 'keep_alive': '5m',
@@ -3369,7 +3413,7 @@ def run_ad_plan(j, logf):
         pics = ('\nPHOTOS (real photos of this business). Add "photo" to each scene: the id of the photo whose place and people best fit what that scene '
                 'says and shows (instructor words: a photo with an instructor or the lanes; the shop: a photo of the shop). Use each photo at most once; '
                 '"" if none fits. Write "show" for the photo you picked.\n' + '\n'.join('- %s: %s' % (pid, ab) for pid, ab in about) + '\n\n')
-    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']])},
+    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']]) + SAFETY_PLAN},
             {'role': 'user', 'content': business_info(j, logf) + pics + 'SCRIPT:\n' + j['script']}]
     scenes, last = [], ''
     for attempt in range(2):
@@ -3854,7 +3898,7 @@ def code_cfg():
 
 
 def code_ready():
-    return code_agent.ready(CFG, ai_models())
+    return code_agent.ready(CFG, all_models())
 
 
 ATT = re.compile(r'(shot|doc)(\d{1,2})')
@@ -4900,7 +4944,7 @@ def build_ask(model, msgs):
 def build_decide(model, b):
     """One step: ask the model, retry once with a short reminder when the reply is not JSON, recover when a finished page exists."""
     check = build_check(b)
-    msgs = [{'role': 'system', 'content': BUILD_SYSTEM}, {'role': 'user', 'content': build_prompt(b, check) + build_kit_text(b)}]
+    msgs = [{'role': 'system', 'content': BUILD_SYSTEM + SAFETY_PLAN}, {'role': 'user', 'content': build_prompt(b, check) + build_kit_text(b)}]
     t = build_ask(model, msgs)
     o = build_parse(t)
     if o is None:

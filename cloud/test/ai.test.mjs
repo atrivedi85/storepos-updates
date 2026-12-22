@@ -250,7 +250,7 @@ async function answer(who, id) { let text = '', from = 0, last; for (let i = 0; 
 
 before(async () => {
   h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main');
-  await makeUser('owner1', { admin: true }); await makeUser('member1', { apps: { ai: true } }); await makeUser('staff1', { apps: { hotel: true } });
+  await makeUser('owner1', { admin: true }); await makeUser('member1', { apps: { ai: true, aimedia: true } }); await makeUser('staff1', { apps: { hotel: true } });
   owner = new Br('10.0.0.1'); await owner.login('owner1'); member = new Br('10.0.0.2'); await member.login('member1'); staff = new Br('10.0.0.3'); await staff.login('staff1');
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-'));
   fake = fakeOllama(); await new Promise(r => fake.listen(0, '127.0.0.1', r)); fakeUrl = 'http://127.0.0.1:' + fake.address().port;
@@ -269,7 +269,7 @@ after(async () => {
 
 test('TrivediAI: only logins with the box ticked (and the owner); it says plainly when the Mac is not connected', async () => {
   assert.equal((await fetch(h.url + '/api/tai/status', { headers: { 'x-ld': '1' } })).status, 401);
-  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, name: 'staff1', build: { allowed: false }, desk: { allowed: false } });
+  assert.deepEqual((await staff.call('GET', '/api/tai/status')).data, { can: false, mediaAllowed: false, name: 'staff1', build: { allowed: false }, desk: { allowed: false } });
   assert.equal((await staff.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] })).status, 403);
   const s = (await member.call('GET', '/api/tai/status')).data; assert.equal(s.can, true); assert.equal(s.online, false); assert.deepEqual(s.models, []);
   const r = await member.call('POST', '/api/tai/ask', { messages: [{ role: 'user', content: 'hi' }] }); assert.equal(r.status, 503, JSON.stringify(r.data)); assert.match(r.data.error, /not connected/);
@@ -351,7 +351,7 @@ test('TrivediAI: the owner turns it on and off per person in People and logins',
 
 test('TrivediAI pictures and video: only the site owner; made on the Mac; play, download, change it, cancel; nothing kept on the website', async () => {
   const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.media, { ready: true, image: true, video: true, why: '' });
-  // Dec 19 2026: ONE TrivediAI box. A login with only "ai" now has pictures and video; a login WITHOUT TrivediAI (staff) is still refused.
+  // Dec 21 2026: pictures, video and ads are their own switch (member1 has it); a login WITHOUT TrivediAI (staff) is refused. Without the switch: ai-media-switch.test.mjs.
   assert.equal((await staff.call('GET', '/api/tai/status')).data.media, undefined);
   assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
   assert.equal((await staff.call('GET', '/api/tai/file?job=abcdef123456')).status, 403);
@@ -424,7 +424,7 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   assert.equal((await staff.call('GET', '/api/tai/status')).data.ad, undefined);   // no TrivediAI at all: refused
   assert.equal((await staff.call('POST', '/api/tai/ad', { script: 'A long enough script here' })).status, 403);
   assert.equal((await staff.call('GET', '/api/tai/brand')).status, 403);
-  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.ad, { ready: true, voice: true, captions: true, why: '' });   // Dec 19 2026: "ai" alone is enough
+  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.ad, { ready: true, voice: true, captions: true, why: '' });   // member1 has the pictures switch
   assert.equal((await member.call('GET', '/api/tai/brand')).status, 200);
 
   // the brand kit: saved once on the Mac
@@ -539,7 +539,7 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
   await new Promise(r => site.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + site.address().port + '/';
   try {
     assert.equal((await staff.call('POST', '/api/tai/brand/site', { url })).status, 403);   // no TrivediAI at all
-    assert.notEqual((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);   // Dec 19 2026: "ai" alone is enough
+    assert.notEqual((await member.call('POST', '/api/tai/brand/site', { url })).status, 403);   // member1 has the pictures switch
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'ab' })).status, 400, 'too short to be a website or a business name');
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/' })).status, 400, 'never the home network');
     const r = await owner.call('POST', '/api/tai/brand/site', { url }); assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -624,12 +624,13 @@ test('TrivediAI business links (Dec 18 2026): one box; the name and city find Go
 test('TrivediAI shared with family: with "pictures, video & ads" ticked a login makes its own; nobody sees anybody else\'s jobs or brand kit', async () => {
   await makeUser('brother1', { apps: { aimedia: true } }); const bro = new Br('10.0.0.6'); await bro.login('brother1');
   await makeUser('wife1', { apps: { ai: true, aimedia: true } }); const wife = new Br('10.0.0.7'); await wife.login('wife1');
-  // the box alone opens chat, pictures, video and the Ad Maker; a plain TrivediAI login still has chat only
+  // the box alone opens chat, pictures, video and the Ad Maker; a plain TrivediAI login has no pictures (Dec 21 2026)
+  await makeUser('plain1', { apps: { ai: true } }); const plain = new Br('10.0.0.8'); await plain.login('plain1');
   const st = (await bro.call('GET', '/api/tai/status')).data; assert.equal(st.can, true); assert.equal(st.admin, false);
   assert.deepEqual(st.media, { ready: true, image: true, video: true, why: '' }); assert.equal(st.ad.ready, true);
   assert.equal((await staff.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);   // no TrivediAI: refused
-  assert.equal((await member.call('POST', '/api/tai/media', { mode: 'image', prompt: '  ' })).status, 400);   // Dec 19 2026: a plain TrivediAI login is let in too (this is only the empty-words check)
-  assert.equal((await member.call('GET', '/api/tai/status')).data.media.image, true);
+  assert.equal((await plain.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a cube' })).status, 403);
+  assert.equal((await plain.call('GET', '/api/tai/status')).data.media, null);
   // old data: a login that only has the old pictures box still counts as TrivediAI on, so nobody lost access
   assert.equal((await bro.call('GET', '/api/me')).data.apps.ai, false); assert.equal((await bro.call('GET', '/api/tai/chats')).status, 200);
   assert.equal((await bro.call('GET', '/api/tai/status')).data.build.allowed, false, 'old pictures-only data is not widened to coding');
