@@ -12,6 +12,9 @@ cp ../source/app/lib/pdf.js ../source/app/lib/pdf.worker.js public/pos/lib/
 cp ../source/app/icon.png public/icon.png
 # Ledger Desk (trivedipos.com/books)
 mkdir -p public/books && cp -r ../ledger/app/. public/books/
+# Ledger Desk AI: the AI PC program and its version file, so the AI PC can update itself (trivedipos.com/ai-pc/version.json)
+mkdir -p public/ai-pc && cp ../ledger/ai-pc/ledger-desk-ai.js public/ai-pc/
+node -e 'const fs=require("fs"),b=fs.readFileSync("public/ai-pc/ledger-desk-ai.js"),v=Number(/^const PROGRAM_VERSION = (\d+);/m.exec(b)[1]);fs.writeFileSync("public/ai-pc/version.json",JSON.stringify({version:v,file:"ledger-desk-ai.js",size:b.length,sha256:require("crypto").createHash("sha256").update(b).digest("hex")}))'
 # Hotel Desk (trivedipos.com/hotel)
 mkdir -p public/hotel && cp -r ../hotel/app/. public/hotel/
 # Shop Schedule & Bonus, web version (trivedipos.com/shop): the same pages as the Android app; numbers stay in the visitor's browser
