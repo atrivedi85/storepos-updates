@@ -340,7 +340,22 @@ async function phone(browser) {
   ok(fit.w <= 390 && fit.sw <= 390, 'nothing wider than the phone screen');
   ok(fit.barBottom <= fit.h + 1 && fit.barTop > 400, 'action bar sits at the bottom of the screen');
   const cols = await page.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k].offsetTop === c[0].offsetTop) k++; return k; });
-  ok(cols >= 3 && cols <= 4, `${cols} cards per row on the phone`);
+  // was "3 to 4 per row": the owner found them too small on a phone, so the default is now 2 per row (the slider still changes it)
+  ok(cols === 2, `${cols} cards per row on the phone`);
+  for (const [w, h] of [[360, 740], [430, 932]]) {
+    const q = await newPage(browser, { width: w, height: h }, true);
+    await openDoc(q, await makePdf(4), 'Small.pdf');
+    await q.evaluate(() => window.app.openOrganize());
+    await q.waitForSelector('#organize .org-card');
+    const n = await q.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k] && c[k].offsetTop === c[0].offsetTop) k++; return k; });
+    ok(n === 2, `2 cards per row at ${w}px (got ${n})`);
+    if (w === 360) {
+      await q.locator('#orgSize').fill('80');
+      const m = await q.evaluate(() => { const c = [...document.querySelectorAll('#organize .org-card')]; let k = 0; while (c[k] && c[k].offsetTop === c[0].offsetTop) k++; return k; });
+      ok(m > 2, `the slider still makes them smaller (${m} per row)`);
+    }
+    await q.context().close();
+  }
   // tap = choose / un-choose
   await card(page, 2).tap(); await card(page, 3).tap();
   same(await selected(page), [2, 3], 'tapping cards chooses several');
