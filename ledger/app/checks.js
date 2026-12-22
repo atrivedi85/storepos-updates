@@ -109,6 +109,7 @@
         L.render(); return P;
       }
       const year = (S().txns.map(t => t.date).sort().pop() || L.today()).slice(0, 4);
+      if (window.LedgerAI && !(await window.LedgerAI.ready())) { P.busy = false; P.none = true; P.note = window.LedgerAI.OFF; L.render(); return P; }
       for (let i = 0; i < found.length; i++) {
         P.progress = 'AI is reading check picture ' + (i + 1) + ' of ' + found.length + '…'; L.render();
         const f = found[i]; let r = {};

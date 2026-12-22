@@ -1068,6 +1068,7 @@
   async function scannedToStmts(f, nPages) {
     const SV = window.ledgerServer, SC = window.LedgerScanned;
     if (!SV || !SV.post) throw new Error('reading a scanned PDF needs the AI PC, and works only on trivedipos.com/books. Download the statement PDF from the bank\'s website instead, or sign in there.');
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) throw new Error('this PDF is a scan, so reading it needs the AI computer, and AI is turned off for this company. Turn it on in Company & Backup, then add the PDF again.');
     let st; try { st = await SV.api('/api/ai/status'); } catch (e) { st = { ok: false }; }
     const wait = m => { const e = new Error(m); e.scanWait = true; return e; };
     if (!st.ok) throw wait('This PDF is a scan (only pictures), so the AI computer run by the person who runs this website has to read it, and it is not connected right now. This PDF waits here, and reading starts by itself when the AI computer is back.');

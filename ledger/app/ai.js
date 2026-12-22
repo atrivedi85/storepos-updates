@@ -82,6 +82,7 @@
       return !(r && r.categoryId === x.e.to);
     }).sort((a, b) => b.n - a.n).slice(0, 5);
   }
+  acts.aiTurnOn = async () => { if (window.LedgerAI && (await window.LedgerAI.ready())) L.render(); };
   acts.aiMakeRule = b => {
     const x = ruleOffers().find(o => o.k === b.dataset.k); if (!x) return;
     const match = L.suggestMatch(x.e.py);
@@ -96,7 +97,7 @@
   // Owner only: send this company's categorized transactions to HIS AI PC (kept in a folder there, not on the website) so the AI PC can train its own bookkeeping model (ai-train/README.md).
   acts.aiTeachPc = async () => { try { await teachPc(); } catch (e) { ST.teaching = false; toast('Could not send: ' + (e && e.message || e)); L.render(); } };
   async function teachPc() {
-    if (ST.teaching) return;
+    if (ST.teaching || (window.LedgerAI && !(await window.LedgerAI.ready()))) return;
     const list = L.live().filter(t => !t.ignored && !L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && acc(t.categoryId) && acc(t.categoryId).sys !== 'deposits');
     if (!list.length) { toast('There are no categorized transactions to learn from yet.'); return; }
     if (!(await L.confirmBox('Teach your AI PC', 'Send ' + list.length + ' categorized transactions of ' + (S().company || 'this company') + ' to YOUR AI PC so it can learn your bookkeeping? They are saved only in a folder on your AI PC (not on the website) and are never put on the internet. Nothing is sent to any other company.', 'Send to my AI PC'))) return;
@@ -126,6 +127,7 @@
     if (scanFixes()) L.save();
     const list = candidates().slice(0, 100);
     if (!list.length) { toast('Nothing is waiting for a category.'); return; }
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     const cats = categoryList(), byName = {}; cats.forEach(c => { if (!byName[c.name]) byName[c.name] = c.id; });
     const rules = S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category);
     const ex = examples();
@@ -275,6 +277,7 @@
       L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
       return;
     }
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = $('#askQ'); if (el) el.value = q; return; }
     const history = ST.chat.filter(m => !m.err).slice(-6).map(m => ({ role: m.role, content: m.text }));
     ST.chat.push({ role: 'user', text: q }); ST.asking = true; L.render();
     try {
@@ -357,6 +360,7 @@
     return { rows, payees, inc, exp, pinc, pexp, movers, facts, k };
   }
   async function explain() {
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     const f = monthFigures(ST.month);
     ST.sumBusy = true; ST.sum = null; L.render();
     try { ST.sum = Object.assign({ k: ST.month }, await SV.post('/api/ai/explain', { company: S().company, business: (S().aiNotes || '').slice(0, 120), facts: f.facts })); }
@@ -406,6 +410,7 @@
     return out.sort((a, b) => order[a.sev] - order[b.sev] || b.t.date.localeCompare(a.t.date));
   }
   async function aiReview() {
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     const since = (() => { const d = new Date(); d.setDate(d.getDate() - 90); return d.toISOString().slice(0, 10); })();
     const list = L.live().filter(t => t.date >= since && realOut(t) && !isTransferLike(t) && !L.isUncat(t) && !dism().includes('ai:' + t.id)).sort((a, b) => a.amount - b.amount).slice(0, 80);
     ST.flagBusy = true; L.render();
@@ -437,6 +442,7 @@
   const expenseNames = () => S().accounts.filter(a => !a.archived && a.type === 'expense' && !a.sys).map(a => a.name);
   async function readDoc(file) {
     if (!/^image\//.test(file.type)) { toast('Choose a picture (JPG or PNG): a phone photo, or a screenshot of a PDF bill or receipt.'); return; }
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     ST.docBusy = true; ST.doc = null; L.render();
     try { ST.docImg = await shrink(file); L.render(); ST.doc = await SV.post('/api/ai/document', { image: ST.docImg, categories: expenseNames() }); }
     catch (e) { toast('AI: ' + e.message); }
@@ -492,6 +498,7 @@
     const statusLine = !st ? '<span class="spin"></span>Checking the AI…'
       : !st.ok ? '<span class="ai-dot off"></span><b>The AI is not available.</b> ' + esc(st.reason) + (SV.me.admin ? ' Start <b>Ledger Desk AI</b> on your AI PC and make sure it is online.' : ' Ask the owner to check the AI PC.')
       : !st.hasText ? '<span class="ai-dot off"></span><b>The AI model is not downloaded yet.</b> ' + (SV.me.admin ? 'Ledger Desk AI on your AI PC is still downloading the model. It can take a while the first time.' : 'Ask the owner to finish the AI setup.')
+      : window.LedgerAI && window.LedgerAI.isOff() ? '<span class="ai-dot off"></span><b>AI is turned off for this company.</b> <button class="link" data-act="aiTurnOn">Turn it on</button>'
       : '<span class="ai-dot on"></span>Ready · runs on an AI computer run by the person who runs this website · only what each AI request needs is sent to it' + (st.busy ? ' · busy with ' + st.busy + ' request' + (st.busy === 1 ? '' : 's') : '');
     const g = null, prov = g ? `<div class="seg" style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-right:8px" title="Which AI does the work for you">
       <button class="btn sm${g.on ? '' : ' primary'}" style="border:0;border-radius:0" data-act="aiProv" data-p="local">This PC's AI</button><button class="btn sm${g.on ? ' primary' : ''}" style="border:0;border-radius:0" data-act="aiProv" data-p="gemini">Google Gemini</button></div>` : '';

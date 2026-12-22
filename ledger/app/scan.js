@@ -159,6 +159,8 @@
   }
   async function read() {
     if (!ST.pages.length || ST.step === 'reading') return;
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) { typeIt('AI is turned off for this company, so the photo was not sent to be read. Type it in below; the photo is kept with it. You can turn AI on in Company & Backup.'); return; }
+    if (ST.step === 'reading') return;
     const token = ++ST.token;
     ST.step = 'reading'; ST.progress = 'Asking the AI computer…'; ST.note = ''; top();
     const gone = () => token !== ST.token;

@@ -9,6 +9,7 @@
 //   mac / pc = the owner's AI computers (pictures, videos, documents, brand kit, uploads): asked when the computer connects
 // del_audit keeps one line per deletion: who, when, what KINDS of data (counts only, never content). del_gone remembers a
 // fingerprint of the e-mail so signing in to Hotel Desk does not quietly make the Trivedi account again.
+import { forgetCompany } from './ai-consent.js';   // what the AI computer learned from deleted books is removed too
 import { posDeleteBlockers, posDeleteUser } from './pos.js';
 import { studioRpc, studioOnline } from './studio.js';
 
@@ -88,7 +89,7 @@ export function eraseUser(L, u, by, H) {
     for (const c of companiesOf(L, names).mine) {
       x("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + c.file, c.file);
       x('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + c.file + ':').length, 'att:' + c.file + ':');   // receipt and bill photos
-      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); what.books = (what.books || 0) + 1;
+      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); forgetCompany(L, c.file); what.books = (what.books || 0) + 1;
     }
     for (const r of L.rows('SELECT file, keys FROM companies')) {
       const k = JSON.parse(r.keys); let hit = false;

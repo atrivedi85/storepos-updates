@@ -20,6 +20,7 @@ import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 
@@ -197,7 +198,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
-    privacyInit(this.sql);
+    privacyInit(this.sql); aiConsentInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(purgeComputer(this, w, info).catch(() => {})); };   // files of deleted accounts on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
@@ -376,6 +377,7 @@ export class Ledger extends DurableObject {
     if (m.t === 'status') {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
+      this.ctx.waitUntil(flushForget(this).catch(() => {}));   // "delete what was learned" asked while the AI PC was off
       ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
@@ -645,6 +647,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
         this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
+        forgetCompany(this, a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);
       });
@@ -740,6 +743,8 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/import/')) return json(404, { error: 'Not available on the website' });
 
     // ----- AI (answered by the owner's AI PC) -----
+    { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
+    { const r = aiGate(this, req, p, me, H); if (r) return r; }
     if (p === '/api/ai/status') {
       if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false } });
       const st = this.ai.status || { ok: true, hasText: true, hasVision: true };
@@ -802,7 +807,10 @@ export class Ledger extends DurableObject {
       const pairs = (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 3000).map(x => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.date)) ? x.date : '', payee: clip(x && x.payee, 120), memo: clip(x && x.memo, 160), amount: Math.round((Number(x && x.amount) || 0) * 100) / 100, account: clip(x && x.account, 80), accountKind: clip(x && x.accountKind, 20), bankDeposit: !!(x && x.bankDeposit), category: clip(x && x.category, 80) })).filter(x => x.payee && x.category);
       if (!pairs.length || !cats.length) return json(400, { error: 'There are no categorized transactions to send.' });
       this.trainHits.push(t);
-      const out = await this.aiCall('/api/ai/train-collect', { company, categories: cats, pairs, reset: !!b.reset }, 90e3);
+      const file = String(b.file || ''), no = trainAllowed(this, me, file);
+      if (no) return json(403, { error: no });
+      trained(this, file);
+      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3);
       this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
       return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
     }

@@ -41,6 +41,11 @@
     if (by.other) say(`I can't read ${esc(by.other.map(f => f.name).join(', '))}. I can read bank and card statements (.QBO, .QFX, .OFX), PDF statements with check pictures, and pictures or PDFs of receipts, bills and invoices.`);
     if (!ready() && by.pdf && !by.img && !by.stmt && L.readFiles) { BK.busy = ''; L.go('import'); await L.readFiles(by.pdf.concat(by.csv || [])); return; } // no AI: PDF statements still import on their own
     if (!ready() && (by.pdf || by.img)) { say('The AI isn\'t ready right now, so I can\'t read PDFs or pictures. Try again when the AI computer is on.', 'err'); delete by.pdf; delete by.img; }
+    // AI turned off for this company: statements still import on their own, nothing is sent for reading
+    if ((by.pdf || by.img) && window.LedgerAI && !(await window.LedgerAI.ready())) {
+      if (by.pdf && !by.img && !by.stmt && L.readFiles) { BK.busy = ''; L.go('import'); await L.readFiles(by.pdf.concat(by.csv || [])); return; }
+      say('AI is turned off for this company, so I did not read the PDFs or pictures. Turn it on in <b>Company &amp; Backup</b>.', 'err'); delete by.pdf; delete by.img;
+    }
     const csvLast = async () => { if (by.csv && L.readFiles) { L.go('import'); await L.readFiles(by.csv); } };   // a CSV is read on the Import page, after the other files here
     if (by.csv && !by.stmt && !by.pdf && !by.img) { BK.busy = ''; await csvLast(); return; }
     try {
@@ -186,6 +191,7 @@
   async function sortWaiting(fromFiles) {
     const h = H(); if (!h.candidates) return;
     if (!ready()) { say('The AI isn\'t ready right now, so I can\'t sort. Try again when the AI computer is on.', 'err'); return; }
+    if (window.LedgerAI && !(await window.LedgerAI.ready(fromFiles))) { if (!fromFiles) say(window.LedgerAI.OFF, 'err'); return; }
     fixCardPayments();
     const rulesN = L.applyRulesToUncat ? L.applyRulesToUncat() : 0; if (rulesN) { L.save(); BK.stats.rules += rulesN; }
     const skip = queuedIds(), list = h.candidates().filter(t => !skip.has(t.id)).slice(0, 300);
@@ -357,6 +363,7 @@
   acts.bkSkip = () => { me('Skip'); BK.stats.skipped++; next(); };
   acts.bkSay = async () => {
     const g = BK.cur, inp = document.querySelector('#bkSay'), text = inp ? inp.value.trim() : ''; if (!text || BK.busy) return;
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     me(text); busy('Thinking…');
     const h = H(), t = S().txns.find(y => y.id === g.ids[0]), a = acc(t.accountId) || {}, cats = h.categoryList();
     try {
@@ -464,7 +471,7 @@
   const baseImport = acts.doImport;
   if (baseImport) acts.doImport = b => {
     baseImport(b);
-    if (!L.viewState.import.pending && ready() && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); }
+    if (!L.viewState.import.pending && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); }
   };
   // Bank and card registers: upload statements straight into that account; then the Bookkeeper sorts them
   const baseReg = L.views.register;
@@ -494,11 +501,12 @@
     L.save(); L.updateBadge();
     toast(`${plural(added, 'new transaction')} added to ${a.name}${dup ? ' · ' + dup + ' already there' : ''}${skipped.length ? ' · skipped: ' + skipped.join('; ') : ''}`);
     if (pdfs.length) { BK.forceAcct = a.id; ST.tab = 'chat'; L.go('ai'); await handleFiles(pdfs); BK.forceAcct = null; return; }
-    if (added && ready() && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); } else L.render();
+    if (added && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); } else L.render();
   });
   // after Import › PDF statement: read the check pictures in the same PDF (needs the AI) and ask who each was paid to
   window.LedgerAfterPdfImport = async f => {
     if (!ready() || BK.busy) return false;
+    if (window.LedgerAI && !(await window.LedgerAI.ready(true))) { toast('AI is turned off for this company, so the check pictures were not read. The checks are in as "CHECK 1234".'); return true; }
     ST.tab = 'chat'; L.go('ai'); BK.started = true;
     busy('Reading the check pictures in ' + f.name + '…');
     try {
