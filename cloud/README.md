@@ -62,6 +62,17 @@ Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()
 10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
 (`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
+## TrivediAI e-mail and calendar (Dec 21 2026)
+
+Each person connects their own mailbox (IMAP, app password) and calendar (secret `.ics` address) under Your apps.
+`src/ai-connect.js` (routes `/api/tai/connect*`, table `tai_conn`, the lookups and draft rules), `src/ai-mail.js`
+(IMAP: read, plus APPEND to Drafts; no SMTP), `src/ai-ical.js` (.ics and repeating events). Secrets are AES-GCM
+sealed with the Worker secret `MAIL_SECRET` (from the GitHub secret of the same name) or, without it, a random key in
+the same database. Changing or removing `MAIL_SECRET` later means people have to reconnect anything sealed with it.
+Text inside e-mails and events is data, never instructions: drafts only when the person asks in chat, recipients only
+from what they typed or the e-mail being answered. Tests: `test/ai-connect*.test.mjs`, `test/ai-ical.test.mjs`,
+`../home/agent/test_mail_cal.py`.
+
 ## FlyFast (`/flyfast`, Dec 13 2026)
 
 Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.
