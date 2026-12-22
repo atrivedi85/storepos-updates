@@ -111,8 +111,9 @@ try {
   const today = await page.evaluate(() => window.ledgerDeskApp.today());
   const doc = (more = {}) => Object.assign({ kind: 'receipt', vendor: 'Sample Flour Co', date: today, total: 158.09, tax: 10.34, number: 'R-10482', memo: '', payer: '',
     items: [{ description: 'Bread flour', amount: 96 }, { description: 'Cane sugar', amount: 37.5 }, { description: 'Yeast', amount: 14.25 }], category: 'Office Supplies' }, more);
+  const openScan = async () => { await page.locator('#navAdd').tap(); await page.locator('#phSheet [data-add="scan"]').tap(); };
   const scan = async () => {
-    await page.locator('#mobileNav [data-mobile-view="scan"]').tap();
+    await openScan();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take a photo' }).tap()]);
     await chooser.setFiles(receipt);
     await page.getByRole('button', { name: 'Read it' }).tap();
@@ -122,8 +123,8 @@ try {
 
   // ---------- B. AI PC off ----------
   await page.locator('#mobileNav').getByRole('button', { name: 'Dashboard' }).tap();
-  ok(await page.getByRole('button', { name: 'Scan a bill or receipt' }).count() >= 2 && await tall('#main .scan-cta'), 'a Scan button is on the Dashboard and in the bottom bar');
-  await page.locator('#mobileNav [data-mobile-view="scan"]').tap();
+  ok(await page.locator('#main .ph-quick', { hasText: 'Scan receipt' }).isVisible() && await tall('#main .ph-quick') && await tall('#navAdd'), 'a Scan button is on the Dashboard and behind + in the bottom bar');
+  await openScan();
   ok(await page.locator('#scanCamera').getAttribute('capture') === 'environment' && (await page.locator('#scanFile').getAttribute('accept')).includes('pdf'), 'camera and photo/PDF pickers are there');
   await shot('ledger-3-scan-button');
   const before = (await books()).txns.length;
@@ -210,7 +211,7 @@ try {
   const maker = await context.newPage(); await maker.setContent('<h1>Sample Ice Co</h1><p>Invoice 55 - total $20.00</p>');
   const pdf = path.join(TMP, 'invoice.pdf'); await maker.pdf({ path: pdf }); await maker.close();
   answer = doc({ vendor: 'Sample Ice Co', total: 20, tax: 0, number: '55', items: [], category: '' });
-  await page.locator('#mobileNav [data-mobile-view="scan"]').tap();
+  await openScan();
   await page.locator('#scanFile').setInputFiles(pdf);
   await page.getByRole('button', { name: 'Read it' }).tap(); await page.getByRole('heading', { name: 'Check and save' }).waitFor();
   ok(seen.at(-1).body.image.startsWith('data:image/jpeg') && (await page.locator('#flag-category').innerText()).includes('Pick a category'), 'a PDF is turned into a picture and read; no category is marked');

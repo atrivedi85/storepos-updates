@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
 <title>Ledger Desk</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="server.css">
+<link rel="stylesheet" href="phone.css">
 <link rel="icon" href="icon.png">
 </head>
 <body>
@@ -61,11 +62,11 @@
   </div>
   <button id="navBackdrop" class="nav-backdrop" type="button" aria-label="Close menu" hidden></button>
   <nav class="mobile-nav" id="mobileNav" aria-label="Main pages">
-    <button type="button" data-mobile-view="dashboard">Dashboard</button>
-    <button type="button" data-mobile-view="register">Transactions</button>
-    <button type="button" data-mobile-view="scan" class="scan-tab" aria-label="Scan a bill or receipt">📷 Scan</button>
-    <button type="button" data-mobile-view="reports">Reports</button>
-    <button type="button" id="navToggle" aria-expanded="false" aria-controls="ledgerSidebar">More</button>
+    <button type="button" data-mobile-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg><span>Dashboard</span></button>
+    <button type="button" data-mobile-view="register"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span>Transactions</span></button>
+    <button type="button" id="navAdd" class="nav-add" aria-haspopup="dialog" aria-label="Add or scan"><span class="nav-add-dot"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span></button>
+    <button type="button" data-mobile-view="reports"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg><span>Reports</span></button>
+    <button type="button" id="navToggle" aria-expanded="false" aria-controls="ledgerSidebar"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg><span>More</span></button>
   </nav>
 </div>
 <dialog id="quickSearch" aria-labelledby="quickTitle">

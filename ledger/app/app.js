@@ -478,8 +478,9 @@
   }
 
   // ======================= DASHBOARD =======================
-  views.dashboard = () => {
-    if (!S.txns.length && !journals().length) return onboarding();
+  const PERIODS = ['thisMonth', 'lastMonth', 'thisQuarter', 'ytd', 'last12'];
+  // The figures on the Dashboard (the phone home screen in phone.js shows the same ones)
+  function dashboardData() {
     const range = viewState.dashboard.range, R = ranges();
     const [period, from, end] = R[range], asOf = today();
     const to = end < asOf ? end : asOf, transactions = live();
@@ -494,12 +495,17 @@
     });
     const uncat = transactions.filter(isUncat).length;
     const spend = S.accounts.filter(a => a.type === 'expense').map(a => ({ a, v: C.natural(a, periodTotals[a.id]) })).filter(x => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 6);
-    const maxS = spend.length ? spend[0].v : 1;
     const recent = transactions.filter(t => t.date >= from && t.date <= to).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
-    const periodOptions = ['thisMonth', 'lastMonth', 'thisQuarter', 'ytd', 'last12'];
+    return { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all, periods: PERIODS };
+  }
+  views.dashboard = () => {
+    if (!S.txns.length && !journals().length) return onboarding();
+    const { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all } = dashboardData();
+    const maxS = spend.length ? spend[0].v : 1;
+    const periodOptions = PERIODS;
     return sampleBanner() + `
     <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)}</p></div>
-      <div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+      <div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     <div class="dashboard-heading"><h2>Financial overview</h2><select data-change="dashRange" aria-label="Dashboard period">${periodOptions.map(key =>
       `<option value="${key}"${key === range ? ' selected' : ''}>${R[key][0]}</option>`).join('')}</select></div>
     <div class="grid dashboard-summary">
@@ -528,7 +534,7 @@
       </tbody></table></div></div>`;
   };
   function onboarding() {
-    return `<div class="page-head"><div><h1>Welcome to Ledger Desk</h1><p class="sub">Bookkeeping for ${esc(S.company)}, stored ${WHERE}.</p></div><div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button></div></div>
+    return `<div class="page-head"><div><h1>Welcome to Ledger Desk</h1><p class="sub">Bookkeeping for ${esc(S.company)}, stored ${WHERE}.</p></div><div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button></div></div>
     <div class="grid two">
       <div class="panel"><h2>Start with your credit card statement</h2>
         <ol class="steps">
@@ -681,7 +687,7 @@
     return sampleBanner() + `
     <div class="page-head"><div><h1>${single ? esc(single.name) : 'Transactions'}</h1>
       <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? (hasJournalPostings ? ' · ledger balance ' : ' · balance ') + money(C.natural(single, C.debits(accountingRows())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
-      <div class="toolbar" style="margin:0">${nUncat ? `<button class="btn${st.uncat && st.group !== false ? ' primary' : ''}" data-act="groupPayees" title="Show the uncategorized transactions grouped by payee: pick a category once for the whole group">Group by payee (${nUncat} to sort)</button>` : ''}<button class="btn" data-act="exportRegister">Export CSV</button><button class="btn scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
+      <div class="toolbar" style="margin:0">${nUncat ? `<button class="btn${st.uncat && st.group !== false ? ' primary' : ''}" data-act="groupPayees" title="Show the uncategorized transactions grouped by payee: pick a category once for the whole group">Group by payee (${nUncat} to sort)</button>` : ''}<button class="btn" data-act="exportRegister">Export CSV</button><button class="btn scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button><button class="btn" data-act="autoAll" title="Categorize uncategorized transactions and match transfers">Auto-categorize</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     ${clearing ? `<div class="notice">Bank deposits land here instead of in income. Record your income with <b>Record income</b> and choose "Already in a bank deposit". This balance is deposits you haven't recorded as income or sorted yet.</div>` : ''}
     ${hasJournalPostings ? `<div class="notice">Journal entries for this account appear in the <button class="link" data-act="journalLedger" data-acct="${esc(single.id)}">General Ledger</button>.</div>` : ''}
     <div class="toolbar">
@@ -2144,7 +2150,7 @@
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
     esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; },
-    stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
+    dashboardData, registerRows, sampleBanner, stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);

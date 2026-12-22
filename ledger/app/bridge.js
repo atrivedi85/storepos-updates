@@ -4,6 +4,11 @@
 (function () {
   'use strict';
   const V = window.LDVault, enc = encodeURIComponent;
+  // Inside the Trivedi phone app (it has its own title bar and menu) the page leaves out its own branding: see phone.css
+  try {
+    if (/[?&]inapp=1\b/.test(location.search)) sessionStorage.setItem('ld-inapp', '1');
+    if (window.trivediApp || window.__trivediTool || /TrivediApp/.test(navigator.userAgent) || sessionStorage.getItem('ld-inapp') === '1') document.documentElement.classList.add('inapp');
+  } catch (e) { /* shown as on the web */ }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function api(url, opts) {
     opts = opts || {};
@@ -53,7 +58,7 @@
     dek = await V.keptKey(me.username);
     if (!dek) dek = await askToUnlock(me);
     if (!me.escrow) (async () => { try { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let x = ''; for (const c of b) x += String.fromCharCode(c); await post('/api/me/escrow', { dek: btoa(x) }); } catch (e) { /* tried again next time */ } })();   // locked copy so a forgotten password can be reset by email
-    main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div>';
+    main.innerHTML = '<div class="empty"><span class="spin"></span>Unlocking your books…</div><div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     let priv, curRole = 'owner';
     const waitingIn = []; // companies someone is sharing with me that their browser hasn't handed over yet
     const cks = {}; // company file -> that company's own key (unlocked in this browser only)
@@ -250,7 +255,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'companies.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'phone.js', 'companies.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

@@ -1,0 +1,205 @@
+/* Ledger Desk on a phone (600px and narrower): a home screen of cards, transactions as a list with a quick category picker,
+   a "+" button for adding and scanning, and More as a full screen. The books logic is all app.js; this only shows it differently.
+   A wider screen gets the usual pages. */
+(function () {
+  'use strict';
+  const L = window.ledgerDeskApp, SV = window.ledgerServer;
+  if (!L) return;
+  const { C, views, acts, viewState, render, save, toast, modal, closeModal, esc, money, usDate, today, uid, acc } = L;
+  const small = matchMedia('(max-width: 600px)');
+  const canEdit = () => !SV || SV.current().role !== 'view';
+  const wide = { dashboard: views.dashboard, register: views.register };
+  const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
+  const ICONS = {
+    scan: icon('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>'),
+    expense: icon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'),
+    invoice: icon('<path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"/>'),
+    import: icon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+    income: icon('<path d="M12 3v18M16 7H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7"/>')
+  };
+  const uncategorized = () => L.live().filter(L.isUncat).length;
+
+  // ---------------- home ----------------
+  const quick = (act, label, ic, extra) => `<button type="button" class="ph-quick" data-act="${act}"${extra || ''}><span>${ICONS[ic]}</span>${label}</button>`;
+  function home() {
+    const d = L.dashboardData();
+    const banks = L.sortAccs(L.S.accounts.filter(a => a.type === 'asset' && !a.archived))
+      .map(a => ({ a, v: C.natural(a, d.all[a.id]) })).filter(x => x.a.detail === 'bank' || x.v).sort((x, y) => y.v - x.v);
+    const open = L.openDocuments ? L.openDocuments() : null;
+    const top = Math.max(1, d.inc, d.exp);
+    const bar = (label, v, cls) => `<div class="ph-bar"><span>${label}</span><b class="num ${cls}">${money(v)}</b><i><u class="${cls}" style="width:${(Math.max(0, v) / top * 100).toFixed(1)}%"></u></i></div>`;
+    const due = (kind, title, view) => {
+      const o = open[kind];
+      return `<button type="button" class="ph-line" data-act="goto" data-v="${view}"><span><b>${title}</b><small>${o.count ? o.count + ' open' + (o.overdue ? ' · <em>' + o.overdue + ' overdue</em>' : '') : 'Nothing open'}</small></span><strong class="num">${money(o.cents / 100)}</strong></button>`;
+    };
+    return L.sampleBanner() + `<div class="ph-home">
+      <h1 class="ph-sr">Dashboard</h1>
+      ${canEdit() ? `<div class="ph-quicks" role="group" aria-label="Quick actions">
+        ${quick('goto', 'Scan receipt', 'scan', ' data-v="scan"')}${quick('newTxn', 'Add expense', 'expense')}${quick('phInvoice', 'New invoice', 'invoice')}${quick('goto', 'Import statement', 'import', ' data-v="import"')}</div>` : ''}
+      ${d.uncat ? `<button type="button" class="ph-card ph-review" data-act="phReview"><span><b>To review</b><small>${d.uncat} transaction${d.uncat === 1 ? ' needs' : 's need'} a category</small></span><strong>${d.uncat}</strong></button>` : ''}
+      <section class="ph-card" aria-label="Cash and bank"><h2>Cash and bank</h2>
+        <p class="ph-big num">${money(d.bank)}</p>
+        ${banks.slice(0, 3).map(x => `<div class="ph-row"><span>${esc(x.a.name)}</span><span class="num">${money(x.v)}</span></div>`).join('')}
+        <div class="ph-row ph-muted"><span>Owed on cards and loans</span><span class="num">${money(d.cards)}</span></div></section>
+      <section class="ph-card" aria-label="Profit and loss"><div class="ph-card-head"><h2>Profit and loss</h2>
+        <select data-change="dashRange" aria-label="Dashboard period">${d.periods.map(k => `<option value="${k}"${k === d.range ? ' selected' : ''}>${d.R[k][0]}</option>`).join('')}</select></div>
+        <p class="ph-big num ${d.net < 0 ? 'neg' : 'pos'}">${money(d.net)}</p><p class="ph-muted ph-tight">Net income</p>
+        ${bar('Income', d.inc, 'pos')}${bar('Expenses', d.exp, 'neg')}</section>
+      ${open ? `<section class="ph-card ph-lines" aria-label="Bills and invoices">${due('bill', 'Bills to pay', 'purchaseBills')}${due('invoice', 'Invoices unpaid', 'salesInvoices')}</section>` : ''}
+      ${d.spend.length ? `<section class="ph-card"><h2>Top spending</h2>${d.spend.slice(0, 4).map(x => `<div class="ph-row"><span>${esc(x.a.name)}</span><span class="num">${money(x.v)}</span></div>`).join('')}</section>` : ''}
+      ${d.recent.length ? `<section class="ph-card ph-lines"><div class="ph-card-head"><h2>Recent</h2><button type="button" class="link" data-act="goto" data-v="register">View all</button></div>${d.recent.slice(0, 5).map(t => row(t, t.amount)).join('')}</section>` : ''}
+    </div>`;
+  }
+
+  // ---------------- transactions ----------------
+  function row(t, amount) {
+    const category = t.matchOf ? 'Matched transfer' : t.ignored ? 'Ignored' : L.isUncat(t) ? '' : (acc(t.categoryId) || {}).name || '';
+    return `<button type="button" class="ph-txn${t.ignored ? ' off' : ''}" data-act="phRow" data-id="${t.id}">
+      <span class="ph-payee">${esc(t.payee)}</span><span class="ph-amt num${amount > 0 ? ' pos' : ''}">${amount > 0 ? '+' : ''}${money(amount)}</span>
+      <span class="ph-meta">${category ? `<span class="ph-chip">${esc(category)}</span>` : '<span class="ph-chip review">Needs review</span>'}<small>${esc((acc(t.accountId) || {}).name || '')}</small></span>
+      ${t.att && t.att.length ? '<span class="ph-clip">Photo</span>' : ''}</button>`;
+  }
+  const dayName = d => {
+    const gap = Math.round((new Date(today()) - new Date(d)) / 864e5);
+    return gap === 0 ? 'Today' : gap === 1 ? 'Yesterday' : new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' });
+  };
+  function list() {
+    const st = viewState.register, R = L.ranges();
+    const single = st.acct !== 'all' ? acc(st.acct) : null;
+    const isCat = !!single && single.type !== 'asset' && single.type !== 'liability';
+    const amountOf = t => single && !isCat && t.categoryId === single.id ? -t.amount : t.amount;
+    const rows = L.registerRows().reverse().filter(t => st.dir === 'in' ? amountOf(t) > 0 : st.dir === 'out' ? amountOf(t) < 0 : true);
+    const shown = rows.slice(0, st.limit), waiting = uncategorized();
+    const chip = (key, label, on) => `<button type="button" class="ph-filter${on ? ' on' : ''}" aria-pressed="${on}" data-act="phFilter" data-f="${key}">${label}</button>`;
+    let day = '';
+    return L.sampleBanner() + `<div class="ph-list">
+      <div class="ph-title"><h1>${single ? esc(single.name) : 'Transactions'}</h1><span class="ph-muted">${rows.length}</span></div>
+      <input type="search" id="fQ" data-input="fQ" placeholder="Search payee, category or amount" aria-label="Search transactions" value="${esc(st.q)}">
+      <div class="ph-filters" role="group" aria-label="Filters">
+        ${chip('all', 'All', !st.uncat && !st.dir)}${chip('review', 'To review' + (waiting ? ' · ' + waiting : ''), !!st.uncat)}${chip('out', 'Money out', st.dir === 'out')}${chip('in', 'Money in', st.dir === 'in')}
+        <select data-change="fAcct" aria-label="Account" class="ph-filter${single ? ' on' : ''}">${isCat ? `<option value="${single.id}" selected>${esc(single.name)}</option>` : ''}<option value="all">All accounts</option>${L.sortAccs(L.registers(true)).map(a => `<option value="${a.id}"${a.id === st.acct ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+        <select data-change="fRange" aria-label="Date range" class="ph-filter${st.range !== 'all' ? ' on' : ''}">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom dates</option></select>
+      </div>
+      ${st.range === 'custom' ? `<div class="ph-dates"><input type="date" data-change="fFrom" value="${st.from}" aria-label="From"><input type="date" data-change="fTo" value="${st.to}" aria-label="To"></div>` : ''}
+      <div class="ph-card ph-lines ph-rows">${shown.map(t => { const head = t.date !== day ? `<h3>${dayName(t.date)}</h3>` : ''; day = t.date; return head + row(t, amountOf(t)); }).join('') ||
+        `<p class="ph-empty">${st.uncat ? 'Nothing left to review.' : L.S.txns.length ? 'No transactions match.' : 'No transactions yet. Scan a receipt or import a statement with the + button.'}</p>`}</div>
+      ${rows.length > shown.length ? `<button type="button" class="btn ph-wide" data-act="more">Show more (${rows.length - shown.length} left)</button>` : ''}
+      <div class="ph-more">${waiting && canEdit() ? '<button type="button" class="btn" data-act="autoAll">Auto-categorize</button>' : ''}<button type="button" class="btn" data-act="phFull">Full table and bulk tools</button></div>
+    </div>`;
+  }
+
+  // ---------------- quick category picker ----------------
+  const sheet = document.createElement('dialog');
+  sheet.id = 'phSheet'; sheet.className = 'ph-sheet'; sheet.setAttribute('aria-labelledby', 'phSheetTitle');
+  document.body.appendChild(sheet);
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+  const sheetHead = (title, detail) => `<div class="ph-sheet-head"><div><h2 id="phSheetTitle">${title}</h2>${detail ? `<p>${detail}</p>` : ''}</div><button type="button" class="btn" data-close>Close</button></div>`;
+  const openSheet = html => { sheet.innerHTML = html; sheet.querySelector('[data-close]').onclick = () => sheet.close(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; };
+
+  const similarTo = (t, id) => L.live().filter(x => x !== t && L.isUncat(x) && L.similarKey(x) === L.similarKey(t) && L.allowedCat(x, id));
+  function categorize(t, id, also, rule) {
+    if (t.transferWith && id !== t.categoryId) { const other = L.S.txns.find(x => x.id === t.transferWith); if (other) { delete other.matchOf; other.ignored = false; } delete t.transferWith; }
+    const more = also ? similarTo(t, id) : [];
+    delete t.why; t.categoryId = id;
+    more.forEach(x => { x.categoryId = id; delete x.why; });
+    if (rule) {
+      const match = L.suggestMatch(t.payee), sign = t.amount < 0 ? 'out' : 'in';
+      const old = L.S.rules.find(r => r.match.toLowerCase() === match.toLowerCase() && r.sign === sign);
+      if (old) old.categoryId = id; else L.S.rules.push({ id: uid(), match, sign, categoryId: id, rename: '' });
+    }
+    save(); render();
+    toast(acc(id).name + (more.length ? ' · ' + more.length + ' similar too' : '') + (rule ? ' · rule saved' : ''));
+  }
+  function picker(t) {
+    // money coming into a bank or card account is never income here
+    const allowed = L.sortAccs(L.S.accounts.filter(a => !a.archived && !a.sys && L.allowedCat(t, a.id)));
+    const order = t.amount < 0 ? ['expense', 'liability', 'asset', 'equity', 'income'] : ['income', 'expense', 'liability', 'asset', 'equity'];
+    const rule = C.matchRule(L.S.rules, t), before = L.memorized()[C.normPayee(t.payee)];
+    const likely = [rule && rule.categoryId, before, t.categoryId].filter((id, i, all) => id && all.indexOf(id) === i && allowed.some(a => a.id === id));
+    const generic = C.isBankWording(t.payee);
+    const count = generic ? 0 : L.live().filter(x => x !== t && L.isUncat(x) && L.similarKey(x) === L.similarKey(t)).length;
+    const option = a => `<button type="button" class="ph-option${a.id === t.categoryId ? ' on' : ''}" data-cat="${a.id}"><span>${esc(a.name)}</span><i aria-hidden="true">${a.id === t.categoryId ? '✓' : ''}</i></button>`;
+    const groups = query => {
+      const q = query.trim().toLowerCase(), match = a => !q || a.name.toLowerCase().includes(q);
+      const top = !q && likely.length ? `<h3>Suggested</h3>${likely.map(id => option(acc(id))).join('')}` : '';
+      return top + (order.map(type => { const found = allowed.filter(a => a.type === type && match(a)); return found.length ? `<h3>${L.TYPE_LABEL[type]}</h3>${found.map(option).join('')}` : ''; }).join('') || '<p class="ph-empty">No category matches.</p>');
+    };
+    openSheet(sheetHead(esc(t.payee), `${money(t.amount)} · ${usDate(t.date)} · ${esc((acc(t.accountId) || {}).name || '')}`) +
+      `<input type="search" id="phFind" placeholder="Search categories" aria-label="Search categories" autocomplete="off">
+      ${count ? `<label class="ph-switch"><input type="checkbox" id="phAlso"><span>Also the ${count} similar one${count === 1 ? '' : 's'}</span></label>` : ''}
+      ${generic ? '' : `<label class="ph-switch"><input type="checkbox" id="phRule"><span>Always do this for “${esc(L.suggestMatch(t.payee))}” (Bank Rule)</span></label>`}
+      <div id="phOptions">${groups('')}</div>
+      <button type="button" class="btn ph-wide" id="phEdit">Edit all details</button>`);
+    sheet.querySelector('#phFind').oninput = e => { sheet.querySelector('#phOptions').innerHTML = groups(e.target.value); };
+    sheet.querySelector('#phEdit').onclick = () => { sheet.close(); L.txnModal(t); };
+    sheet.querySelector('#phOptions').onclick = e => {
+      const b = e.target.closest('[data-cat]'); if (!b) return;
+      const also = sheet.querySelector('#phAlso'), always = sheet.querySelector('#phRule');
+      const wantAlso = !!also && also.checked, wantRule = !!always && always.checked;
+      sheet.close();
+      categorize(t, b.dataset.cat, wantAlso, wantRule);
+    };
+  }
+
+  // ---------------- the + button ----------------
+  const addButton = document.getElementById('navAdd');
+  function addSheet() {
+    if (!canEdit()) { toast('This company was shared with you to look at only.'); return; }
+    const item = (key, ic, title, note) => `<button type="button" class="ph-option ph-action" data-add="${key}"><em>${ICONS[ic]}</em><span><b>${title}</b><small>${note}</small></span></button>`;
+    openSheet(sheetHead('Add', esc(L.S.company)) +
+      item('scan', 'scan', 'Scan a bill or receipt', 'Take a photo, the AI PC reads it') +
+      item('expense', 'expense', 'Add expense', 'Type a transaction') +
+      item('income', 'income', 'Record income', 'Money you earned') +
+      item('invoice', 'invoice', 'New invoice', 'For a customer') +
+      item('bill', 'expense', 'New bill', 'To pay a supplier later') +
+      item('import', 'import', 'Import statement', 'Bank or card file'));
+    sheet.querySelectorAll('[data-add]').forEach(b => {
+      b.onclick = () => {
+        sheet.close();
+        const k = b.dataset.add;
+        if (k === 'scan') L.go('scan');
+        else if (k === 'expense') L.txnModal(null);
+        else if (k === 'income') L.incomeModal(null);
+        else if (k === 'import') L.go('import');
+        else if (acts.businessNewDoc) acts.businessNewDoc({ dataset: { record: k } });
+      };
+    });
+  }
+  if (addButton) addButton.onclick = addSheet;
+
+  // ---------------- More, as a whole screen ----------------
+  const side = document.getElementById('ledgerSidebar');
+  const moreHead = document.createElement('div');
+  moreHead.className = 'ph-more-head';
+  moreHead.innerHTML = '<h2>More</h2><button type="button" class="btn" id="phMoreClose">Close</button>';
+  side.insertBefore(moreHead, side.firstChild);
+  moreHead.querySelector('button').onclick = () => document.getElementById('navBackdrop').click();
+
+  Object.assign(acts, {
+    phReview: () => { Object.assign(viewState.register, { uncat: true, dir: '', full: false, acct: 'all', q: '', range: 'all', from: '', to: '' }); L.go('register'); },
+    phInvoice: () => { if (acts.businessNewDoc) acts.businessNewDoc({ dataset: { record: 'invoice' } }); },
+    phFilter: b => {
+      const st = viewState.register, f = b.dataset.f;
+      if (f === 'all') { st.uncat = false; st.dir = ''; }
+      else if (f === 'review') st.uncat = !st.uncat;
+      else st.dir = st.dir === f ? '' : f;
+      render();
+    },
+    phRow: b => {
+      const t = L.S.txns.find(x => x.id === b.dataset.id);
+      if (!t) return;
+      if (!canEdit()) { toast(t.payee + ' · ' + money(t.amount) + ' (view only)'); return; }
+      if (t.matchOf || t.ignored || t.source === 'income' || t.source === 'opening') L.txnModal(t); else picker(t);
+    },
+    phFull: () => { viewState.register.full = true; viewState.register.dir = ''; render(); },
+    phShort: () => { viewState.register.full = false; render(); }
+  });
+
+  views.dashboard = () => small.matches && (L.S.txns.length || L.journals().length) ? home() : wide.dashboard();
+  views.register = () => {
+    if (!small.matches) return wide.register();
+    return viewState.register.full ? '<button type="button" class="btn ph-wide" data-act="phShort">← Back to the simple list</button>' + wide.register() : list();
+  };
+  small.addEventListener('change', () => { if (sheet.open) sheet.close(); render(); });
+  if (L.view === 'dashboard' || L.view === 'register') render();
+})();

@@ -225,9 +225,9 @@
       const doc = get('documents', selected[kind]);
       if (doc) return documentPage(doc);
       const rows = books().documents.filter(row => row.kind === kind).sort((a, b) => b.nr - a.nr);
-      const scan = kind === 'bill' && canEdit() && views.scan ? '<button type="button" class="btn scan-cta" data-act="goto" data-v="scan">📷 Scan a bill or receipt</button>' : '';
+      const scan = kind === 'bill' && canEdit() && views.scan ? '<button type="button" class="btn scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button>' : '';
       return heading(type.title, L.S.company, scan + (canEdit() ? action('businessNewDoc', 'New ' + type.single, kind, true) : '')) +
-        `<section class="panel table-wrap"><table><thead><tr><th>Number</th><th>Date</th><th>Contact</th><th>Status</th><th class="num">Total</th>
+        `<section class="panel table-wrap biz-list"><table><thead><tr><th>Number</th><th>Date</th><th>Contact</th><th>Status</th><th class="num">Total</th>
         ${kind !== 'quote' ? '<th class="num">Balance due</th>' : ''}</tr></thead><tbody>${rows.map(row => `<tr><td>${action('businessOpenDoc', row.number, row.id)}</td>
         <td>${usDate(row.date)}</td><td>${esc(row.contact.name)}</td><td><span class="chip">${status(row)}</span></td><td class="num">${currency(total(row))}</td>
         ${kind !== 'quote' ? '<td class="num">' + (row.state === 'void' ? '—' : currency(Math.max(0, remaining(row)))) + '</td>' : ''}</tr>`).join('') ||
@@ -243,6 +243,20 @@
       return `<tr><td>${usDate(txn.date)}</td><td>${esc(txn.payee)}</td><td>${action('businessOpenDoc', doc.number, doc.id)}</td>
         <td class="num">${currency(paymentCents(txn))}</td><td>${validPayment(doc, txn) ? 'Linked' : 'Excluded'}</td></tr>`;
     }).join('') || noRows(5, 'Payments appear here after you record or link them to an invoice or bill.')}</tbody></table></section>`;
+  };
+
+  // What is still open, for the phone home screen (phone.js)
+  L.openDocuments = () => {
+    const out = { invoice: { count: 0, cents: 0, overdue: 0 }, bill: { count: 0, cents: 0, overdue: 0 } };
+    for (const doc of books().documents) {
+      if (doc.state !== 'issued' || doc.kind === 'quote') continue;
+      const due = remaining(doc);
+      if (due <= 0) continue;
+      const sumUp = out[doc.kind];
+      sumUp.count++; sumUp.cents += due;
+      if (doc.due && doc.due < today()) sumUp.overdue++;
+    }
+    return out;
   };
 
   L.businessSummary = (from, to) => {
