@@ -1278,7 +1278,7 @@ console.log('Testing the CI workflow wiring and Windows-safe invocation...');
 
 const YAML = require('js-yaml') as { load: (text: string) => any };
 const workflow = YAML.load(
-  fs.readFileSync(path.join(rootDir, '.github', 'workflows', 'ci.yml'), 'utf8'),
+  fs.readFileSync(path.join(rootDir, 'upstream-github', 'workflows', 'ci.yml'), 'utf8'),
 );
 const lintJobSteps = workflow.jobs['linux-baseline'].steps as Array<Record<string, string>>;
 

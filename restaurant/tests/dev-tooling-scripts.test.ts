@@ -1142,7 +1142,7 @@ server.listen(0, '127.0.0.1', () => {
   );
 
   // CI Workflow schema and configuration assertions
-  const ciWorkflow = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8');
+  const ciWorkflow = fs.readFileSync(path.join(rootDir, 'upstream-github/workflows/ci.yml'), 'utf8');
   const ciConfig = YAML.load(ciWorkflow) as any;
 
   assert.ok(ciConfig?.jobs?.['linux-tests'], 'ci.yml must define a "linux-tests" job');
@@ -1300,7 +1300,7 @@ server.listen(0, '127.0.0.1', () => {
   console.log('✓ Windows uninstaller CI boundary avoids application postinstall');
 
   // Validate full-cross-platform-matrix.yml build-matrix and sharded test-matrix
-  const matrixPath = path.join(rootDir, '.github/workflows/full-cross-platform-matrix.yml');
+  const matrixPath = path.join(rootDir, 'upstream-github/workflows/full-cross-platform-matrix.yml');
   const matrixConfig = YAML.load(fs.readFileSync(matrixPath, 'utf8')) as any;
   const buildMatrixJob = matrixConfig.jobs['build-matrix'];
   assert.ok(buildMatrixJob, 'full-cross-platform-matrix.yml must define build-matrix job');
@@ -1477,7 +1477,7 @@ server.listen(0, '127.0.0.1', () => {
 
   // Verify GitHub Actions hygiene across all workflows: explicit timeout-minutes,
   // least-privilege top-level permissions, and commit-SHA pinned third-party actions.
-  const workflowsDir = path.join(rootDir, '.github/workflows');
+  const workflowsDir = path.join(rootDir, 'upstream-github/workflows');
   for (const fileName of fs.readdirSync(workflowsDir).filter((f) => f.endsWith('.yml'))) {
     const wf = YAML.load(fs.readFileSync(path.join(workflowsDir, fileName), 'utf8')) as any;
     assert.deepStrictEqual(
