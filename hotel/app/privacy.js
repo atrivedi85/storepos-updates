@@ -25,7 +25,7 @@ const pvFacts = () => `<div class="card pvc"><b>He cannot see</b><ul><li>Your sa
   <div class="card pvc"><b>He can see</b><ul><li>Your hotel's name, your name and your e-mail</li><li>How many logins you have, and if your account is on</li></ul></div>`;
 const PV_LEAD = 'The owner of this software cannot open your hotel or see your numbers.';
 const PV_HELP = 'Need help? You can let support in for a short time. It turns off by itself, and you see every visit.';
-const PV_SERVERS = 'Your data is stored on servers the software company runs, like any online software.';
+const PV_SERVERS = 'Your data is on servers the software company runs, like any online software.';
 function pvShowAsk() {
   $('#modal').innerHTML = `<div class="mback pvback" id="pvAsk"><div class="mbox sm pvask" role="dialog" aria-modal="true" aria-labelledby="pvAskT" aria-describedby="pvAskL">
     <div class="mtitle" id="pvAskT">Your hotel is private</div><p class="pvlead" id="pvAskL"><b>${PV_LEAD}</b></p>${pvFacts()}
