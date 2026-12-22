@@ -54,6 +54,7 @@ function wnCheck() {
   try {
     if (!S || !S.me || !wnWho() || (typeof M !== 'undefined' && M)) return false;
     if (wnKiosk()) { wnClosePop(); return false; }
+    if (typeof pvPending === 'function' && pvPending()) return false;   // the privacy pop-up comes first (privacy.js)
     if (WN.shown === wnWho() + wnNewest() || wnGet('hd_wn_pop_') >= wnNewest()) return false;
     const m = document.getElementById('modal'); if (m && m.innerHTML.trim()) return false;   // another window is open: try again a little later
     const last = wnGet('hd_wn_pop_');

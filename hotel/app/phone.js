@@ -110,7 +110,7 @@ function phBody() {
 function phPaint() {
   const home = PH.screen === 'home';
   $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${S.me.master ? '<button type="button" class="btn sm amber" data-act="mClose" title="All hotels">◀ Hotels</button>' : (S.me.hotels || []).length > 1 ? '<button type="button" class="btn sm" data-ph="more" title="Switch hotel">⇄</button>' : ''}${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
-  <main class="phmain">${typeof trialBanner === 'function' ? trialBanner() : ''}${rcBanner()}${phBody()}</main>`;
+  <main class="phmain">${typeof pvStrip === 'function' ? pvStrip() : ''}${typeof trialBanner === 'function' ? trialBanner() : ''}${rcBanner()}${phBody()}</main>`;
 }
 function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';
@@ -120,6 +120,7 @@ function phMore() {
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
     ${typeof pnPhoneBtn === 'function' ? pnPhoneBtn() : ''}
     <button type="button" class="btn" data-act="myPw">My password</button>
+    ${typeof pvPhoneBtn === 'function' ? pvPhoneBtn() : ''}
     ${phApp() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<a class="btn" href="/hotel/app" download>Get the Android app</a>'}
     <button type="button" class="btn red" data-act="logout">Sign out</button>
     <button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;
