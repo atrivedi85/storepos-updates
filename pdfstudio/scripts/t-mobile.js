@@ -219,13 +219,15 @@ const pickWith = async (page, clickFn, files) => {
   await s('07-review');
   const src = () => page.locator('.scn-card img').evaluateAll((l) => l.map((i) => [i.naturalWidth > i.naturalHeight, i.src]));
   const before2 = await src();
-  await page.locator('.scn-card').first().locator('[data-act=rotate]').click(); await page.waitForTimeout(600);
-  check('rotate turns the page', (await src())[0][0] !== before2[0][0]);
+  const wasSrc = before2[0][1];
+  await page.locator('.scn-card').first().locator('[data-act=rotate]').click();
+  await page.waitForFunction((w) => { const i = document.querySelector('.scn-card img'); return i && i.src !== w && i.complete && i.naturalWidth > 0; }, wasSrc, { timeout: 20000 });
+  check('rotate turns the page', (await src())[0][0] !== before2[0][0], JSON.stringify([before2.map((x) => x[0]), (await src()).map((x) => x[0]), await page.evaluate(() => [...document.querySelectorAll('.scn-card img')].map((i) => i.naturalWidth + 'x' + i.naturalHeight)), await page.locator('.toast').allInnerTexts()]));
   const order = (await src()).map((x) => x[1]);
   const c0 = await page.locator('.scn-card').nth(0).locator('.scn-pic').boundingBox(), c1 = await page.locator('.scn-card').nth(1).boundingBox();
   await page.mouse.move(c0.x + c0.width / 2, c0.y + c0.height / 2); await page.mouse.down();
   await page.mouse.move(c1.x + c1.width * 0.8, c1.y + c1.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
-  check('drag re-orders the pages', (await src())[1][1] === order[0]);
+  check('drag re-orders the pages', (await src())[1][1] === order[0], JSON.stringify([c0, c1, (await src()).map((x) => order.indexOf(x[1]))]));
   await page.locator('.scn-card').first().locator('[data-act=delete]').click();
   check('delete removes a page', (await page.locator('.scn-card').count()) === 1);
   await page.locator('.scn-addcard').click(); await page.waitForSelector('.scn-base .scn-shutter');

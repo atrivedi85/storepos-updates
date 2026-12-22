@@ -436,6 +436,8 @@ html.mob .tab.active { background: var(--panel2); color: var(--text); border-col
 html.mob .tab .x { width: 26px; height: 26px; }
 
 /* ---- home: your documents and one big Scan button ---- */
+.mobonly, .mobhome { display: none; }
+html.mob body:not(.mhome) .mobonly { display: flex; }
 #mhome { display: none; }
 html.mob #mhome.on { display: flex; flex-direction: column; position: fixed; z-index: 70; left: 0; right: 0; bottom: 0; top: calc(56px + env(safe-area-inset-top, 0px)); background: var(--bg); color: var(--text); animation: mfade .18s var(--ease); }
 html.mob.inapp #mhome.on { top: 0; padding-top: env(safe-area-inset-top, 0px); }

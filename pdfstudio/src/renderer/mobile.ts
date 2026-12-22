@@ -101,6 +101,8 @@ export class Mobile {
     if (!this.mob) return;
     closeSheet();
     this.home = !tab;
+    // a tool left on (Highlight, Edit text...) does not follow the person to the next document
+    if (!tab && this.app.editor.tool !== 'select') this.app.editor.setTool('select');
     this.sync();
     if (this.home) this.render();
     this.syncDoc();
