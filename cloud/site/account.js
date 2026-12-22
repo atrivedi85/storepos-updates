@@ -88,7 +88,7 @@
   }
   function activityBox() {
     if (!activity.length) return '<p class="apnone">Nothing has been reset or changed.</p>';
-    return '<table class="t"><tr><th>When</th><th>What happened</th></tr>' + activity.map(function (a) { return '<tr><td style="white-space:nowrap">' + esc(new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</td><td>' + esc(a.what) + '</td></tr>'; }).join('') + '</table>';
+    return '<table class="t">' + activity.map(function (a) { return '<tr><td><div style="font-size:13px;opacity:.7">' + esc(new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' + esc(a.what) + '</td></tr>'; }).join('') + '</table>';
   }
   function devicesBox() {
     return '<table class="t"><tr><th>Device</th><th>Signed in</th><th></th></tr>' + sessions.map(function (s) { return '<tr><td><b>' + esc(s.device || 'Unknown device') + '</b>' + (s.current ? ' <span class="pill g">This device</span>' : '') + '</td><td>' + when(s.created) + '</td><td style="text-align:right">' + (s.current ? '' : '<button class="btn line sm" data-rev="' + esc(s.id) + '">Sign out</button>') + '</td></tr>'; }).join('') + '</table>' +
