@@ -140,6 +140,7 @@ async function exercise(browser, platform) {
     await crop.waitFor({ timeout: 5000 });
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
+    if (platform === 'Android') await page.getByRole('button', { name: 'Save PDF', exact: true }).click();   // phones look the pages over first
     await page.waitForFunction(() => window.app.active?.pdf.numPages === 2);
     assert.equal(await page.evaluate(() => window.cameraTrack.readyState), 'ended');
     assert.deepEqual(errors, []);

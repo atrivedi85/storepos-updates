@@ -585,7 +585,7 @@ html.mob .menu hr { border-top-color: var(--line); }
 html.mob .menu .kbd { display: none; }
 
 html.mob .modal-bg { align-items: flex-end; padding: 0; background: #000000a6; }
-html.mob .modal { width: 100% !important; min-width: 0 !important; max-width: 560px !important; max-height: 92dvh; overflow: auto; box-sizing: border-box; padding: 18px 16px calc(16px + var(--bottom)); background: var(--panel); color: var(--text); border: 0; border-radius: 22px 22px 0 0; animation: mup .22s var(--ease); }
+html.mob .modal { width: 100% !important; min-width: 0 !important; max-width: 560px !important; max-height: 92dvh; overflow: auto; box-sizing: border-box; padding: 18px 16px calc(16px + var(--bottom)); background: var(--panel); color: var(--text); border: 0; border-radius: 22px 22px 0 0; animation: mfade .18s ease-out; }
 html.mob .modal h2 { color: var(--text); font-size: 1.125rem; font-weight: 600; }
 html.mob .modal .body { color: var(--text); }
 html.mob .modal .footer .btn, html.mob .modal .btn { min-height: 44px; color: var(--text); background: var(--panel2); border-color: var(--line); }
@@ -1000,7 +1000,7 @@ html.mob .scn { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--ho
 html.mob .scn-th-btns { display: none; }
 html.mob .scn-th { cursor: pointer; }
 html.mob .scn-h i { border-color: #fff; background: #7c5cff; }
-html.mob .scn-poly polygon, html.mob .scn-live-outline polygon { stroke: #8f73ff; }
+html.mob .scn-poly polygon { stroke: #8f73ff; }
 html.mob .scn-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; }
 html.mob .scn-chips .chip { min-height: 44px; padding: 4px; border-radius: 12px; border-color: #2c2f3b; background: #181a22; font-size: .8125rem; line-height: 1.2; }
 html.mob .scn-chips > .btn { grid-column: 1 / -1; }
