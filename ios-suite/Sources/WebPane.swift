@@ -88,7 +88,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         web.scrollView.backgroundColor = Theme.nightUI
         web.underPageBackgroundColor = Theme.nightUI
         #if DEBUG
-        if #available(iOS 16.4, *) { web.isInspectable = true }
+        web.isInspectable = true
         #endif
         if !popup { installScripts() }
         if kind == .page { setPull(true) }

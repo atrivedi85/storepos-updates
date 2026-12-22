@@ -1,6 +1,6 @@
 # "Trivedi" for iPhone / iPad: Ledger Desk, PdfStudio and TrivediAI in one app (`ios-suite/`) — NOT released
 
-Bundle id `com.trivedipos.suite`, version in `version.txt`, iOS 16+, iPhone and iPad. Only these three apps: no Hotel Desk, Store POS or Back Office.
+Bundle id `com.trivedipos.suite`, version in `version.txt`, iOS 16.4+ (Ledger Desk needs it), iPhone and iPad. Only these three apps: no Hotel Desk, Store POS or Back Office.
 Look and words follow the Android app (`android-suite/`, DESIGN section of its README): change both together.
 
 ## Code
@@ -83,6 +83,16 @@ On a Mac: `brew install xcodegen`, `cd ios-suite && xcodegen generate` (with the
 `xcodegen generate --spec project-share.yml`), open `Trivedi.xcodeproj`. Pictures: `python3 gen_icons.py`.
 Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|saved|offline|signin|quickask|quickscan|quickreceipt`. The demo pages are the
 website's real styles around made-up words (copied from the Android app's demo pages; refresh them if the website's look changes).
+
+## Only a real iPhone or iPad can show
+
+Camera (scanner, "take a photo") and the two permission questions; speaking (iPhone voice typing, or recording for the AI
+computer), Listen (sound); Face ID lock; AirPrint to a printer; downloads from the real site's Ledger Desk (Excel, CSV, backup,
+receipt photos, recovery code), charts and documents from TrivediAI; "Open page" on a real answer; keyboard over boxes and bottom
+bars; scroll bounce; large PDFs; turning sideways; sign-in kept after the phone restarts; sharing from Photos, Safari and Mail.
+(Notes from the website checks: `WEBKIT-NOTES.md` on branch `qa-webkit`.) The web view sits inside the safe area; keep it that
+way, or give every page `viewport-fit=cover` handling first. PdfStudio stays upright on an iPhone until its page keeps the phone
+layout sideways.
 
 ## Steps still to do (owner / main session)
 

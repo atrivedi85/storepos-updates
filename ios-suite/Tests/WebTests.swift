@@ -109,6 +109,59 @@ final class WebTests: XCTestCase {
         XCTAssertEqual(none, "false")
     }
 
+    /// Pages that free the blob straight after the tap still save the whole file (worse than the website's 1-4 seconds).
+    func testSaveWhenThePageFreesTheFileAtOnce() async throws {
+        let spy = Spy()
+        for (kind, name, type) in [(PaneKind.ledger, "Profit and Loss.xlsx", "application/octet-stream"), (.ledger, "books.ldbackup", "application/json"),
+                                   (.ledger, "tax lines.csv", "text/csv"), (.ai, "chart.png", "image/png"), (.pdf, "signed.pdf", "application/pdf")] {
+            spy.files = []
+            let p = try await page(kind, "", spy)
+            for attached in [true, false] {
+                _ = try await js(p, "(function(){var a=document.createElement('a'),u=URL.createObjectURL(new Blob(['made up'],{type:'\(type)'}));a.href=u;a.download='\(name)';\(attached ? "document.body.appendChild(a);a.click();a.remove();" : "a.click();")URL.revokeObjectURL(u);return 1})()")
+                try await until("\(name) attached=\(attached)") { spy.files.count == (attached ? 1 : 2) }
+            }
+            for f in spy.files {
+                XCTAssertEqual(try? String(contentsOf: f, encoding: .utf8), "made up", f.lastPathComponent)
+                XCTAssertEqual(f.pathExtension, (name as NSString).pathExtension)
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+        XCTAssertEqual(spy.failures, 0)
+    }
+
+    /// PdfStudio's Share and TrivediAI's answer Share come through the app and open the iPhone's share sheet.
+    func testShareOpensTheShareSheet() async throws {
+        let model = AppModel()
+        let spy = Spy()
+        let pdf = try await page(.pdf, "", spy)
+        for (pane, message) in [(pdf, ["t": "pdfShare", "name": "a.pdf", "data": "aGk="]), (pdf, ["t": "shareText", "text": "Made-up answer"])] {
+            model.pane(pane, message: message)
+            try await until("share sheet for \(message["t"] ?? "")") { Presenter.top is UIActivityViewController }
+            Presenter.top?.dismiss(animated: false)
+            try await until("sheet closed") { !(Presenter.top is UIActivityViewController) }
+        }
+        _ = try await js(pdf, "window.PdfIOS.shareFile('b.pdf','aGk=')")
+        try await until("bridge") { spy.messages.contains { $0["t"] as? String == "pdfShare" && $0["name"] as? String == "b.pdf" } }
+    }
+
+    func testVoiceTypingThatIsRefusedIsTakenAway() async throws {
+        let spy = Spy()
+        let p = try await page(.ai, "<textarea id=q>half a sentence</textarea>", spy)
+        let has = try await js(p, "!!(window.SpeechRecognition||window.webkitSpeechRecognition)")
+        try XCTSkipUnless(has == "true", "no speech typing in this web view")
+        _ = try await js(p, "(function(){var R=window.SpeechRecognition,r=new R();window.seen='';r.onerror=function(e){window.seen=e.error};var e=new Event('error');Object.defineProperty(e,'error',{value:'service-not-allowed'});r.dispatchEvent(e);return 1})()")
+        try await until("told the app") { spy.messages.contains { $0["t"] as? String == "noSpeech" } }
+        let after = try await js(p, "window.seen+'|'+sessionStorage.getItem('tv.nospeech')+'|'+sessionStorage.getItem('tv.draft')")
+        XCTAssertEqual(after, "|1|half a sentence", "the page does not show its own error, and the typed words are kept")
+    }
+
+    func testPdfStudioStaysUprightOnAnIPhone() {
+        XCTAssertTrue(AppModel.uprightOnly(screen: .tool, tool: .pdf, phone: true))
+        XCTAssertFalse(AppModel.uprightOnly(screen: .tool, tool: .pdf, phone: false))
+        XCTAssertFalse(AppModel.uprightOnly(screen: .home, tool: .pdf, phone: true))
+        XCTAssertFalse(AppModel.uprightOnly(screen: .tool, tool: .ledger, phone: true))
+    }
+
     /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.
     func testNoStoreOffersInside() async throws {
         let body = "<a id=a href='/ai/android'>Android app</a><a id=b href='https://github.com/atrivedi85/storepos-updates/releases/download/x.exe'>Desktop app</a>"

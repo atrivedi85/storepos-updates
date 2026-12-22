@@ -82,6 +82,11 @@
   window.addEventListener('load', top);
   setInterval(top, 1200);
 
+  // ---- saving files: many pages free the blob a second or so after the tap, and iOS may not have read it yet. It is freed
+  // two minutes later instead, so every save (and every "Open page") gets its bytes.
+  var revoke = URL.revokeObjectURL.bind(URL);
+  URL.revokeObjectURL = function (u) { setTimeout(function () { revoke(u); }, 120000); };
+
   // ---- printing (a web view ignores window.print)
   window.print = function () { post({ t: 'print' }); };
 
@@ -122,6 +127,35 @@
     };
   }
   if (tool === 'ai') {
+    // ---- voice typing: the web view may offer the iPhone's speech typing and then refuse it ("service-not-allowed").
+    // Then it is taken away and the page starts again, so its own way (record for the AI computer) is used.
+    (function () {
+      var Real = window.SpeechRecognition || window.webkitSpeechRecognition;
+      var store = function (k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* none */ } return null; };
+      var none = function () { ['SpeechRecognition', 'webkitSpeechRecognition'].forEach(function (k) { try { delete window[k]; } catch (e) { /* fixed */ } window[k] = undefined; }); };
+      if (store('tv.nospeech') === '1') none();
+      else if (Real) {
+        var Wrapped = function () {
+          var r = new Real();
+          r.addEventListener('error', function (e) {
+            if (e.error !== 'service-not-allowed') return;
+            e.stopImmediatePropagation();
+            var q = document.getElementById('q');
+            store('tv.nospeech', '1'); store('tv.draft', q && q.value ? q.value : null);
+            post({ t: 'noSpeech' });
+          });
+          return r;
+        };
+        window.SpeechRecognition = window.webkitSpeechRecognition = Wrapped;
+      }
+      window.addEventListener('load', function () {
+        var d = store('tv.draft'), n = 0;
+        if (!d) return;
+        var put = function () { var q = document.getElementById('q'); if (q && !q.value) { q.value = d; q.dispatchEvent(new Event('input')); store('tv.draft', null); } else if (++n < 20) setTimeout(put, 300); };
+        put();
+      });
+    })();
+
     // ---- "Print / Save as PDF" on a document card: the page prints from inside a small frame, which a web view cannot do
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('[data-fact="print"]') : null;

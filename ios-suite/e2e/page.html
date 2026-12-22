@@ -6,6 +6,9 @@
 <button id="backup">Download a backup</button>
 <button id="open">Open a layer</button>
 <button id="share">Share words</button>
+<button id="answer">Share an answer</button>
+<button id="print">Print this page</button>
+<button id="page">Open page</button>
 <label for="f">Choose a file</label><input type="file" id="f" accept=".pdf,image/*">
 <p id="got">No file yet</p>
 <p id="layer" hidden>A layer is open</p>
@@ -17,6 +20,9 @@ document.getElementById('blobpdf').onclick = () => save('Made here.pdf', 'applic
 document.getElementById('backup').onclick = () => save('books.ldbackup', 'application/octet-stream', 'made up');
 document.getElementById('open').onclick = () => { document.getElementById('layer').hidden = false; };
 document.getElementById('share').onclick = () => navigator.share({ text: 'Made-up words to share' });
+document.getElementById('answer').onclick = () => window.webkit.messageHandlers.trivedi.postMessage({ t: 'shareText', text: 'Made-up answer' });
+document.getElementById('print').onclick = () => window.print();
+document.getElementById('page').onclick = () => { const u = URL.createObjectURL(new Blob(['<!doctype html><meta name=viewport content="width=device-width"><h1>Made-up web page</h1>'], { type: 'text/html' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 1000); };
 document.getElementById('f').onchange = function () { const f = this.files[0]; document.getElementById('got').textContent = f ? 'Got ' + f.name + ', ' + f.size + ' bytes' : 'No file yet'; };
 window.trivediAI = { inApp: true, ready: true, back() { const l = document.getElementById('layer'); if (l.hidden) return false; l.hidden = true; document.getElementById('closed').textContent = 'The layer was closed'; return true; } };
 </script></body></html>

@@ -47,12 +47,12 @@ final class AppModel: ObservableObject, PaneHost {
     static let signInURL = URL(string: Logic.base + "/signin?next=%2Faccount")!
     static let supportEmail = "atrivedi2508@gmail.com"     // the contact shown on trivedipos.com
 
-    @Published var screen: Screen = .loading
+    @Published var screen: Screen = .loading { didSet { turn() } }
     @Published var enabled: [Tool] = []
     @Published var userName = ""
     @Published var note = ""
     @Published var gauge = ""
-    @Published var current: Tool = .ledger
+    @Published var current: Tool = .ledger { didSet { turn() } }
     @Published var panes: [Tool: WebPane] = [:]
     @Published var gate: WebPane?
     @Published var page: WebPane?
@@ -65,6 +65,16 @@ final class AppModel: ObservableObject, PaneHost {
     @Published var lockOn = false
     @Published var showProfile = false
     @Published var pageTitle = ""
+
+    /// PdfStudio switches to its computer layout when a phone is turned sideways, so on an iPhone it stays upright.
+    static func uprightOnly(screen: Screen, tool: Tool, phone: Bool) -> Bool { phone && screen == .tool && tool == .pdf }
+
+    private func turn() {
+        let only = Self.uprightOnly(screen: screen, tool: current, phone: UIDevice.current.userInterfaceIdiom == .phone)
+        guard only != Orientation.uprightOnly else { return }
+        Orientation.uprightOnly = only
+        Orientation.apply()
+    }
 
     var entered = false
     private(set) var online = true
@@ -438,6 +448,9 @@ final class AppModel: ObservableObject, PaneHost {
         case "printHtml": if pane.kind == .ai, let h = m["html"] as? String { files.printHTML(h, name: "TrivediAI") }
         case "copy": UIPasteboard.general.string = text
         case "shareText": if !text.isEmpty { files.share([text]) }
+        case "noSpeech":
+            problem = "The iPhone's voice typing is not available here. Tap the microphone again to record for the AI computer."
+            pane.web.reload()
         case "report": asking = .report(String(text.prefix(1500)))
         case "lock": setLock((m["on"] as? Bool) ?? false)
         case "pdfSave":

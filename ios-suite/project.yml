@@ -4,7 +4,7 @@ name: Trivedi
 options:
   bundleIdPrefix: com.trivedipos
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "16.4"   # Ledger Desk needs CompressionStream (16.4)
   createIntermediateGroups: true
 settings:
   base:

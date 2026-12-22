@@ -250,6 +250,52 @@ final class ScreenTests: XCTestCase {
         sleep(1)
     }
 
+    func test12ShareAnswerPrintOpenPageAndSafeArea() {
+        signIn(open: "/ai/e2e-files")
+        must(words("Test page"), "test page", 60)
+        let window = app.windows.firstMatch.frame, page = web.firstMatch.frame
+        XCTAssertGreaterThan(page.minY, 15, "the page starts under the clock, not behind it")
+        XCTAssertLessThan(page.maxY, window.maxY - 15, "the page ends above the home bar")
+
+        webButton("Share an answer").tap()
+        must(app.otherElements["ActivityListView"], "share sheet for an answer", 15)
+        sleep(1); shot("31-share-answer")
+        closeShare()
+
+        webButton("Print this page").tap()
+        let print = app.buttons["Print"].firstMatch
+        let options = app.navigationBars["Options"].firstMatch
+        XCTAssertTrue(print.waitForExistence(timeout: 20) || options.waitForExistence(timeout: 5), "the print screen")
+        sleep(2); shot("32-print")
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists { cancel.tap() } else if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap() } else { app.swipeDown(velocity: .fast) }
+        sleep(2)
+
+        webButton("Open page").tap()
+        must(app.staticTexts["Preview"], "the preview", 15)
+        must(words("Made-up web page"), "the opened page, after the site freed the file", 15)
+        sleep(1); shot("33-open-page")
+        app.buttons["Done"].firstMatch.tap()
+        must(words("Test page"), "back on the page")
+    }
+
+    func test13MicrophoneButton() {
+        signIn()
+        openCard("ai"); aiShows()
+        let mic = webButton("Speak instead of typing")
+        guard mic.waitForExistence(timeout: 10) else { print("E2E-MIC no microphone button offered (no speech typing, AI computer off)"); return }
+        mic.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 {
+            let allow = springboard.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Allow", "OK")).firstMatch
+            if allow.waitForExistence(timeout: 5) { print("E2E-MIC asked: \(springboard.alerts.firstMatch.label)"); allow.tap() }
+        }
+        sleep(4); shot("34-mic")
+        XCTAssertFalse(words("service-not-allowed").exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "service-not-allowed")).firstMatch.exists)
+        XCTAssertEqual(app.state, .runningForeground)
+        print("E2E-MIC tapped; alert now: \(app.alerts.firstMatch.exists ? app.alerts.firstMatch.label : "none")")
+    }
+
     func test05RotateBackgroundRelaunch() {
         signIn()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -258,6 +304,14 @@ final class ScreenTests: XCTestCase {
         openCard("ledger"); ledgerShows(); sleep(2); shot("19-ledger-landscape")
         XCUIDevice.shared.orientation = .portrait
         sleep(2); ledgerShows()
+        go("Home"); openCard("pdf"); pdfShows()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3); shot("19b-pdfstudio-turned")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertLessThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "PdfStudio stays upright on an iPhone")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2); go("Ledger Desk"); ledgerShows()
         XCUIDevice.shared.press(.home)
         sleep(3)
         app.activate()

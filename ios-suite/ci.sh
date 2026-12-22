@@ -94,7 +94,8 @@ boot "$PAD"
 run_tests "$PAD" ui-pad.log -only-testing:TrivediUITests/ScreenTests/test01SignInHomeAndEachApp \
   -only-testing:TrivediUITests/ScreenTests/test02BackAtEachLevel -only-testing:TrivediUITests/ScreenTests/test03Shortcuts \
   -only-testing:TrivediUITests/ScreenTests/test04DownloadsAndUpload -only-testing:TrivediUITests/ScreenTests/test05RotateBackgroundRelaunch \
-  -only-testing:TrivediUITests/ScreenTests/test07SessionExpiryReturnsToWhereYouWere -only-testing:TrivediUITests/ScreenTests/test10OneAppLoginAndLargeText
+  -only-testing:TrivediUITests/ScreenTests/test07SessionExpiryReturnsToWhereYouWere -only-testing:TrivediUITests/ScreenTests/test12ShareAnswerPrintOpenPageAndSafeArea \
+  -only-testing:TrivediUITests/ScreenTests/test10OneAppLoginAndLargeText
 ready "$PAD"
 for s in home off ledger ai; do shot "$PAD" "pad-$s" "$s"; done
 
