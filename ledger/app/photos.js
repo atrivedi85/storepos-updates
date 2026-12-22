@@ -36,9 +36,9 @@
     sweeping = true;
     try {
       const used = attached(L.S);
-      if (L.S.photoTrash.some(x => used.has(x.id))) { L.S.photoTrash = L.S.photoTrash.filter(x => !used.has(x.id)); save(); }   // brought back
+      if (L.S.photoTrash.some(x => used.has(x.id))) { L.S.photoTrash = L.S.photoTrash.filter(x => !used.has(x.id)); if (!L.S.photoTrash.length) delete L.S.photoTrash; save(); }   // brought back
       if (!due().length) return;
-      await SV.flushed();
+      save(); await SV.flushed();
       if (!SV.saveOk()) return;   // the server must have the books without them first
       const ids = due().slice(0, 500);
       if (!ids.length) return;
