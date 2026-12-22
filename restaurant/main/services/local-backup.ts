@@ -1,5 +1,6 @@
 /** Daily automatic database backups kept outside the app's data folder. */
 
+import { PRODUCT_NAME } from '../../shared/our-build';
 import { app } from 'electron';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -23,11 +24,11 @@ const BACKUP_FILE_PATTERN =
 
 export function getLocalBackupDir(): string {
   // Demo backups must never land beside, or prune, the live ones.
-  if (isDemoMode()) return path.join(app.getPath('userData'), 'FloCafe', 'Backups');
+  if (isDemoMode()) return path.join(app.getPath('userData'), PRODUCT_NAME, 'Backups');
   try {
-    return path.join(app.getPath('documents'), 'FloCafe', 'Backups');
+    return path.join(app.getPath('documents'), PRODUCT_NAME, 'Backups');
   } catch {
-    return path.join(app.getPath('userData'), 'FloCafe', 'Backups');
+    return path.join(app.getPath('userData'), PRODUCT_NAME, 'Backups');
   }
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import AppSidebar from '@/components/layout/Sidebar';
@@ -90,6 +91,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isPos = pathname === '/pos' || pathname === '/kds';
   const isSettings = pathname === '/settings';
   const userId = useAuthStore((s) => s.user?.id ?? null);
+  // FloCafe's own online services (updates, reviews, sponsor, analytics, Connect) are off in our build.
+  const upstream = upstreamServicesEnabled();
   // Sync printer status early so hardware and WebUSB reconnect before first print.
   usePrinterStatusSync();
   // Hydrate receipt display settings from backend so browser print has current store details.
@@ -113,8 +116,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="md:hidden flex items-center px-2 py-1.5 border-b border-border bg-card shrink-0">
               <SidebarTrigger className="size-8" aria-label="Open navigation" />
               <div className="ms-auto flex items-center gap-1">
-                <ReviewFloCafeButton />
-                <SupportFloCafeButton />
+                {upstream && <ReviewFloCafeButton />}
+                {upstream && <SupportFloCafeButton />}
               </div>
             </div>
             {!isPos && <GlobalNotifications />}
@@ -140,12 +143,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
         )}
         {pathname !== '/kds' && <AiAssistantPanel key={userId ?? 'anon'} />}
-        <UpdateAvailableDialog />
-        <SupportFloCafeHost />
-        <ReviewPromptHost />
-        {!isPos && <ProductAnalyticsDialog />}
-        <DiagnosticsPromptCard />
-        <ConnectPairingPrompt />
+        {upstream && <UpdateAvailableDialog />}
+        {upstream && <SupportFloCafeHost />}
+        {upstream && <ReviewPromptHost />}
+        {upstream && !isPos && <ProductAnalyticsDialog />}
+        {upstream && <DiagnosticsPromptCard />}
+        {upstream && <ConnectPairingPrompt />}
         <CommandPalette />
         <StoreDoctorDialog key={userId ?? 'anon'} />
         <TourHost />

@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { CloudOff, Lock, Trash2 } from 'lucide-react';
@@ -67,64 +68,68 @@ export function PrivacySettingsTab({
   const t = useTranslations('settings');
   const tAnalytics = useTranslations('productAnalytics');
 
+  // Analytics, diagnostics sharing and the FloCafe cloud do not exist in our build.
+  const upstream = upstreamServicesEnabled();
   return (
     <SettingsTabShell>
       <OfflineModeCard canManage={canManageOfflineMode} />
-      <SettingsSectionCard data-setting-section="privacy-telemetry" className="space-y-4">
-        <SettingsSectionHeader icon={<Lock size={20} />} title={t('privacy')} />
+      {upstream && (
+        <SettingsSectionCard data-setting-section="privacy-telemetry" className="space-y-4">
+          <SettingsSectionHeader icon={<Lock size={20} />} title={t('privacy')} />
 
-        <fieldset className="space-y-2" data-testid="product-analytics-level">
-          <legend className="text-sm font-medium text-foreground">
-            {tAnalytics('settingsLabel')}
-          </legend>
-          {(['full', 'anonymous', 'off'] as const).map((level) => (
+          <fieldset className="space-y-2" data-testid="product-analytics-level">
+            <legend className="text-sm font-medium text-foreground">
+              {tAnalytics('settingsLabel')}
+            </legend>
+            {(['full', 'anonymous', 'off'] as const).map((level) => (
+              <label
+                key={level}
+                className={`flex items-start gap-3 ${!isAdmin || savingAnalytics ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="radio"
+                  name="product-analytics-level"
+                  value={level}
+                  checked={analyticsLevel === level}
+                  disabled={!isAdmin || savingAnalytics}
+                  onChange={() => void onSaveAnalyticsLevel(level)}
+                  className="mt-0.5 border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
+                />
+                <span className="text-sm text-foreground">
+                  {tAnalytics(
+                    level === 'full'
+                      ? 'levelFull'
+                      : level === 'anonymous'
+                        ? 'levelAnonymous'
+                        : 'levelOff',
+                  )}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
+
+          <div className="border-t border-border pt-4">
             <label
-              key={level}
-              className={`flex items-start gap-3 ${!isAdmin || savingAnalytics ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+              className={`flex items-center gap-3 ${!isAdmin || savingDiagnosticsConsent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
             >
               <input
-                type="radio"
-                name="product-analytics-level"
-                value={level}
-                checked={analyticsLevel === level}
-                disabled={!isAdmin || savingAnalytics}
-                onChange={() => void onSaveAnalyticsLevel(level)}
-                className="mt-0.5 border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
+                type="checkbox"
+                checked={diagnosticsConsent}
+                disabled={!isAdmin || savingDiagnosticsConsent}
+                onChange={(e) => void onSaveDiagnosticsConsent(e.target.checked)}
+                className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
               />
-              <span className="text-sm text-foreground">
-                {tAnalytics(
-                  level === 'full'
-                    ? 'levelFull'
-                    : level === 'anonymous'
-                      ? 'levelAnonymous'
-                      : 'levelOff',
-                )}
-              </span>
+              <span className="text-sm text-foreground">{t('storeDiagnostics')}</span>
             </label>
-          ))}
-        </fieldset>
-        <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
+          </div>
+        </SettingsSectionCard>
+      )}
 
-        <div className="border-t border-border pt-4">
-          <label
-            className={`flex items-center gap-3 ${!isAdmin || savingDiagnosticsConsent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-          >
-            <input
-              type="checkbox"
-              checked={diagnosticsConsent}
-              disabled={!isAdmin || savingDiagnosticsConsent}
-              onChange={(e) => void onSaveDiagnosticsConsent(e.target.checked)}
-              className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-            />
-            <span className="text-sm text-foreground">{t('storeDiagnostics')}</span>
-          </label>
-          <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
-        </div>
-      </SettingsSectionCard>
+      {upstream && cloudServices && <CloudServicesCard {...cloudServices} />}
 
-      {cloudServices && <CloudServicesCard {...cloudServices} />}
-
-      {isOwner && (
+      {upstream && isOwner && (
         <SettingsSectionCard data-setting-section="cloud-privacy-controls">
           <SettingsSectionHeader
             title={t('cloudPrivacyControls')}

@@ -623,7 +623,7 @@ export function resolvePosFailureSupportMetadata(input: {
       isExpectedRejection: false,
       variant: 'error',
       category: isPrinter ? 'printer' : 'bug',
-      subject: isPrinter ? 'FloCafe printer problem' : 'FloCafe order problem',
+      subject: isPrinter ? 'Restaurant Desk printer problem' : 'Restaurant Desk order problem',
       rejectionKind: null,
       affectedItem: null,
     };
@@ -644,7 +644,7 @@ export function resolvePosFailureSupportMetadata(input: {
       isExpectedRejection: true,
       variant: 'validation',
       category: 'general',
-      subject: 'FloCafe inventory or stock validation help',
+      subject: 'Restaurant Desk inventory or stock validation help',
       rejectionKind: 'stock_insufficient',
       affectedItem,
     };
@@ -662,7 +662,7 @@ export function resolvePosFailureSupportMetadata(input: {
       isExpectedRejection: true,
       variant: 'validation',
       category: 'general',
-      subject: 'FloCafe business day or shift validation help',
+      subject: 'Restaurant Desk business day or shift validation help',
       rejectionKind: 'closed_books',
       affectedItem: null,
     };
@@ -680,7 +680,7 @@ export function resolvePosFailureSupportMetadata(input: {
       isExpectedRejection: true,
       variant: 'validation',
       category: 'general',
-      subject: 'FloCafe business day or shift validation help',
+      subject: 'Restaurant Desk business day or shift validation help',
       rejectionKind: 'shift_required',
       affectedItem: null,
     };
@@ -688,10 +688,10 @@ export function resolvePosFailureSupportMetadata(input: {
 
   const subject =
     reasonCode === 'payment.invalid'
-      ? 'FloCafe payment validation help'
+      ? 'Restaurant Desk payment validation help'
       : reasonCode === 'discount.rejected'
-        ? 'FloCafe discount validation help'
-        : 'FloCafe order validation help';
+        ? 'Restaurant Desk discount validation help'
+        : 'Restaurant Desk order validation help';
 
   return {
     isExpectedRejection: true,

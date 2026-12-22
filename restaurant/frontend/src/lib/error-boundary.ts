@@ -35,11 +35,11 @@ export const ERROR_BOUNDARY_FALLBACK_STRINGS: ErrorBoundaryStrings = {
   autoRetrying: 'This screen hit a snag. Recovering automatically...',
   description:
     'This screen ran into a problem. Your data is safe; this only affects the current page.',
-  globalTitle: 'Flo needs to restart',
+  globalTitle: 'Restaurant Desk needs to restart',
   globalDescription: 'Something went wrong loading Flo. Your data is safe.',
   tryAgain: 'Try Again',
   goToPos: 'Go to POS',
-  reloadFlo: 'Reload Flo',
+  reloadFlo: 'Reload Restaurant Desk',
   referenceIdLabel: 'Reference ID',
   copyReferenceId: 'Copy reference ID',
   copied: 'Copied',

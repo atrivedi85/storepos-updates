@@ -1,3 +1,4 @@
+import { upstreamServicesOff } from '../our-build';
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -1732,7 +1733,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       product_analytics_level,
     } = req.body;
     // Without a choice the store shares anonymously and the owner is asked after setup.
-    const analyticsLevel = parseProductAnalyticsLevel(product_analytics_level);
+    const upOff = upstreamServicesOff();
+    const analyticsLevel = upOff ? 'off' : parseProductAnalyticsLevel(product_analytics_level);
     const telemetryChoice = analyticsLevel === 'off' ? 'false' : 'true';
     const email = normalizeEmail(req.body.email);
     // Regional settings come from signup, never from a fallback — see
@@ -1828,8 +1830,7 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid service model' });
     }
 
-    // New installs start with cloud coordination enabled.
-    const cloudSyncEnabled = true;
+    const cloudSyncEnabled = !upOff; // FloCafe's cloud: never in our build (main/our-build.ts)
     let normalizedCloudServerUrl: string | undefined;
     if (cloudSyncEnabled) {
       try {
@@ -1916,10 +1917,10 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         // '1'/'0', not 'true'/'false' — mirrors FloAdmin's own `stores` table and
         // matches how cloud-sync.ts reads this key everywhere else.
         cloud_sync_enabled: cloudSyncEnabled ? '1' : '0',
-        cloud_server_url: normalizedCloudServerUrl || DEFAULT_CLOUD_SERVER_URL,
+        cloud_server_url: normalizedCloudServerUrl || (upOff ? '' : DEFAULT_CLOUD_SERVER_URL),
         email_product_updates: email_product_updates === true ? 'true' : 'false',
         email_marketing: email_marketing === true ? 'true' : 'false',
-        cloud_services_disabled_by_user: 'false',
+        cloud_services_disabled_by_user: upOff ? 'true' : 'false',
       });
 
       if (!pendingCurrencyReset) {
@@ -1942,7 +1943,6 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       });
     })();
 
-    // Reload cloud sync and registration profile immediately after setup.
     try {
       cloudSync.reload();
     } catch (error) {

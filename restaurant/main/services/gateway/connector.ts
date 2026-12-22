@@ -48,7 +48,9 @@ import {
 } from '../channel-orders';
 import { runAsChannel } from '../change-context';
 import { emitDomainEvent, subscribeDomainEvents } from '../domain-events';
-import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { isOfflineMode } from '../../our-build';
+import { onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
 import { AssistError, receiveAssist } from '../table-assist';
 import { isQrOrderingOpen, readOrderingSite } from '../table-qr';
 import { ForwardError, forwardApiRequest } from './api-forward';

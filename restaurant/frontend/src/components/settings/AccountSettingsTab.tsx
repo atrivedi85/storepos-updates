@@ -1,5 +1,6 @@
 'use client';
 
+import { upstreamServicesEnabled } from '@shared/our-build';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
@@ -94,7 +95,7 @@ export function AccountSettingsTab({
           </div>
         </div>
       </SettingsSectionCard>
-      {isOwner && (
+      {isOwner && upstreamServicesEnabled() && (
         <SettingsSectionCard
           data-setting-section="account-contact-email"
           className={

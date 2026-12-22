@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../shared/our-build';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { resolveTitleBarOverlayColors, TITLE_BAR_HEIGHT } from './title-bar-theme';
 
@@ -190,7 +191,7 @@ export function createMainWindow(
     height: 900,
     minWidth: 1024,
     minHeight: 768,
-    title: 'Flo',
+    title: PRODUCT_NAME,
     titleBarStyle: platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(resolvedTitleBarMode === 'native-overlay'
       ? {

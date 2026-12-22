@@ -398,7 +398,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
     {
       id: 'dashboard-support-button',
       target: 'support-flo-cafe',
-      title: 'Support FloCafe',
+      title: 'Support Restaurant Desk',
       body: 'Opens a short note on how to support the free project. Nothing is charged in the app. It is hidden in store builds and while a cart is open.',
       permission: 'settings.manage',
       device: 'desktop',
@@ -415,7 +415,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
     {
       id: 'dashboard-support-dialog',
       target: 'support-flo-cafe-dialog',
-      title: 'Why support FloCafe',
+      title: 'Why support Restaurant Desk',
       body: 'The note explains what the project costs to run and where donations go. Its links open in your browser and nothing is charged in the app. Practice does not open them.',
       permission: 'settings.manage',
       device: 'desktop',
@@ -529,7 +529,7 @@ const SETTINGS_EXTRAS: readonly (TourStep & { tab: string })[] = [
     id: 'settings-data-cloud-backup',
     target: 'settings-cloud-backup',
     title: 'Cloud backup',
-    body: 'See which backup places are connected: this computer, Google Drive and Dropbox. A cloud copy is kept off-site. FloCafe does not encrypt backups before upload.',
+    body: 'See which backup places are connected: this computer, Google Drive and Dropbox. A cloud copy is kept off-site. Restaurant Desk does not encrypt backups before upload.',
     permission: 'database.manage',
   },
   {
@@ -537,7 +537,7 @@ const SETTINGS_EXTRAS: readonly (TourStep & { tab: string })[] = [
     id: 'settings-online-payments',
     target: 'settings-online-payments',
     title: 'Online payments',
-    body: 'Set up a provider so online orders can be paid in advance. Only providers verified for FloCafe can be turned on.',
+    body: 'Set up a provider so online orders can be paid in advance. Only providers verified for Restaurant Desk can be turned on.',
     permission: 'online-payments.manage',
   },
   {
@@ -950,7 +950,7 @@ const PAGES: readonly PageSpec[] = [
   {
     route: '/support',
     title: 'Support',
-    when: 'Get help with FloCafe.',
+    when: 'Get help with Restaurant Desk.',
     what: 'Send a support request with the details of your problem, or run diagnostics on this device to see what might be wrong.',
     permission: 'support.use',
   },

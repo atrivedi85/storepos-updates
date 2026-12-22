@@ -83,6 +83,7 @@ import {
 import { triggerScheduledOrderSweep } from './services/scheduled-orders';
 import log from 'electron-log/main';
 import { autoUpdater } from 'electron-updater';
+import { PRODUCT_NAME, UPSTREAM_CREDIT, isUpstreamUrl } from './our-build';
 import { CancellationToken } from 'builder-util-runtime';
 import { isAllowedLocalWindowUrl, isSafeExternalUrl } from './security/url-allowlist';
 import {
@@ -173,7 +174,7 @@ import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channe
 import { gatewayConnector } from './services/gateway/connector';
 import { connectConnector } from './services/connect/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
-import { isStoreBuild as detectStoreBuild, reviewMenuItems } from './build-flavor';
+import { isStoreBuild as detectStoreBuild, isUpdaterOff, reviewMenuItems } from './build-flavor';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -413,8 +414,8 @@ function checkForUpdates(): void {
     return;
   }
 
-  if (isStoreBuild) {
-    log.debug('[Update] Store build — updates handled by the platform store');
+  if (isUpdaterOff()) {
+    log.debug('[Update] Store build or our own build: no update checks');
     setUpdateStatus(oneShotUpdateState('store-managed'));
     return;
   }
@@ -720,18 +721,18 @@ async function showRuntimeStuckDialog(reason: string): Promise<void> {
       `URL: ${lastWindowLoadFailure.validatedURL ?? `http://localhost:${getServerPort()}`}`,
     );
   }
-  detailLines.push(`Platform: ${process.platform} | Flo: ${app.getVersion()}`);
+  detailLines.push(`Platform: ${process.platform} | ${PRODUCT_NAME}: ${app.getVersion()}`);
 
   const { response } = await dialog.showMessageBox({
     type: 'error',
-    title: 'Flo needs to restart',
+    title: `${PRODUCT_NAME} needs to restart`,
     message:
-      'Flo could not recover automatically. This usually means another program ' +
-      '(antivirus, firewall, or a leftover Flo process) is blocking its local server.\n\n' +
-      'Please quit and reopen the app. If this keeps happening, sending a diagnostic ' +
-      'report helps us fix it — it contains no order, customer, or business data.',
+      `${PRODUCT_NAME} could not recover automatically. This usually means another program ` +
+      '(antivirus, firewall, or a leftover copy of this app) is blocking its local server.\n\n' +
+      'Please quit and reopen the app. If this keeps happening, save a diagnostic note: ' +
+      'it stays on this computer and contains no order, customer, or business data.',
     detail: detailLines.join('\n'),
-    buttons: ['Send Diagnostic Report', 'Quit'],
+    buttons: ['Save Diagnostic Note', 'Quit'],
     defaultId: 0,
     cancelId: 1,
     noLink: true,
@@ -746,9 +747,9 @@ async function showRuntimeStuckDialog(reason: string): Promise<void> {
 
   await dialog.showMessageBox({
     type: 'info',
-    title: 'Flo',
+    title: PRODUCT_NAME,
     message:
-      'Diagnostic captured. If sharing is enabled and this device is online, it will be sent automatically.',
+      'Diagnostic note saved on this computer (Support > Diagnostics). Nothing is sent anywhere.',
     buttons: ['Quit'],
   });
 }
@@ -820,7 +821,7 @@ function restartForModeSwitch(onFailure?: (error: unknown) => void): void {
     void dialog
       .showMessageBox({
         type: 'info',
-        title: 'Flo',
+        title: PRODUCT_NAME,
         message: 'Open Flo again to finish switching modes.',
         buttons: ['OK'],
       })
@@ -902,16 +903,15 @@ function createWindow(): void {
         title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
       );
     });
-    createdWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo`);
-    createdWindow.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      callback({
-        cancel: !isDemoSafeUrl(details.url, {
-          hosts: getAllLocalIPs(),
-          ports: [getServerPort(), getKdsPort(), getServerAppPort()],
-        }),
-      });
-    });
+    createdWindow.setTitle(`${DEMO_TITLE_PREFIX}${PRODUCT_NAME}`);
   }
+  // No window may load anything from FloCafe's hosts; Demo mode also blocks every other host.
+  createdWindow.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    const ports = [getServerPort(), getKdsPort(), getServerAppPort()];
+    const demoBlocked =
+      isDemoMode() && !isDemoSafeUrl(details.url, { hosts: getAllLocalIPs(), ports });
+    callback({ cancel: demoBlocked || isUpstreamUrl(details.url) });
+  });
   // Demo mode opens nothing outside the app.
   const openExternal = (url: string) =>
     isDemoMode() ? Promise.resolve() : shell.openExternal(url);
@@ -1262,7 +1262,7 @@ function createTray(): void {
         },
       ]);
 
-      tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}Flo Cafe`);
+      tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}${PRODUCT_NAME}`);
       tray.setContextMenu(linuxMenu);
       // Single-click also shows the window on Linux (no double-click standard).
       tray.on('click', () => {
@@ -1287,7 +1287,7 @@ function createTray(): void {
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Open Flo',
+        label: `Open ${PRODUCT_NAME}`,
         click: () => {
           showMainWindow();
         },
@@ -1302,7 +1302,7 @@ function createTray(): void {
       },
     ]);
 
-    tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}Flo`);
+    tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}${PRODUCT_NAME}`);
     tray.setContextMenu(contextMenu);
     tray.on('double-click', () => {
       showMainWindow();
@@ -1331,7 +1331,7 @@ function startMdns(): void {
   try {
     bonjour = new Bonjour();
     bonjour.publish({
-      name: 'Flo',
+      name: PRODUCT_NAME,
       type: 'http',
       port: getServerPort(),
       host: 'flo.local', // the A/SRV record name must be the full .local hostname
@@ -1575,7 +1575,7 @@ function createMenu(): void {
       label: 'Window',
       submenu: [
         {
-          label: 'Flo Cafe',
+          label: PRODUCT_NAME,
           click: () => {
             if (showMainWindow() && !isBackgroundLaunch()) mainWindow?.focus();
           },
@@ -1591,9 +1591,9 @@ function createMenu(): void {
       label: 'Help',
       submenu: [
         ...(process.platform !== 'darwin'
-          ? [{ label: 'About Flo', click: () => showAbout() }]
+          ? [{ label: `About ${PRODUCT_NAME}`, click: () => showAbout() }]
           : []),
-        ...(isStoreBuild ? [] : [{ label: 'Check for Updates', click: () => checkForUpdates() }]),
+        ...(isUpdaterOff() ? [] : [{ label: 'Check for Updates', click: () => checkForUpdates() }]),
         ...reviewMenuItems(() => mainWindow?.webContents.send('menu-leave-review')),
         {
           label: 'Open Logs Folder',
@@ -1631,15 +1631,15 @@ function showAbout(): void {
   const serverAppPort = getServerAppPort();
   dialog.showMessageBox({
     type: 'info',
-    title: 'About Flo',
-    message: 'Flo Cafe',
+    title: `About ${PRODUCT_NAME}`,
+    message: PRODUCT_NAME,
     detail: [
       `Version: ${app.getVersion()}`,
       `Electron: ${process.versions.electron}`,
       `Node: ${process.versions.node}`,
       '',
-      'A self-hosted, offline-first Point of Sale system.',
-      'Your data stays yours.',
+      'Restaurant point of sale. Your data stays on this computer.',
+      UPSTREAM_CREDIT,
       '',
       `POS URL: http://flo.local:${getServerPort()}`,
       `KDS URL: http://flo.local:${kdsPort}`,
@@ -1792,7 +1792,7 @@ async function initialize(): Promise<void> {
       createTray();
       createMenu();
       // Auto-updater configured on non-store platforms.
-      if (!isStoreBuild) {
+      if (!isUpdaterOff()) {
         if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1' && !isDemoMode()) {
           setupAutoUpdater();
           if (readAutoUpdateCheckEnabled()) {
@@ -1805,7 +1805,7 @@ async function initialize(): Promise<void> {
         // Store builds skip auto-updater and report store-managed status.
         setUpdateStatus(oneShotUpdateState('store-managed'));
       }
-      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1' && !isDemoMode()) {
+      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1' && !isDemoMode() && !isUpdaterOff()) {
         setTimeout(() => {
           void checkTaxPackUpdatesOnStartup();
         }, 5000);

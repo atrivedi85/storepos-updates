@@ -1,5 +1,6 @@
 'use client';
 
+import { PRODUCT_NAME, upstreamServicesEnabled } from '@shared/our-build';
 import { useState, useEffect, Suspense, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -298,7 +299,8 @@ function LoginContent() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <img src="/logo.svg" alt="Flo" width={96} height={96} className="mx-auto mb-3" />
+          <img src="/logo.svg" alt="" width={96} height={96} className="mx-auto mb-3" />
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{PRODUCT_NAME}</h1>
           <p className="text-muted-foreground mt-2">{t('signInTitle')}</p>
         </div>
         {dbError && (
@@ -589,33 +591,38 @@ function LoginContent() {
           </Card>
         )}
 
-        <div className="mt-4 flex justify-center">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-muted-foreground">
-                <LifeBuoy className="size-4" />
-                {tSupport('menuLabel')}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="center">
-              <DropdownMenuItem
-                onClick={() => window.setTimeout(() => setTicketDialogOpen(true), 0)}
-              >
-                <Ticket className="size-4" />
-                {tSupport('menuSubmitTicket')}
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={WHATSAPP_COMMUNITY_URL} target="_blank" rel="noopener noreferrer">
-                  <MessageCircle className="size-4" />
-                  {tSupport('menuWhatsapp')}
-                </a>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        {upstreamServicesEnabled() && (
+          <div className="mt-4 flex justify-center">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="text-muted-foreground">
+                  <LifeBuoy className="size-4" />
+                  {tSupport('menuLabel')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center">
+                <DropdownMenuItem
+                  onClick={() => window.setTimeout(() => setTicketDialogOpen(true), 0)}
+                >
+                  <Ticket className="size-4" />
+                  {tSupport('menuSubmitTicket')}
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={WHATSAPP_COMMUNITY_URL} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle className="size-4" />
+                    {tSupport('menuWhatsapp')}
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
 
-      <Dialog open={ticketDialogOpen} onOpenChange={setTicketDialogOpen}>
+      <Dialog
+        open={upstreamServicesEnabled() && ticketDialogOpen}
+        onOpenChange={setTicketDialogOpen}
+      >
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{tSupport('dialogTitle')}</DialogTitle>

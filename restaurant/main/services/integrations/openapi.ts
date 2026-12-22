@@ -1,4 +1,5 @@
 /** The OpenAPI document is built from the route table, so the two cannot differ. */
+import { PRODUCT_NAME } from '../../../shared/our-build';
 import { INTEGRATION_API_BASE, type IntegrationScope } from '../../../shared/integrations';
 
 export type ApiRoute = {
@@ -62,7 +63,7 @@ export function buildOpenApi(routes: readonly ApiRoute[]) {
   }
   return {
     openapi: '3.0.3',
-    info: { title: 'FloCafe integration API', version: '1' },
+    info: { title: `${PRODUCT_NAME} integration API`, version: '1' },
     servers: [{ url: INTEGRATION_API_BASE }],
     security: [{ apiKey: [] }],
     paths,

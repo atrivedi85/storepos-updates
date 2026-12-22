@@ -22,7 +22,9 @@ import {
   type PostHogConfig,
   type PostHogEnvironment,
 } from './posthog-config';
-import { getOfflineModeAbortSignal, onOfflineModeEnabled } from './offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { getOfflineModeAbortSignal } from '../our-build';
+import { onOfflineModeEnabled } from './offline-mode';
 import { isOperationReference } from '../lib/operation-failure';
 import { queueRefusalFromDetail } from '../printers/print-failure-facts';
 import { readCountryProvenance } from './country-provenance';

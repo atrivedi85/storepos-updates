@@ -1,3 +1,4 @@
+import { PRODUCT_NAME, upstreamServicesEnabled } from '@shared/our-build';
 import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import { GeistSans } from 'geist/font/sans';
@@ -19,13 +20,13 @@ const geistSans = GeistSans;
 const geistMono = GeistMono;
 
 export const metadata: Metadata = {
-  title: 'Flo',
-  description: 'Smart Point of Sale for restaurants',
+  title: PRODUCT_NAME,
+  description: 'Point of sale for restaurants',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Flo',
+    title: PRODUCT_NAME,
   },
   icons: {
     icon: [
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#3248FF',
+  themeColor: '#2563c9',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -67,9 +68,7 @@ export default function RootLayout({
         />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <Suspense fallback={null}>
-          <PostHogBootstrap />
-        </Suspense>
+        <Suspense fallback={null}>{upstreamServicesEnabled() && <PostHogBootstrap />}</Suspense>
         <I18nProvider>
           <DesktopDragSurface />
           <MenuActionHandler />

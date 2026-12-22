@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../../shared/our-build';
 import ExcelJS from 'exceljs';
 import {
   formatMoney,
@@ -164,7 +165,7 @@ function resolveHtmlOptions(options?: CashCloseHtmlOptions): Required<CashCloseH
       : (getSettingValue('business_name') ?? '');
 
   return {
-    businessName: businessName || 'FloCafe',
+    businessName: businessName || `${PRODUCT_NAME}`,
     currency: currency || 'USD',
     locale: locale || 'en-US',
     timezone: timezone || 'UTC',

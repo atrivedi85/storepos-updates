@@ -12,7 +12,8 @@ import {
 import { getSettingValue, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { publicLookup } from '../../security/outbound-url';
-import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { getOfflineModeAbortSignal, isOfflineMode } from '../../our-build';
 import {
   deleteCredential,
   deleteKeys,

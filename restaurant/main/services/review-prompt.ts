@@ -17,7 +17,8 @@ import {
 import { resolveDistributionChannel } from '../build-flavor';
 import { isDemoMode } from '../demo/runtime';
 import { installStartedAt } from './install-age';
-import { isOfflineMode } from './offline-mode';
+// FloCafe-run service: these report offline whenever those services are off (main/our-build.ts).
+import { isOfflineMode } from '../our-build';
 import { resolveStoreTimezone } from './scheduled-orders';
 
 export const REVIEW_STATE_SETTING = 'review_prompt_state';

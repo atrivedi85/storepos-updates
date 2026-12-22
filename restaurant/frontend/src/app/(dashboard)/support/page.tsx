@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  PRODUCT_NAME,
+  PRODUCT_WEBSITE,
+  UPSTREAM_CREDIT,
+  upstreamServicesEnabled,
+} from '@shared/our-build';
 import { ORDER_CREATE_DISPLAY_CODES } from '@/lib/order-attempt';
 import { NETWORK_FAILURE_CLASSES } from '@/lib/transport-failure';
 import { useCallback, useEffect, useState } from 'react';
@@ -192,7 +198,10 @@ export default function SupportPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Deep-linkable so a link can open straight into the requested half of the hub.
-  const requestedTab = searchParams?.get('tab') === DIAGNOSTICS_TAB ? DIAGNOSTICS_TAB : TICKET_TAB;
+  // Sending a ticket goes to FloCafe's servers, so our build only has the local diagnostics list.
+  const ticketsOn = upstreamServicesEnabled();
+  const requestedTab =
+    !ticketsOn || searchParams?.get('tab') === DIAGNOSTICS_TAB ? DIAGNOSTICS_TAB : TICKET_TAB;
   const [hub, setHub] = useState<HubState>({
     tab: requestedTab,
     ticketTabSeen: requestedTab === TICKET_TAB,
@@ -279,10 +288,10 @@ export default function SupportPage() {
 
       <Tabs value={hub.tab} onValueChange={handleTabChange}>
         <TabsList data-tour="support-tabs">
-          <TabsTrigger value={TICKET_TAB}>{t('menuSubmitTicket')}</TabsTrigger>
+          {ticketsOn && <TabsTrigger value={TICKET_TAB}>{t('menuSubmitTicket')}</TabsTrigger>}
           <TabsTrigger value={DIAGNOSTICS_TAB}>{t('tabDiagnostics')}</TabsTrigger>
         </TabsList>
-        {hub.ticketTabSeen && (
+        {ticketsOn && hub.ticketTabSeen && (
           <TabsContent value={TICKET_TAB} forceMount hidden={hub.tab !== TICKET_TAB}>
             <SupportTicketForm
               key={draft.id}
@@ -297,11 +306,19 @@ export default function SupportPage() {
           </TabsContent>
         )}
         <TabsContent value={DIAGNOSTICS_TAB}>
-          <DiagnosticsPanel onCreateTicket={handleCreateTicket} />
+          <DiagnosticsPanel onCreateTicket={ticketsOn ? handleCreateTicket : undefined} />
         </TabsContent>
       </Tabs>
 
       <OnboardingReplayCard />
+
+      <section data-testid="about-product" className="rounded-xl border border-border bg-card p-4">
+        <h2 className="text-base font-semibold">{PRODUCT_NAME}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {PRODUCT_WEBSITE.replace('https://', '')}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{UPSTREAM_CREDIT}</p>
+      </section>
     </div>
   );
 }

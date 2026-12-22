@@ -1,12 +1,12 @@
 {
   "id": "/server-standalone",
-  "name": "Flo Server App",
-  "short_name": "Flo Server",
-  "description": "Tableside ordering for FloCafe",
+  "name": "Restaurant Desk Server",
+  "short_name": "Server",
+  "description": "Tableside ordering for Restaurant Desk",
   "start_url": "/server-standalone",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#3248FF",
+  "theme_color": "#2563c9",
   "orientation": "any",
   "icons": [
     {

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../../shared/our-build';
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import * as os from 'os';
@@ -282,7 +283,7 @@ async function submitTicketHandler(req: Request, res: Response) {
     ...queued,
     status: queued.queued ? 'queued' : 'unavailable',
     message: queued.queued
-      ? 'Your request is queued and will be sent when FloCafe is online.'
+      ? `Your request is queued and will be sent when ${PRODUCT_NAME} is online.`
       : 'Cloud data deletion is in progress; please try again later.',
   });
 }
