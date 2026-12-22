@@ -1,12 +1,39 @@
-# Age rating answers
+# App Store age rating (owner's decision Dec 21 2026: 13+).
+
+## Read this first: is 13+ honest?
+
+**The answers below give 13+ on these conditions** (owner's decision Dec 21 2026): "Pictures, video and ads" is a separate per-person switch
+that is **OFF for new accounts**; every chat carries safety rules, picture / video / ad requests go through a word check, and uncensored models are
+hidden. The word check is English only and does not look at the pictures that come out. So do **not** turn the pictures switch on for a
+store user who may be a child, or for the App Review demo account. Apple counts what the assistant can do, and may still ask about this.
+
+A second judgement call: **Unrestricted web access = No**, because the app has no browser (TrivediAI searches and writes an answer; other
+links open in Safari). If Apple decides the AI's web search counts, the rating becomes **16+**; getting back to 13+ would mean turning web
+search off for the store app.
+
+## Answers
 
 | Question | Answer |
 | --- | --- |
-| Parental controls, age assurance | No |
-| Unrestricted web access | No |
-| User-generated content shared widely | No (documents and books go only to people the user picks) |
-| Messaging / chat between people | No |
+| Parental controls / Age assurance | No / No |
+| Unrestricted web access | **No** (see above) |
+| User-generated content (broadly distributed) | No (documents go only to people the user picks) |
+| Social media / Messaging and chat between people | No / No |
 | Advertising | No (TrivediAI can make an ad for the user; the app shows none) |
-| Violence, sexual content, profanity, horror, alcohol/drugs, gambling, medical | None in the app's own content. The owner should think about the AI assistant, which writes what people ask. |
+| Profanity or crude humor | Infrequent (the AI writes what people ask) |
+| Horror or fear themes | None |
+| Alcohol, tobacco or drug use or references | **Infrequent** (13+) |
+| Medical or treatment information | **Infrequent** (13+) |
+| Health or wellness topics | Yes |
+| Mature or suggestive themes | Infrequent |
+| Sexual content or nudity | **Infrequent** (13+). See the conditions above |
+| Graphic sexual content and nudity | None |
+| Cartoon or fantasy violence / Realistic violence | Infrequent / None |
+| Prolonged graphic or sadistic violence | None |
+| Guns or other weapons | Infrequent |
+| Simulated gambling, gambling, contests, loot boxes | None |
+| Dating and relationships | No |
 
-Then choose the higher rating override **18+** (matches the Android target audience). The owner decides and clicks Save.
+Calculated rating: **13+**. No override needed. If Apple shows something else, do not change answers to move it; tell Claude.
+Source: https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/
+and https://developer.apple.com/news?id=ks775ehf

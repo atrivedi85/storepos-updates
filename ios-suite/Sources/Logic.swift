@@ -44,7 +44,7 @@ enum Quick: String, CaseIterable, Identifiable {
         switch self {
         case .ask: return "(function(){var a=window.trivediAI;if(a&&a.newChat){a.newChat();a.focusComposer();return true}var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"
         case .scan: return "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"
-        case .receipt: return "(function(){var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()"
+        case .receipt: return "(function(){var D=window.ledgerDesk;if(D&&D.ready&&D.scan){D.scan();return true}var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()"
         }
     }
 }

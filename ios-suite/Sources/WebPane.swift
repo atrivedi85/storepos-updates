@@ -73,7 +73,13 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         if !popup { cfg.userContentController.add(WeakHandler(self), name: "trivedi") }
         web.navigationDelegate = self
         web.uiDelegate = self
-        web.allowsBackForwardNavigationGestures = !popup
+        // Inside a tool a swipe from the left edge asks the page first (see swipedBack); My account keeps the web view's own swipe.
+        web.allowsBackForwardNavigationGestures = !popup && kind == .page
+        if !popup && kind != .page {
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swipedBack(_:)))
+            edge.edges = .left
+            web.addGestureRecognizer(edge)
+        }
         web.allowsLinkPreview = false
         web.isOpaque = false                            // no white flash while a page loads
         web.backgroundColor = Theme.nightUI
@@ -155,6 +161,21 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     @objc private func pulled() { web.reload() }
+
+    @objc private func swipedBack(_ g: UIScreenEdgePanGestureRecognizer) {
+        if g.state == .ended && g.translation(in: web).x > 40 { goBack() }
+    }
+
+    /// The page closes what is open on top (window.__trivediBack); with nothing to close, its own history goes back.
+    func goBack() {
+        guard Logic.isOurHost(web.url?.host) else { if web.canGoBack { web.goBack() }; return }
+        web.evaluateJavaScript("!!(window.__trivediBack&&window.__trivediBack())") { [weak self] done, _ in
+            Task { @MainActor in
+                guard let self = self, (done as? Bool) != true else { return }
+                if self.web.canGoBack { self.web.goBack() }
+            }
+        }
+    }
 
     // MARK: - messages from our helper script
 

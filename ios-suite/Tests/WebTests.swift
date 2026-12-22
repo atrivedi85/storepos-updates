@@ -96,6 +96,17 @@ final class WebTests: XCTestCase {
         XCTAssertEqual(opened, "a b.pdf:aGk=")
     }
 
+    func testBackAsksThePageFirst() async throws {
+        let p = try await page(.ledger, "<script>window.closed_=0;window.ledgerDesk={ready:true,back:function(){window.closed_++;return true}}</script>", Spy())
+        p.goBack()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let n = try await js(p, "window.closed_")
+        XCTAssertEqual(n, "1")
+        let ai = try await page(.ai, "<script>window.trivediAI={back:function(){return false}}</script>", Spy())
+        let none = try await js(ai, "window.__trivediBack()")
+        XCTAssertEqual(none, "false")
+    }
+
     /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.
     func testNoStoreOffersInside() async throws {
         let body = "<a id=a href='/ai/android'>Android app</a><a id=b href='https://github.com/atrivedi85/storepos-updates/releases/download/x.exe'>Desktop app</a>"
