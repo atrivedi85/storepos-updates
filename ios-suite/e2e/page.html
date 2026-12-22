@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test page</title>
+<style>body{font:20px -apple-system,sans-serif;background:#101217;color:#eceef3;margin:0;padding:16px}button,a,label{display:block;min-height:48px;margin:10px 0;font:inherit;color:#f2b84b;background:#191c23;border:0;border-radius:10px;padding:0 14px;line-height:48px;text-decoration:none;width:100%;box-sizing:border-box;text-align:left}p{margin:8px 0}input[type=text]{width:100%;font:inherit;min-height:44px}</style></head><body>
+<h1>Test page</h1>
+<a href="/ai/e2e-report.pdf">Download the server PDF</a>
+<button id="blobpdf">Download a PDF made here</button>
+<button id="backup">Download a backup</button>
+<button id="open">Open a layer</button>
+<button id="share">Share words</button>
+<label for="f">Choose a file</label><input type="file" id="f" accept=".pdf,image/*">
+<p id="got">No file yet</p>
+<p id="layer" hidden>A layer is open</p>
+<p id="closed">Nothing was closed</p>
+<input type="text" id="box" placeholder="Type here">
+<script>
+const save = (name, type, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+document.getElementById('blobpdf').onclick = () => save('Made here.pdf', 'application/pdf', '%PDF-1.4\n%%EOF\n');
+document.getElementById('backup').onclick = () => save('books.ldbackup', 'application/octet-stream', 'made up');
+document.getElementById('open').onclick = () => { document.getElementById('layer').hidden = false; };
+document.getElementById('share').onclick = () => navigator.share({ text: 'Made-up words to share' });
+document.getElementById('f').onchange = function () { const f = this.files[0]; document.getElementById('got').textContent = f ? 'Got ' + f.name + ', ' + f.size + ' bytes' : 'No file yet'; };
+window.trivediAI = { inApp: true, ready: true, back() { const l = document.getElementById('layer'); if (l.hidden) return false; l.hidden = true; document.getElementById('closed').textContent = 'The layer was closed'; return true; } };
+</script></body></html>

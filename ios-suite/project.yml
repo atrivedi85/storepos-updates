@@ -21,6 +21,7 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+      - path: Shared
       # shared with the other iPhone apps: Keychain and Face ID
       - path: ../ios-shared/Keychain.swift
       - path: ../ios-shared/AppAuth.swift
@@ -82,6 +83,17 @@ targets:
               - org.openxmlformats.presentationml.presentation
               - public.comma-separated-values-text
               - public.plain-text
+  TrivediUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Trivedi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trivedipos.suite.uitests
+        GENERATE_INFOPLIST_FILE: YES
   TrivediTests:
     type: bundle.unit-test
     platform: iOS
@@ -99,6 +111,8 @@ schemes:
       targets:
         Trivedi: all
         TrivediTests: [test]
+        TrivediUITests: [test]
     test:
       targets:
         - TrivediTests
+        - TrivediUITests

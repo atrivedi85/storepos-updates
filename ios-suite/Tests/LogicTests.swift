@@ -124,3 +124,43 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Logic.initials("  "), "")
     }
 }
+
+/// Added with the screen tests: the test address, downloads' names, and what "Share into Trivedi" hands over.
+final class SharingAndTestAddressTests: XCTestCase {
+    func testOnlyADebugBuildCanBePointedElsewhere() {
+        XCTAssertEqual(Logic.baseAddress(testBase: "https://localhost", debug: true), "https://localhost")
+        XCTAssertEqual(Logic.baseAddress(testBase: "https://localhost", debug: false), "https://trivedipos.com")     // Release ignores it
+        XCTAssertEqual(Logic.baseAddress(testBase: "https://evil.example", debug: true), "https://trivedipos.com")
+        XCTAssertEqual(Logic.baseAddress(testBase: nil, debug: true), "https://trivedipos.com")
+        XCTAssertEqual(Logic.base, "https://trivedipos.com")     // the tests themselves run with nothing set
+    }
+
+    func testLongEndingsAreKept() {
+        XCTAssertEqual(Logic.fileName("books.ldbackup", url: nil, mime: "application/json"), "books.ldbackup")
+        XCTAssertEqual(Logic.fileName("notes.json", url: nil, mime: "application/json"), "notes.json")
+    }
+
+    func testWhereASharedThingCanGo() {
+        let all = Tool.allCases
+        XCTAssertEqual(Logic.targets(for: ["a.pdf"], text: "", enabled: all), [.pdf, .ai])
+        XCTAssertEqual(Logic.targets(for: ["a.pdf", "b.jpg"], text: "", enabled: all), [.ai])
+        XCTAssertEqual(Logic.targets(for: [], text: "hello", enabled: all), [.ai])
+        XCTAssertEqual(Logic.targets(for: [], text: "hello", enabled: [.ledger, .pdf]), [])
+    }
+
+    func testShareInbox() {
+        let box = ShareInbox(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        XCTAssertNil(box.take())
+        XCTAssertTrue(box.put(text: "https://example.com", files: [("../../x.jpg", Data("one".utf8)), ("b.pdf", Data("two".utf8))]))
+        let got = box.take()
+        XCTAssertEqual(got?.text, "https://example.com")
+        XCTAssertEqual(got?.files.map(\.name), ["x.jpg", "b.pdf"])
+        XCTAssertEqual(got?.files.first?.data, Data("one".utf8))
+        XCTAssertNil(box.take(), "taken once, then gone")
+        XCTAssertFalse(box.put(text: "", files: []))
+        XCTAssertFalse(box.put(text: "", files: [("big", Data(count: ShareInbox.maxBytes + 1))]))
+        XCTAssertNil(box.take())
+        XCTAssertTrue(box.put(text: "old", files: []))
+        XCTAssertNil(box.take(now: Date().addingTimeInterval(ShareInbox.maxAge + 60)))
+    }
+}

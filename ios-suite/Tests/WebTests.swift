@@ -14,6 +14,8 @@ final class WebTests: XCTestCase {
         func pane(_ pane: WebPane, message: [String: Any]) { messages.append(message) }
         func pane(_ pane: WebPane, saved file: URL) { files.append(file) }
         func paneDownloadFailed(_ pane: WebPane) { failures += 1 }
+        var nothingBack = 0
+        func paneNothingBack(_ pane: WebPane) { nothingBack += 1 }
         func pane(_ pane: WebPane, newWindow configuration: WKWebViewConfiguration, for action: WKNavigationAction) -> WKWebView? { nil }
         func paneClosed(_ pane: WebPane) {}
         func paneFinished(_ pane: WebPane) {}

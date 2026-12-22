@@ -1,0 +1,47 @@
+# The app WITH "Share into Trivedi" (a Share Extension). It is a separate spec because the extension needs its own
+# App ID and an App Group on Apple's Developer site before an App Store build can be signed (README, "Share into Trivedi").
+#   xcodegen generate --spec project-share.yml
+# Plain `xcodegen generate` (project.yml) builds the app without it, exactly as before.
+include:
+  - project.yml
+targets:
+  Trivedi:
+    dependencies:
+      - target: TrivediShare
+        embed: true
+    entitlements:
+      path: Generated/Trivedi.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.trivedipos.suite]
+  TrivediShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trivedipos.suite.share
+        PRODUCT_NAME: TrivediShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: Generated/TrivediShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.trivedipos.suite]
+    info:
+      path: Generated/Share-Info.plist
+      properties:
+        CFBundleDisplayName: Trivedi
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 8
+              NSExtensionActivationSupportsFileWithMaxCount: 8

@@ -43,15 +43,26 @@ enum Quick: String, CaseIterable, Identifiable {
     var script: String {
         switch self {
         case .ask: return "(function(){var a=window.trivediAI;if(a&&a.newChat){a.newChat();a.focusComposer();return true}var n=document.getElementById('new'),q=document.getElementById('q');if(!n||!q)return false;n.click();q.focus();return true})()"
-        case .scan: return "(function(){var b=document.querySelector('.mh-nav [data-nav=scan]');if(!b)return false;b.click();return true})()"
+        case .scan: return "(function(){var b=document.querySelector('#mhome.on [data-id=scan]')||document.querySelector('header [data-action=scan]');if(!b||!window.pdfAndroidBack)return false;b.click();return true})()"
         case .receipt: return "(function(){var D=window.ledgerDesk;if(D&&D.ready&&D.scan){D.scan();return true}var L=window.ledgerDeskApp;if(!L||!L.views||!L.views.scan)return false;L.go('scan');return true})()"
         }
     }
 }
 
 enum Logic {
-    static let host = "trivedipos.com"
-    static let base = "https://" + host
+    static let production = "https://trivedipos.com"
+
+    /// The website the app talks to. Always trivedipos.com, except that a Debug build under test may be pointed at
+    /// the test copy on the same computer (https://localhost). A Release build has no way to be pointed elsewhere.
+    static func baseAddress(testBase: String?, debug: Bool) -> String {
+        debug && testBase == "https://localhost" ? "https://localhost" : production
+    }
+    #if DEBUG
+    static let base = baseAddress(testBase: ProcessInfo.processInfo.environment["TRIVEDI_TEST_BASE"], debug: true)
+    #else
+    static let base = production
+    #endif
+    static let host = String(base.dropFirst("https://".count))
     static let notTurnedOn = "Not turned on for your account"
 
     /// Which apps the login has, from the "apps" switches of /api/my-access (aimedia is an older TrivediAI switch).
@@ -197,7 +208,7 @@ enum Logic {
         if n.isEmpty { n = "Trivedi file" }
         let ext = extensionFor(mime)
         func ending(_ s: String) -> String {
-            s.range(of: "\\.[A-Za-z0-9]{1,5}$", options: .regularExpression).map { String(s[$0]) } ?? ""
+            s.range(of: "\\.[A-Za-z0-9]{1,10}$", options: .regularExpression).map { String(s[$0]) } ?? ""
         }
         if (ending(n).isEmpty || n.hasPrefix(ending(n))) && !ext.isEmpty { n += ext }
         if n.count > 100 {
@@ -226,6 +237,11 @@ enum Logic {
     private static let pictureEndings = ["jpg", "jpeg", "png", "heic", "heif", "webp", "gif"]
 
     /// Which of the person's apps can take this file. Two = ask which one.
+    static func targets(for incoming: [String], text: String, enabled: [Tool]) -> [Tool] {
+        if incoming.count == 1 && text.isEmpty { return targets(forExtension: (incoming[0] as NSString).pathExtension, enabled: enabled) }
+        return [Tool.ai].filter(enabled.contains)          // several files, or words: only a chat takes those
+    }
+
     static func targets(forExtension ext: String, enabled: [Tool]) -> [Tool] {
         let e = ext.lowercased()
         var t: [Tool] = []

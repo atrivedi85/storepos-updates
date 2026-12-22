@@ -6,7 +6,8 @@
   'use strict';
   try {
     if (window.top !== window || window.__trivediShim || !window.webkit.messageHandlers.trivedi) return;
-    if (location.protocol !== 'https:' || !/^(www\.)?trivedipos\.com$/.test(location.hostname)) return;
+    // __trivediHost exists only in a Debug build under test (the test copy of the website)
+    if (location.protocol !== 'https:' || !(/^(www\.)?trivedipos\.com$/.test(location.hostname) || (window.__trivediHost && location.hostname === window.__trivediHost))) return;
   } catch (e) { return; }
   window.__trivediShim = true;
   var tool = window.__trivediTool || 'page';
@@ -24,16 +25,8 @@
     site: 'header.top,body>footer,footer.foot{display:none!important}',
     sitePaths: /^\/(account|delete-account|trivedi-privacy|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
     signinPaths: /^\/(signin|signup|books\/login|books\/invite)\/?$/,
-    // Ledger Desk (its phone layout) and the sign-in card know they are inside the app: nothing of theirs is moved or restyled
-    ai: '.dk .top{padding-right:10px!important}',
-    // PdfStudio's phone home: its tabs move under its header; its first tab is called "Start" so there are not two "Home"s
-    // its home is dark but its header bar is white on the web: in the app the header matches the home, and shows the name
-    pdf: 'body.mhome #topbar{background:#1f2335!important;border-bottom-color:#2e3450!important}body.mhome #topbar .tb,body.mhome #topbar .tb svg{color:#e6e8f0!important;stroke:#e6e8f0}'
-      + 'body.mhome #topbar .brand span{display:inline!important;color:#e6e8f0}'
-      + '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
-      + '.mh-nav button{flex-direction:row!important;justify-content:center;min-height:48px!important;gap:6px!important;padding:4px!important;font-size:13px!important}.mh-nav svg{width:18px!important;height:18px!important}'
-      + '.mh-nav [data-nav=home] span{font-size:0}.mh-nav [data-nav=home] span::after{content:"Start";font-size:13px}'
-      + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}'
+    // Ledger Desk, PdfStudio and the sign-in card lay themselves out for the app: nothing of theirs is moved or restyled
+    ai: '.dk .top{padding-right:10px!important}'
   };
   // (a demo page of a test build stands in for the app's own page)
   var path = location.pathname.replace(/demo$/, '');
@@ -41,12 +34,23 @@
   function skinFor() {
     if (signIn) return SKIN.always;
     if (SKIN.sitePaths.test(path)) return SKIN.always + SKIN.site;
-    return SKIN.always + (tool === 'ai' || tool === 'pdf' ? SKIN[tool] : '');
+    return SKIN.always + (tool === 'ai' ? SKIN.ai : '');
+  }
+  // a page that says it knows the app (class "inapp" on <html>, window.trivediAI.inApp) lays itself out: only the store rules stay
+  var sheet = null;
+  function layout() {
+    var h = document.documentElement, own = !SKIN.sitePaths.test(path) && !!((h.classList && h.classList.contains('inapp')) || (window.trivediAI && window.trivediAI.inApp));
+    var css = own ? SKIN.always : skinFor();
+    if (sheet && sheet.textContent !== css) sheet.textContent = css;
   }
   function style() {
-    var s = document.createElement('style');
-    s.textContent = skinFor();
-    (document.head || document.documentElement).appendChild(s);
+    sheet = document.createElement('style');
+    sheet.textContent = skinFor();
+    (document.head || document.documentElement).appendChild(sheet);
+    layout();
+    new MutationObserver(layout).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('load', layout);
+    window.addEventListener('trivediai-ready', layout);
   }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
 
@@ -80,6 +84,16 @@
 
   // ---- printing (a web view ignores window.print)
   window.print = function () { post({ t: 'print' }); };
+
+  // ---- "Share" from a page, where the web view has no navigator.share of its own
+  if (!navigator.share) {
+    navigator.share = function (d) {
+      var t = [d && d.title, d && d.text, d && d.url].filter(Boolean).join('\n');
+      if (!t) return Promise.reject(new TypeError('Nothing to share'));
+      post({ t: 'shareText', text: t });
+      return Promise.resolve();
+    };
+  }
 
   // ---- pull to refresh only when nothing under the finger is scrolled down, typed in or drawn on
   if (tool === 'ledger') document.addEventListener('touchstart', function (e) {

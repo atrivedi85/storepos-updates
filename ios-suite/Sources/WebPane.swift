@@ -9,6 +9,8 @@ protocol PaneHost: AnyObject {
     func pane(_ pane: WebPane, message: [String: Any])
     func pane(_ pane: WebPane, saved file: URL)
     func paneDownloadFailed(_ pane: WebPane)
+    /// Back was asked and the page had nothing to close and no page to go back to.
+    func paneNothingBack(_ pane: WebPane)
     func pane(_ pane: WebPane, newWindow configuration: WKWebViewConfiguration, for action: WKNavigationAction) -> WKWebView?
     func paneClosed(_ pane: WebPane)
     func paneFinished(_ pane: WebPane)
@@ -122,7 +124,12 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         ucc.removeAllUserScripts()
         guard let u = Bundle.main.url(forResource: "shim", withExtension: "js"), let shim = try? String(contentsOf: u, encoding: .utf8) else { return }
         let tool = kind.tool?.rawValue ?? "page"
-        let setup = "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
+        #if DEBUG
+        let test = Logic.base == Logic.production ? "" : "window.__trivediHost='\(Logic.host)';"   // test builds only
+        #else
+        let test = ""
+        #endif
+        let setup = test + "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
         ucc.addUserScript(WKUserScript(source: setup + "\n" + shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
@@ -144,6 +151,22 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     func call(_ js: String) {
         guard Logic.isOurHost(web.url?.host) else { return }
         web.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    /// The document a preview window is showing (a PDF or a picture made in the page), for its Share button.
+    /// nil for a web page.
+    func document(done: @escaping (URL?) -> Void) {
+        let js = """
+        const r = await fetch(location.href); const b = await r.blob();
+        if (b.type.indexOf('text/html') === 0) return null;
+        return await new Promise(ok => { const f = new FileReader(); f.onloadend = () => ok([b.type, String(f.result).split(',')[1] || '']); f.readAsDataURL(b); });
+        """
+        let address = web.url?.absoluteString
+        web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            guard case .success(let v) = result, let pair = v as? [String], pair.count == 2,
+                  let data = Data(base64Encoded: pair[1]) else { done(nil); return }
+            done(FileActions.tempFile(name: Logic.fileName(nil, url: address, mime: pair[0]), data: data))
+        }
     }
 
     private func setPull(_ on: Bool) {
@@ -168,11 +191,11 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     /// The page closes what is open on top (window.__trivediBack); with nothing to close, its own history goes back.
     func goBack() {
-        guard Logic.isOurHost(web.url?.host) else { if web.canGoBack { web.goBack() }; return }
+        guard Logic.isOurHost(web.url?.host) else { if web.canGoBack { web.goBack() } else { host?.paneNothingBack(self) }; return }
         web.evaluateJavaScript("!!(window.__trivediBack&&window.__trivediBack())") { [weak self] done, _ in
             Task { @MainActor in
                 guard let self = self, (done as? Bool) != true else { return }
-                if self.web.canGoBack { self.web.goBack() }
+                if self.web.canGoBack { self.web.goBack() } else { self.host?.paneNothingBack(self) }
             }
         }
     }

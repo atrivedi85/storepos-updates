@@ -85,6 +85,7 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(still ? nil : .easeOut(duration: 0.16), value: model.screen)
+        .accessibilityAction(.escape) { model.back() }
     }
 }
 
@@ -453,6 +454,10 @@ struct PopupView: View {
             HStack {
                 Text("Preview").font(.headline).foregroundColor(Theme.paper).accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button { pane.document { url in if let u = url { model.share([u]) } else if let p = pane.web.url, p.scheme == "https" { model.share([p]) } } } label: {
+                    Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundColor(Theme.amber).frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Share or save")
                 Button { model.popup = nil } label: {
                     Text("Done").font(.body.weight(.semibold)).foregroundColor(Theme.amber).frame(minWidth: 44, minHeight: 44)
                 }

@@ -33,7 +33,14 @@ enum Ask: Identifiable {
     }
 }
 
-struct Incoming { let name: String; let mime: String; let data: Data }
+/// Something from another app, waiting to go into PdfStudio or a TrivediAI chat.
+struct Incoming {
+    struct File { let name: String; let mime: String; let data: Data }
+    var text = ""
+    var files: [File] = []
+    init(text: String = "", files: [File]) { self.text = text; self.files = files }
+    init(name: String, mime: String, data: Data) { files = [File(name: name, mime: mime, data: data)] }
+}
 
 @MainActor
 final class AppModel: ObservableObject, PaneHost {
@@ -65,6 +72,7 @@ final class AppModel: ObservableObject, PaneHost {
     private var checking = false
     private var cameFromTool = false
     private var demo = false
+    private var returnTo: Tool?          // where the person was when the sign-in ran out
     private var started = false
     private var incoming: Incoming?
     private var backgroundedAt: Date?
@@ -94,6 +102,9 @@ final class AppModel: ObservableObject, PaneHost {
             Task { @MainActor in self?.online = up }
         }
         network.start(queue: DispatchQueue(label: "network"))
+        #if DEBUG
+        await TestSupport.resetIfAsked()
+        #endif
         lockOn = defaults.bool(forKey: "applock") && AppAuth.status() == "ok"   // if the passcode was removed, never lock the person out
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }   // tests make their own pages
         #if DEBUG
@@ -101,6 +112,7 @@ final class AppModel: ObservableObject, PaneHost {
         #endif
         if lockOn { locked = true; unlock() }
         await Access.restore()
+        pickUpShared()
         await checkAccess(first: true)
     }
 
@@ -121,7 +133,7 @@ final class AppModel: ObservableObject, PaneHost {
         if a.code == 200 {
             let before = defaults.string(forKey: "who") ?? ""
             if !before.isEmpty && before != a.who {      // another person: nothing of the last one stays
-                dropPanes(); defaults.removeObject(forKey: "last")
+                dropPanes(); defaults.removeObject(forKey: "last"); returnTo = nil
             }
             userName = a.name
             enabled = a.apps
@@ -134,10 +146,16 @@ final class AppModel: ObservableObject, PaneHost {
             if screen == .signIn || screen == .loading {
                 let justSignedIn = screen == .signIn
                 keepSignInView()
+                let back = justSignedIn ? returnTo : nil
+                returnTo = nil
                 if incoming != nil { showHome(); offerIncoming() }
+                else if let t = back, enabled.contains(t) { open(t) }
                 else if let only = Logic.landing(enabled, justSignedIn: justSignedIn) { open(only) }
                 else { showHome() }
             } else if screen == .tool && !enabled.contains(current) { showHome() }
+            #if DEBUG
+            TestSupport.openAsked(self)
+            #endif
             askGauge()
             return
         }
@@ -180,6 +198,7 @@ final class AppModel: ObservableObject, PaneHost {
 
     private func signedOut() {
         if screen == .signIn { return }
+        returnTo = screen == .tool ? current : nil
         dropPanes()
         enabled = []
         knowAccess = false
@@ -190,6 +209,9 @@ final class AppModel: ObservableObject, PaneHost {
         if demo { return }
         Task {
             dropPanes()
+            returnTo = nil
+            incoming = nil
+            ShareInbox.shared?.clear()
             for k in ["who", "name", "apps", "last"] { defaults.removeObject(forKey: k) }
             enabled = []
             userName = ""
@@ -280,11 +302,26 @@ final class AppModel: ObservableObject, PaneHost {
 
     func leavePage() {
         if let p = page, p.web.canGoBack { p.web.goBack(); return }
+        // the account may just have been deleted: ask, so the sign-in screen comes up
+        if pageTitle == "Delete account" { Task { await checkAccess(first: false) } }
         page = nil
         if cameFromTool && panes[current] != nil { screen = .tool } else if knowAccess { showHome() } else { screen = .signIn }
     }
 
     func popupClosed() { popup = nil }
+
+    /// Back, from a gesture or VoiceOver's two-finger "escape": the preview, then the page, then its history, then Home.
+    func back() {
+        if popup != nil { popup = nil; return }
+        switch screen {
+        case .page: leavePage()
+        case .tool: panes[current]?.goBack()
+        case .signIn: if let g = gate, g.web.canGoBack { g.web.goBack() }
+        default: break
+        }
+    }
+
+    func paneNothingBack(_ pane: WebPane) { if screen == .tool && panes[current] === pane { showHome() } }
 
     // MARK: - PaneHost: links
 
@@ -435,22 +472,33 @@ final class AppModel: ObservableObject, PaneHost {
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if size > Logic.maxSharedBytes { problem = "That file is too big to open here (25 MB at most)."; return }
-        guard var data = try? Data(contentsOf: url), data.count <= Logic.maxSharedBytes else { problem = "Could not open that file."; return }
-        var name = url.lastPathComponent
-        var mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        if ["heic", "heif"].contains(url.pathExtension.lowercased()), let jpg = UIImage(data: data)?.jpegData(compressionQuality: 0.92) {
-            data = jpg
-            mime = "image/jpeg"
-            name = (name as NSString).deletingPathExtension + ".jpg"
-        }
-        incoming = Incoming(name: name, mime: mime, data: data)
+        guard let data = try? Data(contentsOf: url), data.count <= Logic.maxSharedBytes else { problem = "Could not open that file."; return }
+        incoming = Incoming(files: [Self.file(url.lastPathComponent, data)])
         if knowAccess { offerIncoming() }           // otherwise after sign-in
+    }
+
+    /// A file with its kind; an iPhone photo (HEIC) becomes a JPEG the website can read.
+    static func file(_ name: String, _ data: Data) -> Incoming.File {
+        let ext = (name as NSString).pathExtension
+        if ["heic", "heif"].contains(ext.lowercased()), let jpg = UIImage(data: data)?.jpegData(compressionQuality: 0.92) {
+            return Incoming.File(name: (name as NSString).deletingPathExtension + ".jpg", mime: "image/jpeg", data: jpg)
+        }
+        return Incoming.File(name: name, mime: UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream", data: data)
+    }
+
+    /// What the Share Extension left for us (nothing when the extension is not part of this build).
+    func pickUpShared() {
+        guard let got = ShareInbox.shared?.take() else { return }
+        if got.tooBig { problem = "That is too big to send here (25 MB at most). Add it with the + button inside the app instead." }
+        guard !got.text.isEmpty || !got.files.isEmpty else { return }
+        incoming = Incoming(text: got.text, files: got.files.map { Self.file($0.name, $0.data) })
+        if knowAccess { offerIncoming() }
     }
 
     private func offerIncoming() {
         guard let f = incoming else { return }
-        let targets = Logic.targets(forExtension: (f.name as NSString).pathExtension, enabled: enabled)
-        if targets.isEmpty { incoming = nil; problem = "No app that can open this file is turned on for your account." }
+        let targets = Logic.targets(for: f.files.map(\.name), text: f.text, enabled: enabled)
+        if targets.isEmpty { incoming = nil; problem = "No app that can open this is turned on for your account." }
         else if targets.count == 1 { deliver(to: targets[0]) }
         else { asking = .openWith(targets) }
     }
@@ -462,18 +510,19 @@ final class AppModel: ObservableObject, PaneHost {
         incoming = nil
         open(t)
         guard let p = panes[t] else { return }
-        Task { await Self.hand(f, to: p, failed: { [weak self] in self?.problem = "The page did not open, so the file was not added. Open it again." }) }
+        Task { await Self.hand(f, to: p, failed: { [weak self] in self?.problem = "The page did not open, so it was not added. Share it again." }) }
     }
 
-    /// Waits until the page is ready, then gives it the file.
+    /// Waits until the page is ready, then gives it the files and words.
     static func hand(_ f: Incoming, to p: WebPane, tries: Int = 120, failed: @MainActor () -> Void) async {
         let ready = p.kind == .pdf ? "typeof window.pdfAndroidOpen==='function'" : "!!(window.__trivediShare&&document.getElementById('q')&&(!window.trivediAI||window.trivediAI.ready))"
         for _ in 0..<tries {
             if ((try? await p.web.evaluateJavaScript(ready)) as? Bool) == true {
-                let file = ["name": f.name, "mime": f.mime, "b64": f.data.base64EncodedString()]
-                guard let d = try? JSONSerialization.data(withJSONObject: file), let json = String(data: d, encoding: .utf8) else { break }
-                if p.kind == .pdf { p.call("(function(f){window.pdfAndroidOpen(f.name,f.b64)})(\(json))") }
-                else { p.call("window.__trivediShare('',[\(json)])") }
+                let files = f.files.map { ["name": $0.name, "mime": $0.mime, "b64": $0.data.base64EncodedString()] }
+                guard let d = try? JSONSerialization.data(withJSONObject: ["text": f.text, "files": files]),
+                      let json = String(data: d, encoding: .utf8) else { break }
+                if p.kind == .pdf { p.call("(function(s){var f=s.files[0];if(f)window.pdfAndroidOpen(f.name,f.b64)})(\(json))") }
+                else { p.call("(function(s){window.__trivediShare(s.text,s.files)})(\(json))") }
                 return
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -506,6 +555,7 @@ final class AppModel: ObservableObject, PaneHost {
         switch p {
         case .background: backgroundedAt = Date()
         case .active:
+            if started && !demo { pickUpShared() }
             guard let t = backgroundedAt else { return }
             backgroundedAt = nil
             if lockOn && Date().timeIntervalSince(t) > 60 { locked = true; unlock() }
