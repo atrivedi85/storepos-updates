@@ -40,8 +40,13 @@
     '.m a,.m button.i{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:9px;color:#0f1b2d;text-decoration:none;font-size:14px;background:none;border:0;text-align:left;cursor:pointer}' +
     '.m a:hover,.m a:focus-visible,.m button.i:hover,.m button.i:focus-visible{background:#eef3fb;outline:none}.m a small{color:#51607a;font-size:12px}' +
     '.t{padding:10px 12px 4px;color:#51607a;font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:700}.hr{height:1px;background:#e6ebf2;margin:6px 4px}.so{color:#b3261e!important}' +
+    ':host([data-dark]) .m{background:#132033;color:#e8eef7;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px #2b3d59}:host([data-dark]) .hd,:host([data-dark]) .hr{border-color:#2b3d59}:host([data-dark]) .hr{background:#2b3d59}' +
+    ':host([data-dark]) .hd span,:host([data-dark]) .m a small,:host([data-dark]) .t{color:#9fb0c7}:host([data-dark]) .m a,:host([data-dark]) .m button.i{color:#e8eef7}:host([data-dark]) .so{color:#ff8d85!important}' +
+    ':host([data-dark]) .m a:hover,:host([data-dark]) .m a:focus-visible,:host([data-dark]) .m button.i:hover,:host([data-dark]) .m button.i:focus-visible{background:#1a2a42}' +
+    '@media(pointer:coarse),(max-width:700px){.btn{height:44px;min-width:44px}.m{top:52px}.m a,.m button.i{min-height:44px}}' +
     '@media(max-width:560px){.nm{display:none}.btn{padding:0 10px}.av{margin-left:0}}';
   root.appendChild(css);
+  if (/^\/(account|delete-account)(\/|$)/.test(here)) host.setAttribute('data-dark', '');   // those two pages are dark, so is this menu
   var wrap = document.createElement('div'); wrap.className = 'wrap'; root.appendChild(wrap);
 
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };

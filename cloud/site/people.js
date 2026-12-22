@@ -18,18 +18,16 @@
       .then(function () { return api('GET', '/api/admin/users'); }).then(function (d) { users = d.users; view(); }, function (e) { if (e.status === 401 || e.status === 403) { box.innerHTML = ''; return; } note = e.message; ok = false; view(); });
   }
   function say(msg, good) { note = msg; ok = !!good; }
-  var TD = 'padding:8px;vertical-align:top;border-top:1px solid rgba(128,128,128,.25)';
   function boxes(u, waiting) {
     return APPS.map(function (a) {
       var on = waiting ? (pick[u.username] && a[0] in pick[u.username] ? pick[u.username][a[0]] : !!(u.apps || {})[a[0]]) : !!(u.apps || {})[a[0]];
-      return '<label style="display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px"><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
+      return '<label><input type="checkbox" data-app="' + a[0] + '" data-u="' + esc(u.username) + '"' + (waiting ? ' data-pick="1"' : '') + (on ? ' checked' : '') + '>' + a[1] + '</label>';
     }).join('') + (waiting ? '' : boBoxes(u));
   }
   function boBoxes(u) {   // Back Office is per hotel: one tick box for each hotel set up in Back Office > Setup
-    var L = 'display:inline-flex;align-items:center;gap:4px;margin:0 12px 4px 0;white-space:nowrap;font-size:14px';
-    if (!boPlaces.length) return '<div style="font-size:13px;opacity:.7;margin-top:2px">Back Office: first add a hotel in <a href="/office/#/setup">Back Office › Setup</a>, then tick it here.</div>';
+    if (!boPlaces.length) return '<div style="font-size:13px;color:var(--muted);margin-top:2px">Back Office: first add a hotel in <a href="/office/#/setup" style="display:inline-block;padding:4px 0">Back Office › Setup</a>, then tick it here.</div>';
     return '<div style="margin-top:2px;padding-top:4px;border-top:1px dashed rgba(128,128,128,.35)"><span style="font-size:13px;opacity:.75;margin-right:8px">Back Office:</span>' + boPlaces.map(function (p) {
-      return '<label style="' + L + '"><input type="checkbox" data-bo="' + p.id + '" data-u="' + esc(u.username) + '"' + (boMem[p.id + '|' + u.username] ? ' checked' : '') + '>' + esc(p.name) + '</label>'; }).join('') + '</div>';
+      return '<label><input type="checkbox" data-bo="' + p.id + '" data-u="' + esc(u.username) + '"' + (boMem[p.id + '|' + u.username] ? ' checked' : '') + '>' + esc(p.name) + '</label>'; }).join('') + '</div>';
   }
   function view() {
     if (!users) return;
@@ -42,19 +40,19 @@
       h += '<div style="border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;margin:12px 0"><h3 style="margin:0 0 6px">Waiting for your approval (' + waiting.length + ')</h3>' +
         waiting.map(function (u) {
           return '<div style="padding:10px 0;border-top:1px solid rgba(128,128,128,.25)"><b>' + esc(u.name) + '</b> · ' + esc(u.email || u.username) + ' <span style="font-size:13px;opacity:.75">' + (u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet') + '</span>' +
-            '<div style="margin:6px 0">' + boxes(u, true) + '</div><div class="row"><button class="btn pri sm" data-approve="' + esc(u.username) + '">Approve</button><button class="btn line sm" data-deny="' + esc(u.username) + '">Deny</button></div></div>';
+            '<div class="apps-ticks" style="margin:6px 0">' + boxes(u, true) + '</div><div class="row"><button class="btn pri sm" data-approve="' + esc(u.username) + '">Approve</button><button class="btn line sm" data-deny="' + esc(u.username) + '">Deny</button></div></div>';
         }).join('') + '</div>';
     }
     h += '<label class="lbl" for="pplFind">Find a person</label><input class="f" id="pplFind" value="' + esc(find) + '" placeholder="Name or email" autocomplete="off">' +
-      '<div style="overflow-x:auto;margin-top:12px"><table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr style="text-align:left"><th style="padding:6px 8px">Person</th><th style="padding:6px 8px">Apps</th><th style="padding:6px 8px"></th></tr></thead><tbody>' +
+      '<div style="margin-top:12px"><table class="ppl"><thead><tr><th>Person</th><th>Apps</th><th></th></tr></thead><tbody>' +
       (list.map(function (u) {
-        return '<tr><td style="' + TD + ';min-width:200px"><b>' + esc(u.name) + '</b>' + (u.admin ? ' <span style="font-size:12px;background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px">owner</span>' : '') + (u.disabled ? ' <span style="font-size:12px;background:#fee2e2;color:#991b1b;border-radius:6px;padding:1px 6px">turned off</span>' : '') +
+        return '<tr><td class="p-who"><b>' + esc(u.name) + '</b>' + (u.admin ? ' <span style="font-size:12px;background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px">owner</span>' : '') + (u.disabled ? ' <span style="font-size:12px;background:#fee2e2;color:#991b1b;border-radius:6px;padding:1px 6px">turned off</span>' : '') +
           '<div style="font-size:13px;opacity:.75">' + esc(u.email || u.username) + '</div><div style="font-size:12px;opacity:.6">Last sign-in: ' + esc(when(u.lastLogin)) + (u.companies ? ' · ' + u.companies + ' compan' + (u.companies === 1 ? 'y' : 'ies') : '') + '</div></td>' +
-          '<td style="' + TD + '">' + (u.admin ? '<span style="opacity:.7">All apps</span>' : boxes(u, false)) + '</td>' +
-          '<td style="' + TD + ';white-space:nowrap;text-align:right">' + (u.admin ? '' :
+          '<td class="p-apps apps-ticks">' + (u.admin ? '<span style="opacity:.7">All apps</span>' : boxes(u, false)) + '</td>' +
+          '<td class="p-acts">' + (u.admin ? '' :
             '<button class="btn line sm" data-reset="' + esc(u.username) + '">Reset password</button> ' + (u.tfa ? '<button class="btn line sm" data-tfa="' + esc(u.username) + '">Reset two-step</button> ' : '') +
-            '<button class="btn line sm" data-toggle="' + esc(u.username) + '">' + (u.disabled ? 'Turn on' : 'Turn off') + '</button> <button class="btn line sm" style="color:#b91c1c" data-del="' + esc(u.username) + '">Delete</button>') + '</td></tr>';
-      }).join('') || '<tr><td colspan="3" style="' + TD + '">Nobody matches.</td></tr>') +
+            '<button class="btn line sm" data-toggle="' + esc(u.username) + '">' + (u.disabled ? 'Turn on' : 'Turn off') + '</button> <button class="btn danger sm" data-del="' + esc(u.username) + '">Delete</button>') + '</td></tr>';
+      }).join('') || '<tr><td colspan="3">Nobody matches.</td></tr>') +
       '</tbody></table></div><p style="font-size:14px;opacity:.8">To invite someone by email, they can simply sign up at trivedipos.com and show up above for approval. Invite links and the invite email settings are still in Ledger Desk › Logins.</p></div>';
     var hadFocus = document.activeElement && document.activeElement.id === 'pplFind', pos = hadFocus ? document.activeElement.selectionStart : 0;
     box.innerHTML = h;
