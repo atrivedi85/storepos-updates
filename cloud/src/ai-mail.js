@@ -1,6 +1,7 @@
-// Reading a mailbox over IMAP for TrivediAI's "Gmail" / "Other e-mail" connections (Dec 2026). READ ONLY, on purpose:
-// the mailbox is opened with EXAMINE (the server itself then refuses changes), messages are fetched with BODY.PEEK (never marked as read),
-// and there is no code here that can send, delete, move or flag anything. Runs inside the website's own Worker over Cloudflare TCP sockets.
+// Reading a mailbox over IMAP for TrivediAI's "Gmail" / "Other e-mail" connections (Dec 2026). It reads, and it can put a DRAFT in the Drafts folder. On purpose:
+// the inbox is opened with EXAMINE (the server itself then refuses changes there), messages are fetched with BODY.PEEK (never marked as read),
+// the only thing ever written is one new message APPENDed to Drafts with the \Draft flag, and there is no code here that can send, delete, move or
+// change anything: the person presses Send in their own mail program. Runs inside the website's own Worker over Cloudflare TCP sockets.
 // Nothing here logs; server replies are never passed on to the person (they could repeat what was sent), only our own plain sentences.
 import { connect } from 'cloudflare:sockets';
 
@@ -11,7 +12,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const imapDate = day => { const [y, m, d] = day.split('-').map(Number); return d + '-' + MONTHS[m - 1] + '-' + y; };
 
 /* ---------- the connection ---------- */
-async function open(cfg, dial) {
+async function open(cfg, dial, readInbox = true) {
   const port = Number(cfg.port) || 993;
   let sock = (dial || connect)({ hostname: cfg.host, port }, { secureTransport: port === 993 ? 'on' : 'starttls', allowHalfOpen: false });
   let w = sock.writable.getWriter(), rd = sock.readable.getReader(), buf = new Uint8Array(0), total = 0, tag = 0, timer;
@@ -60,15 +61,14 @@ async function open(cfg, dial) {
     }
     const login = await cmd('LOGIN ', { s: cfg.user }, ' ', { s: cfg.pass });
     if (!login.ok) throw new MailError('The e-mail address or password was not accepted. For Gmail you need an app password (16 letters), not your normal password.');
-    const box = await cmd('EXAMINE INBOX');
-    if (!box.ok) throw new MailError('The inbox could not be opened.');
+    if (readInbox) { const box = await cmd('EXAMINE INBOX'); if (!box.ok) throw new MailError('The inbox could not be opened.'); }
     return { cmd, close: async () => { try { await send(te.encode('a999 LOGOUT\r\n')); } catch (e) { /* closing anyway */ } await close(); } };
   } catch (e) { await close(); throw e; }
 }
 /** Run `fn` on one signed-in, read-only connection to the inbox. */
-export async function withMail(cfg, dial, fn) {
+export async function withMail(cfg, dial, fn, readInbox = true) {
   let c;
-  try { c = await open(cfg, dial); return await fn(c); }
+  try { c = await open(cfg, dial, readInbox); return await fn(c); }
   catch (e) { throw e instanceof MailError ? e : new MailError('The e-mail server could not be reached.'); }
   finally { if (c) await c.close(); }
 }
@@ -84,7 +84,7 @@ export async function search(c, { since, until, unread, from, query }) {
   if (query) parts.push(' TEXT ', { s: query });
   if (parts.length === 1) parts.push(' ALL');
   const r = await c.cmd(...parts); if (!r.ok) throw new MailError('The e-mail search did not work.');
-  return r.got.filter(x => /^\* SEARCH/i.test(x.text)).flatMap(x => x.text.slice(8).trim().split(/\s+/).map(Number).filter(Number.isInteger)).sort((a, b) => a - b);
+  return r.got.filter(x => /^\* SEARCH/i.test(x.text)).flatMap(x => x.text.slice(8).trim().split(/\s+/).map(Number).filter(n => Number.isInteger(n) && n > 0)).sort((a, b) => a - b);
 }
 function piece(r, re) {   // one value of a FETCH reply (a counted piece or a quoted string)
   const m = re.exec(r.text); if (!m) return null;
@@ -113,6 +113,52 @@ export async function readOne(c, uid) {
   if (!r.ok) throw new MailError('The message could not be read.');
   for (const x of r.got) { const raw = piece(x, new RegExp('BODY\\[\\](?:<0>)?' + VALUE, 'i')); if (raw) return { ...parseMail(latin1(raw)), cut: raw.length >= 300000 }; }
   return null;
+}
+
+/* ---------- drafts: the one thing that is written ---------- */
+/** What a reply needs from the message being answered (from the inbox, not marked as read). */
+export async function replyHeaders(c, uid) {
+  const r = await c.cmd('UID FETCH ' + Number(uid) + ' (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID REFERENCES SUBJECT FROM REPLY-TO TO CC)])');
+  if (!r.ok) throw new MailError('The message could not be read.');
+  for (const x of r.got) { const head = piece(x, new RegExp('BODY\\[HEADER\\.FIELDS [^\\]]*\\]' + VALUE, 'i')); if (head) return headersOf(latin1(head) + '\r\n\r\n').h; }
+  return null;
+}
+/** The Drafts folder: the one the server itself marks \Drafts (Gmail names it differently in every language); a folder called "Drafts" for servers without marks. */
+export async function draftsFolder(c) {
+  const r = await c.cmd('LIST "" "*"'); if (!r.ok) return '';
+  let byName = '';
+  for (const x of r.got) {
+    const m = /^\* LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (?:\u0000(\d+)\u0000|"((?:[^"\\]|\\.)*)"|(\S+))\s*$/i.exec(x.text); if (!m) continue;
+    const name = m[2] !== undefined ? latin1(x.lits[Number(m[2])]) : m[3] !== undefined ? m[3].replace(/\\(.)/g, '$1') : m[4];
+    if (/(^|\s)\\Drafts(\s|$)/i.test(m[1])) return name;
+    if (/^(INBOX[./])?Drafts$/i.test(name) && !/\\Noselect/i.test(m[1])) byName = name;
+  }
+  return byName;
+}
+const headerText = v => {   // one header value: no line breaks can get in; non-English letters as encoded words
+  const s = String(v || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim();
+  if (/^[\x20-\x7e]*$/.test(s)) return s;
+  const out = []; let cur = '';
+  for (const ch of s) { if (te.encode(cur + ch).length > 42) { out.push(cur); cur = ''; } cur += ch; }
+  if (cur) out.push(cur);
+  return out.map(p => '=?UTF-8?B?' + btoa(latin1(te.encode(p))) + '?=').join('\r\n ');
+};
+export function draftMime({ from, to, cc, subject, body, inReplyTo, references }) {
+  const ids = s => (String(s || '').match(/<[^<>\s]{1,250}>/g) || []);
+  const refs = [...ids(references), ...ids(inReplyTo)].slice(-20), head = [];
+  if (from) head.push('From: ' + headerText(from));
+  if (to.length) head.push('To: ' + to.map(headerText).join(',\r\n '));
+  if (cc.length) head.push('Cc: ' + cc.map(headerText).join(',\r\n '));
+  head.push('Subject: ' + headerText(subject), 'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + crypto.randomUUID() + '@trivedipos.com>');
+  if (ids(inReplyTo).length) head.push('In-Reply-To: ' + ids(inReplyTo)[0]);
+  if (refs.length) head.push('References: ' + refs.join('\r\n '));
+  head.push('MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64');
+  return head.join('\r\n') + '\r\n\r\n' + btoa(latin1(te.encode(String(body || '').replace(/\r?\n/g, '\r\n')))).replace(/.{1,76}/g, '$&\r\n');
+}
+/** Put the message in Drafts. -> true when the mailbox took it. */
+export async function appendDraft(c, message) {
+  const folder = await draftsFolder(c); if (!folder) return false;
+  return (await c.cmd('APPEND ', { s: folder }, ' (\\Draft) ', { s: message })).ok;
 }
 
 /* ---------- reading the message itself (MIME) ---------- */

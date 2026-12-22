@@ -151,7 +151,7 @@ async function officeLookup(L, me, H, a) {
 }
 
 // One lookup for the person who asked. `enabled` = the apps the page left switched on for this question (stored when the question was asked).
-export async function runLookup(L, me, H, enabled, tool, args, tz) {
+export async function runLookup(L, me, H, enabled, tool, args, tz, draft) {
   const app = TOOL_APP[tool] || CONNECT_TOOLS[tool];
   if (!app) return fail('That lookup does not exist.');
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
@@ -161,7 +161,7 @@ export async function runLookup(L, me, H, enabled, tool, args, tz) {
   if (mine.length >= 30) return fail('Too many lookups this minute. Wait a moment.');
   mine.push(t); hits.set(me.username, mine); if (hits.size > 300) hits.clear();
   try {
-    const r = CONNECT_TOOLS[tool] ? await connLookup(L, me, tool, a, tz, H.now()) : tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
+    const r = CONNECT_TOOLS[tool] ? await connLookup(L, me, tool, a, tz, H.now(), draft) : tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
     return r.ok ? { ...r, text: r.text.replace(CARDISH, '[removed]') } : r;
   } catch (e) { return fail('The lookup did not work just now.'); }
 }

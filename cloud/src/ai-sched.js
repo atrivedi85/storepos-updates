@@ -287,7 +287,7 @@ async function schedLookup(L, t, user, ask) {
   asked.add(key);
   const done = [...asked].filter(k => k.startsWith(t.runid + ':')).length;
   const res = done > MAX_LOOKUPS + 2 ? { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' }
-    : await runLookup(L, user, { now: () => Date.now() }, Object.keys(connected(L, t.user)), String(ask.tool || ''), ask.args, t.tz);
+    : await runLookup(L, user, { now: () => Date.now() }, Object.keys(connected(L, t.user)), String(ask.tool || ''), ask.args, t.tz);   // no drafts here: nobody asked in a chat just now
   try { await studioRpc(L, 'ai_tool', { id: bare(t.runid), n: ask.n, result: res.text.slice(0, 6000) }, null, W(t.runid)); } catch (e) { return; /* the Mac stopped waiting */ }
   if (res.ok && res.src) { let src = []; try { src = JSON.parse(t.src || '[]'); } catch (e) { /* none */ } setRow(L, t, { src: JSON.stringify(src.concat([res.src]).slice(0, 8)) }); }
 }
