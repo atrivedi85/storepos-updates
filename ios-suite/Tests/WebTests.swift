@@ -155,6 +155,13 @@ final class WebTests: XCTestCase {
         XCTAssertEqual(after, "|1|half a sentence", "the page does not show its own error, and the typed words are kept")
     }
 
+    func testWhichDragIsBack() {
+        XCTAssertTrue(WebPane.isBackSwipe(startX: 3, velocity: CGPoint(x: 400, y: 40)))
+        XCTAssertFalse(WebPane.isBackSwipe(startX: 120, velocity: CGPoint(x: 400, y: 0)))
+        XCTAssertFalse(WebPane.isBackSwipe(startX: 3, velocity: CGPoint(x: 40, y: 400)))
+        XCTAssertFalse(WebPane.isBackSwipe(startX: 3, velocity: CGPoint(x: -400, y: 0)))
+    }
+
     func testPdfStudioStaysUprightOnAnIPhone() {
         XCTAssertTrue(AppModel.uprightOnly(screen: .tool, tool: .pdf, phone: true))
         XCTAssertFalse(AppModel.uprightOnly(screen: .tool, tool: .pdf, phone: false))

@@ -55,21 +55,44 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "not on the screen: \(what)", file: file, line: line)
     }
 
-    private func words(_ s: String) -> XCUIElement { web.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", s)).firstMatch }
+    private func words(_ s: String) -> XCUIElement { web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", s)).firstMatch }
     private func webButton(_ s: String) -> XCUIElement { web.buttons[s].firstMatch }
     private var home: XCUIElement { app.buttons["card-ai"] }
+    /// A card that is not turned on is not a button to VoiceOver, so it is looked for by name alone.
+    private func card(_ t: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "card-\(t)").firstMatch }
+
+    /// The keyboard hides the Apps row, as it should; put it away the way a person does.
+    private func hideKeyboard() {
+        let keys = app.keyboards.firstMatch
+        guard keys.exists else { return }
+        for name in ["Done", "Hide keyboard", "selected"] {
+            let b = app.buttons[name].firstMatch
+            if b.exists && b.isHittable { b.tap(); break }
+        }
+        if keys.exists { web.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+        sleep(1)
+    }
 
     private func fill(_ field: XCUIElement, _ text: String) {
         field.tap()
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 8)
+        sleep(1)                                          // the page moves as the keyboard comes up
+        field.tap()
+        sleep(1)
         field.typeText(text)
     }
 
     private func typeSignIn(_ user: String) {
         let name = web.textFields.firstMatch
         must(name, "sign-in page", 60)
-        sleep(1)
+        sleep(3)
         fill(name, user)
+        if (name.value as? String) != user {              // a page still settling can lose the first letters
+            name.press(forDuration: 1.2)
+            let all = app.menuItems["Select All"]
+            if all.waitForExistence(timeout: 3) { all.tap() }
+            name.typeText(user)
+        }
         fill(web.secureTextFields.firstMatch, password + "\n")
         let notNow = app.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 3) { notNow.tap() }
@@ -85,6 +108,7 @@ final class ScreenTests: XCTestCase {
 
     /// From inside a tool to another (or Home), the way a person does it.
     private func go(_ name: String) {
+        hideKeyboard()
         let row = app.buttons["apps-row"]
         if row.exists {
             row.tap()
@@ -184,6 +208,7 @@ final class ScreenTests: XCTestCase {
         aiShows()
         must(app.keyboards.firstMatch, "Ask TrivediAI puts the cursor in the box", 20)
         shot("10-ask")
+        hideKeyboard()
         go("Home")
         app.buttons["quick-receipt"].tap()
         unlockBooksIfAsked()
@@ -325,10 +350,11 @@ final class ScreenTests: XCTestCase {
         signIn()
         account()
         app.buttons["Sign out"].firstMatch.tap()
+        // (as a pop-up over the screen iOS shows only the red button; tapping outside it means "stay signed in")
+        must(app.staticTexts["Sign out?"], "the question", 8)
+        shot("06b-sign-out")
         let sure = app.buttons.matching(NSPredicate(format: "label == %@", "Sign out")).allElementsBoundByIndex
-        must(app.buttons["Stay signed in"], "the question", 8)
         sure.last?.tap()
-        if app.buttons["Stay signed in"].waitForExistence(timeout: 2) { app.buttons["Sign out"].firstMatch.tap() }
         must(web.secureTextFields.firstMatch, "sign-in page after Sign out", 60)
         app.terminate()
         launch(reset: false)
@@ -389,7 +415,10 @@ final class ScreenTests: XCTestCase {
         fill(pw, password)
         let confirm = web.textFields.firstMatch
         for _ in 0..<3 where !confirm.isHittable { web.firstMatch.swipeUp() }
+        hideKeyboard()
+        for _ in 0..<3 where !confirm.isHittable { web.firstMatch.swipeUp() }
         fill(confirm, "DELETE")
+        hideKeyboard()
         let final = webButton("Delete my account for good")
         if !final.isHittable { web.firstMatch.swipeUp() }
         shot("24-delete-confirm")
@@ -403,7 +432,8 @@ final class ScreenTests: XCTestCase {
 
     func test10OneAppLoginAndLargeText() {
         signIn("one@example.com", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        XCTAssertFalse(app.buttons["card-ledger"].isEnabled, "an app this login does not have")
+        must(card("ledger"), "the outline for an app this login does not have")
+        XCTAssertTrue(card("ledger").label.contains("Not turned on"), card("ledger").label)
         shot("26-home-one-app-large-text")
         account()
         sleep(1); shot("27-account-large-text")

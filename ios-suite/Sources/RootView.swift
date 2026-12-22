@@ -50,7 +50,7 @@ struct RootView: View {
             ProfileSheet(model: model) { next in afterProfile = next; model.showProfile = false }
         }
         .sheet(item: $model.popup, onDismiss: { model.popupClosed() }) { pane in PopupView(model: model, pane: pane) }
-        .sheet(item: $model.preview) { file in QuickLookView(url: file.url).ignoresSafeArea() }
+        .sheet(item: $model.preview) { file in PreviewSheet(model: model, file: file) }
         .confirmationDialog(model.asking?.title ?? "", isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.asking = nil } }),
                             titleVisibility: .visible, presenting: model.asking) { ask in
             switch ask {
@@ -472,6 +472,34 @@ struct PopupView: View {
     }
 }
 
+/// A saved file, looked at in the app. It has its own Done and Share: a sheet alone shows no way out.
+struct PreviewSheet: View {
+    @ObservedObject var model: AppModel
+    let file: SavedFile
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(file.url.lastPathComponent).font(.headline).foregroundColor(Theme.paper).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { model.share([file.url]) } label: {
+                    Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).foregroundColor(Theme.amber).frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Share or save")
+                Button { model.preview = nil } label: {
+                    Text("Done").font(.body.weight(.semibold)).foregroundColor(Theme.amber).frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(PressStyle())
+            }
+            .padding(.horizontal, 16).padding(.vertical, 4)
+            .background(Theme.surface)
+            QuickLookView(url: file.url)
+        }
+        .background(Theme.night.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
 struct QuickLookView: UIViewControllerRepresentable {
     let url: URL
     final class Source: NSObject, QLPreviewControllerDataSource {
@@ -481,10 +509,10 @@ struct QuickLookView: UIViewControllerRepresentable {
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
     }
     func makeCoordinator() -> Source { Source(url) }
-    func makeUIViewController(context: Context) -> UINavigationController {
+    func makeUIViewController(context: Context) -> QLPreviewController {
         let q = QLPreviewController()
         q.dataSource = context.coordinator
-        return UINavigationController(rootViewController: q)
+        return q
     }
-    func updateUIViewController(_ c: UINavigationController, context: Context) {}
+    func updateUIViewController(_ c: QLPreviewController, context: Context) {}
 }

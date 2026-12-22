@@ -31,7 +31,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 
 /// One web view that stays alive while the person switches between apps.
 @MainActor
-final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIGestureRecognizerDelegate {
     let id = UUID()
     private(set) var kind: PaneKind
     let web: WKWebView
@@ -78,8 +78,10 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         // Inside a tool a swipe from the left edge asks the page first (see swipedBack); My account keeps the web view's own swipe.
         web.allowsBackForwardNavigationGestures = !popup && kind == .page
         if !popup && kind != .page {
-            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swipedBack(_:)))
-            edge.edges = .left
+            // a plain drag that starts at the page's left edge: a screen-edge one never fires beside the iPad's rail,
+            // and the web view's own gestures would take it on a phone
+            let edge = UIPanGestureRecognizer(target: self, action: #selector(swipedBack(_:)))
+            edge.delegate = self
             web.addGestureRecognizer(edge)
         }
         web.allowsLinkPreview = false
@@ -185,9 +187,21 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     @objc private func pulled() { web.reload() }
 
-    @objc private func swipedBack(_ g: UIScreenEdgePanGestureRecognizer) {
-        if g.state == .ended && g.translation(in: web).x > 40 { goBack() }
+    @objc private func swipedBack(_ g: UIPanGestureRecognizer) {
+        if g.state == .ended && g.translation(in: web).x > 60 { goBack() }
     }
+
+    static let backEdge: CGFloat = 30
+
+    /// A sideways drag to the right that began at the left edge.
+    static func isBackSwipe(startX: CGFloat, velocity: CGPoint) -> Bool { startX <= backEdge && velocity.x > abs(velocity.y) }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let pan = g as? UIPanGestureRecognizer else { return true }
+        return Self.isBackSwipe(startX: pan.location(in: web).x - pan.translation(in: web).x, velocity: pan.velocity(in: web))
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     /// The page closes what is open on top (window.__trivediBack); with nothing to close, its own history goes back.
     func goBack() {
