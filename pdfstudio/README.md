@@ -86,6 +86,8 @@ Tests: `node scripts/t-scan-math.mjs` for page detection and `node build.mjs` fo
 
 On a phone the home screen lists your documents with a Scan button, and an open document has five tools along the bottom. Code: `src/renderer/mobile.ts`, `mobile-logic.ts`, `sheet.ts`. An app that shows PdfStudio inside its own frame can add `?inapp=1` and set the CSS variable `--host-bottom-inset`. Tests: `node scripts/t-phone-logic.mjs` and, after `node build.mjs`, `node scripts/t-mobile.js`.
 
+Send for signature on a phone is its own four steps (`esign-phone.ts`); the rules it shares with the desktop form are in `esign-logic.ts`. Tests: `node scripts/t-esign-logic.mjs` and, after `node build.mjs`, `node scripts/t-esign-phone.js`.
+
 ## Snip a part of a page
 
 Choose **Snip**, drag a box over any part of a page (text, pictures, anything). **Make a PDF** opens that part as a new one-page PDF; **Copy as picture** lets you paste it into any PDF with Paste image. The snip is a picture drawn at about 300 dpi, so nothing outside the box goes into the new file. Code `src/renderer/snip.ts`, test `node scripts/t-snip.js`.
