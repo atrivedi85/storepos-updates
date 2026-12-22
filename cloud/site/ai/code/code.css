@@ -148,6 +148,7 @@ html.ph .composer{padding:4px max(10px,env(safe-area-inset-right)) calc(8px + ma
 html.ph .box{border-radius:28px;padding:6px 8px;box-shadow:none;border-color:var(--line)}
 html.ph .box textarea{font-size:1rem;padding:8px 10px 4px;max-height:calc(9rem + 14px)}
 html.ph .box textarea:focus-visible{outline:0}
+html.ph.bigtext .box textarea:placeholder-shown{min-height:3.4em}   /* large text: the two-line hint is not cut off */
 html.ph .crow{gap:2px;min-width:0}
 html.ph .crow .mic{width:44px;height:44px;border-radius:50%;flex:none}
 html.ph .proj{flex:0 1 auto;min-width:0;max-width:100%;min-height:36px;text-overflow:ellipsis;font-size:.8125rem}
