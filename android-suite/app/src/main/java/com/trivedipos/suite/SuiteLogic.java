@@ -31,6 +31,15 @@ public final class SuiteLogic {
         return out;
     }
 
+    /** The website's one Trivedi account sign-in (not an app's own address); after it, the website goes to My account and the app takes over. */
+    public static final String SIGNIN_URL = BASE + "/signin?next=%2Faccount";
+
+    /**
+     * Where to go once the website says who is signed in. Just signed in on the sign-in screen: always Home (null).
+     * Starting up already signed in: the one app of a one-app login, else Home.
+     */
+    public static Tool openAfterSignIn(boolean fromSignInScreen, List<Tool> enabled) { return fromSignInScreen ? null : shortcut(enabled); }
+
     /** With exactly one app, open it straight away (Home stays one tap away). Otherwise null: show Home. */
     public static Tool shortcut(List<Tool> enabled) { return enabled.size() == 1 ? enabled.get(0) : null; }
 

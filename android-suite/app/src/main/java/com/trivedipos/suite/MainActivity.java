@@ -79,7 +79,7 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
     static final String TAG = "TrivediSuite";
-    static final String SIGNIN_URL = SuiteLogic.BASE + "/signin?next=%2Faccount";
+    static final String SIGNIN_URL = SuiteLogic.SIGNIN_URL;
     static final int REQ_FILE = 2, REQ_CAM_CHOOSER = 3, REQ_WEB_PERM = 4;
         static final Set<String> ORIGINS = new HashSet<>(Arrays.asList(SuiteLogic.BASE, "https://www." + SuiteLogic.HOST));
 
@@ -518,11 +518,12 @@ public class MainActivity extends Activity {
             knowAccess = true;
             homeNote = "";
             prefs.edit().putString("who", who).putString("name", userName).putString("apps", csv(now)).apply();
-            boolean signingIn = screen == Screen.SIGNIN || screen == Screen.LOADING;
+            boolean typedPassword = screen == Screen.SIGNIN;
+            boolean signingIn = typedPassword || screen == Screen.LOADING;
             for (SuiteLogic.Tool t : SuiteLogic.Tool.values()) if (!now.contains(t)) drop(t);
             if (signingIn) {
                 keepSignInView();
-                SuiteLogic.Tool only = SuiteLogic.shortcut(now);
+                SuiteLogic.Tool only = SuiteLogic.openAfterSignIn(typedPassword, now);
                 if (waitingShare != null) takeShare();
                 else if (getIntent().getBooleanExtra("openAi", false) && now.contains(SuiteLogic.Tool.AI)) openTool(SuiteLogic.Tool.AI, null);
                 else if (only != null) openTool(only, null); else showHome();
