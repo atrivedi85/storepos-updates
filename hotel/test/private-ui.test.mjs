@@ -121,7 +121,7 @@ try {
     await friend.setViewportSize({ width: 1360, height: 1700 }); await sleep(300); await shot(friend, 'who-can-see-computer');
     await friend.setViewportSize(PHONE); await sleep(300); await noSideways(friend, 'Who can see my hotel on a phone'); await tall(friend, '#pvWin button', 'on a phone'); assert.equal(await friend.locator('#chFab').isVisible().catch(() => false), false);
     await shot(friend, 'who-can-see-phone-top');
-    if (shots) { await friend.setViewportSize({ width: 390, height: 2600 }); await sleep(300); await shot(friend, 'who-can-see-phone'); }
+    if (shots) { await friend.setViewportSize({ width: 390, height: 2700 }); await sleep(300); await shot(friend, 'who-can-see-phone'); }
     await friend.setViewportSize(BIG); await friend.click('#pvWin .mfoot [data-act=closeModal]');
   });
   await t('a hotel that is not private shows nothing new', async () => {
