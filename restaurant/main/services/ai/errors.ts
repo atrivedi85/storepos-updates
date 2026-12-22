@@ -13,6 +13,7 @@ export const AI_ERROR_CODES = [
   'rate_limited',
   'timeout',
   'provider_unreachable',
+  'ai_offline',
   'context_limit',
   'budget_exceeded',
   'request_budget_exceeded',
@@ -44,6 +45,7 @@ export type AiStructuredError = {
 const RETRYABLE_CODES = new Set<AiErrorCode>([
   'timeout',
   'provider_unreachable',
+  'ai_offline',
   'rate_limited',
   'offline',
 ]);
@@ -60,6 +62,7 @@ const PLAIN: Partial<Record<AiErrorCode, string>> = {
   tool_calling_unsupported: 'This model cannot run actions.',
   timeout: 'The provider did not respond in time.',
   provider_unreachable: 'The provider could not be reached or did not respond.',
+  ai_offline: 'The AI computer is not connected right now. The register keeps working.',
   context_limit: 'The conversation is too long for this model.',
   insufficient_credits: 'The provider account has no credit left.',
   content_blocked: 'The provider refused this request (content policy).',
@@ -71,6 +74,61 @@ function rateLimitedMessage(retryAfterMs: number | undefined): string {
   return `The provider's rate limit was reached. Try again in about ${seconds} second${seconds === 1 ? '' : 's'}.`;
 }
 
+/** The `error.code` of an OpenAI-style error body; only compared against known codes, never shown. */
+export function upstreamErrorCode(body: string): string {
+  try {
+    const code = (JSON.parse(body) as { error?: { code?: unknown } } | null)?.error?.code;
+    return typeof code === 'string' ? code.slice(0, 64) : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The service's own sentence for a 503, when it sent one that is short and plain. Used so a notice
+ * such as "update the program on the AI computer" reaches the person; anything long, multi-line or
+ * key-like is dropped and the fixed sentence is shown instead.
+ */
+export function upstreamServiceSentence(body: string): string | undefined {
+  let message: unknown;
+  try {
+    message = (JSON.parse(body) as { error?: { message?: unknown } } | null)?.error?.message;
+  } catch {
+    return undefined;
+  }
+  if (typeof message !== 'string') return undefined;
+  const text = sanitizeLogTail(message).replace(/\s+/g, ' ').trim();
+  if (text.length < 8 || text.length > 200) return undefined;
+  if (/[<>{}\\]|https?:|\b(rdk|sk|key|tok)[-_][A-Za-z0-9_-]{6,}/i.test(text)) return undefined;
+  return text;
+}
+
+/** The HTTP status that goes with a contract error code, for errors that arrive inside a stream. */
+export function statusForUpstreamCode(code: string): number {
+  switch (code) {
+    case 'invalid_api_key':
+      return 401;
+    case 'access_denied':
+      return 403;
+    case 'not_found':
+      return 404;
+    case 'request_too_large':
+      return 413;
+    case 'rate_limit_exceeded':
+      return 429;
+    case 'ai_offline':
+      return 503;
+    case 'ai_timeout':
+      return 504;
+    case 'invalid_request_error':
+      return 400;
+    default:
+      return 502;
+  }
+}
+
+const REGISTER_KEEPS_WORKING = 'The register keeps working.';
+
 function fromProviderHttp(err: ProviderHttpError): {
   code: AiErrorCode;
   retryable: boolean;
@@ -79,16 +137,58 @@ function fromProviderHttp(err: ProviderHttpError): {
 } {
   const status = err.upstreamStatus;
   const body = err.upstreamBody;
+  // The contract word in `error.code` decides first; the HTTP status is the fallback.
+  const upstreamCode = upstreamErrorCode(body);
+  const rateLimited = () => ({
+    code: 'rate_limited' as const,
+    retryable: true,
+    message: rateLimitedMessage(err.retryAfterMs),
+    ...(err.retryAfterMs ? { details: { retryAfterMs: err.retryAfterMs } } : {}),
+  });
+  // The plain "not connected" case keeps the app's own translated sentence; anything else the
+  // service says about a 503 (for example "update Trivedi Home on the Mac") is passed on.
+  const raw =
+    status === 503 || upstreamCode === 'ai_offline' ? upstreamServiceSentence(body) : undefined;
+  const sentence = raw && !/not connected/i.test(raw) ? raw : undefined;
+  const said = sentence
+    ? { message: `${sentence} ${REGISTER_KEEPS_WORKING}`, details: { serviceMessage: true } }
+    : {};
+  switch (upstreamCode) {
+    case 'invalid_api_key':
+      return { code: 'invalid_credentials', retryable: false };
+    case 'access_denied':
+      // A key that was switched off needs a different next step than a mistyped one.
+      return {
+        code: 'invalid_credentials',
+        retryable: false,
+        message: 'This AI key is switched off, or the account no longer has the AI service.',
+        details: { reason: 'switched_off' },
+      };
+    case 'rate_limit_exceeded':
+      return rateLimited();
+    case 'ai_offline':
+      return { code: 'ai_offline', retryable: true, ...said };
+    case 'ai_timeout':
+      return { code: 'timeout', retryable: true };
+    case 'request_too_large':
+      return { code: 'context_limit', retryable: false };
+    case 'not_found':
+      return { code: 'model_unavailable', retryable: false };
+    default:
+      break;
+  }
   if (status === 401 || status === 403) return { code: 'invalid_credentials', retryable: false };
-  if (status === 402) return { code: 'insufficient_credits', retryable: false };
-  if (status === 429) {
+  if (status === 504) return { code: 'timeout', retryable: true };
+  if (status === 503) {
     return {
-      code: 'rate_limited',
+      code: 'provider_unreachable',
       retryable: true,
-      message: rateLimitedMessage(err.retryAfterMs),
-      ...(err.retryAfterMs ? { details: { retryAfterMs: err.retryAfterMs } } : {}),
+      ...said,
+      details: { upstreamStatus: status, ...(sentence ? { serviceMessage: true } : {}) },
     };
   }
+  if (status === 402) return { code: 'insufficient_credits', retryable: false };
+  if (status === 429) return rateLimited();
   if (status === 413 || ((status === 400 || status === 422) && CONTEXT_RE.test(body))) {
     return { code: 'context_limit', retryable: false };
   }

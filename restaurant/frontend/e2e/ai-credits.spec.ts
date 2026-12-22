@@ -63,6 +63,10 @@ test.describe('Flo Credits', () => {
       }) as typeof window.open;
     });
     await page.goto(`${BASE}/settings?tab=ai`);
+    // Other AI services sit behind a disclosure; TrivediAI is shown first.
+    await page.getByTestId('ai-other-services').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
 
     const card = page.getByTestId('ai-credits');
     await expect(card.getByTestId('ai-credits-balance')).toContainText('5 credits');
@@ -125,6 +129,10 @@ test.describe('Flo Credits', () => {
     const chat = await request.post(`${BASE}/api/ai/chat`, { headers, data: { message: 'Hi' } });
     expect(chat.ok()).toBe(true);
     await page.goto(`${BASE}/settings?tab=ai`);
+    // Other AI services sit behind a disclosure; TrivediAI is shown first.
+    await page.getByTestId('ai-other-services').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
     await expect(page.getByTestId('ai-credits-charges')).toContainText('AI use');
     expect(gateway.ledger.some((line) => line.type === 'settle')).toBe(true);
   });
@@ -173,6 +181,10 @@ test.describe('Flo Credits', () => {
     gateway.enabled = false;
     await login(page);
     await page.goto(`${BASE}/settings?tab=ai`);
+    // Other AI services sit behind a disclosure; TrivediAI is shown first.
+    await page.getByTestId('ai-other-services').evaluate((el) => {
+      (el as HTMLDetailsElement).open = true;
+    });
     const card = page.getByTestId('ai-credits');
     await expect(card.getByTestId('ai-credits-reason')).toHaveAttribute('data-reason', 'disabled');
     await expect(card.getByRole('button', { name: /Small: 10 credits for/ })).toHaveCount(0);

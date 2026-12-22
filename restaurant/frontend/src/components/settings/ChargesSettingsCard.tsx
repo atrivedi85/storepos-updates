@@ -282,14 +282,19 @@ export function ChargesSettingsCard({ canManage }: { canManage: boolean }) {
           {charges.map((charge) => (
             <div
               key={charge.id}
+              data-ai-row={charge.id}
               className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="font-medium text-foreground truncate">{charge.name}</p>
+                <p data-ai-field="name" className="font-medium text-foreground truncate">
+                  {charge.name}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  {charge.type === 'percentage'
-                    ? t('chargePercentValue', { value: charge.value })
-                    : t('chargeFixedValue', { value: fmt(charge.value) })}
+                  <span data-ai-field="value">
+                    {charge.type === 'percentage'
+                      ? t('chargePercentValue', { value: charge.value })
+                      : t('chargeFixedValue', { value: fmt(charge.value) })}
+                  </span>
                   {' · '}
                   {charge.calculation_basis === 'net' ? t('chargeBasisNet') : t('chargeBasisGross')}
                   {' · '}

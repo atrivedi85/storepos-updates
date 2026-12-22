@@ -28,6 +28,7 @@ import ReviewPromptHost from '@/components/review/ReviewPromptHost';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+import { AiShowAppliedRefresh, AiShowMeHost } from '@/components/ai/AiShowMeHost';
 import CommandPalette from '@/components/command-palette/CommandPalette';
 import StoreDoctorDialog from '@/components/diagnostics/StoreDoctorDialog';
 import WhatsNewCard from '@/components/feature-tips/WhatsNewCard';
@@ -131,7 +132,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     : 'flex-1 min-h-0 p-4 overflow-auto min-w-0'
               }
             >
-              {children}
+              <AiShowAppliedRefresh>{children}</AiShowAppliedRefresh>
             </div>
             <GettingStartedHost />
             <TrainingTourCard />
@@ -143,6 +144,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
         )}
         {pathname !== '/kds' && <AiAssistantPanel key={userId ?? 'anon'} />}
+        {pathname !== '/kds' && <AiShowMeHost />}
         {upstream && <UpdateAvailableDialog />}
         {upstream && <SupportFloCafeHost />}
         {upstream && <ReviewPromptHost />}

@@ -24,6 +24,51 @@ export function sanitizeToolName(raw: unknown, fallback = 'unknown'): string {
   return raw.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || fallback;
 }
 
+/**
+ * Small local models sometimes wrap the arguments in a code fence or leave a trailing comma.
+ * Only those two slips are undone, and only when the result then parses as it stands: values are
+ * never guessed, so a repair cannot turn into a different change.
+ */
+export function repairToolArgsJson(raw: string): unknown {
+  let text = raw.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
+  if (fenced) text = fenced[1].trim();
+  if (!text.startsWith('{') || !text.endsWith('}')) return undefined;
+  for (const candidate of [text, stripTrailingCommas(text)]) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try the next form.
+    }
+  }
+  return undefined;
+}
+
+/** Removes a comma that directly precedes a closing brace or bracket, outside of strings. */
+function stripTrailingCommas(text: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === '\\') {
+        i += 1;
+        out += text[i] ?? '';
+      } else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j += 1;
+      if (text[j] === '}' || text[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function parseToolArgs(rawArgs: string | Record<string, unknown>): Record<string, unknown> {
   if (typeof rawArgs === 'string') {
     const trimmed = rawArgs.trim();
@@ -32,7 +77,15 @@ function parseToolArgs(rawArgs: string | Record<string, unknown>): Record<string
     try {
       parsed = JSON.parse(trimmed);
     } catch {
-      throw new AiError(400, 'Invalid JSON tool arguments');
+      const repaired = repairToolArgsJson(trimmed);
+      if (repaired === undefined) {
+        // The model reads this and sends the call again; nothing ran.
+        throw new AiError(
+          400,
+          'Invalid JSON tool arguments. Nothing was done. Send the same tool call again with the arguments as one valid JSON object.',
+        );
+      }
+      parsed = repaired;
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new AiError(400, 'Tool arguments must be a JSON object');

@@ -2,6 +2,9 @@
 
 export type AiErrorKey =
   | 'errCredentials'
+  | 'errKeyOff'
+  | 'errAiOffline'
+  | 'errTimeout'
   | 'errModel'
   | 'errToolCalling'
   | 'errContentBlocked'
@@ -36,7 +39,8 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   tool_calling_unsupported: { messageKey: 'errToolCalling', action: 'settings' },
   content_blocked: { messageKey: 'errContentBlocked', action: 'none' },
   rate_limited: { messageKey: 'errRateLimited', action: 'none' },
-  timeout: { messageKey: 'errUnreachable', action: 'none' },
+  timeout: { messageKey: 'errTimeout', action: 'none' },
+  ai_offline: { messageKey: 'errAiOffline', action: 'none' },
   provider_unreachable: { messageKey: 'errUnreachable', action: 'none' },
   context_limit: { messageKey: 'errContextLimit', action: 'newConversation' },
   budget_exceeded: { messageKey: 'errBudget', action: 'settings' },
@@ -56,7 +60,15 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
 const FLO_CREDITS_NAME = 'Flo Credits';
 
 /** `provider` is the failing provider's name; another provider's empty account is not Flo Credits. */
-export function aiErrorPresentation(code: string, provider?: string): AiErrorPresentation {
+export function aiErrorPresentation(
+  code: string,
+  provider?: string,
+  reason?: unknown,
+): AiErrorPresentation {
+  // A key that was switched off on the website is a different fix from a mistyped key.
+  if (code === 'invalid_credentials' && reason === 'switched_off') {
+    return { messageKey: 'errKeyOff', action: 'settings' };
+  }
   if (code === 'insufficient_credits' && provider && provider !== FLO_CREDITS_NAME) {
     return { messageKey: 'errInternal', action: 'settings', useServerMessage: true };
   }

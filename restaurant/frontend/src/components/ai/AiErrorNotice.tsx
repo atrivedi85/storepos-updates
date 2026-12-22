@@ -16,11 +16,11 @@ type Props = {
 export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }: Props) {
   const t = useTranslations('ai');
   const router = useRouter();
-  const presentation = aiErrorPresentation(error.code, error.provider);
+  const presentation = aiErrorPresentation(error.code, error.provider, error.details?.reason);
   if (!presentation.messageKey) return null;
   const retryAfterMs = Number(error.details?.retryAfterMs);
   const text =
-    presentation.useServerMessage && error.message
+    (presentation.useServerMessage || error.details?.serviceMessage === true) && error.message
       ? error.message
       : error.code === 'rate_limited' && retryAfterMs > 0
         ? t('errRateLimitedIn', { seconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) })

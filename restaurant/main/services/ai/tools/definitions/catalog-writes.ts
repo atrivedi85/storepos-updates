@@ -4,6 +4,7 @@ import {
   executeCategoryCreate,
   executeCategoryUpdate,
   executeProductCreate,
+  executeProductPrice,
 } from '../../proposals/tools';
 import type { AiTool } from '../types';
 
@@ -81,7 +82,7 @@ export const CATALOG_WRITE_TOOLS: readonly AiTool[] = [
     switchable: true,
     permissions: ['ai.use', 'catalog.manage'],
     contexts: KINDS,
-    description: `Prepare edits to existing products: name, description, category or availability. It cannot change a price, tax, cost, stock or discount. ${NO_CLAIMS} ${REVIEW}`,
+    description: `Prepare edits to existing products: name, description, category or availability. It cannot change tax, cost, stock or discount; for a new price use catalog_product_price. ${NO_CLAIMS} ${REVIEW}`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -96,6 +97,30 @@ export const CATALOG_WRITE_TOOLS: readonly AiTool[] = [
       },
     },
     run: executeProductUpdate,
+  },
+  {
+    id: 'catalog.product.price',
+    family: 'catalog.product.price',
+    tier: 1,
+    chatOnly: true,
+    switchable: true,
+    permissions: ['ai.use', 'catalog.manage'],
+    contexts: KINDS,
+    description: `Prepare a new menu price for one existing product. The price must be the amount the user stated: never invent, estimate, round or calculate a price, and ask the user when it is unclear. Find the product id with catalog_search first. ${REVIEW}`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['product_id', 'price'],
+      properties: {
+        product_id: { type: 'string', description: 'Existing product id.' },
+        price: {
+          type: 'number',
+          minimum: 0,
+          description: 'New price in the store currency, exactly as the user stated it.',
+        },
+      },
+    },
+    run: executeProductPrice,
   },
   {
     id: 'catalog.category.create',

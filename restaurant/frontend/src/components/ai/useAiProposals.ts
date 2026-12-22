@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
@@ -14,6 +14,7 @@ export function useAiProposals() {
   const [batches, setBatches] = useState<UndoableBatch[]>([]);
   const [selectedByProposal, setSelectedByProposal] = useState<Record<string, string[]>>({});
   const [proposalBusy, setProposalBusy] = useState<string | null>(null);
+  const latestRef = useRef<PendingProposal[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -23,6 +24,7 @@ export function useAiProposals() {
         : [];
       setProposals(nextProposals);
       setBatches(Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : []);
+      latestRef.current = nextProposals;
       setSelectedByProposal((prev) => {
         const next: Record<string, string[]> = {};
         for (const proposal of nextProposals) {
@@ -34,8 +36,10 @@ export function useAiProposals() {
         }
         return next;
       });
+      return nextProposals;
     } catch {
       /* ignore background refresh failure */
+      return latestRef.current;
     }
   }, []);
 
@@ -51,14 +55,16 @@ export function useAiProposals() {
 
   const act = useCallback(
     async (busyId: string, request: () => Promise<unknown>, failText: string, okText?: string) => {
-      if (proposalBusy) return;
+      if (proposalBusy) return false;
       setProposalBusy(busyId);
       try {
         await request();
         if (okText) toast.success(okText);
         await refresh();
+        return true;
       } catch (error: unknown) {
         toast.error(apiErrorMessage(error) || failText);
+        return false;
       } finally {
         setProposalBusy(null);
       }
@@ -76,6 +82,15 @@ export function useAiProposals() {
       tSettings('allSaved'),
     );
   };
+  /** "Show me" confirms through here: the same apply request as the card, for the shown changes. */
+  const applySelected = (proposalId: string, selectedIds: string[]) =>
+    selectedIds.length === 0
+      ? Promise.resolve(false)
+      : act(
+          proposalId,
+          () => api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/apply`, { selectedIds }),
+          tCommon('saveFailed'),
+        );
   const discard = (proposalId: string) =>
     void act(
       proposalId,
@@ -92,12 +107,14 @@ export function useAiProposals() {
 
   return {
     proposals,
+    latestRef,
     batches,
     selectedByProposal,
     proposalBusy,
     refresh,
     toggleChange,
     apply,
+    applySelected,
     discard,
     undo,
   };

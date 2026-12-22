@@ -192,10 +192,17 @@ assert.equal(aiErrorPresentation('insufficient_credits', 'Flo Credits').action, 
 assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').action, 'settings');
 assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').useServerMessage, true);
 assert.equal(aiErrorPresentation('context_limit').action, 'newConversation');
-assert.equal(
-  aiErrorPresentation('timeout').messageKey,
-  aiErrorPresentation('provider_unreachable').messageKey,
-);
+// A timeout and an AI computer that is not connected each have their own plain sentence.
+assert.equal(aiErrorPresentation('timeout').messageKey, 'errTimeout');
+assert.equal(aiErrorPresentation('provider_unreachable').messageKey, 'errUnreachable');
+assert.equal(aiErrorPresentation('ai_offline').messageKey, 'errAiOffline');
+assert.equal(aiErrorPresentation('ai_offline').action, 'none');
+assert.equal(aiErrorPresentation('rate_limited').messageKey, 'errRateLimited');
+// A wrong key and a switched-off key both lead to the AI settings.
+assert.equal(aiErrorPresentation('invalid_credentials').messageKey, 'errCredentials');
+const keyOff = aiErrorPresentation('invalid_credentials', 'TrivediAI', 'switched_off');
+assert.equal(keyOff.messageKey, 'errKeyOff');
+assert.equal(keyOff.action, 'settings');
 assert.equal(aiErrorPresentation('offline').action, 'none');
 assert.equal(aiErrorPresentation('invalid_request').useServerMessage, true);
 assert.equal(aiErrorPresentation('something_new').useServerMessage, true);

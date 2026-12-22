@@ -9,6 +9,7 @@ import { createOrStageProposal } from '../../ai-tools-catalog';
 import type { AiToolExecutionContext } from '../../ai-tools-shared';
 import { isSensitiveKey } from '../reads/privacy';
 import { proposalAdapterFor } from './index';
+import { assertSinglePrice } from './product';
 
 type Args = Record<string, unknown>;
 
@@ -152,6 +153,24 @@ export const executeProductCreate = (ctx: AiToolExecutionContext, args: Args) =>
       fields: ['name', 'price', 'description', 'category_id', 'is_available'],
     }),
   );
+
+/** One item, one new price: a flat shape a small model fills in reliably. */
+export const executeProductPrice = (ctx: AiToolExecutionContext, args: Args) => {
+  const id = typeof args.product_id === 'string' ? args.product_id.trim() : '';
+  if (id) assertSinglePrice(id);
+  return stage(
+    ctx,
+    editChanges(
+      { changes: [{ product_id: args.product_id, field: 'price', value: args.price }] },
+      {
+        tool: 'catalog.product.price',
+        entityType: 'product',
+        idKey: 'product_id',
+        fields: ['price'],
+      },
+    ),
+  );
+};
 
 export const executeCategoryCreate = (ctx: AiToolExecutionContext, args: Args) =>
   stage(

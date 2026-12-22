@@ -30,6 +30,7 @@ const TOOL_PERMISSIONS: Readonly<Record<AiToolId, PermissionId>> = {
   'settings.text.propose': 'settings.manage',
   'catalog.product.create': 'catalog.manage',
   'catalog.product.update': 'catalog.manage',
+  'catalog.product.price': 'catalog.manage',
   'catalog.category.create': 'catalog.manage',
   'catalog.category.update': 'catalog.manage',
   'customers.create': 'customers.create',

@@ -21,6 +21,7 @@ import {
 } from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
 import { normalizeProviderUsage } from './ai/usage-payload';
+import { statusForUpstreamCode, upstreamErrorCode } from './ai/errors';
 import { FloCreditsProvider } from './ai/credits/provider';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
@@ -524,6 +525,15 @@ export async function requestJson(
   });
 }
 
+/**
+ * A small model on someone's own computer (TrivediAI, a local server) answers slowly. Its waits are
+ * longer than a cloud service's, and longer than the 120 seconds TrivediAI itself allows, so its own
+ * "timed out" answer arrives first.
+ */
+const SELF_HOSTED_KINDS = new Set<AiProviderKind>(['openai-compatible', 'local']);
+export const SELF_HOSTED_TIMEOUT_MS = 150_000;
+export const SELF_HOSTED_STREAM_TIMEOUT_MS = 240_000;
+
 export class OpenAiCompatibleProvider implements AiProvider {
   constructor(
     private kind: AiProviderKind,
@@ -577,9 +587,13 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const timeoutMs =
       typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
         ? input.timeoutMs
-        : input.onDelta
-          ? 120_000
-          : 60_000;
+        : SELF_HOSTED_KINDS.has(this.kind)
+          ? input.onDelta
+            ? SELF_HOSTED_STREAM_TIMEOUT_MS
+            : SELF_HOSTED_TIMEOUT_MS
+          : input.onDelta
+            ? 120_000
+            : 60_000;
     const offlineSignal = getOfflineModeAbortSignal();
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signals: AbortSignal[] = [offlineSignal, timeoutSignal];
@@ -702,7 +716,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
         return;
       }
       if (chunk.error && typeof chunk.error === 'object') {
-        throw new AiError(502, 'AI provider reported an error while streaming');
+        // A failure inside the stream carries the same error object as a failed request.
+        const body = JSON.stringify({ error: chunk.error }).slice(0, 4096);
+        throw new ProviderHttpError(statusForUpstreamCode(upstreamErrorCode(body)), body);
       }
       if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
       if (chunk.usage && typeof chunk.usage === 'object') usage = chunk.usage;
