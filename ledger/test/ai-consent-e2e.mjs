@@ -14,7 +14,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const L = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), u = { username: 'pat@example.com', email: 'pat@example.com', name: 'Pat Sample', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), u = { username: 'pat@example.com', email: 'pat@example.com', name: 'Pat Sample', admin: true, created: new Date().toISOString(), noCopy: { at: 'fixture' }, vault: nv.vault };
   L.setPw(u, await V.authFor(u.username, PW)); L.setRec(u, await V.recAuthFor(u.username, nv.recovery)); L.saveUser(u); }
 const AIKEY = crypto.randomBytes(32).toString('hex');
 { const C = L.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); L.setCfg(C); }

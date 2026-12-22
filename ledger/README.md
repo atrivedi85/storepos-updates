@@ -10,6 +10,12 @@ Free bookkeeping for our customers and friends, at **https://trivedipos.com/book
 - `server-pc/` — the old "Ledger Desk Server 2.0.0" that ran on the golf sim PC (kept for reference and for moving old books).
 
 Books are locked in each person's browser; the server only stores locked files.
+
+**Keys (owner's rule, Dec 22 2026):** the website takes no copy of anybody's books key. Before someone with books goes on,
+`app/keys.js` has them save a recovery code and type part of it back; `cloud/src/own-key.js` then erases the old copy made
+before this rule, if they had one. Never add a way for the server or the owner to get a key. A forgotten password plus a lost
+recovery code means the books are gone, and that is intended. The sentence saying who can open someone's books comes only
+from `LDKeys.sentence()`, using what the server reports (`booksPrivacy`).
 The AI runs on the owner's own AI PC ("Ledger Desk AI", still to be built), which connects out to the website.
 
 ## Emailing invite links
