@@ -524,7 +524,7 @@ final class AppModel: ObservableObject, PaneHost {
         open(t)
         guard let p = panes[t] else { return }
         // only the chat page takes a share: not another TrivediAI page (the Code page, say) that may be open
-        if t == .ai, p.web.url?.path != Tool.ai.path { p.load(t.url) }
+        if t == .ai, let u = p.web.url, u.path != "/ai", u.path != "/ai/" { p.load(t.url) }   // (URL.path drops the last slash)
         Task { await Self.hand(f, to: p, failed: { [weak self] in self?.problem = "The page did not open, so it was not added. Share it again." }) }
     }
 
