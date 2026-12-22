@@ -335,7 +335,7 @@
     ensureCss();
     var d = document.createElement('div'); d.id = 'askpos'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Ask Store POS');
     d.innerHTML = '<div class="ap-box"><div class="ap-head"><b>\u2728 Ask Store POS</b><button class="ap-x" data-ap="close" aria-label="Close">\u2715</button></div>' +
-      '<div class="ap-body"></div><div class="ap-in"><textarea id="ap_text" rows="2" maxlength="500" placeholder="e.g. raise Juul pods 50 cents"></textarea><button class="ap-send" data-ap="send">Send</button></div></div>';
+      '<div class="ap-body"></div><div class="ap-in"><textarea id="ap_text" rows="2" maxlength="500" placeholder="Type what you want, for example: raise all Juul pods by 50 cents"></textarea><button class="ap-send" data-ap="send">Send</button></div></div>';
     document.body.appendChild(d); P.open = true; P.view = { type: 'intro' };
     d.addEventListener('focusin', function (e) { e.stopPropagation(); });   // the on-screen keyboard of the register must not pop up here: the phone's own keyboard (with its mic) is used
     d.addEventListener('click', function (e) {

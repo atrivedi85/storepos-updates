@@ -72,6 +72,19 @@ async function newPage(browser, url, opts = {}) {
     await p.context().close();
   }
 
+  const q = await newPage(browser, url);
+  const fit = await q.evaluate(() => {
+    document.documentElement.classList.add('inapp'); document.documentElement.style.setProperty('--host-bottom-inset', '64px');
+    const bg = document.createElement('div'); bg.className = 'msheet-bg'; bg.innerHTML = '<div class="msheet" style="height:2000px"></div>'; document.body.append(bg);
+    const sheetGap = innerHeight - bg.firstChild.getBoundingClientRect().bottom; bg.remove();
+    const root = document.getElementById('modal-root'); root.innerHTML = '<div class="modal"></div>';
+    const t = document.getElementById('toasts'); t.innerHTML = '<div>Saved</div>'; const toastTop = t.getBoundingClientRect().top; root.innerHTML = ''; t.innerHTML = '';
+    return { sheetGap: Math.round(sheetGap), toastTop: Math.round(toastTop) };
+  });
+  check('inside the app: a tools sheet ends above the app bar', fit.sheetGap >= 64, String(fit.sheetGap));
+  check('with a question open, the Saved message is at the top, not on it', fit.toastTop < 100, String(fit.toastTop));
+  await q.context().close();
+
   await browser.close(); srv.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

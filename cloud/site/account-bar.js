@@ -43,9 +43,10 @@
     ':host([data-dark]) .m{background:#132033;color:#e8eef7;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px #2b3d59}:host([data-dark]) .hd,:host([data-dark]) .hr{border-color:#2b3d59}:host([data-dark]) .hr{background:#2b3d59}' +
     ':host([data-dark]) .hd span,:host([data-dark]) .m a small,:host([data-dark]) .t{color:#9fb0c7}:host([data-dark]) .m a,:host([data-dark]) .m button.i{color:#e8eef7}:host([data-dark]) .so{color:#ff8d85!important}' +
     ':host([data-dark]) .m a:hover,:host([data-dark]) .m a:focus-visible,:host([data-dark]) .m button.i:hover,:host([data-dark]) .m button.i:focus-visible{background:#1a2a42}' +
-    '@media(pointer:coarse),(max-width:700px){.btn{height:44px;min-width:44px}.m{top:52px}.m a,.m button.i{min-height:44px}}' +
+    '@media(pointer:coarse),(max-width:700px){:host([data-tall]) .btn{height:44px;min-width:44px}:host([data-tall]) .m{top:52px}:host([data-tall]) .m a,:host([data-tall]) .m button.i{min-height:44px}}' +
     '@media(max-width:560px){.nm{display:none}.btn{padding:0 10px}.av{margin-left:0}}';
   root.appendChild(css);
+  if (!/^\/(pos|hotel)(\/|$)/.test(here)) host.setAttribute('data-tall', '');   // bigger to tap (QA Dec 21); Store POS and Hotel Desk are left as they were
   if (/^\/(account|delete-account)(\/|$)/.test(here)) host.setAttribute('data-dark', '');   // those two pages are dark, so is this menu
   var wrap = document.createElement('div'); wrap.className = 'wrap'; root.appendChild(wrap);
 

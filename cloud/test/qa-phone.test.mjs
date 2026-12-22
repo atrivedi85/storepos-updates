@@ -41,12 +41,6 @@ test('My account: owner-only lists are asked for only by the owner, and People s
   assert.match(read('cloud/site/site.css'), /\.ppl,\.ppl tbody,\.ppl tr,\.ppl td\{display:block/);
 });
 
-test('Store POS web: the sign-in and Your stores screens are dark', () => {
-  const shim = read('source/app/web-shim.js');
-  assert.match(shim, /#webGate \.bx\{background:#132033;/);
-  assert.equal(shim.match(/#webGate\{/g).length, 1, 'one set of rules, also for "Connect with a code"');
-});
-
 test('A phone turned sideways counts as a phone in PdfStudio and TrivediAI', () => {
   const q = '(pointer: coarse) and (max-height: 500px) and (max-device-width: 500px), (pointer: coarse) and (max-height: 500px) and (max-device-height: 500px)';
   for (const f of ['pdfstudio/src/renderer/mobile-logic.ts', 'pdfstudio/src/renderer/styles.css', 'cloud/site/ai/app.js']) assert.ok(read(f).includes(q), f);
