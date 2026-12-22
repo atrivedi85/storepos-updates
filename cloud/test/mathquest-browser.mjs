@@ -66,7 +66,7 @@ async function answer(page, right) {
   await pause(page, 300);
   const q = await lastQ(page), n = await count(page);
   if (q.type === 'type') {
-    const text = right ? String(q.answer) : (String(q.answer) === '1' ? '2' : '1');
+    const text = right ? String(q.answer).replace(/,/g, '') : (String(q.answer) === '1' ? '2' : '1');
     for (const ch of text) await tap(page, `[data-act=key][data-arg="${ch === '-' ? '−' : ch}"]`);
     await tap(page, '[data-act=key][data-arg=ok]');
   } else await tap(page, `.choice[data-arg="${right ? q.correct : (q.correct + 1) % 4}"]`);
@@ -242,7 +242,36 @@ try {
     const q = await lastQ(page);
     await page.keyboard.press(String(q.correct + 1));
     assert.equal(await page.locator('.choice.yes').count(), 1, 'keyboard answer');
+    // every kind of question, many times over, must fit the narrow screen
+    await pause(page, 1500);
+    const tight = await page.evaluate(() => {
+      const bad = [], box = document.querySelector('#answers'), qbox = document.querySelector('#qbox'), say = s => bad.includes(s) || bad.push(s);
+      for (let g = 1; g <= 6; g++) for (const sk of window.MQQuestions.skillsFor(g)) for (let i = 0; i < 60; i++) {
+        const q = window.MQQuestions.make(g, 1 + i % 3, { skill: sk.id });
+        const size = q.text.length > 46 ? 'long' : q.text.length > 16 ? 'mid' : '';
+        qbox.innerHTML = '<p class="qtext ' + size + '"></p>'; qbox.firstChild.textContent = q.text;
+        box.className = 'choices' + (q.options.some(o => o.length > 6) ? ' wordy' : '');
+        box.innerHTML = q.options.map(o => '<button class="btn choice"></button>').join('');
+        box.querySelectorAll('button').forEach((b, k) => { b.textContent = q.options[k]; if (b.scrollWidth > b.clientWidth + 1) say(g + ' ' + sk.id + ' answer: ' + q.options[k]); });
+        if (qbox.scrollWidth > qbox.clientWidth + 1 || document.querySelector('#app').scrollWidth > innerWidth) say(g + ' ' + sk.id + ' question: ' + q.text);
+      }
+      return bad.slice(0, 8);
+    });
+    assert.deepEqual(tight, [], 'text too wide at 360 px');
     await ctx.close();
+    const slow = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p3 = await slow.newPage();
+    p3.on('pageerror', e => problems.push('timer: ' + e.message));
+    await p3.clock.install();
+    await p3.goto(URL0);
+    await p3.click('[data-act=start]'); await p3.fill('#nm', 'Ava'); await p3.click('[data-act=age][data-arg="9"]'); await p3.click('button[type=submit]');
+    await p3.click('[data-act=skipTut]'); await p3.click('[data-act=map]'); await p3.click('.node[data-arg="1-1"]'); await p3.click('[data-act=fight]');
+    await p3.click('[data-act=pause]'); await p3.clock.runFor(60000);
+    assert.equal(await p3.locator('.teach').count(), 0, 'the clock stops while paused');
+    await p3.click('[data-act=resume]'); await p3.clock.runFor(40000);
+    assert.match(await p3.locator('.teach').innerText(), /Time is up/);
+    assert.equal(await p3.locator('#hearts').getAttribute('aria-label'), '2 hearts');
+    await slow.close();
     const blocked = await browser.newContext();
     await blocked.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
     const p2 = await blocked.newPage();

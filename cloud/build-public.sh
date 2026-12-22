@@ -24,7 +24,8 @@ mkdir -p public/hotel && cp -r ../hotel/app/. public/hotel/
 mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
 # Apps button (the nine-dots app switcher) was REMOVED on the owner's request (Dec 15 2026) — no longer injected into any app page.
 # Trivedi account button (same piece, top-right, on every page). The home page, /download and /account already include it.
-for f in public/pos/index.html public/books/index.html public/math/index.html public/flyfast/index.html public/office/index.html public/ai/index.html; do
+# Not on /math (Math Quest): the kids' game needs no sign-in and makes no server calls.
+for f in public/pos/index.html public/books/index.html public/flyfast/index.html public/office/index.html public/ai/index.html; do
   [ -f "$f" ] && sed -i.bak 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f" && rm -f "$f.bak"   # .bak form works on Linux and on the Mac (TrivediAI Code pictures)
 done
 printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /flyfast/\nDisallow: /office/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt

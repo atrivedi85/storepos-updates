@@ -26,14 +26,14 @@ const live = text => { $('#live').textContent = text; };
 const heroList = () => A.heroes || [];
 const skinList = () => A.skins || [];
 const FREE_HEROES = 4;
-const heroPrice = i => (i < FREE_HEROES ? 0 : 350 + 100 * (i - FREE_HEROES));
+const heroPrice = i => (i < FREE_HEROES ? 0 : 10 + 5 * (i - FREE_HEROES));   // in gems
 const owns = (p, id) => p.owned.includes(id);
 const heroOwned = (p, h, i) => i < FREE_HEROES || owns(p, 'hero:' + h.id);
 const heroOf = p => heroList().find(h => h.id === p.hero) || heroList()[0];
 const heroSvg = (p, opts) => heroOf(p).svg(Object.assign({ skin: p.skin || undefined }, opts));
 const cosmetics = () => [
   ...heroList().map((h, i) => ({ id: 'hero:' + h.id, name: h.name, i })).filter(h => h.i >= FREE_HEROES),
-  ...skinList().filter(s => s.id !== 'default' && s.id !== 'classic').map(s => ({ id: 'skin:' + s.id, name: s.name + ' colors' }))
+  ...skinList().map(s => ({ id: 'skin:' + s.id, name: s.name }))
 ];
 const realmMonsters = (realm, boss) => A.monsters.filter(m => m.realm === realm && !!m.boss === boss);
 const monsterFor = (realm, stage) => {
@@ -60,6 +60,7 @@ function show(name, html, opts) {
   app.className = 'screen s-' + name;
   app.innerHTML = html;
   app.scrollTop = 0;
+  const first = $('[data-first]', app); if (first) first.focus({ preventScroll: true });
 }
 
 /* ---------- mute button ---------- */
@@ -118,7 +119,7 @@ const backLink = '<a class="outlink" href="/">Back to trivedipos.com</a>';
 function playerCard(p) {
   const L = C.levelInfo(p.xp);
   return `<section class="panel card">
-    <div class="face is-idle">${heroSvg(p, { size: 92 })}</div>
+    <div class="face is-idle">${heroSvg(p, { size: 96 })}</div>
     <div class="who"><h2>${esc(p.name)}</h2>
       <p class="rank">Level ${L.level} ${C.rankName(L.level)}</p>
       <div class="bar xp" role="img" aria-label="${L.into} of ${L.need} XP"><i style="width:${Math.round(100 * L.into / L.need)}%"></i><span>${L.into} / ${L.need} XP</span></div>
@@ -153,7 +154,7 @@ function newPlayer(then) {
       <label for="nm">Your first name or nickname</label>
       <input id="nm" maxlength="14" placeholder="first name or nickname" autocapitalize="words" spellcheck="false">
       <fieldset><legend>How old are you?</legend><div class="ages">${[4, 5, 6, 7, 8, 9, 10, 11, 12].map(a => `<button type="button" class="btn age" data-act="age" data-arg="${a}" aria-pressed="false">${a === 12 ? '12+' : a}</button>`).join('')}</div></fieldset>
-      <fieldset><legend>Pick your hero</legend><div class="heroes">${heroList().slice(0, FREE_HEROES).map((h, i) => `<button type="button" class="heroPick is-idle" data-act="hero" data-arg="${h.id}" aria-pressed="${i === 0}">${h.svg({ size: 90 })}<b>${esc(h.name)}</b></button>`).join('')}</div></fieldset>
+      <fieldset><legend>Pick your hero</legend><div class="heroes">${heroList().slice(0, FREE_HEROES).map((h, i) => `<button type="button" class="heroPick is-idle" data-act="hero" data-arg="${h.id}" aria-pressed="${i === 0}">${h.svg({ size: 96 })}<b>${esc(h.name)}</b></button>`).join('')}</div></fieldset>
       <p class="err" role="alert"></p>
       <button class="btn big gold" type="submit">Start my quest</button>
     </form>`);
@@ -182,11 +183,11 @@ function home() {
   show('home', `<header class="top"><button class="pill switch" data-act="start">Switch player</button><h1 class="mini">MATH QUEST</h1><span></span></header>
     ${playerCard(me)}
     <nav class="menu">
-      ${tile('map', 'flame', 'Adventure', '', 'main')}
-      ${tile('duelSetup', 'heart', '2 Players')}
-      ${tile('quests', 'star', 'Quests', ready ? `<em class="dot">${ready}</em>` : '')}
-      ${tile('shop', 'coin', 'Shop')}
-      ${tile('leaders', 'gem', 'Top Heroes')}
+      ${tile('map', 'play', 'Adventure', '', 'main')}
+      ${tile('duelSetup', 'duel', '2 Players')}
+      ${tile('quests', 'quest', 'Quests', ready ? `<em class="dot">${ready}</em>` : '')}
+      ${tile('shop', 'shop', 'Shop')}
+      ${tile('leaders', 'trophy', 'Top Heroes')}
       ${tile('settings', 'settings', 'Settings')}
     </nav>${backLink}`);
   save();
@@ -209,7 +210,7 @@ function map(realm) {
       ${SPOTS.map((s, i) => {
         const n = i + 1, ok = C.unlocked(me, viewRealm, n), stars = me.stars[C.stageKey(viewRealm, n)] || 0, boss = n === C.STAGES;
         const face = boss ? monsterFor(viewRealm, n).svg({ size: 74 }) : ok ? n : A.icon('lock');
-        return `<button class="node ${boss ? 'boss' : ''} ${ok ? '' : 'shut'} ${ok && n === next && !stars ? 'next' : ''}" style="left:${s[0]}%;top:${s[1]}%" data-act="stage" data-arg="${viewRealm}-${n}" ${ok ? '' : 'disabled'} aria-label="${boss ? 'Boss' : 'Stage ' + n}${ok ? '' : ', locked'}, ${stars} stars"><span class="face">${face}</span><span class="stars">${[1, 2, 3].map(k => `<i class="${k <= stars ? 'on' : ''}">${A.icon('star')}</i>`).join('')}</span></button>`;
+        return `<button class="node ${boss ? 'boss' : ''} ${ok ? '' : 'shut'} ${ok && n === next && !stars ? 'next' : ''}" style="left:${s[0]}%;top:${s[1]}%" data-act="stage" data-arg="${viewRealm}-${n}" ${ok ? '' : 'disabled'} aria-label="${boss ? 'Boss' : 'Stage ' + n}${ok ? '' : ', locked'}, ${stars} stars"><span class="face">${face}</span><span class="stars">${[1, 2, 3].map(k => `<i>${A.icon(k <= stars ? 'star' : 'star-empty')}</i>`).join('')}</span></button>`;
       }).join('')}
     </div>`, { realm: viewRealm });
   const n = $('.node.next', app); if (n) n.scrollIntoView({ block: 'center' });
@@ -235,8 +236,8 @@ function fight(realm, stage, tutorial) {
       <div class="side right"><div class="name">${esc(monster.name)}</div><div class="bar hp"><i id="hp" style="width:100%"></i><span id="hpText"></span></div></div>
     </header>
     <div class="arena" id="arena">
-      <div class="actor hero is-idle" id="hero">${heroSvg(me, { size: 170 })}</div>
-      <div class="actor foe is-idle ${info.boss ? 'boss' : ''}" id="foe">${monster.svg({ size: 200 })}</div>
+      <div class="actor hero is-idle" id="hero">${heroSvg(me)}</div>
+      <div class="actor foe is-idle ${info.boss ? 'boss' : ''}" id="foe">${monster.svg()}</div>
       <div class="chips"><span class="pill" id="combo" hidden></span><span class="pill">Score <b id="score">0</b></span></div>
     </div>
     <div class="ask">
@@ -269,7 +270,7 @@ function tick() {
 }
 function drawHud() {
   const b = battle;
-  $('#hearts').innerHTML = Array.from({ length: Math.max(b.maxHearts, b.hearts) }, (_, i) => `<i class="${i < b.hearts ? 'on' : 'off'}">${A.icon('heart')}</i>`).join('');
+  $('#hearts').innerHTML = Array.from({ length: Math.max(b.maxHearts, b.hearts) }, (_, i) => `<i>${A.icon(i < b.hearts ? 'heart' : 'heart-empty')}</i>`).join('');
   $('#hearts').setAttribute('aria-label', b.hearts + ' hearts');
   $('#hp').style.width = (100 * b.hp / b.info.hp) + '%'; $('#hpText').textContent = Math.ceil(b.hp) + ' HP';
   $('#score').textContent = b.score;
@@ -285,22 +286,28 @@ function drawPowers() {
 function makeQuestion(b) {
   const skills = Q.skillsFor(b.grade);
   const boss3 = b.info.boss && b.info.realm === 3 && (b.n % 3 === 0);
-  const type = b.info.typed || boss3 ? 'type' : 'choice';
+  const weak = C.weights(me, skills), again = q => b.q && q.text === b.q.text;
+  if (b.info.typed || boss3) {
+    for (let i = 0; i < 20; i++) {
+      const q = Q.make(b.grade, b.info.difficulty, { weak, type: 'type' });
+      if (q.type === 'type' && PLAIN.test(plain(q.answer)) && !again(q)) return q;   // the number pad only does numbers
+    }
+  }
   let q, tries = 0;
-  do { q = Q.make(b.grade, b.info.difficulty, { weak: C.weights(me, skills), type }); } while (b.q && q.text === b.q.text && ++tries < 8);
+  do { q = Q.make(b.grade, b.info.difficulty, { weak, type: 'choice' }); } while (again(q) && ++tries < 8);
   return q;
 }
+const PLAIN = /^-?\d+(\.\d+)?$/;
+const plain = a => String(a).replace(/,/g, '');
+/* show a real minus sign */
+const nice = s => String(s).replace(/(^|[\s(])-(?=[\d.])/g, '$1−');
 const sizeClass = t => (t.length > 46 ? 'long' : t.length > 16 ? 'mid' : '');
-const questionHtml = q => `<p class="qtext ${sizeClass(q.text)}">${esc(q.text)}</p>${q.visual || ''}`;
+const questionHtml = q => `<p class="qtext ${sizeClass(q.text)}">${esc(nice(q.text))}</p>`;
+/* extra keys go by grade, so they never give the answer away */
 function padKeys(answer) {
   const extra = [];
-  if (/\./.test(answer)) extra.push('.');
-  if (/[-−]/.test(answer)) extra.push('−');
-  if (/\//.test(answer)) extra.push('/');
-  if (/:/.test(answer)) extra.push(':');
-  const b = battle;
-  if (b.grade >= 5) for (const k of ['.', '/']) if (!extra.includes(k)) extra.push(k);
-  if (b.grade >= 6 && !extra.includes('−')) extra.push('−');
+  if (battle.grade >= 5 || answer.includes('.')) extra.push('.');
+  if (battle.grade >= 6 || answer.startsWith('-')) extra.push('−');
   return extra;
 }
 function nextQuestion() {
@@ -308,7 +315,7 @@ function nextQuestion() {
   b.n++; b.q = makeQuestion(b); b.hinted = false; b.typedText = ''; b.locked = false; b.ready = performance.now() + 250;
   b.max = !b.tutorial && me.set.timer ? TIME[b.grade] * (b.q.type === 'type' ? 1.3 : 1) : 0; b.time = b.max;
   $('#time').hidden = !b.max; $('#time').classList.remove('low', 'frozen'); $('#timeBar').style.transform = 'scaleX(1)';
-  const speak = window.speechSynthesis ? '<button class="round say" data-act="say" aria-label="Read it to me">' + A.icon('sound') + '</button>' : '';
+  const speak = window.speechSynthesis ? '<button class="round say" data-act="say" aria-label="Read it to me">' + A.icon('speaker') + '</button>' : '';
   $('#qbox').innerHTML = speak + questionHtml(b.q) + '<p class="hintline" id="hintline" hidden></p>';
   const box = $('#answers');
   if (b.q.type === 'type') {
@@ -317,7 +324,8 @@ function nextQuestion() {
     box.className = 'typing';
   } else {
     box.className = 'choices';
-    box.innerHTML = b.q.options.map((o, i) => `<button class="btn choice c${i}" data-act="choice" data-arg="${i}"><span class="keycap" aria-hidden="true">${i + 1}</span>${esc(o)}<span class="mark" aria-hidden="true"></span></button>`).join('');
+    box.innerHTML = b.q.options.map((o, i) => `<button class="btn choice c${i}" data-act="choice" data-arg="${i}"><span class="keycap" aria-hidden="true">${i + 1}</span>${esc(nice(o))}<span class="mark" aria-hidden="true"></span></button>`).join('');
+    box.classList.toggle('wordy', b.q.options.some(o => o.length > 6));
   }
   $('.ask').classList.toggle('isType', b.q.type === 'type');
   drawPowers();
@@ -346,11 +354,11 @@ function answered(ok, chosen, timeout) {
   if (b.q.type === 'choice') {
     $$('.choice').forEach((el, i) => {
       el.disabled = true;
-      if (i === b.q.correct) { el.classList.add('yes'); $('.mark', el).textContent = '✓'; }
-      else if (i === chosen) { el.classList.add('no'); $('.mark', el).textContent = '✗'; }
+      if (i === b.q.correct) { el.classList.add('yes'); $('.mark', el).innerHTML = A.icon('check'); }
+      else if (i === chosen) { el.classList.add('no'); $('.mark', el).innerHTML = A.icon('cross'); }
     });
   } else {
-    const t = $('#typed'); t.classList.add(ok ? 'yes' : 'no'); t.textContent = (b.typedText || '…') + (ok ? ' ✓' : ' ✗');
+    const t = $('#typed'); t.classList.add(ok ? 'yes' : 'no'); t.innerHTML = esc(b.typedText || '…') + ' ' + icon(ok ? 'check' : 'cross');
     $$('.key').forEach(el => { el.disabled = true; });
   }
   $$('.power').forEach(el => { el.disabled = true; });
@@ -362,7 +370,7 @@ function answered(ok, chosen, timeout) {
     b.hp = Math.max(0, b.hp - dmg);
     if (!b.tutorial) { me.stats.bestCombo = Math.max(me.stats.bestCombo, b.combo); C.bump(me, 'right', 1); C.bump(me, 'combo', b.combo); me.xp += 5; if (b.combo === 5) b.chainBonus = true; }
     S.play('right'); live('Right!');
-    pose(hero, 'attack', 500);
+    pose(hero, 'attack', 650);
     later(220, () => { pose(foe, b.hp ? 'hit' : 'defeat', b.hp ? 450 : 0); S.play('hit'); floatText(foe, '-' + dmg, 'dmg'); burst(...center(foe)); if (!calm()) { arena.classList.remove('shake'); void arena.offsetWidth; arena.classList.add('shake'); } drawHud(); });
     drawHud();
     later(b.hp ? 1100 : 1500, after);
@@ -372,12 +380,12 @@ function answered(ok, chosen, timeout) {
     let regrow = 0;
     if (b.info.boss && b.info.realm === 1) { regrow = Math.min(C.HIT, b.info.hp - b.hp); b.hp += regrow; }
     S.play('wrong');
-    pose(foe, 'attack', 500);
+    pose(foe, 'attack', 650);
     later(220, () => { pose(hero, b.hearts ? 'hit' : 'defeat', b.hearts ? 450 : 0); S.play('hurt'); floatText(hero, b.tutorial ? 'Oops' : '-1 heart', 'ouch'); if (regrow) floatText(foe, '+' + regrow, 'heal'); drawHud(); });
-    const right = b.q.type === 'choice' ? b.q.options[b.q.correct] : b.q.answer;
+    const right = nice(b.q.type === 'choice' ? b.q.options[b.q.correct] : b.q.answer);
     live((timeout ? 'Time is up. ' : 'Not quite. ') + 'The answer is ' + right);
     $('#powers').innerHTML = '';
-    $('#qbox').insertAdjacentHTML('beforeend', `<div class="teach" role="status"><p><b>${timeout ? 'Time is up!' : 'Not quite.'}</b> The answer is <strong>${esc(right)}</strong></p><p class="how">${esc(b.q.how || '')}</p><button class="btn gold" data-act="next">Got it</button></div>`);
+    $('#qbox').insertAdjacentHTML('beforeend', `<div class="teach" role="status"><p><b>${timeout ? 'Time is up!' : 'Not quite.'}</b> The answer is <strong>${esc(right)}</strong></p><p class="how">${esc(nice(b.q.how || ''))}</p><button class="btn gold" data-act="next">Got it</button></div>`);
     later(350, () => { const n = $('[data-act=next]', app); if (n) n.focus({ preventScroll: true }); });
   }
   save();
@@ -396,7 +404,7 @@ function usePower(id) {
   if (id === 'hint') {
     if (b.hinted) return;
     b.hinted = true;
-    const line = $('#hintline'); line.hidden = false; line.textContent = b.q.hint || b.q.how || '';
+    const line = $('#hintline'); line.hidden = false; line.textContent = nice(b.q.hint || b.q.how || '');
     if (b.q.type === 'choice') $$('.choice').map((el, i) => [el, i]).filter(x => x[1] !== b.q.correct).sort(() => Math.random() - 0.5).slice(0, 2).forEach(x => { x[0].disabled = true; x[0].classList.add('gone'); });
   }
   me.inv[id]--; me.stats.powers++; C.bump(me, 'powers', 1); S.play('power'); burst(...center($('#hero')), '#7ab8ff'); save();
@@ -444,7 +452,7 @@ function result(r) {
   show('result', `<div class="panel res ${r.won ? 'won' : 'lost'}">
       <h1>${r.won ? (r.stage === C.STAGES ? 'BOSS BEATEN!' : 'VICTORY!') : 'Good try!'}</h1>
       <div class="face big ${r.won ? 'is-idle' : 'is-hit'}">${heroSvg(me, { size: 150 })}</div>
-      ${r.won ? `<div class="bigStars" aria-label="${r.stars} of 3 stars">${[1, 2, 3].map(k => `<i class="${k <= r.stars ? 'on' : ''}" style="--k:${k}">${A.icon('star')}</i>`).join('')}</div>
+      ${r.won ? `<div class="bigStars" aria-label="${r.stars} of 3 stars">${[1, 2, 3].map(k => `<i class="${k <= r.stars ? 'on' : ''}" style="--k:${k}">${A.icon(k <= r.stars ? 'star' : 'star-empty')}</i>`).join('')}</div>
         <p class="gains">${icon('coin')} +${r.coins} &nbsp; XP +${r.xp} &nbsp; Score ${r.score}</p>`
       : `<p>You got ${r.right} right. Every try makes you stronger.</p>`}
       ${r.levelUp ? `<p class="levelUp">LEVEL UP! Level ${r.levelUp} ${C.rankName(r.levelUp)}</p>` : ''}
@@ -509,10 +517,11 @@ function shop(tab) {
   const wear = (kind, id, on) => (on ? '<em class="done">✓ Using</em>' : `<button class="btn" data-act="wear" data-arg="${kind}|${id}">Use</button>`);
   let body;
   if (shopTab === 'powers') body = C.POWERS.map(w => card(icon(w.id, 'xl'), w.name + ' (you have ' + me.inv[w.id] + ')', w.text, buy('power', w.id, w.price, 'coins'))).join('');
-  else if (shopTab === 'heroes') body = heroList().map((h, i) => card(h.svg({ size: 100, skin: me.skin || undefined }), h.name, '', heroOwned(me, h, i) ? wear('hero', h.id, heroOf(me).id === h.id) : buy('hero', h.id, heroPrice(i), 'coins'))).join('')
-    + [{ id: '', name: 'Classic' }, ...skinList().filter(s => s.id !== 'default' && s.id !== 'classic')].map(s => card(heroOf(me).svg({ size: 90, skin: s.id || undefined }), s.name + ' colors', '', !s.id || owns(me, 'skin:' + s.id) ? wear('skin', s.id, (me.skin || '') === s.id) : buy('skin', s.id, 8, 'gems'))).join('');
+  else if (shopTab === 'heroes') body = heroList().map((h, i) => card(h.svg({ size: 100 }), h.name, '', heroOwned(me, h, i) ? wear('hero', h.id, heroOf(me).id === h.id) : buy('hero', h.id, heroPrice(i), 'gems'))).join('')
+    + `<h2 class="shopHead">Outfits for ${esc(heroOf(me).name)}</h2>`
+    + [{ id: '', name: 'Classic', price: 0 }, ...skinList().filter(s => s.heroId === heroOf(me).id)].map(s => card(heroOf(me).svg({ size: 100, skin: s.id || undefined }), s.name, '', !s.id || owns(me, 'skin:' + s.id) ? wear('skin', s.id, (me.skin || '') === s.id) : buy('skin', s.id, s.price, 'coins'))).join('');
   else if (shopTab === 'themes') body = C.THEMES.map(t => card(`<span class="swatch" data-theme="${t.id}"></span>`, t.name, '', !t.price || owns(me, 'theme:' + t.id) ? wear('theme', t.id, me.theme === t.id) : buy('theme', t.id, t.price, 'coins'))).join('');
-  else body = C.ACHIEVEMENTS.map(a => { const have = Math.min(a.goal, a.get(me)); return card(`<span class="medal ${have >= a.goal ? 'on' : ''}">${A.icon(have >= a.goal ? 'star' : 'lock')}</span>`, a.name, a.text, `<div class="bar xp"><i style="width:${100 * have / a.goal}%"></i><span>${have} / ${a.goal}</span></div>`); }).join('');
+  else body = C.ACHIEVEMENTS.map(a => { const have = Math.min(a.goal, a.get(me)); return card(`<span class="medal ${have >= a.goal ? 'on' : ''}">${A.icon(have >= a.goal ? 'trophy' : 'lock')}</span>`, a.name, a.text, `<div class="bar xp"><i style="width:${100 * have / a.goal}%"></i><span>${have} / ${a.goal}</span></div>`); }).join('');
   const y = app.scrollTop, again = app.classList.contains('s-shop');
   show('shop', `${topBar('Rewards Shop')}<div class="tabs" role="tablist">${[['powers', 'Power-ups'], ['heroes', 'Heroes'], ['themes', 'Themes'], ['badges', 'Badges']].map(t => `<button role="tab" class="tab" data-act="shopTab" data-arg="${t[0]}" aria-selected="${t[0] === shopTab}">${t[1]}</button>`).join('')}</div><div class="grid shopGrid">${body}</div>`);
   if (again) app.scrollTop = y;
@@ -522,18 +531,18 @@ function buy(arg) {
   let price, cur = 'coins';
   if (kind === 'power') price = (C.POWERS.find(w => w.id === id) || {}).price;
   else if (kind === 'theme') price = (C.THEMES.find(t => t.id === id) || {}).price;
-  else if (kind === 'hero') price = heroPrice(heroList().findIndex(h => h.id === id));
-  else { price = 8; cur = 'gems'; }
+  else if (kind === 'hero') { price = heroPrice(heroList().findIndex(h => h.id === id)); cur = 'gems'; }
+  else price = (skinList().find(s => s.id === id) || {}).price;
   if (!(price > 0) || me[cur] < price || (kind !== 'power' && owns(me, kind + ':' + id))) return;
   me[cur] -= price;
   if (kind === 'power') me.inv[id]++;
-  else { me.owned.push(kind + ':' + id); me[kind] = id; }
+  else { me.owned.push(kind + ':' + id); me[kind] = id; if (kind === 'hero') me.skin = ''; }
   S.play('coin'); save(); shop(); burst(innerWidth / 2, innerHeight / 2, '#ffc83d', 18);
 }
 
 /* ---------- leaderboard, settings, credits ---------- */
 function leaders() {
-  show('leaders', `${topBar('Top Heroes')}<p class="note">Heroes on this device</p><ol class="list ranks">${C.ranking(data.players).map((p, i) => `<li class="panel ${me && p.id === me.id ? 'mine' : ''}"><b class="pos">${i + 1}</b><span class="face">${heroSvg(p, { size: 56 })}</span><span class="nm"><b>${esc(p.name)}</b><small>Level ${C.levelInfo(p.xp).level} ${C.rankName(C.levelInfo(p.xp).level)}</small></span><span class="pill">${icon('star')}<b>${C.totalStars(p)}</b></span></li>`).join('')}</ol>`);
+  show('leaders', `${topBar('Top Heroes')}<p class="note">Heroes on this device</p><ol class="list ranks">${C.ranking(data.players).map((p, i) => `<li class="panel ${me && p.id === me.id ? 'mine' : ''}"><b class="pos">${i + 1}</b><span class="face">${heroSvg(p, { size: 64 })}</span><span class="nm"><b>${esc(p.name)}</b><small>Level ${C.levelInfo(p.xp).level} ${C.rankName(C.levelInfo(p.xp).level)}</small></span><span class="pill">${icon('star')}<b>${C.totalStars(p)}</b></span></li>`).join('')}</ol>`);
 }
 function settings() {
   const y = app.scrollTop, again = app.classList.contains('s-settings');
@@ -583,7 +592,7 @@ const ACT = {
   claim: id => { const before = C.levelInfo(me.xp).level; if (C.claimQuest(me, id)) { S.play(C.levelInfo(me.xp).level > before ? 'level' : 'coin'); save(); quests(); burst(innerWidth / 2, innerHeight / 2, '#ffc83d', 24); } },
   streak: () => { const s = C.claimStreak(me); if (!s) return; save(); S.play('coin'); quests(); if (s.gold) openBox('gold', $('#giftSpot')); },
   shop: () => shop('powers'), shopTab: t => shop(t), buy,
-  wear: arg => { const [kind, id] = arg.split('|'); if (!['hero', 'skin', 'theme'].includes(kind)) return; me[kind] = id; S.play('tap'); save(); shop(); },
+  wear: arg => { const [kind, id] = arg.split('|'); if (!['hero', 'skin', 'theme'].includes(kind)) return; me[kind] = id; if (kind === 'hero') me.skin = ''; S.play('tap'); save(); shop(); },
   toggle, easier: () => level(-1), harder: () => level(1),
   askReset: () => ask('Start over?', 'Stars, coins and levels for ' + me.name + ' will be erased.', 'Erase', 'reset'),
   askDelete: () => ask('Delete player?', me.name + ' will be removed from this device.', 'Delete', 'remove'),
@@ -611,7 +620,7 @@ document.addEventListener('keydown', e => {
 
 window.MQ = Object.assign(window.MQ || {}, {
   data, show, topBar, later, pose, burst, floatText, center, calm, icon, esc, heroSvg, questionHtml, players: () => data.players, save: () => C.save(store, data),
-  me: () => me, live, monsterFor
+  me: () => me, live, monsterFor, nice
 });
 title();
 })();

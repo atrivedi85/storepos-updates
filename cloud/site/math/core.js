@@ -6,9 +6,9 @@ const KEY = 'mathquest.v1';
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
 const REALMS = [
-  { id: 1, name: 'Greenleaf Meadow', short: 'Meadow', boss: 'The boss grows back a little if you miss.' },
+  { id: 1, name: 'Sunny Meadow', short: 'Meadow', boss: 'The boss grows back a little if you miss.' },
   { id: 2, name: 'Crystal Caverns', short: 'Caverns', boss: 'A crystal shield! The first hit of a chain only does half.' },
-  { id: 3, name: 'Skyward Citadel', short: 'Citadel', boss: 'Every third question you must type the answer.' }
+  { id: 3, name: 'Sky Citadel', short: 'Citadel', boss: 'Every third question you must type the answer.' }
 ];
 const STAGES = 8;
 const RANKS = [[1, 'Rookie'], [3, 'Apprentice'], [5, 'Squire'], [8, 'Knight'], [11, 'Champion'], [15, 'Wizard'], [20, 'Archmage'], [28, 'Legend']];

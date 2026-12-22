@@ -27,10 +27,10 @@ function start() {
   if (!ps[0] || !ps[1]) return;
   M.show('duel', `<div class="split ${flip ? 'flip' : ''}">${ps.map((p, i) => `
     <section class="half h${i}" aria-label="${esc(p.name)}">
-      <header><span class="face is-idle" id="face${i}">${M.heroSvg(p, { size: 64 })}</span><div class="grow"><b>${esc(p.name)}</b><div class="bar hp"><i id="dhp${i}" style="width:100%"></i><span id="dhpt${i}">${HP} HP</span></div></div></header>
+      <header><span class="face is-idle" id="face${i}">${M.heroSvg(p, { size: 72 })}</span><div class="grow"><b>${esc(p.name)}</b><div class="bar hp"><i id="dhp${i}" style="width:100%"></i><span id="dhpt${i}">${HP} HP</span></div></div></header>
       <div class="panel qbox" id="dq${i}"></div><div class="choices" id="da${i}"></div>
     </section>`).join('')}
-    <button class="round quit" data-duel="quit" aria-label="Leave the duel">✗</button></div>`, { realm: 2, tune: 'battle' });
+    <button class="round quit" data-duel="quit" aria-label="Leave the duel">${A.icon('back')}</button></div>`, { realm: 2, tune: 'battle' });
   game = { sides: ps.map(p => ({ p, grade: C.mathGrade(p), hp: HP, combo: 0, locked: false, q: null, ready: 0 })), over: false };
   question(0); question(1);
 }
@@ -38,9 +38,10 @@ function question(i) {
   const s = game.sides[i], skills = Q.skillsFor(s.grade), last = s.q && s.q.text;
   let q, tries = 0;
   do { q = Q.make(s.grade, 1, { weak: C.weights(s.p, skills), type: 'choice' }); } while (q.text === last && ++tries < 8);
+  document.querySelector('#da' + i).classList.toggle('wordy', q.options.some(o => o.length > 6));
   s.q = q; s.locked = false; s.ready = performance.now() + 250;
   document.querySelector('#dq' + i).innerHTML = M.questionHtml(q);
-  document.querySelector('#da' + i).innerHTML = q.options.map((o, k) => `<button class="btn choice c${k}" data-duel="answer" data-arg="${i}|${k}">${esc(o)}<span class="mark" aria-hidden="true"></span></button>`).join('');
+  document.querySelector('#da' + i).innerHTML = q.options.map((o, k) => `<button class="btn choice c${k}" data-duel="answer" data-arg="${i}|${k}">${esc(M.nice(o))}<span class="mark" aria-hidden="true"></span></button>`).join('');
 }
 function answer(i, k) {
   const g = game; if (!g || g.over || !app.classList.contains('s-duel')) return;
@@ -51,8 +52,8 @@ function answer(i, k) {
   C.record(s.p, s.q.skill, ok);
   document.querySelectorAll('#da' + i + ' .choice').forEach((el, n) => {
     el.disabled = true;
-    if (n === s.q.correct) { el.classList.add('yes'); el.querySelector('.mark').textContent = '✓'; }
-    else if (n === k) { el.classList.add('no'); el.querySelector('.mark').textContent = '✗'; }
+    if (n === s.q.correct) { el.classList.add('yes'); el.querySelector('.mark').innerHTML = A.icon('check'); }
+    else if (n === k) { el.classList.add('no'); el.querySelector('.mark').innerHTML = A.icon('cross'); }
   });
   const mine = document.querySelector('#face' + i), theirs = document.querySelector('#face' + (1 - i));
   if (ok) {
@@ -67,7 +68,7 @@ function answer(i, k) {
     M.later(700, () => question(i));
   } else {
     s.combo = 0; S.play('wrong'); M.pose(mine, 'hit', 450);
-    document.querySelector('#dq' + i).insertAdjacentHTML('beforeend', `<p class="how">${esc(s.q.how || '')}</p>`);
+    document.querySelector('#dq' + i).insertAdjacentHTML('beforeend', `<p class="how">${esc(M.nice(s.q.how || ''))}</p>`);
     M.later(2500, () => { if (!g.over) question(i); });
   }
 }

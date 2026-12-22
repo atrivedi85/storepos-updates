@@ -23,10 +23,6 @@ svg{display:block}
 #bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:linear-gradient(var(--sky1),var(--sky2))}
 #bg svg{position:absolute;inset:0;width:100%;height:100%}
 body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mode:luminosity}
-#bg .mq-layer-1{animation:drift 26s ease-in-out infinite alternate}
-#bg .mq-layer-2{animation:drift 18s ease-in-out infinite alternate-reverse}
-#bg .mq-layer-3{animation:drift 34s ease-in-out infinite alternate}
-@keyframes drift{from{transform:translateX(-1.2%)}to{transform:translateX(1.2%)}}
 
 #app{position:relative;z-index:1;height:100vh;height:100dvh;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;gap:12px;
   padding:calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(16px + var(--safe-b)) calc(12px + var(--safe-l))}
@@ -102,12 +98,12 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 [aria-pressed=true].btn,[aria-pressed=true].heroPick,[aria-pressed=true].pickRow,.tab[aria-selected=true]{background:var(--gold)}
 .heroes{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .heroPick{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border:4px solid var(--ink);border-radius:18px;background:#fff;cursor:pointer}
-.heroPick svg{width:90px;height:90px}
+.heroPick svg{width:96px;height:96px}
 .err{color:#c0182a;font-weight:800;text-align:center;min-height:24px}
 
 /* home */
 .card{display:flex;gap:12px;align-items:center}
-.card .face svg{width:92px;height:92px}
+.card .face svg{width:96px;height:96px}
 .card .who{flex:1;display:grid;gap:5px}
 .card h2{font-size:26px;overflow-wrap:anywhere;line-height:1.1}
 .rank{color:#5a4d7a;font-size:16px}
@@ -138,9 +134,7 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .node.next .face{animation:bob 1.1s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-10px) scale(1.06)}}
 .node .stars{display:flex;margin-top:8px;background:var(--ink);border-radius:20px;padding:2px 6px}
-.node .stars i{width:20px;height:20px;filter:grayscale(1) brightness(.55)}
-.node .stars i.on{filter:none}
-.node .stars i,.bigStars i{color:var(--gold)}
+.node .stars i{width:22px;height:22px}
 .node .stars svg{width:100%;height:100%}
 
 /* pop-ups */
@@ -160,21 +154,13 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .hud .name{color:#fff;font-size:15px;font-weight:800;text-shadow:0 2px 0 var(--ink),0 0 6px var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hud .right{text-align:right}
 .hearts{display:flex;gap:2px;flex-wrap:wrap}
-.hearts i{width:28px;height:28px;color:var(--red)}
-.hearts i.off{filter:grayscale(1) brightness(.6);opacity:.6}
+.hearts i{width:28px;height:28px}
 .hearts svg{width:100%;height:100%}
 #app>.arena{position:relative;flex:1 1 150px;min-height:120px;max-height:340px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 4px}
-.actor{height:82%;width:44%;display:flex;align-items:flex-end;justify-content:center}
-.actor.foe{height:96%}
-.actor>svg{width:100%;height:100%;max-height:300px}
-.actor.hero.is-attack{animation:lungeR .45s}
-.actor.foe.is-attack{animation:lungeL .45s}
-.actor.is-hit{animation:flash .45s}
-.actor.is-defeat{animation:defeat .8s forwards}
-@keyframes lungeR{45%{transform:translateX(45%) rotate(8deg)}}
-@keyframes lungeL{45%{transform:translateX(-45%) rotate(-8deg)}}
-@keyframes flash{20%,60%{opacity:.25;transform:translateX(6px)}40%{opacity:1;transform:translateX(-6px)}}
-@keyframes defeat{to{opacity:0;transform:translateY(20%) scale(.4) rotate(20deg)}}
+.actor{height:74%;aspect-ratio:1;max-width:50%}
+.actor.foe{height:80%}
+.actor.foe.boss{height:104%;max-width:58%}
+.actor>svg{width:100%;height:100%}
 .arena.shake{animation:shake .3s}
 @keyframes shake{25%{transform:translate(-7px,3px)}50%{transform:translate(6px,-3px)}75%{transform:translate(-4px,1px)}}
 .chips{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;gap:6px;pointer-events:none}
@@ -196,7 +182,10 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .choice.yes{background:var(--green)!important;opacity:1!important}
 .choice.no{background:var(--red)!important;color:#fff;opacity:1!important}
 .choice.gone{visibility:hidden}
-.mark{position:absolute;right:8px;top:50%;translate:0 -50%;font-size:28px;font-weight:900}
+.mark{position:absolute;right:-8px;top:-10px;font-size:34px;line-height:1;pointer-events:none}
+.mark svg{width:1em;height:1em}
+.wordy .choice{font-size:clamp(19px,5.6vw,28px);white-space:nowrap;padding:4px 6px}
+.shopHead{grid-column:1/-1;color:#fff;text-align:center;text-shadow:0 2px 0 var(--ink),0 0 8px var(--ink)}
 .keycap{display:none;position:absolute;left:8px;top:6px;font-size:13px;opacity:.6}
 @media (hover:hover) and (pointer:fine){.keycap{display:block}}
 .typed{min-height:58px;border:4px dashed var(--ink);border-radius:16px;background:#fff;text-align:center;font-size:36px;font-weight:800;line-height:50px;margin-bottom:8px}
@@ -232,8 +221,8 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .res .row{width:100%}
 .res .face.big svg{width:140px;height:140px}
 .bigStars{display:flex;gap:6px}
-.bigStars i{width:66px;height:66px;filter:grayscale(1) brightness(.6);opacity:.5}
-.bigStars i.on{filter:drop-shadow(0 3px 0 var(--ink));opacity:1;animation:starIn .5s calc(var(--k) * .22s) cubic-bezier(.2,2,.4,1) both}
+.bigStars i{width:66px;height:66px}
+.bigStars i.on{animation:starIn .5s calc(var(--k) * .22s) cubic-bezier(.2,2,.4,1) both}
 .bigStars svg{width:100%;height:100%}
 @keyframes starIn{from{transform:scale(0) rotate(-90deg)}}
 .levelUp{background:var(--gold);border:4px solid var(--ink);border-radius:16px;padding:6px 16px;font-size:22px;font-weight:800;animation:pulse 1s ease-in-out infinite}
@@ -269,7 +258,7 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .ranks li{display:flex;align-items:center;gap:10px}
 .ranks li.mine{background:var(--paper2)}
 .ranks .pos{font-size:26px;width:30px;text-align:center}
-.ranks .face svg{width:56px;height:56px}
+.ranks .face svg{width:64px;height:64px}
 .ranks .nm{flex:1;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .setRow{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;cursor:pointer;width:100%}
 .setRow span{display:flex;flex-direction:column}
@@ -290,13 +279,13 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 .half{display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:0;padding:6px;border-radius:22px;border:4px solid var(--ink);background:rgb(74 140 255 / .35)}
 .half.h1{background:rgb(239 75 90 / .35)}
 .half header{display:flex;align-items:center;gap:8px}
-.half header .face{width:56px;height:56px}
-.half header .face svg{width:56px;height:56px}
+.half header .face{width:72px;height:72px}
+.half header .face svg{width:72px;height:72px}
 .half header .grow{flex:1}
 .half header b{color:#fff;text-shadow:0 2px 0 var(--ink),0 0 6px var(--ink)}
 .half .qbox{padding:6px 10px;min-height:0;flex:1 1 60px;max-height:190px;overflow:auto}
 .half .qtext{font-size:clamp(28px,8vw,48px)}.half .qtext.mid{font-size:clamp(20px,5.4vw,30px)}.half .qtext.long{font-size:clamp(17px,4.4vw,24px)}
-.half .choices{gap:8px}.half .choice{min-height:52px;font-size:clamp(20px,6vw,32px)}
+.half .choices{gap:8px}.half .wordy .choice,.half .choices.wordy .choice{font-size:clamp(18px,5vw,26px)}.half .choice{min-height:52px;font-size:clamp(20px,6vw,32px)}
 .half .how{font-size:14px}
 .quit{position:absolute;left:50%;top:50%;translate:-50% -50%;width:42px;height:42px;z-index:2}
 @media (orientation:landscape){.s-duel>.split{grid-template-rows:none;grid-template-columns:1fr 1fr}.quit{top:auto;bottom:0;translate:-50% 0}}
@@ -313,7 +302,22 @@ body:not([data-theme=twilight]) #bg[data-key=menu] svg{opacity:.28;mix-blend-mod
 
 /* calm: the player's "Less motion" switch and the device's own setting */
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
-.calm .actor.is-defeat{opacity:.2}
+.calm .is-defeat .mq-body,.calm .is-defeat .mq-shadow{opacity:0}
+.calm .mq-sprite *,.calm .mq-bg *{animation:none!important}
 .calm .float{animation:fadeOnly 1s forwards!important}
 @keyframes fadeOnly{to{opacity:0}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.actor.is-defeat{opacity:.2}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* menus: dim the scenery so the words stand out */
+#bg[data-key=menu]::after{content:"";position:absolute;inset:0;background:rgb(27 20 48 / .42)}
+@media(max-width:759px){.menu .tile:last-child:nth-child(even){grid-column:1/-1}}
+/* tall tablets: bigger fighters and buttons */
+@media (min-width:700px) and (min-height:900px) and (orientation:portrait){
+  #app.s-battle{justify-content:center}
+  #app>.arena{max-height:480px}
+  .s-battle .choice{min-height:108px;font-size:46px}
+  .s-battle .wordy .choice{font-size:36px}
+  .s-battle .qbox{min-height:130px}
+  .s-battle .key{min-height:66px}
+  .s-battle .power{min-height:76px}
+}
