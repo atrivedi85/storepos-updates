@@ -69,7 +69,7 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   const list = (await boss.call('GET', '/api/admin/users')).data.users, k = list.find(u => u.username === 'kim@example.com');
   assert.equal(k.pending, true); assert.equal(k.emailVerified, true); assert.deepEqual(k.apps, { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });
   assert.equal((await boss.call('POST', '/api/admin/approve', { username: 'kim@example.com', apps: { pdf: true, math: true } })).status, 200);
-  lg = await kim.login('kim@example.com'); assert.equal(lg.status, 200, JSON.stringify(lg.data)); assert.equal(lg.data.escrow, true);
+  lg = await kim.login('kim@example.com'); assert.equal(lg.status, 200, JSON.stringify(lg.data)); assert.equal(lg.data.escrow, false, 'the website keeps no copy of the books key (Dec 22 2026)');
   assert.ok(await V.unlockWithPassword(lg.data.vault, PW));
   const me = (await kim.call('GET', '/api/me')).data;
   assert.deepEqual(me.apps, { books: false, pos: false, pdf: true, draft: true, math: true, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });
@@ -89,18 +89,21 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   assert.equal(L.findUser('spam@example.com'), null);
   assert.equal((await boss.call('POST', '/api/admin/deny', { username: 'kim@example.com' })).status, 400, 'approved people are not "denied"');
 
-  // ----- forgot password: email link reopens the same books key -----
+  // ----- forgot password: e-mail link, then the books need the recovery code (Dec 22 2026: no key copy to hand back) -----
   assert.equal((await new B(h.url).call('POST', '/api/forgot', { email: 'nobody@example.com' })).status, 200);
   const t = token('kim@example.com', 'reset'), anon = new B(h.url);
   const chk = await anon.call('POST', '/api/reset/check', { token: t });
-  assert.equal(chk.status, 200); assert.equal(chk.data.username, 'kim@example.com'); assert.equal(chk.data.dek, await raw(nvKim.dek));
-  const dek = await crypto.subtle.importKey('raw', Buffer.from(chk.data.dek, 'base64'), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
-  const rs = await anon.call('POST', '/api/reset', { token: t, auth: await V.authFor('kim@example.com', PW2), vaultPw: await V.passwordWrap(dek, PW2) });
+  assert.equal(chk.status, 200); assert.equal(chk.data.username, 'kim@example.com'); assert.equal(chk.data.dek, null);
+  const rs = await anon.call('POST', '/api/reset', { token: t, auth: await V.authFor('kim@example.com', PW2) });
   assert.equal(rs.status, 200, JSON.stringify(rs.data));
   assert.equal((await anon.call('POST', '/api/reset', { token: t, auth: await V.authFor('kim@example.com', PW2) })).status, 410, 'a link works once');
   assert.equal((await kim.call('GET', '/api/me')).status, 401, 'old sessions are signed out');
   assert.equal((await kim.login('kim@example.com')).status, 401, 'old password no longer works');
-  lg = await kim.login('kim@example.com', PW2); assert.equal(lg.status, 200); assert.equal(lg.data.needRecovery, false);
+  lg = await kim.login('kim@example.com', PW2); assert.equal(lg.status, 200); assert.equal(lg.data.needRecovery, true);
+  const dek = await V.unlockWithRecovery(lg.data.vault, nvKim.recovery);
+  assert.equal(await raw(dek), await raw(nvKim.dek));
+  assert.equal((await kim.call('POST', '/api/password', { old: await V.authFor('kim@example.com', PW2), auth: await V.authFor('kim@example.com', PW2), vaultPw: await V.passwordWrap(dek, PW2) })).status, 200);
+  lg = await kim.login('kim@example.com', PW2); assert.equal(lg.data.needRecovery, false);
   assert.equal(await raw(await V.unlockWithPassword(lg.data.vault, PW2)), await raw(nvKim.dek), 'same books key, new password');
 
   // someone whose key copy isn't stored yet: reset works, books then ask for the recovery code
@@ -110,12 +113,10 @@ test('sign up → confirm email → owner approves with apps → apps enforced',
   const of = new B(h.url); lg = await of.login('oldfriend', PW2); assert.equal(lg.status, 200); assert.equal(lg.data.needRecovery, true);
   // signing in by email still works for old user names
   assert.equal((await new B(h.url).call('POST', '/api/login/resolve', { id: 'Friend@Example.com' })).data.username, 'oldfriend');
-  // the key copy is saved when an existing person opens the app
+  // no key copy is taken when an existing person opens the app (Dec 22 2026)
   const ob = new B(h.url); await ob.login('atrivedi85');
+  assert.equal((await ob.call('POST', '/api/me/escrow', { dek: await raw(await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt'])) })).status, 410);
   assert.equal((await ob.call('GET', '/api/me')).data.escrow, false);
-  assert.equal((await ob.call('POST', '/api/me/escrow', { dek: await raw(await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt'])) })).status, 200);
-  assert.equal((await ob.call('GET', '/api/me')).data.escrow, true);
-  assert.equal((await ob.call('POST', '/api/me/escrow', { dek: 'short' })).status, 400);
 });
 
 test('our own account pages: /signin and /signup serve the Trivedi account card on trivedipos.com (not /books/login), with the shared login code', async () => {

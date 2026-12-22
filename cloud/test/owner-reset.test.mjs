@@ -1,6 +1,7 @@
 // Run:  node --import ./cloud/test/hooks.mjs --test cloud/test/owner-reset.test.mjs
 // The owner resets someone's password (People and logins). A login with no books signs in with the temporary password and just chooses
-// a new one; a login with books gets its own books key back from the copy the website keeps and locks it with the new password (no recovery code, owner's decision Dec 15 2026).
+// a new one. A login with books that still has an OLD copy of its key on the website (made before Dec 22 2026, no recovery code saved yet)
+// gets that key back and locks it with the new password; without a copy the books need the recovery code (own-key.test.mjs).
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from './harness.mjs';
@@ -12,6 +13,11 @@ const J = { 'x-ld': '1', 'content-type': 'application/json' };
 async function post(path, body, cookie) { const r = await fetch(h.url + path, { method: 'POST', headers: { ...J, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) }); const sc = r.headers.getSetCookie().map(c => c.split(';')[0]).join('; '); let data = {}; try { data = await r.json(); } catch (e) { /* none */ } return { status: r.status, data, cookie: sc }; }
 const get = async (path, cookie) => { const r = await fetch(h.url + path, { headers: { 'x-ld': '1', cookie } }); return { status: r.status, data: await r.json().catch(() => ({})) }; };
 async function makeUser(username, name, extra) { const nv = await V.newVault(PW), u = { username, name, email: username.includes('@') ? username : '', created: new Date().toISOString(), vault: nv.vault, ...extra }; L.setPw(u, await V.authFor(username, PW)); L.setRec(u, await V.recAuthFor(username, nv.recovery)); L.saveUser(u); return nv; }
+async function oldCopy(username, dek) {   // the copy as the website made it before Dec 22 2026
+  const c = L.cfg(); c.escrowKey = c.escrowKey || Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'); L.setCfg(c);
+  const k = await crypto.subtle.importKey('raw', Buffer.from(c.escrowKey, 'hex'), 'AES-GCM', false, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12));
+  const u = L.findUser(username); u.escrow = { iv: Buffer.from(iv).toString('base64'), ct: Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, Buffer.from(dek, 'base64'))).toString('base64') }; L.saveUser(u);
+}
 const login = async (u, pw) => post('/api/login', { username: u, auth: await V.authFor(u, pw) });
 before(async () => { h = await start(); await fetch(h.url + '/api/setup-needed'); L = h.inst('ledger|main'); });
 after(() => h.close());
@@ -21,9 +27,9 @@ test('owner password reset: sign in with the temporary password, choose a new on
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books1', 'keeper@example.com', JSON.stringify({ members: {} }));
   L.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'books2', 'boss', JSON.stringify({ members: { 'sharer@example.com': { role: 'edit', key: 'x' } } }));
   await makeUser('sharer@example.com', 'Sharer', { apps: { books: true } });
-  // the book keeper has signed in before, so the website holds a copy of the books key (as every sign-in page saves it)
+  // the book keeper signed in before Dec 22 2026, so the website still holds the old copy of the books key
   const kv = await makeUser('keeper@example.com', 'Book Keeper', { apps: { books: true } }); const raw = Buffer.from(await crypto.subtle.exportKey('raw', kv.dek)).toString('base64');
-  { const k = await login('keeper@example.com', PW); assert.equal((await post('/api/me/escrow', { dek: raw }, k.cookie)).status, 200); assert.equal((await post('/api/vault/reopen', {}, k.cookie)).status, 400, 'the key copy is only handed out right after a reset'); }
+  { const k = await login('keeper@example.com', PW); assert.equal((await post('/api/me/escrow', { dek: raw }, k.cookie)).status, 410, 'no new copies'); await oldCopy('keeper@example.com', raw); assert.equal((await post('/api/vault/reopen', {}, k.cookie)).status, 400, 'the key copy is only handed out right after a reset'); }
   const boss = (await login('boss', PW)).cookie;
   for (const u of ['clerk@example.com', 'keeper@example.com', 'sharer@example.com']) assert.equal((await post('/api/admin/reset', { username: u, auth: await V.authFor(u, TEMP) }, boss)).status, 200);
 

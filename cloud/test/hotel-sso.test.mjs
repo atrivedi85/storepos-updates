@@ -40,7 +40,7 @@ test('Hotel Desk login joins the Trivedi account; Trivedi account opens Hotel De
   const nv = await V.newVault(PW), raw = Buffer.from(await crypto.subtle.exportKey('raw', nv.dek)).toString('base64');
   const j = await dana.call('POST', '/hotel/api/auth/join', { auth: await V.authFor('desk@example.com', PW), recAuth: await V.recAuthFor('desk@example.com', nv.recovery), vault: nv.vault, dek: raw });
   assert.equal(j.status, 200, JSON.stringify(j.data)); assert.equal(j.data.made, true);
-  const u = L.findUser('desk@example.com'); assert.equal(u.name, 'Dana Desk'); assert.ok(u.escrow); assert.ok(!u.pending);
+  const u = L.findUser('desk@example.com'); assert.equal(u.name, 'Dana Desk'); assert.ok(!u.escrow, 'no copy of the books key is kept, even when an old page sends one'); assert.ok(!u.pending);
   assert.equal((await dana.call('POST', '/hotel/api/auth/join', { auth: await V.authFor('desk@example.com', PW), recAuth: await V.recAuthFor('desk@example.com', nv.recovery), vault: nv.vault })).data.existed, true, 'only once');
   // same e-mail and password sign in to the Trivedi account, and that opens Hotel Desk
   const t = new B(h.url); const lg = await t.ldLogin('desk@example.com', PW); assert.equal(lg.status, 200);
