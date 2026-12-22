@@ -199,3 +199,10 @@ html .mobile-nav .tv-search { display: none !important; }
   .ph-quicks { grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr)); }
 }
 @media (max-width: 760px) { .mobile-nav button { font-size: min(.69rem, 3.4vw); } }
+
+/* QA Dec 21: tablets and other touch screens, the side menu rows are tall enough to tap */
+@media (pointer: coarse) { #nav button { min-height: 44px; } }
+/* QA Dec 21: upright tablet, the Balance column of invoices and bills was cut off */
+@media (min-width: 601px) and (max-width: 900px) { .biz-list th, .biz-list td { padding-left: 5px; padding-right: 5px; font-size: 12.5px; } .biz-list table .btn { padding-left: 6px; padding-right: 6px; } }
+/* QA Dec 21, inside the app with the keyboard open: give the form the room the bottom bar took */
+@media (max-width: 600px) { html.inapp body:has(input:not([type=checkbox]):not([type=radio]):not([type=file]):focus, textarea:focus) .mobile-nav { display: none; } }

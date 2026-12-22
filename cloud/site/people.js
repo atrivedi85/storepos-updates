@@ -107,7 +107,7 @@
       };
     });
   }
-  load();
+  api('GET', '/api/me').then(function (m) { if (m.admin) load(); }, function () { /* signed out: show nothing */ });   // only the owner may ask for this list
   function jump() { if (location.hash === '#people') setTimeout(function () { var el = document.getElementById('peopleCard'); if (el) { el.scrollIntoView(); window.scrollBy(0, -90); } }, 600); }
   jump(); window.addEventListener('hashchange', jump);
 })();

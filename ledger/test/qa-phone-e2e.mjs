@@ -78,6 +78,20 @@ const signin = async (page, next, user) => {
   await back(); ok(await view() === home, 'and ends at the first screen');
   await c.close();
 }
+{ // upright tablet (N5): every column of the invoice list is on the screen
+  const c = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }), page = await c.newPage();
+  await signin(page, '/books/', 'tester@example.com');
+  await page.waitForFunction(() => window.ledgerDeskApp);
+  await page.evaluate(() => window.ledgerDeskApp.go('salesInvoices'));
+  const cut = await page.evaluate(() => {
+    const body = document.querySelector('.biz-list tbody');
+    body.innerHTML = '<tr><td><button class="btn sm">INV-000123</button></td><td>12/21/2026</td><td>Sunrise Sample Market</td><td>Partly paid</td><td class="num">$12,345.67</td><td class="num">$12,345.67</td></tr>';
+    const w = document.querySelector('.biz-list'); return w.scrollWidth - w.clientWidth;
+  });
+  ok(cut <= 1, 'tablet: the invoice list is not cut off on the right (' + cut + 'px)');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await c.close();
+}
 await browser.close(); await h.close?.();
 console.log(passed + ' checks passed');
 process.exit(0);

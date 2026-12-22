@@ -1034,3 +1034,14 @@ html.mob .scn-chips { grid-template-columns: repeat(auto-fit, minmax(min(4.5rem,
 html.mob .scn-chips .chip { white-space: normal; }
 @media (max-width: 520px) { html.mob .msheet-grid { grid-template-columns: repeat(auto-fill, minmax(min(5rem, 45%), 1fr)); } }
 html.mob #mdocBar button { min-width: 0; font-size: min(.75rem, 3.4vw); }
+
+/* QA Dec 21: signature tabs are tall enough to tap */
+html.mob .tabs2 button { min-height: 44px; }
+/* QA Dec 21, inside the app: the All tools / More sheets end above the app's bottom bar */
+html.mob.inapp .msheet-bg { padding-bottom: var(--host-bottom-inset, 0px); }
+html.mob.inapp .msheet { padding-bottom: 16px; max-height: calc(86dvh - var(--host-bottom-inset, 0px)); }
+/* QA Dec 21: a selected signature's buttons were half hidden; "Saved" sat on the Unsaved changes question */
+html.mob #optionsbar { max-height: min(220px, 45dvh); }
+html.mob:has(#modal-root > *) #toasts { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 12px); }
+/* a phone turned sideways: no room for the drawing on the empty Documents screen */
+@media (max-height: 500px) { html.mob #mhome svg.mh-art { display: none; } }

@@ -256,6 +256,7 @@ export class Mobile {
       scroll.append(bar);
     }
     if (this.searching) scroll.append(this.searchRow());
+    scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Your documents');   // reachable with a keyboard
     scroll.append(this.filterRow(), this.listBox = el('div', 'mh-list' + (this.grid ? ' grid' : '')));
     r.append(scroll);
 

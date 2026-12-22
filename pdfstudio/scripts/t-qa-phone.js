@@ -57,6 +57,21 @@ async function newPage(browser, url, opts = {}) {
   await page.keyboard.press('Escape');
   check('Escape closes an open menu', (await page.locator('#menu-root .menu').count()) === 0);
 
+  // a phone turned sideways keeps the phone layout; a tablet and a narrow-but-tall computer window do not change
+  for (const [name, viewport, desktop, want] of [['phone sideways', { width: 844, height: 390 }, false, true], ['big phone sideways', { width: 932, height: 430 }, false, true], ['tablet sideways', { width: 1180, height: 820 }, false, false], ['short computer window', { width: 900, height: 450 }, true, false]]) {
+    const p = await newPage(browser, url, { viewport, desktop });
+    check(`${name}: ${want ? 'phone' : 'computer'} layout`, (await p.evaluate(() => document.documentElement.classList.contains('mob'))) === want);
+    if (name === 'phone sideways') {
+      await p.screenshot({ path: path.join(shots, 'land-home.png') });
+      const chooser = p.waitForEvent('filechooser');
+      await p.locator('.mh-actions button[data-id=open]').click();
+      await (await chooser).setFiles(SAMPLE); await p.waitForSelector('.page canvas'); await p.waitForTimeout(800);
+      check('phone sideways: a document opens in the phone layout', await p.evaluate(() => document.documentElement.classList.contains('mob') && !!document.querySelector('#mdocBar')?.offsetHeight));
+      await p.screenshot({ path: path.join(shots, 'land-doc.png') });
+    }
+    await p.context().close();
+  }
+
   await browser.close(); srv.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
