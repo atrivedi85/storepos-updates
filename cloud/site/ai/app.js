@@ -358,7 +358,7 @@ function shell() {
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.up) { const q = $('#q'); q.value = (m.ask && m.ask.prompt) || ''; q.dispatchEvent(new Event('input')); if (mode !== 'chat') { mode = 'chat'; drawModes(); } alert('Add your video again with the + button, then press Send.'); return; } if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) { const t = i.dataset.idea; if (/:\s$/.test(t) && phone()) { $('#q').value = t; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } else send(t); } });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); drawModelName(); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
@@ -408,7 +408,7 @@ function openModels() {
 }
 function drawModeChip() {   // the chosen tool shows as a small chip in the message box; its X goes back to chat
   const chip = $('#mchip'); if (!chip) return;
-  const ed = editsNow(), name = ed ? 'Editing the ' + (editable().mode === 'ad' ? 'ad' : 'video') : TOOLS[mode] ? TOOLS[mode][1] : mode === 'video' ? 'Video' : mode === 'image' ? 'Picture' : '';
+  const ed = editsNow(), name = ownVid() ? 'Your video' : ed ? 'Editing the ' + (editable().mode === 'ad' ? 'ad' : 'video') : TOOLS[mode] ? TOOLS[mode][1] : mode === 'video' ? 'Video' : mode === 'image' ? 'Picture' : '';
   chip.hidden = !name; if (name) { chip.innerHTML = '<span>' + name + '</span><i aria-hidden="true">✕</i>'; chip.setAttribute('aria-label', 'Stop: ' + name + ', back to chat'); }
   if ($('#modes')) $('#modes').classList.toggle('idle', mode === 'chat');
 }
@@ -441,7 +441,7 @@ function wireShell() {
   $('#mbtn').onclick = openModels;
   $('#mlist').addEventListener('click', e => { const b = e.target.closest('[data-model]'); if (!b) return; $('#model').value = b.dataset.model; $('#model').dispatchEvent(new Event('change')); $('#msheet').close(); });
   $('#tlist').addEventListener('click', toolClick);
-  $('#mchip').onclick = () => { const c = $('#modes [data-mode="chat"]'); if (c) c.click(); };
+  $('#mchip').onclick = () => { if (ownVid()) { setAttach(null); return; } const c = $('#modes [data-mode="chat"]'); if (c) c.click(); };
   $('#sProj').onchange = () => { $('#proj').value = $('#sProj').value; moveChat(); };
   if ($('#repsBtn')) $('#repsBtn').onclick = openReports;
   if ($('#uncSw')) $('#uncSw').onchange = () => { const b = $('#uncSw'); b.disabled = true; api('POST', 'safety', { uncensored: b.checked }).then(() => location.reload()).catch(err => { b.checked = !b.checked; b.disabled = false; alert(err.message); }); };
@@ -695,7 +695,7 @@ function mediaBub(m) {
     body = '<p class="err">' + esc(m.state === 'cancelled' ? 'Cancelled.' : (m.error || 'It stopped with a problem.')) + '</p>';
     if (m.ask && mediaOn()) act.push('<button type="button" class="btn line sm" data-again="' + id + '">Try again</button>');
   } else {
-    const t = m.state === 'uploading' ? 'Sending your file to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : /^Making part/.test(m.note || '') ? m.note + '…' : 'Making your ' + k + '…';
+    const t = m.state === 'uploading' ? 'Sending your file to the Mac… ' + (m.pct || 0) + '%' : m.state === 'waiting' ? (m.ahead ? 'Waiting for ' + m.ahead + ' job' + (m.ahead > 1 ? 's' : '') + ' ahead of it' : 'Starting…') : /^Making part/.test(m.note || '') ? m.note + '…' : (m.edit ? 'Changing your ' : 'Making your ') + k + '…';
     const el = m.started ? Date.now() - m.started : 0, eta = (m.eta || 0) * 1000;
     const pct = m.progress > 0 ? m.progress : eta ? Math.min(95, Math.round(el / eta * 100)) : 0;
     body = '<div class="prog"><span class="wait"><i></i><i></i><i></i></span><b>' + esc(t) + '</b>' + (m.state === 'working' && el ? '<span class="tm">' + mmss(el) + (eta ? ' · usually about ' + mmss(eta) : '') + '</span>' : '') + '</div>' + (m.state === 'working' ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<p class="hint">' + (m.mode === 'video' ? 'You can close this page. The video keeps being made on the Mac and shows up here when you come back.' : 'This takes about half a minute.') + '</p>';
@@ -757,6 +757,15 @@ async function send(text) {
   if (mediaOn() && mode === 'ad') return sendAd(text);
   if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
+  if (ownVid()) {
+    if (busy) return;
+    if (vidEditOn() && !vidQuestion(text)) { mode = 'video'; attach.edit = true; return sendMedia(text); }
+    if (!eyesOn()) { alert(vidEditOn() ? 'Say what to change, for example: cut the first 5 seconds.' : 'Changing videos is not turned on for your login. Ask the account owner.'); return; }
+    if (!vidEditOn() && !vidQuestion(text)) { alert(mediaOn() ? 'The Mac cannot change your own videos right now. Try again later.' : 'Changing videos is not turned on for your login. Ask the account owner.'); return; }
+    const f = attach.file; let fr; try { fr = await vidFrames(f); } catch (e) { alert(f.name + ' could not be opened here to look at it. You can still say what to change in it.'); return; }
+    setAttach(null); pics = fr; docs.push({ name: f.name, kind: 'Video', text: 'A video, ' + fr.len + ' long. The pictures with this message were taken from it at ' + fr.map(x => x.at).join(', ') + '. Its sound was not listened to; say so if the question is about the sound.', chars: 1 });
+    if (!text) text = 'What is in this video?';
+  }
   if (docs.some(d => !d.chars)) { alert('Still reading a file. Try again in a moment.'); return; }
   if (!text && docs.length) text = docs.length > 1 ? 'Read these files.' : 'Read this file.';
   if (!text && pics.length) text = pics.length > 1 ? 'What is in these pictures?' : 'What is in this picture?';
@@ -882,9 +891,10 @@ function drawModes() {
   const M = ST.media || {}, A = ST.ad || {}, vo = $('#adVoice').value;
   const miss = mode === 'image' && !M.image ? 'The picture maker is not ready on the Mac yet. ' + (M.why || '') : mode === 'video' && !M.video ? 'The video maker is not ready on the Mac yet. ' + (M.why || '') :
     mode === 'ad' && !A.ready ? 'The Ad Maker is not ready on the Mac yet. ' + (A.why || '') : mode === 'ad' && (vo === 'man' || vo === 'woman') && !A.voice ? 'The AI voice is not set up on the Mac yet. Choose "My recording" or "No voice" for now.' : mode === 'ad' && vo === 'upload' && !(attach && attach.audio) ? 'Add your recording with the paperclip.' : mode === 'code' && !ST.code.ready ? 'Code mode is not ready on the Mac yet. ' + (ST.code.why || '') : '';
-  $('#q').placeholder = mode === 'doc' ? 'Say what to make, for example: a cleaning checklist for my hotel' : mode === 'files' ? 'Tell the AI what to do with your files' : mode === 'build' ? 'Tell the AI what to build (a website, a small app…)' : mode === 'browser' ? 'Tell the AI what to do in the browser' : mode === 'computer' ? 'Tell the AI what to do on this PC' : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
+  $('#q').placeholder = mode === 'doc' ? 'Say what to make, for example: a cleaning checklist for my hotel' : mode === 'files' ? 'Tell the AI what to do with your files' : mode === 'build' ? 'Tell the AI what to build (a website, a small app…)' : mode === 'browser' ? 'Tell the AI what to do in the browser' : mode === 'computer' ? 'Tell the AI what to do on this PC' : ownVid() ? (vidEditOn() ? 'Say what to change in your video' : 'Ask about your video') : editsNow() ? 'Say what to change in the ' + (editable().mode === 'ad' ? 'ad' : 'video') + ' above' : mode === 'video' && attach && attach.edit ? 'Say what to change in the video' : mode === 'image' ? (attach ? 'Say what to change in the picture' : 'Describe the picture to make') : mode === 'video' ? (attach ? 'Say what the video should show' : 'Describe the video to make') : mode === 'ad' ? 'Paste your ad script here' : mode === 'code' ? 'Say what to change, in plain words' : 'Ask TrivediAI anything';
   $('#fine').textContent = mode === 'doc' ? 'The AI writes the file on our own Mac. You can attach a Word, Excel, PDF or text file for it to use. Check it before you use it.' : mode === 'files' ? 'The AI only touches the folders you choose. It asks before it moves, renames or deletes anything (deleted files go to the Recycle Bin).' : mode === 'build' ? 'The AI builds in a folder on this PC (Documents › TrivediAI Projects). It asks before it runs or deletes anything.' : mode === 'browser' ? 'The AI works in the browser on the right. It asks before it saves, sends or deletes anything. You type passwords yourself.' : mode === 'computer' ? 'The AI uses your mouse and keyboard. It asks before it saves, sends, deletes or installs anything. Press Ctrl+Shift+F12 to stop.' : editsNow() ? (editable().mode === 'ad' ? 'Your message changes the ad above (shorter, cut a part, words on screen, music, a voice).' : 'Your message changes the video above (shorter, words on screen, music, a voice, or what it shows).') + (phone() ? ' To ask something else, press the X in the box.' : ' To ask something else, tap Chat first.') : miss || (mode === 'video' ? (secs > 10 ? 'Longer than 10 seconds: made in parts of up to 10 s that carry on from each other, about ' + Math.round(secs / 10 * 4) + ' minutes. Chat waits until it is done.' : 'Videos take a few minutes. While one is being made, chat answers wait until it is done.') : mode === 'image' ? 'Pictures take about half a minute. Everything is made on our own Mac.' : mode === 'ad' ? 'You check the scenes before anything is made. Your logo, ending card and music come from the Brand kit.' : mode === 'code' ? 'The AI on the Mac makes the change in its own copy. Nothing goes live until you press Make it live.' : fineText());
   if (!miss && mode === 'chat' && pics.length) $('#fine').textContent = 'Your picture' + (pics.length > 1 ? 's are' : ' is') + ' read by the picture reader on the Mac (it can read handwriting, math problems and documents).';
+  if (!miss && ownVid()) $('#fine').textContent = vidEditOn() ? 'For example: cut the first 5 seconds, make it faster, add the words Grand Opening, add music. Or ask a question about it.' : 'The AI looks at 4 pictures from your video. It does not hear the sound.';
   $('#fine').classList.toggle('warn', !!miss);
   $('#fine').classList.toggle('plain', !miss && $('#fine').textContent === fineText());
   drawModeChip();
@@ -979,7 +989,7 @@ async function readDoc(f) {
 // Pictures for a chat question (Dec 17 2026: "take a picture of a math problem and ask: solve this"): made small here (at most
 // 1600 px, JPEG) so a phone photo goes up quickly; the chat keeps a small copy (360 px) to show, the question sends the bigger one.
 function shrunk(src, name) {
-  const w = src.width, h = src.height, cut = (max, q) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+  const w = src.width, h = src.height, cut = (max, q) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src.el || src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
   return { name, big: cut(1600, 0.85), thumb: cut(360, 0.7) };
 }
 async function addPic(f) {
@@ -998,13 +1008,35 @@ function attClick(e) {
   else if (k[0] === 'd') { docs.splice(Number(k.slice(1)), 1); drawAtt(); }
   else if (k[0] === 'p') { pics.splice(Number(k.slice(1)), 1); drawAtt(); }
 }
+/* Dec 22 2026 (owner: "I want to be able to upload my video and make edit on that"): a video added in Chat is changed by the next message
+   (cut, faster, words, music, voice, light, shape), or, when the message is a question about it, 4 pictures from it go to the picture reader. */
+const vidEditOn = () => !!(mediaOn() && ST.media && ST.media.videoEdit);
+const ownVid = () => !!(mode === 'chat' && attach && attach.video && attach.file);
+function addVid(f) {
+  if (!vidEditOn() && !eyesOn()) { alert(mediaOn() ? 'The Mac cannot open videos right now. Try again later.' : 'Videos are not turned on for your login. Ask the account owner.'); return; }
+  if (attach && attach.file && attach.video) alert('One video at a time. ' + f.name + ' takes the place of ' + attach.name + '.');
+  setAttach({ file: f, name: f.name, video: true, own: true });
+  if (attach && attach.own) { const q = $('#q'); if (/^make a video of\s*$/i.test(q.value)) q.value = ''; q.focus(); }
+}
+const VCHANGE = /\b(cut|trim|crop|remove|delete|take out|keep|add|put|insert|write|make|turn|change|edit|replace|speed|slow|fast|faster|slower|short(?:er|en)?|long(?:er)?|loud(?:er)?|quiet(?:er)?|mute|bright(?:er|en)?|dark(?:er|en)?|rotate|resize|music|voice|sound|caption|subtitles?|text|words|logo|fix|convert|merge)\b/i,
+  VASK = /^\s*(what|who|whose|where|when|why|which|how|is|are|was|were|does|do|did|describe|explain|summari[sz]e|tell me|read)\b/i;
+const vidQuestion = t => !t || (VASK.test(t) ? !/^\s*(can|could|will|would)\b/i.test(t) && !/\b(make|add|cut|remove|change|edit)\s+(it|this|the|that|a|my|some|words|text|music)\b/i.test(t) : /\?\s*$/.test(t) && !VCHANGE.test(t));
+async function vidFrames(f) {   // 4 pictures spread over the video, read in this browser
+  const v = document.createElement('video'), u = URL.createObjectURL(f), ev = (n, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('slow')), ms); v.addEventListener(n, () => { clearTimeout(t); ok(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); no(new Error('bad video')); }, { once: true }); });
+  try {
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; const w = ev('loadeddata', 20000); v.src = u; v.load(); await w;
+    const len = isFinite(v.duration) && v.duration > 0 ? v.duration : 1, out = [];
+    for (const k of [0.05, 0.35, 0.65, 0.95]) { const at = len * k, s = ev('seeked', 15000); v.currentTime = at; await s; const p = shrunk({ width: v.videoWidth, height: v.videoHeight, el: v }, f.name); p.at = mmss(at * 1000); out.push(p); }
+    out.len = mmss(len * 1000); return out;
+  } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); }
+}
 async function addFiles(files) {
   for (const f of files) {
     const pic = PIC.test(f.name) || /^image\//.test(f.type), vid = VID.test(f.name) || /^video\//.test(f.type), aud = AUDX.test(f.name) || /^audio\//.test(f.type);
     if (mode === 'doc' && (pic || vid || aud)) { alert(f.name + ': in Document mode attach a Word, Excel, PDF or text file (photos are not read here yet).'); continue; }
     if (mode === 'ad' && (aud || vid)) { $('#adVoice').value = 'upload'; setAttach({ file: f, name: f.name, audio: true }); continue; }
     if (pic && (mode === 'chat' || !mediaOn())) { await addPic(f); continue; }   // in Chat a picture is a question about it (Picture mode changes pictures)
-    if (vid && (mode === 'chat' || !mediaOn())) { alert(f.name + ': videos cannot be read in Chat. Add a photo' + (mediaOn() ? ', or use Video to change it.' : '.')); continue; }
+    if (vid && (mode === 'chat' || !mediaOn())) { addVid(f); continue; }   // Dec 22 2026 (owner): his own video, to change it or ask about it
     if (pic || vid) {
       if (mode === 'ad') { if (!pic) continue; if (more.length >= 8) { alert('Up to 8 pictures for an ad.'); break; } more.push({ file: f, name: f.name, local: URL.createObjectURL(f) }); continue; }
       if (!attach || attach.from) { setAttach({ file: f, name: f.name, video: vid }); continue; }
@@ -1045,11 +1077,11 @@ async function askOnce(prompt) {
 async function sendMedia(text, auto) {   // auto: the AI chose to make it from a Chat message {mode, shape, seconds, files} (the question and its photos are already in the chat)
   if (!text) { $('#q').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
-  const edit = !auto && !!(attach && attach.from && attach.video), kind = auto ? auto.mode : mode;
+  const up = !auto && !!(attach && attach.file && attach.video && attach.own && attach.edit), edit = up || (!auto && !!(attach && attach.from && attach.video)), kind = auto ? auto.mode : mode;
   const prev = !auto && !edit && !againing && !attach && !more.length && text.length < 400 && FOLLOW.test(text) && !NEWONE.test(text) ? lastAsk() : null; againing = false;
   const af = auto ? auto.files || [] : [], fo = f => ({ file: f, name: f.name || 'photo.jpg', video: false });
   const a = auto ? (af[0] ? fo(af[0]) : null) : attach, extra = kind === 'video' ? (auto ? af.slice(1, 8).map(fo) : more.slice()) : [], ask = auto ? { prompt: text, shape: auto.shape || 'auto', seconds: auto.seconds || 5 } : { prompt: text, shape, seconds: secs };
-  const md = { key: 'k' + Date.now().toString(36), mode: kind, edit: edit || undefined, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
+  const md = { key: 'k' + Date.now().toString(36), mode: kind, edit: edit || undefined, up: up || undefined, state: prev ? 'rewriting' : a && a.file ? 'uploading' : 'waiting', prompt: text, ask };
   if (!auto) cur.msgs.push({ role: 'user', content: text, ask: mode, src: a ? { name: a.name, video: !!a.video, local: a.local || a.thumb || '', from: a.from || '' } : null, pics: extra.length || undefined });
   cur.msgs.push({ role: 'assistant', content: '', media: md });
   if (!auto) { attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; picked = false; mode = 'chat'; drawAtt(); }
@@ -1066,7 +1098,7 @@ async function sendMedia(text, auto) {   // auto: the AI chose to make it from a
       prompt = prompt.slice(0, 6000); md.rewrote = prompt; md.prompt = prompt; md.ask = { ...ask, prompt }; if (prev.ask) { md.ask.shape = prev.ask.shape || shape; md.ask.seconds = prev.ask.seconds || secs; }
       md.state = 'waiting'; save(); drawThread(true);
     }
-    const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '', change: edit ? text : '' });
+    const r = await api('POST', 'media', { mode: md.mode, prompt, shape: md.ask.shape, seconds: md.ask.seconds, source: !!(a && a.file), from: a && a.from ? a.from : '', change: edit ? text : '', ...(up ? { editUp: true } : {}) });
     md.job = r.job.id; const um = cur.msgs[cur.msgs.length - 2]; if (um && um.src) um.src.job = a.from || md.job; save();
     if (a && a.file) {
       const files = [a].concat(extra), all = files.reduce((n, f) => n + f.file.size, 0); let done = 0;

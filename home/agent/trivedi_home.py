@@ -13,7 +13,7 @@ Run:  python3 trivedi_home.py            (uses config.json next to this file)
 import datetime
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.33.0'   # 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.34.0'   # 1.34.0 (Dec 22 2026): a person can add his OWN video in Chat and say what to change (cut, speed, words, music, voice, sound, light, shape; what is inside it only up to 10 s); before, only videos made here could be changed. 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -1920,6 +1920,10 @@ def op_media_new(a, body):
             j['seconds'] = src.get('seconds') or j.get('seconds')
             if src.get('shape') in SHAPES:
                 j['shape'] = src['shape']
+    elif a.get('editUp') and a.get('source') and mode == 'video':     # Dec 22 2026: his own video, uploaded next, is changed in place (not used as a start picture)
+        ask = re.sub(r'\s+', ' ', str(a.get('change') or prompt)).strip()[:1000]
+        j['edit'] = {'ask': ask, 'from': '', 'fromKind': 'upload', 'prompt': ''}
+        j['name'] = ('Changed: ' + ask)[:60]
     if not j['needSource'] or j['files'].get('source'):
         j.update(state='waiting', progress=0, note='Waiting for its turn')
         save_job(j)
@@ -2435,7 +2439,7 @@ def edit_plan(j, info, logf):
     if not model:
         raise RuntimeError('No chat model is on the Mac to read the change.')
     ask = EDIT_RULES.format(secs=info['secs'], shape=j.get('shape') or 'wide', nparts=info['nparts'], plen=info['secs'] / max(1, info['nparts']),
-                            kind=' (an ad with voice, captions, logo and an ending card)' if info['ad'] else '',
+                            kind=' (an ad with voice, captions, logo and an ending card)' if info['ad'] else ' (the person\'s OWN video, filmed by them: use quick edits whenever they can do it)' if info.get('up') else '',
                             prompt=(j['edit'].get('prompt') or '(not known)')[:3000], ask=j['edit']['ask'],
                             adnote='This is an ad: never answer "remake". For a change to what an ad shows, answer {"type": "ad", "did": ""}.' if info['ad'] else '')
     with ollama('/api/chat', {'model': model, 'messages': [{'role': 'user', 'content': ask}], 'stream': False, 'format': 'json', 'keep_alive': '5m',
@@ -2621,21 +2625,86 @@ def remake_parts(j, d, m, src_job, plan, info, out, logf):
     return None
 
 
+UP_REMAKE_MAX = 10   # seconds: the video model makes at most about 10 s at a time
+
+
+def own_video(j, d, src, logf):
+    """The person's own video (phone, WhatsApp, iPhone MOV) as a plain MP4: the right way up, H.264 + AAC, at most 1920 on the long side, even sizes.
+    Every edit starts from this copy, so music / sound edits (which copy the picture) play everywhere too."""
+    out = os.path.join(d, 'own.mp4')
+    if video_wh(src) == (0, 0):
+        return None
+    aud = has_audio(src)
+    try:
+        ffmpeg(['-i', src, '-map', '0:v:0'] + (['-map', '0:a:0'] if aud else []) +
+               ['-vf', "scale='trunc(iw*min(1,1920/max(iw,ih))/2)*2':'trunc(ih*min(1,1920/max(iw,ih))/2)*2',setsar=1"] + h264(logf) +
+               (['-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '192k'] if aud else ['-an']) + ['-movflags', '+faststart', out], logf, 3600)
+    except (RuntimeError, subprocess.TimeoutExpired) as x:
+        logf.write(('own video: ' + str(x)[:300] + '\n').encode())
+        return None
+    return out if os.path.isfile(out) and os.path.getsize(out) > 0 and (media_seconds(out, logf) or 0) > 0 else None
+
+
+def remake_own(j, d, m, src, plan, secs, out, logf):
+    """What is inside his own short video is changed: its first frame goes through the picture editor and the video is made again from it. His own sound is kept."""
+    w0, h0 = video_wh(src)
+    shape = 'wide' if w0 > h0 * 1.15 else 'tall' if h0 > w0 * 1.15 else 'square'
+    W, H = SHAPES[shape]['video']
+    change = re.sub(r'\s+', ' ', str(plan.get('change') or j['edit']['ask'])).strip()[:600]
+    prompt = re.sub(r'\s+', ' ', str(plan.get('prompt') or '')).strip()[:6000] or change
+    free_chat_memory(logf)
+    set_progress(j['id'], 10, 'Changing your video')
+    first = os.path.join(d, 'edit-first.png')
+    ffmpeg(['-i', src, '-frames:v', '1', '-update', '1', '-vf', 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d' % (W, H, W, H), first], logf)
+    start = keep_person(m, first, os.path.join(d, 'edit-first-changed.png'), W, H,
+                        'Keep this picture exactly as it is: the same scene, people, framing and light. Only do this: ' + change, logf)
+    if cancelled(j['id']):
+        return 'cancelled', ''
+    if not start:
+        return 'failed', 'The Mac could not change the picture inside your video just now. Try again, or say the change another way.'
+    seg = os.path.join(d, 'own-new.mp4')
+    cmd = [*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--model', m['videoModel'], '--prompt', prompt + SAME_PERSON,
+           '--width', str(W), '--height', str(H), '--output', seg, '--frames', str(video_frames(secs)), '--video-format', 'h264', '--image', start, '--crop']
+    if m.get('modelsDir'):
+        cmd += ['--models-dir', m['modelsDir']]
+    cmd += [str(x) for x in m.get('videoArgs') or []]
+    code = run_cli(cmd, logf)
+    if cancelled(j['id']):
+        return 'cancelled', ''
+    if code != 0 or not os.path.isfile(seg):
+        return 'failed', 'The changed video could not be made (code %s).' % code
+    if has_audio(src):
+        ffmpeg(['-i', seg, '-i', src, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], logf)
+    else:
+        ffmpeg(['-i', seg, '-map', '0:v:0', '-c:v', 'copy', '-an', '-movflags', '+faststart', out], logf)
+    with LOCK:
+        jj = read_job(j['id'])
+        jj['shape'] = shape
+        save_job(jj)
+    return None
+
+
 def run_video_edit(j, d, m, logf):
     src = file_path(j, 'source')
     if not src or not os.path.isfile(src):
         return 'failed', 'The earlier video is no longer on the Mac.'
     if not os.access(ad_cfg().get('ffmpeg') or '', os.X_OK):
         return 'failed', 'Changing a video needs the Ad Maker set-up on the Mac (ffmpeg).'
+    up = j['edit'].get('fromKind') == 'upload'
+    if up:
+        set_progress(j['id'], 1, 'Opening your video')
+        src = own_video(j, d, src, logf)
+        if not src:
+            return 'failed', 'This video could not be opened on the Mac. Try sending it as an MP4 or MOV.'
     try:
-        src_job = read_job(j['edit']['from'])
+        src_job = read_job(j['edit']['from']) if j['edit'].get('from') else {'id': '', 'kind': j['edit'].get('fromKind')}
     except Exception:
         src_job = {'id': '', 'kind': j['edit'].get('fromKind')}
     ad = src_job.get('kind') == 'ad' or j['edit'].get('fromKind') == 'ad'
     secs = media_seconds(src, logf) or float(j.get('seconds') or 5)
     sd = job_dir(src_job['id']) if src_job.get('id') else ''
     nparts = len([f for f in os.listdir(sd) if re.fullmatch(r'part\d+\.mp4', f)]) if sd and os.path.isdir(sd) and not ad and not src_job.get('edit') else 1
-    info = {'secs': secs, 'nparts': max(1, nparts), 'ad': ad}
+    info = {'secs': secs, 'nparts': max(1, nparts), 'ad': ad, 'up': up}
     set_progress(j['id'], 2, 'Reading your change')
     try:
         plan = edit_plan(j, info, logf)
@@ -2651,7 +2720,16 @@ def run_video_edit(j, d, m, logf):
     if kind == 'ad' or (kind == 'remake' and ad):
         return 'failed', ('That change is about what the ad shows, so the ad has to be made again: use the Ad Maker with your change. '
                           'Here I can make an ad shorter, cut a part, add words, music or a voice, change the sound, the light or the shape.')
-    if kind == 'remake':
+    if kind == 'remake' and up:
+        if secs > UP_REMAKE_MAX:
+            return 'failed', ('Your video is %d seconds long. Changing what is INSIDE a video (people, clothes, colors, the place) works on videos up to %d seconds. '
+                              'You can say "keep only the first %d seconds" first, then ask for that change. I can also cut it, make it faster or slower, add words, music or a voice, '
+                              'change the sound, make it brighter, or change its shape.' % (round(secs), UP_REMAKE_MAX, UP_REMAKE_MAX))
+        r = remake_own(j, d, m, src, plan, secs, out, logf)
+        if r:
+            return r
+        did = (did or 'Changed as you asked.').rstrip('.') + '. The Mac drew this video again, so small things can look a little different.'
+    elif kind == 'remake':
         r = remake_parts(j, d, m, src_job, plan, info, out, logf)
         if r:
             return r
@@ -5656,7 +5734,7 @@ def info():
     mok, mwhy, have = media_ready()
     adr = ad_ready()
     return {'version': VERSION, 'engineReady': ok, 'engine': what, 'busy': RUNNING['job'], 'freeGB': round(free / 1024 ** 3, 1), 'host': os.uname().nodename if hasattr(os, 'uname') else os.environ.get('COMPUTERNAME', ''),
-            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel'))}, 'ad': adr, 'code': code_ready(), 'doc': doc_ready()}
+            'media': {'ready': mok, 'why': mwhy, 'image': bool(have.get('imageModel')), 'video': bool(have.get('videoModel')), 'videoEdit': True}, 'ad': adr, 'code': code_ready(), 'doc': doc_ready()}
 
 
 # ---------- doing the work, one job at a time ----------

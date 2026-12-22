@@ -185,7 +185,7 @@ export async function aiUser(L, req, p, me, H) {
       const r = { ready: !!((mac && mac.ready) || (pc && pc.ready)), busy: ((mac && mac.busy) || 0) + ((pc && pc.busy) || 0), max: ((mac && mac.max) || 0) + ((pc && pc.max) || 0),
         models: [...((mac && mac.models) || []), ...((pc && pc.models) || []).filter(m => m && !names.has(m.name)).map(m => ({ ...m, where: 'pc' }))] };
       const mi = mediaInfo(L);
-      const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
+      const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, videoEdit: !!(studioOnline(L) && ((studioInfo(L) || {}).media || {}).videoEdit), why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
       const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const di = (studioInfo(L) || {}).doc || null;   // Document mode (Dec 19 2026): everyone with TrivediAI chat; made on the Mac
@@ -587,6 +587,8 @@ export async function aiUser(L, req, p, me, H) {
         if (!mode) return H.json(400, { error: 'Choose picture or video.' });
         if (!prompt) return H.json(400, { error: 'Say what to make.' });
         const no = checkPrompt(prompt, b.change); if (no) return refused(L, me, H, no, mode);
+        const editUp = mode === 'video' && !!b.editUp && !!b.source && !b.from;   // Dec 22 2026: the person's OWN video, uploaded next, is changed in place
+        if (editUp && !(studioOnline(L) && ((studioInfo(L) || {}).media || {}).videoEdit)) return H.json(503, { error: 'The Mac cannot change your own videos right now. Try again later.' });
         if (prompt.length > 6000) return H.json(400, { error: 'That is too long. Keep it under 6,000 letters.' });   // was 2,000 (owner, Dec 16 2026: a 6-scene video script did not fit)
         // Which computer makes it (Dec 18 2026): a new picture (no photo of his) on the PC when it is connected and has a picture model;
         // pictures from his photo (the "same person" model), videos and "Change this" of a Mac result on the Mac. If the right one is off, the other.
@@ -595,8 +597,8 @@ export async function aiUser(L, req, p, me, H) {
         // PC_PICTURES = "off" in wrangler.toml [vars] (Dec 18 2026 7:55 pm: the PC's first pictures got stuck, 32 GB of memory is too tight for
         // the picture model as it loads now): new pictures go to the Mac; the PC still answers chat. Remove the var when PC pictures are fast.
         const pcPics = !(L.env && L.env.PC_PICTURES === 'off');
-        const w = from ? W(from) : pcPics && mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
-        const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from), change: from ? String(b.change || '').slice(0, 1000) : '' })).data);
+        const w = from ? W(from) : editUp ? 'mac' : pcPics && mode === 'image' && !b.source && can('pc', 'image') ? 'pc' : can('mac', mode) || !can('pc', mode) ? 'mac' : 'pc';
+        const r = tagJob(w, (await rpcOn(L, w, 'media_new', { ...WHO, mode, prompt, shape: ['wide', 'square', 'tall'].includes(b.shape) ? b.shape : 'auto', seconds: Math.max(1, Math.min(60, Number(b.seconds) || 5)), source: !!b.source, from: bare(from), change: from || editUp ? String(b.change || '').slice(0, 1000) : '', ...(editUp ? { editUp: true } : {}) })).data);
         L.log(me.username, 'TrivediAI: asked the ' + (w === 'pc' ? 'PC' : 'Mac') + ' for a ' + (mode === 'video' ? 'video' : 'picture'));
         return H.json(200, r);
       }

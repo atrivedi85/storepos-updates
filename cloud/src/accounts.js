@@ -156,7 +156,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (!u.emailVerified) {
       u.emailVerified = true; L.saveUser(u); L.log('sign-up email confirmed:', u.username);
       for (const o of L.users().filter(x => x.admin && x.email && !x.disabled))
-        await mail(L, H, o.email, 'New sign-up waiting: ' + u.name, u.name + ' (' + u.email + ') signed up for a Trivedi POS account and confirmed their email.\n\nApprove or deny it in Ledger Desk > Logins:\n' + SITE + '/books/\n');
+        await mail(L, H, o.email, 'New sign-up waiting: ' + u.name, u.name + ' (' + u.email + ') signed up for a Trivedi POS account and confirmed their email.\n\nApprove or deny it in My account > People and logins:\n' + SITE + '/account#people\n');
     }
     return j(200, { ok: true, pending: !!u.pending, name: u.name });
   }

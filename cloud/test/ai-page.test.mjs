@@ -560,3 +560,34 @@ test('pictures switched off for this login: no picture or video ideas or buttons
     assert.deepEqual(p.errors, [], p.errors.join(' | '));
   } finally { p.close(); }
 });
+
+// Dec 22 2026 (owner: "videos cannot be read in Chat ... I want to be able to upload my video and make edit on that")
+const vidFile = (w, name = 'VID-20261212-WA0019.mp4') => new w.File([new Uint8Array(2048)], name, { type: 'video/mp4' });
+const addVideo = async (p, name) => { const w = p.w; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; const alerts = []; w.alert = m => alerts.push(m); const inp = w.document.querySelector('#file'); Object.defineProperty(inp, 'files', { configurable: true, value: [vidFile(w, name)] }); inp.dispatchEvent(new w.Event('change')); await sleep(60); return alerts; };
+test('his own video in Chat: it is attached (no "cannot be read" message), and the next message changes that video on the Mac', async () => {
+  const p = await openPage([{ text: '', next: 0, done: true }], { status: { media: { ready: true, image: true, video: true, videoEdit: true } } });
+  try {
+    const alerts = await addVideo(p); assert.deepEqual(alerts, []); const d = p.w.document;
+    assert.match(d.querySelector('#att').textContent, /VID-20261212-WA0019\.mp4/); assert.equal(d.querySelector('#q').placeholder, 'Say what to change in your video'); assert.match(d.querySelector('#fine').textContent, /cut the first 5 seconds/);
+    p.w.fetch = (orig => (url, o = {}) => { if (String(url).startsWith('/api/tai/media/upload')) { p.calls.push({ method: 'POST', url: String(url), body: null }); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); } return orig(url, o); })(p.w.fetch);
+    await p.ask('cut the first 5 seconds and add the words Grand Opening');
+    assert.ok(await until(() => p.calls.some(c => c.url.startsWith('/api/tai/media/start'))), 'the video is sent and started');
+    const m = p.calls.find(c => c.url === '/api/tai/media' && c.method === 'POST').body;
+    assert.equal(m.mode, 'video'); assert.equal(m.editUp, true); assert.equal(m.source, true); assert.equal(m.change, 'cut the first 5 seconds and add the words Grand Opening'); assert.equal(m.from, '');
+    assert.ok(p.calls.some(c => /media\/upload\?job=j1&offset=0&total=2048&name=VID-20261212-WA0019\.mp4/.test(c.url)));
+    assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/ask')), 'no chat answer is asked for'); assert.equal(d.querySelector('#att').hidden, true);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+test('his own video: a Mac program that cannot change videos yet, or a login without pictures, gets a plain reason and nothing is sent', async () => {
+  let p = await openPage([{ text: '', next: 0, done: true }], {});
+  try { const a = await addVideo(p); assert.equal(a.length, 1); assert.match(a[0], /cannot open videos right now/); assert.equal(p.w.document.querySelector('#att').hidden, true); } finally { p.close(); }
+  p = await openPage([{ text: '', next: 0, done: true }], { noMedia: true });
+  try { const a = await addVideo(p); assert.match(a[0], /not turned on for your login/); assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/media'))); assert.deepEqual(p.errors, []); } finally { p.close(); }
+});
+test('his own video: a question is told apart from a change', () => {
+  const src = /const VCHANGE = [\s\S]*?\nconst vidQuestion = [^\n]*\n/.exec(appJs); assert.ok(src, 'the rule is in app.js');
+  const q = new Function(src[0] + 'return vidQuestion;')();
+  for (const t of ['', 'What is in this video?', 'who is that', 'How long is it?', 'describe it', 'is there a dog in it?']) assert.equal(q(t), true, t);
+  for (const t of ['cut the first 5 seconds', 'make it shorter', 'add music', 'can you make it faster?', 'put the words Sale at the top', 'How about you add music?', 'remove the sound', 'I want it tall for Instagram']) assert.equal(q(t), false, t);
+});

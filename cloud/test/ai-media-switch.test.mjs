@@ -135,3 +135,25 @@ test('the owner\'s People list has the box in plain words; ticking it also ticks
   box('p', 'aimedia').click(); assert.equal(box('p', 'ai').checked, true); box('p', 'ai').click(); assert.equal(box('p', 'aimedia').checked, false);
   box('a', 'aimedia').click(); await wait(); assert.deepEqual(posts.at(-1), { username: 'a', apps: { aimedia: true, ai: true } });
 });
+
+test('his own video, added in Chat: asked for on the Mac as a change of THAT video, only when the Mac can, never for a login with the switch off', async () => {
+  sent = []; const args = []; const real = S.queue.push.bind(S.queue); S.queue.push = it => { if (it.op === 'media_new') args.push(it.args); return real(it); };
+  try {
+    let r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cut the first 5 seconds', change: 'cut the first 5 seconds', source: true, editUp: true });
+    assert.equal(r.status, 503); assert.match(r.data.error, /cannot change your own videos right now/); assert.equal(args.length, 0, 'an older Mac program is never asked');
+    S.info = { ...S.info, media: { ...S.info.media, videoEdit: true } };
+    assert.equal((await on.call('GET', '/api/tai/status')).data.media.videoEdit, true);
+    r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cut the first 5 seconds', change: 'cut the first 5 seconds', source: true, editUp: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(args.length, 1); assert.equal(args[0].editUp, true); assert.equal(args[0].change, 'cut the first 5 seconds'); assert.equal(args[0].source, true); assert.equal(args[0].from, '');
+    r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'a dog', source: true }); assert.equal(r.status, 200); assert.ok(!('editUp' in args[1]), 'a start photo is not a change'); assert.equal(args[1].change, '');
+    r = await on.call('POST', '/api/tai/media', { mode: 'image', prompt: 'a dog', source: true, editUp: true }); assert.ok(!('editUp' in args[2]), 'pictures never');
+    await makeUser('novideo', { apps: { ai: true, aimedia: false } }); const nv = new Br('10.0.0.44'); await nv.login('novideo');   // 'chatonly' got the switch from the one-time move above
+    r = await nv.call('POST', '/api/tai/media', { mode: 'video', prompt: 'cut it', source: true, editUp: true }); assert.equal(r.status, 403); assert.equal(r.data.error, MEDIA_OFF); assert.equal(args.length, 3);
+    r = await on.call('POST', '/api/tai/media', { mode: 'video', prompt: 'make it a sex scene', change: 'make it a sex scene', source: true, editUp: true }); assert.notEqual(r.status, 200); assert.equal(args.length, 3, 'the word check still applies');
+  } finally { S.queue.push = real; }
+});
+
+test('the e-mail about a new sign-up opens People and logins, where it is approved', () => {
+  const src = fs.readFileSync(new URL('../src/accounts.js', import.meta.url), 'utf8');
+  assert.match(src, /New sign-up waiting[^\n]*SITE \+ '\/account#people\\n'/); assert.ok(!/Approve or deny it in Ledger Desk/.test(src));
+});
