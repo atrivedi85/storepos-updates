@@ -15,8 +15,15 @@ not a demo server.
 ## Steps
 1. **Demo computer.** A spare Windows PC, or a separate Windows user on a PC that is not the store register (that user
    must stay signed in, sleep off). Install Store POS 1.28.4 or newer. Do not restore a real backup.
-2. **Made-up data.** Name the store "Sample Corner Shop". Add about 20 everyday items (drinks, snacks, household), a few
-   at or below their low-stock level. Ring up a few cash sales and one refund. Cash only, so no card terminal is needed.
+2. **Made-up data (one step).** Copy the two files in `source/demo/` (`Make demo store.cmd` and `make-demo-store.js`) into
+   one folder on the demo computer and double-click **Make demo store.cmd**. It makes "Sample Corner Shop" (20 everyday
+   items, 4 of them low on stock, 12 cash sales over the last 3 days and today, 1 refund, cashier "Casey Demo"), puts a
+   **Store POS DEMO** icon on the desktop and opens it. The window shows the two random PINs (also kept in
+   `DEMO-STORE.txt` in `%APPDATA%\Store POS Demo`). If that Windows user already has a store, it stops and changes nothing.
+   - Always open the demo with the **Store POS DEMO** icon (the normal "Store POS" icon opens a different, empty store).
+   - The demo does not start by itself after a restart: click the icon again.
+   - The sales are dated from the day it is made. If the review is days later, ring up a cash sale or two so "Today" is not empty.
+   - It starts as a 14-day free trial; after that the register stops selling until a license is added.
 3. **Reviewer account** (the owner does this; it needs a mailbox he controls, for example a "+playreview" address):
    on https://trivedipos.com/signin choose **Create an account**, open the confirm link in the e-mail, then in Ledger Desk
    > Logins **approve** it with **Store POS** ticked. Also tick TrivediAI only if Ask Store POS does not answer without it
@@ -24,7 +31,7 @@ not a demo server.
    the recovery code private.
 4. **No two-step code.** The reviewer cannot get e-mail codes. Do not turn on two-step for this login, and check that
    "require two-step for everyone" is off in Ledger Desk (if it is on, this login cannot work without a change the owner decides).
-5. **Link the store:** on the demo computer, Settings > Tablets > "Trivedi account" > sign in as the reviewer >
+5. **Link the store:** in the demo (sign in with the Demo Owner PIN), Settings > Tablets > "Trivedi account" > sign in as the reviewer >
    **Link to my Trivedi account**. Leave "Send daily sales totals to my account" on.
 6. **Check as the reviewer** on a phone that never used it: sign in, unlock with the password, open the store; try Today,
    Sales, Items, a price change, Ask Store POS (the AI computer must be on), Reports, More > Delete my account.
