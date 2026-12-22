@@ -203,10 +203,12 @@
       if (doc.kind === 'invoice') buttons += action('businessIncome', 'Record payment', doc.id, true);
     }
     if (canEdit() && doc.state !== 'void' && !doc.invoiceId && !linked.length) buttons += action('businessVoid', 'Void', doc.id);
+    if (doc.att && doc.att.length && window.ledgerPhotos) buttons += action('businessPhoto', '📎 See the photo', doc.id);
     return heading(doc.number, status(doc), buttons) + `<section class="panel business-document" data-print-doc>
       <div class="report-heading"><div><h2>${esc(L.S.company)}</h2><p class="sub">${esc(doc.number)} · ${status(doc)}</p></div><div>${usDate(doc.date)}${doc.due ? ' · Due ' + usDate(doc.due) : ''}</div></div>
       <p><strong>${esc(doc.contact.name)}</strong>${doc.contact.address ? `<br><span class="business-address">${esc(doc.contact.address)}</span>` : ''}${doc.contact.email ? '<br>' + esc(doc.contact.email) : ''}</p>
       ${doc.reference ? '<p>Supplier reference: ' + esc(doc.reference) + '</p>' : ''}
+      ${doc.categoryId && L.acc(doc.categoryId) ? '<p>Category: ' + esc(L.acc(doc.categoryId).name) + '</p>' : ''}
       <div class="table-wrap"><table><thead><tr><th>Description</th><th class="num">Quantity</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
       <tbody>${doc.lines.map(line => `<tr><td>${esc(line.name)}</td><td class="num">${line.quantity / 1000}</td><td class="num">${currency(line.rate)}</td><td class="num">${currency(line.total)}</td></tr>`).join('')}</tbody>
       <tfoot>${doc.discount ? `<tr><th colspan="3">Subtotal</th><td class="num">${currency(sum(doc.lines))}</td></tr><tr><th colspan="3">Discount</th><td class="num">${currency(doc.discount)}</td></tr>` : ''}
@@ -223,8 +225,9 @@
       const doc = get('documents', selected[kind]);
       if (doc) return documentPage(doc);
       const rows = books().documents.filter(row => row.kind === kind).sort((a, b) => b.nr - a.nr);
-      return heading(type.title, L.S.company, canEdit() ? action('businessNewDoc', 'New ' + type.single, kind, true) : '') +
-        `<section class="panel table-wrap"><table><thead><tr><th>Number</th><th>Date</th><th>Contact</th><th>Status</th><th class="num">Total</th>
+      const scan = kind === 'bill' && canEdit() && views.scan ? '<button type="button" class="btn scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button>' : '';
+      return heading(type.title, L.S.company, scan + (canEdit() ? action('businessNewDoc', 'New ' + type.single, kind, true) : '')) +
+        `<section class="panel table-wrap biz-list"><table><thead><tr><th>Number</th><th>Date</th><th>Contact</th><th>Status</th><th class="num">Total</th>
         ${kind !== 'quote' ? '<th class="num">Balance due</th>' : ''}</tr></thead><tbody>${rows.map(row => `<tr><td>${action('businessOpenDoc', row.number, row.id)}</td>
         <td>${usDate(row.date)}</td><td>${esc(row.contact.name)}</td><td><span class="chip">${status(row)}</span></td><td class="num">${currency(total(row))}</td>
         ${kind !== 'quote' ? '<td class="num">' + (row.state === 'void' ? '—' : currency(Math.max(0, remaining(row)))) + '</td>' : ''}</tr>`).join('') ||
@@ -240,6 +243,20 @@
       return `<tr><td>${usDate(txn.date)}</td><td>${esc(txn.payee)}</td><td>${action('businessOpenDoc', doc.number, doc.id)}</td>
         <td class="num">${currency(paymentCents(txn))}</td><td>${validPayment(doc, txn) ? 'Linked' : 'Excluded'}</td></tr>`;
     }).join('') || noRows(5, 'Payments appear here after you record or link them to an invoice or bill.')}</tbody></table></section>`;
+  };
+
+  // What is still open, for the phone home screen (phone.js)
+  L.openDocuments = () => {
+    const out = { invoice: { count: 0, cents: 0, overdue: 0 }, bill: { count: 0, cents: 0, overdue: 0 } };
+    for (const doc of books().documents) {
+      if (doc.state !== 'issued' || doc.kind === 'quote') continue;
+      const due = remaining(doc);
+      if (due <= 0) continue;
+      const sumUp = out[doc.kind];
+      sumUp.count++; sumUp.cents += due;
+      if (doc.due && doc.due < today()) sumUp.overdue++;
+    }
+    return out;
   };
 
   L.businessSummary = (from, to) => {
@@ -287,6 +304,12 @@
     window.print();
   };
 
+  acts.businessPhoto = b => { const doc = get('documents', b.dataset.record); if (doc?.att && window.ledgerPhotos) window.ledgerPhotos.view(doc.att); };
+
+  // A scanned bill knows its category, so a payment from the bank that has none yet can be linked and takes the bill's
+  const takesCategory = (doc, t) => doc.kind === 'bill' && !!L.acc(doc.categoryId) && L.isUncat(t) && t.amount < 0 && !t.ignored && !t.transferWith && !t.matchOf &&
+    !t.businessDocument && t.date <= today() && paymentCents(t) <= remaining(doc);
+
   function linkError(doc, txn, allowNew) {
     if (!doc || doc.state !== 'issued' || !txn || !validPayment(doc, txn) || txn.businessDocument) return 'That payment is no longer available.';
     if (paymentCents(txn) > remaining(doc)) return 'The payment is above the balance due.';
@@ -306,14 +329,15 @@
   acts.businessLink = b => {
     const doc = get('documents', b.dataset.record);
     if (!canEdit() || !doc || doc.kind === 'quote' || doc.state !== 'issued') return;
-    const candidates = L.S.txns.filter(t => !linkError(doc, t)).sort((a, b) => b.date.localeCompare(a.date));
+    const candidates = L.S.txns.filter(t => !linkError(doc, t) || takesCategory(doc, t)).sort((a, b) => b.date.localeCompare(a.date));
     if (!candidates.length) return toast(doc.kind === 'bill' ? 'No matching expense is available. Record or categorize the payment in Transactions first.' : 'No matching income is available. Use Record payment to record it.');
     editForm('Link recorded payment', `<label class="field">Transaction<select name="txn" required>${options(candidates, '', t =>
       usDate(t.date) + ' · ' + t.payee + ' · ' + currency(paymentCents(t)))}</select></label>`, 'Link payment', (form, values) => {
       const txn = L.S.txns.find(t => t.id === values.get('txn'));
-      const message = linkError(get('documents', doc.id), txn);
+      const now = get('documents', doc.id), sort = !!now && !!txn && takesCategory(now, txn);
+      const message = sort ? '' : linkError(now, txn);
       if (message) return error(form, message);
-      change(() => { txn.businessDocument = doc.id; }, 'Payment linked');
+      change(() => { if (sort) { txn.categoryId = now.categoryId; delete txn.why; } txn.businessDocument = doc.id; }, 'Payment linked');
     });
   };
   acts.businessUnlink = b => {
