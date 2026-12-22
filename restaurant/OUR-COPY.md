@@ -1,0 +1,25 @@
+# Restaurant Desk (working name): our own restaurant POS
+
+This folder is our own copy of the open-source project **FloCafe**
+(https://github.com/FreeOpenSourcePOS/FloCafe), taken on Dec 22 2026 at FloCafe commit `fe36181`
+(version 3.19.5). FloCafe is under the MIT License. The file `LICENSE` in this folder is FloCafe's
+license and copyright notice ("Copyright (c) 2025-2026 FloCafe Contributors"). **Keep that file.**
+It is the one condition for using their code. Everything we add is ours.
+
+Status: NOT live, NOT on main, nothing installed anywhere. Branch `restaurant-pos`.
+
+What a restaurant gets: one Windows PC at the counter runs the program (register, database,
+printers; works without internet). Android tablets on the restaurant's Wi-Fi are the servers'
+order pads (port 3003) and the kitchen screen (port 3002).
+
+Changes from FloCafe so far:
+- Fonts are packed inside the app (`geist` package) instead of being fetched from Google when
+  the screens are built (`frontend/src/app/layout.tsx`, `frontend/src/app/server-standalone/layout.tsx`).
+- FloCafe's `.github` folder (their build robots) is kept, switched off, in `upstream-github/`.
+
+How to run it for a look (any PC with Node 22):
+`npm ci`, `npm run build`, `npm run build:frontend`, then `node scripts/docs/demo-server.cjs`
+and open http://localhost:3101 (sample café, logins are printed on screen).
+
+FloCafe's own rules for working in this code are in `AGENTS.md` here. Read them before changing anything.
+The look we are aiming for is in `DESIGN-GUIDE.md`.
