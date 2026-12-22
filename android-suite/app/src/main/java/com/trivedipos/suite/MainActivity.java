@@ -1524,6 +1524,8 @@ public class MainActivity extends Activity {
 
     void demoMenu() { ui.postDelayed(this::menu, 600); }
 
+    void demoApps() { ui.postDelayed(this::apps, 3000); }
+
     void demoSaved() { files.save("made-up".getBytes(StandardCharsets.UTF_8), "text/csv", "March sales.csv", null); }
 
     /** As if another app had shared a file: the same hand-over to the page. */

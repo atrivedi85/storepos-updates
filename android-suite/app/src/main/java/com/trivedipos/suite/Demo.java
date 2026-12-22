@@ -14,12 +14,19 @@ import java.util.stream.Collectors;
 final class Demo {
     private Demo() { }
 
+    /** "next..." screens: still copies of the redesigned web pages (not live yet), with made-up data. */
+    private static boolean next;
+
     static void start(MainActivity a, String screen) {
         String s = screen == null ? "home" : screen;
         boolean grey = s.equals("grey");
         a.demoSetUp("Sam Sample", SuiteLogic.enabled(true, !grey, true, false));
+        next = s.startsWith("next");
         a.demoLast(s.equals("homeai") ? SuiteLogic.Tool.AI : SuiteLogic.Tool.LEDGER);
         switch (s) {
+            case "next-ledger": case "next-apps": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, "next-ledger")); if (s.equals("next-apps")) a.demoApps(); break;
+            case "next-ai": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); break;
+            case "next-pdf": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); break;
             case "ledger": case "selftest": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, s)); break;
             case "pdf": case "pdftest": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); break;
             case "ai": case "aitest": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); break;
@@ -39,7 +46,7 @@ final class Demo {
 
     /** An app opened for the first time in a test run shows its made-up page, never the real one. */
     static void load(MainActivity a, SuiteLogic.Tool t) {
-        a.demoWeb(t, read(a, t == SuiteLogic.Tool.LEDGER ? "ledger" : t == SuiteLogic.Tool.PDF ? "pdf" : "ai"));
+        a.demoWeb(t, read(a, (next ? "next-" : "") + (t == SuiteLogic.Tool.LEDGER ? "ledger" : t == SuiteLogic.Tool.PDF ? "pdf" : "ai")));
     }
 
     private static String file(MainActivity a, String path) {

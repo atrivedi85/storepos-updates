@@ -17,6 +17,8 @@ adb logcat -d | grep -q "FATAL EXCEPTION" && { cat out/first-start.txt; adb logc
 # large phone (411 x 914 dp)
 for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; done
 start saved 6; shot saved
+# the redesigned web pages (not live yet) inside the app, and the Apps list
+for s in next-ledger next-ai next-pdf next-apps; do start $s 9; shot $s; done
 start switch 9; shot switched
 start quickask 9; shot quick-ask; adb shell input keyevent 4; sleep 1
 start quickscan 9; shot quick-scan
@@ -37,8 +39,10 @@ adb shell svc wifi enable; adb shell svc data enable; sleep 4
 adb shell wm size 1080x2400; adb shell wm density 480; sleep 4
 for s in home grey ledger pdf ai; do start $s 8; shot small-$s; done
 start signin 14; shot small-signin
+for s in next-ledger next-ai next-pdf next-apps; do start $s 9; shot small-$s; done
 adb shell settings put system font_scale 1.3; sleep 3
 for s in home grey ledger pdf ai; do start $s 8; shot bigtext-$s; done
+start next-apps 9; shot bigtext-next-apps
 adb shell settings put system font_scale 1.0
 # tablet (800 x 1280 dp)
 adb shell wm size 1600x2560; adb shell wm density 320; sleep 5
