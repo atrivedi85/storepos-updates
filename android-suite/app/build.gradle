@@ -36,6 +36,17 @@ android {
     lint { checkReleaseBuilds false; abortOnError false }
 }
 
+// Test builds only: the screenshot pages use the website's real stylesheets, so the pictures show what the pages look like in the app.
+def demoCss = layout.buildDirectory.dir('generated/demoCss').get().asFile
+def copyDemoCss = tasks.register('copyDemoCss', Copy) {
+    into new File(demoCss, 'demo')
+    from('../../ledger/app/style.css') { rename { 'ledger.css' } }
+    from('../../cloud/site/ai/style.css') { rename { 'ai.css' } }
+    from('../../pdfstudio/src/renderer/styles.css') { rename { 'pdf.css' } }
+}
+android.sourceSets.debug.assets.srcDir demoCss
+preBuild.dependsOn copyDemoCss
+
 dependencies {
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     // safe page-to-app messages (tells us which frame and website a message came from)

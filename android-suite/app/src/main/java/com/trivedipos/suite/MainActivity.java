@@ -26,6 +26,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -94,6 +95,7 @@ public class MainActivity extends Activity {
         View error, placeholder, progress;
         boolean started, clearHistory, failed;
         volatile boolean canPull;
+        int chrome;                           // the colour at the top of its page (0 = not told yet)
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -114,11 +116,12 @@ public class MainActivity extends Activity {
     private long lastCheck;
     private String homeNote = "";
 
-    private LinearLayout topBar, bottomBar;
+    private LinearLayout root, pageBar, bottomBar, tabs;
+    private View topStrip, signinFoot;
     private FrameLayout content, popupBox;
-    private ImageButton homeButton;
-    private ImageView barIcon;
+    private ImageButton backButton;
     private TextView barTitle;
+    private Object backCallback;              // Android 13+: registered only while the app has something to go back to
     private View homeView, loadingView;
     private Home home;
     private Ui look;
@@ -150,8 +153,9 @@ public class MainActivity extends Activity {
         Jobs.resume(this);   // a phone restart forgets the 15-minute check: start it again if something was being made
         demo = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("demo", false);
         try (InputStream in = getAssets().open("shim.js")) { shim = readAll(in); } catch (Exception e) { Log.e(TAG, "no shim", e); }
-        getWindow().setStatusBarColor(Ui.NIGHT);
+        paintTop(Ui.NIGHT);
         getWindow().setNavigationBarColor(Ui.NIGHT);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         CookieManager.getInstance().setAcceptCookie(true);
         buildFrame();
         if (demo) Demo.start(this, getIntent().getStringExtra("screen"));
@@ -176,9 +180,15 @@ public class MainActivity extends Activity {
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
+    /**
+     * No app bar over the three apps: each web page's own header leads, with a strip behind the status bar in the same colour. A slim bar
+     * is used only over account and privacy pages and preview windows, which need a way back.
+     */
     private void buildFrame() {
-        LinearLayout root = look.column();
+        root = look.column();
         root.setBackgroundColor(Ui.NIGHT);
+        topStrip = new View(this);
+        root.addView(topStrip, new LinearLayout.LayoutParams(MATCH, 0));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             int l, t, r, bt;
             boolean keyboard = false;
@@ -190,28 +200,24 @@ public class MainActivity extends Activity {
                 l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); bt = in.getSystemWindowInsetBottom();
                 keyboard = bt > dp(150);
             }
-            v.setPadding(l, t, r, bt);
-            if (keyboard != keyboardUp) { keyboardUp = keyboard; ui.post(this::updateBars); }   // the switcher makes room while typing
+            v.setPadding(l, 0, r, bt);
+            if (topStrip.getLayoutParams().height != t) { topStrip.getLayoutParams().height = t; topStrip.requestLayout(); }
+            if (keyboard != keyboardUp) { keyboardUp = keyboard; ui.post(this::updateBars); }   // the tabs make room while typing
             return in;
         });
 
-        topBar = new LinearLayout(this);
-        topBar.setBackgroundColor(Ui.SURFACE);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setMinimumHeight(dp(52));
-        homeButton = look.iconButton(R.drawable.ic_home, "Home");
-        homeButton.setOnClickListener(v -> { closePopup(); if (screen != Screen.SIGNIN) showHome(); });
-        topBar.addView(homeButton, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        barIcon = look.image(R.drawable.ic_ai, null);
-        topBar.addView(barIcon, look.lp(dp(24), dp(24), 16, 0));
-        barTitle = look.text("", 18, Ui.PAPER, true);
+        pageBar = new LinearLayout(this);
+        pageBar.setGravity(Gravity.CENTER_VERTICAL);
+        pageBar.setMinimumHeight(dp(56));
+        pageBar.setPadding(dp(4), 0, dp(16), 0);
+        backButton = look.iconButton(R.drawable.ic_back, "Back");
+        backButton.setOnClickListener(v -> { if (popup != null) closePopup(); else leavePage(); });
+        pageBar.addView(backButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        barTitle = look.text("", Ui.HEAD, Ui.PAPER, true);
         LinearLayout.LayoutParams title = new LinearLayout.LayoutParams(0, WRAP, 1);
-        title.leftMargin = dp(12);
-        topBar.addView(barTitle, title);
-        ImageButton more = look.iconButton(R.drawable.ic_more, "Account, settings and sign out");
-        more.setOnClickListener(v -> menu());
-        topBar.addView(more, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        root.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+        title.leftMargin = dp(8);
+        pageBar.addView(barTitle, title);
+        root.addView(pageBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         FrameLayout middle = new FrameLayout(this);
         content = new FrameLayout(this);
@@ -226,17 +232,32 @@ public class MainActivity extends Activity {
         middle.addView(savedBar, sp);
         root.addView(middle, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
-        bottomBar = new LinearLayout(this);
-        bottomBar.setBackgroundColor(Ui.SURFACE);
-        bottomBar.setBaselineAligned(false);
-        bottomBar.setMinimumHeight(dp(64));
+        bottomBar = look.column();
+        View hairline = new View(this);
+        hairline.setBackgroundColor(Ui.LINE);
+        bottomBar.addView(hairline, new LinearLayout.LayoutParams(MATCH, dp(1)));
+        tabs = new LinearLayout(this);
+        tabs.setBaselineAligned(false);
+        tabs.setPadding(dp(4), 0, dp(4), 0);
+        bottomBar.addView(tabs, new LinearLayout.LayoutParams(MATCH, WRAP));
         root.addView(bottomBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        // the only thing the app itself shows on the sign-in screen: the privacy and delete-account link, quietly at the bottom
+        TextView privacyLink = look.text("Privacy and delete account", Ui.BODY, Ui.MIST, false);
+        privacyLink.setGravity(Gravity.CENTER);
+        privacyLink.setMinHeight(dp(56));
+        privacyLink.setBackground(look.touch(Ui.NIGHT, Ui.R_CONTROL));
+        privacyLink.setClickable(true);
+        privacyLink.setFocusable(true);
+        privacyLink.setOnClickListener(v -> privacy());
+        signinFoot = privacyLink;
+        root.addView(signinFoot, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         LinearLayout load = look.column();
         load.setGravity(Gravity.CENTER);
         load.setBackgroundColor(Ui.NIGHT);
         load.addView(look.image(R.drawable.ic_splash_mark, "Trivedi"), look.lp(dp(128), dp(128), 0, 0));
-        load.addView(look.text("Opening your apps", Ui.BODY, Ui.MIST, false), look.lp(WRAP, WRAP, 0, 8));
+        load.setContentDescription("Opening your apps");
         loadingView = load;
         content.addView(loadingView, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(root);
@@ -256,64 +277,95 @@ public class MainActivity extends Activity {
         if (page != null) page.frame.setVisibility(s == Screen.PAGE ? View.VISIBLE : View.GONE);
         for (Pane p : panes.values()) {
             boolean here = s == Screen.TOOL && p.tool == current;
-            if (here && (was != Screen.TOOL || p.frame.getVisibility() != View.VISIBLE)) Ui.fadeIn(p.frame);
-            p.frame.setVisibility(here ? View.VISIBLE : View.INVISIBLE);
+            if (here) {
+                boolean fresh = was != Screen.TOOL || p.frame.getVisibility() != View.VISIBLE;
+                p.frame.setVisibility(View.VISIBLE);
+                p.frame.bringToFront();
+                if (fresh) Ui.fadeIn(p.frame);
+            } else if (s == Screen.TOOL && was == Screen.TOOL && p.frame.getVisibility() == View.VISIBLE && Ui.animations()) {
+                // switching apps: the one being left stays under the new one until the crossfade is over
+                ui.postDelayed(() -> { if (screen != Screen.TOOL || p.tool != current) p.frame.setVisibility(View.INVISIBLE); }, Ui.MOTION + 20);
+            } else p.frame.setVisibility(View.INVISIBLE);
         }
         updateBars();
     }
 
     private void updateBars() {
-        boolean tool = screen == Screen.TOOL, pg = screen == Screen.PAGE, signin = screen == Screen.SIGNIN;
-        boolean switcher = (tool || pg) && popup == null && !keyboardUp && enabled.size() > 1;
-        topBar.setVisibility(tool || pg || signin || popup != null ? View.VISIBLE : View.GONE);
-        barTitle.setText(popup != null ? "Preview" : tool && current != null ? current.title : pg ? "My account" : signin ? "Sign in to Trivedi" : "");
-        // Home is in the bottom bar; the top one only when there is no bottom bar (one app, or typing)
-        homeButton.setVisibility(popup != null || (!switcher && !signin) ? View.VISIBLE : View.GONE);
-        barIcon.setVisibility(switcher && tool && popup == null ? View.VISIBLE : View.GONE);
-        if (tool && current != null) barIcon.setImageResource(Ui.appIcon(current));
-        if (homeButton.getVisibility() == View.GONE && barIcon.getVisibility() == View.GONE) ((LinearLayout.LayoutParams) barTitle.getLayoutParams()).leftMargin = dp(20);
-        else ((LinearLayout.LayoutParams) barTitle.getLayoutParams()).leftMargin = dp(12);
-        barTitle.requestLayout();
+        boolean tool = screen == Screen.TOOL, pg = screen == Screen.PAGE;
+        boolean bar = pg || popup != null;
+        pageBar.setVisibility(bar ? View.VISIBLE : View.GONE);
+        backButton.setImageResource(popup != null ? R.drawable.ic_close : R.drawable.ic_back);
+        backButton.setContentDescription(popup != null ? "Close preview" : "Back");
+        barTitle.setText(popup != null ? "Preview" : pg && page != null ? SuiteLogic.pageTitle(page.web.getUrl() != null ? page.web.getUrl() : pageUrl) : "");
+        boolean switcher = (tool || pg) && popup == null && !keyboardUp && !enabled.isEmpty();
         bottomBar.setVisibility(switcher ? View.VISIBLE : View.GONE);
-        bottomBar.removeAllViews();
+        signinFoot.setVisibility(screen == Screen.SIGNIN && popup == null && !keyboardUp ? View.VISIBLE : View.GONE);
+        Pane p = tool ? panes.get(current) : null;
+        paintTop(p != null && popup == null && p.chrome != 0 && p.error == null ? p.chrome : Ui.NIGHT);
+        updateBack();
         if (!switcher) return;
-        tab(null, "Home", R.drawable.ic_home, false);
-        for (SuiteLogic.Tool t : enabled)
-            tab(t, t.title, t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_tab_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_tab_pdf : R.drawable.ic_tab_ai, tool && t == current);
+        drawTabs(tool);
     }
 
-    private void tab(final SuiteLogic.Tool t, String name, int icon, boolean here) {
+    /** The status bar takes the colour of the top of what is showing, with dark or light clock and battery to suit. */
+    private void paintTop(int color) {
+        getWindow().setStatusBarColor(color);
+        if (topStrip != null) topStrip.setBackgroundColor(color);
+        View d = getWindow().getDecorView();
+        int f = d.getSystemUiVisibility();
+        d.setSystemUiVisibility(SuiteLogic.isLight(color) ? f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+    }
+
+    /** Home, the apps this login has, and More (reload, account, app lock, privacy, sign out). */
+    private void drawTabs(boolean tool) {
+        tabs.removeAllViews();
+        int count = enabled.size() + 2;
+        int each = Math.min(getResources().getConfiguration().screenWidthDp, 640) / count;
+        float scale = getResources().getConfiguration().fontScale;
+        tabs.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams lp;
+        lp = new LinearLayout.LayoutParams(0, WRAP, 1);
+        tabs.addView(tab("Home", "Home", R.drawable.ic_tab_home, false, this::showHome), lp);
+        for (final SuiteLogic.Tool t : enabled) {
+            boolean here = tool && t == current;
+            tabs.addView(tab(SuiteLogic.tabLabel(t, each, scale), here ? t.title + ", open now" : "Switch to " + t.title,
+                    t == SuiteLogic.Tool.LEDGER ? R.drawable.ic_tab_ledger : t == SuiteLogic.Tool.PDF ? R.drawable.ic_tab_pdf : R.drawable.ic_tab_ai,
+                    here, () -> { if (!(screen == Screen.TOOL && t == current)) openTool(t, null); }), new LinearLayout.LayoutParams(0, WRAP, 1));
+        }
+        tabs.addView(tab("More", "Account, settings and sign out", R.drawable.ic_tab_more, false, this::menu), new LinearLayout.LayoutParams(0, WRAP, 1));
+        int side = Math.max(0, (getResources().getConfiguration().screenWidthDp - 640) / 2);   // tablets: tabs stay together in the middle
+        tabs.setPadding(dp(4 + side), 0, dp(4 + side), 0);
+    }
+
+    private View tab(String label, String says, int icon, boolean here, Runnable run) {
         LinearLayout tab = look.column();
-        tab.setGravity(Gravity.CENTER_HORIZONTAL);
+        tab.setGravity(Gravity.CENTER);
+        tab.setMinimumHeight(dp(58));
         tab.setPadding(0, dp(8), 0, dp(8));
-        tab.setClickable(true);
-        tab.setFocusable(true);
-        tab.setContentDescription(t == null ? "Home" : (here ? name + ", open now" : "Switch to " + name));
-        tab.setBackground(look.touch(Ui.SURFACE, 16));
+        tab.setContentDescription(says);
+        tab.setSelected(here);
+        tab.setBackground(look.touch(Ui.NIGHT, Ui.R_CONTROL));
         ImageView i = look.image(icon, null);
         i.setImageTintList(ColorStateList.valueOf(here ? Ui.AMBER : Ui.MIST));
-        i.setPadding(dp(18), dp(4), dp(18), dp(4));
-        if (here) i.setBackground(look.shape(Ui.mix(Ui.AMBER, Ui.SURFACE, 0.16f), 16));
-        tab.addView(i, new LinearLayout.LayoutParams(dp(60), dp(32)));
-        TextView label = look.text(name, Ui.CAPTION, here ? Ui.AMBER : Ui.MIST, here);
-        label.setGravity(Gravity.CENTER);
-        label.setSingleLine(true);
-        tab.addView(label, look.lp(WRAP, WRAP, 0, 4));
-        tab.setOnClickListener(v -> { if (t == null) showHome(); else if (!(screen == Screen.TOOL && t == current)) openTool(t, null); });
-        bottomBar.addView(tab, new LinearLayout.LayoutParams(0, WRAP, 1));
+        tab.addView(i, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView words = look.text(label, Ui.CAPTION, here ? Ui.AMBER : Ui.MIST, here);
+        float scale = getResources().getConfiguration().fontScale;   // tab names grow a little with large text, not without end
+        words.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.CAPTION * Math.min(scale, 1.15f) / Math.max(scale, 0.01f));
+        words.setGravity(Gravity.CENTER);
+        words.setSingleLine(true);
+        tab.addView(words, look.lp(WRAP, WRAP, 0, 4));
+        look.pressable(tab);
+        tab.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); run.run(); });
+        return tab;
     }
 
     private void menu() {
         Ui.Sheet s = look.new Sheet(userName.isEmpty() ? "Trivedi" : userName, null);
-        if (screen == Screen.SIGNIN) {   // not signed in yet: no account to open and nothing to sign out of
-            s.row(R.drawable.ic_reload, "Reload this page", () -> { if (gate != null) reload(gate); })
-                    .row(R.drawable.ic_shield, "Privacy and delete account", this::privacy).show();
-            return;
-        }
         if (screen == Screen.TOOL) s.row(R.drawable.ic_reload, "Reload this page", () -> { Pane p = panes.get(current); if (p != null) reload(p); });
         s.row(R.drawable.ic_person, "My account", () -> openPage(SuiteLogic.BASE + "/account"));
         if ("ok".equals(lock.status())) s.toggle(R.drawable.ic_lock, "App lock (fingerprint or PIN)", lock.on(), this::setLock);
-        s.row(R.drawable.ic_shield, "Privacy and delete account", this::privacy);
+        s.row(R.drawable.ic_shield, "Privacy policy", () -> openPage(SuiteLogic.BASE + "/trivedi-privacy"));
+        s.row(R.drawable.ic_delete, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"));
         s.row(R.drawable.ic_leave, "Sign out", this::askSignOut);
         s.show();
     }
@@ -326,9 +378,8 @@ public class MainActivity extends Activity {
 
     private void privacy() {
         look.new Sheet("Privacy and delete account", null)
-                .row(R.drawable.ic_shield, "PdfStudio privacy policy", () -> openPage(SuiteLogic.BASE + "/pdfstudio-privacy"))
-                .row(R.drawable.ic_shield, "TrivediAI privacy policy", () -> openPage(SuiteLogic.BASE + "/ai/privacy"))
-                .row(R.drawable.ic_leave, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"))
+                .row(R.drawable.ic_shield, "Privacy policy", () -> openPage(SuiteLogic.BASE + "/trivedi-privacy"))
+                .row(R.drawable.ic_delete, "Delete my account", () -> openPage(SuiteLogic.BASE + "/delete-account"))
                 .show();
     }
 
@@ -336,12 +387,9 @@ public class MainActivity extends Activity {
         if (gate != null && !knowAccess) { show(Screen.SIGNIN); return; }   // not signed in: there is no Home yet
         boolean again = screen == Screen.HOME;
         if (homeView != null) content.removeView(homeView);
-        SuiteLogic.Tool last = null;
-        try { last = SuiteLogic.Tool.valueOf(prefs.getString("last", "")); } catch (Exception ignored) { }
-        home = new Home(look, SuiteLogic.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), userName), enabled, last, homeNote, gauge, !entered, new Home.Actions() {
+        home = new Home(look, SuiteLogic.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), userName), userName, enabled, homeNote, gauge, !entered, new Home.Actions() {
             @Override public void open(SuiteLogic.Tool t) { openTool(t, null); }
-            @Override public void account() { openPage(SuiteLogic.BASE + "/account"); }
-            @Override public void privacy() { MainActivity.this.privacy(); }
+            @Override public void quick(SuiteLogic.Quick q) { openTool(q.tool, null); press(q, 0); }
             @Override public void menu() { MainActivity.this.menu(); }
         });
         entered = true;
@@ -355,6 +403,21 @@ public class MainActivity extends Activity {
         show(Screen.HOME);
         if (!again) Ui.fadeIn(homeView);
         askGauge();
+    }
+
+    /** A Home shortcut: once the app's page is ready, press the thing in it (give up quietly after a while; the app is open either way). */
+    private void press(final SuiteLogic.Quick q, final int tries) {
+        final Pane p = panes.get(q.tool);
+        if (p == null || isFinishing() || screen != Screen.TOOL || current != q.tool) return;
+        p.web.evaluateJavascript(q.script, v -> {
+            if (!"true".equals(v)) { if (tries < 40) ui.postDelayed(() -> press(q, tries + 1), 300); return; }
+            if (demo) Log.i(TAG, "shortcut " + q.name());
+            if (q == SuiteLogic.Quick.ASK) {
+                android.view.inputmethod.InputMethodManager k = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                p.web.requestFocus();
+                ui.postDelayed(() -> k.showSoftInput(p.web, 0), 150);
+            }
+        });
     }
 
     /** "Mac: Ready / Busy" for Home, from the same call the chip inside TrivediAI makes, with the same sign-in. */
@@ -391,7 +454,7 @@ public class MainActivity extends Activity {
         savedBar.removeAllViews();
         savedBar.setGravity(Gravity.CENTER_VERTICAL);
         savedBar.setPadding(dp(16), dp(8), dp(8), dp(8));
-        savedBar.setBackground(look.shape(Ui.RAISED, 20));   // 20 = 12 (buttons) + 8 (padding)
+        savedBar.setBackground(look.shape(Ui.RAISED, Ui.R_CARD));   // 20 = 12 (buttons) + 8 (padding)
         savedBar.setElevation(dp(6));
         LinearLayout words = look.column();
         words.addView(look.text("Saved to Downloads", Ui.BODY, Ui.PAPER, true));
@@ -665,14 +728,18 @@ public class MainActivity extends Activity {
         prefs.edit().putString("last", t.name()).apply();
         show(Screen.TOOL);
         p.web.requestFocus();
+        if (url == null && !p.started && demo) { p.started = true; Demo.load(this, t); return; }
         if (url != null || !p.started) {
             p.started = true;
             p.web.loadUrl(url != null ? url : t.url());
         }
     }
 
+    private String pageUrl;
+
     private void openPage(String url) {
         closePopup();
+        pageUrl = url;
         if (screen != Screen.PAGE) cameFromTool = screen == Screen.TOOL;
         if (page == null) page = newPane(null, "page");
         page.started = true;
@@ -747,6 +814,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportZoom(false);
         w.setBackgroundColor(Ui.NIGHT);
+        w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);   // password managers can fill the sign-in
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
     }
 
@@ -802,8 +870,9 @@ public class MainActivity extends Activity {
         LinearLayout l = look.column();
         l.setGravity(Gravity.CENTER);
         l.setBackgroundColor(Ui.NIGHT);
-        l.addView(look.image(t == null ? R.drawable.ic_splash_mark : Ui.appIcon(t), null), look.lp(dp(t == null ? 128 : 64), dp(t == null ? 128 : 64), 0, 0));
-        l.addView(look.text("Opening " + (t == null ? "trivedipos.com" : t.title), Ui.BODY, Ui.MIST, false), look.lp(WRAP, WRAP, 0, 16));
+        l.addView(look.image(t == null ? R.drawable.ic_splash_mark : Ui.appIcon(t), null), look.lp(dp(t == null ? 128 : 56), dp(t == null ? 128 : 56), 0, 0));
+        if (t != null) l.addView(look.text(t.title, Ui.BODY, Ui.MIST, false), look.lp(WRAP, WRAP, 0, 16));
+        l.setContentDescription("Opening " + (t == null ? "trivedipos.com" : t.title));
         return l;
     }
 
@@ -815,6 +884,7 @@ public class MainActivity extends Activity {
         p.box.addView(p.error, new FrameLayout.LayoutParams(MATCH, MATCH));
         p.placeholder.setVisibility(View.GONE);
         p.progress.setVisibility(View.GONE);
+        updateBars();
     }
 
     private void hideError(Pane p) {
@@ -848,6 +918,7 @@ public class MainActivity extends Activity {
             boolean pdf = p.tool == SuiteLogic.Tool.PDF, ai = p.tool == SuiteLogic.Tool.AI;
             switch (t) {
                 case "pull": p.canPull = m.optBoolean("ok"); break;
+                case "chrome": p.chrome = SuiteLogic.parseColor(m.optString("color")); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
                 case "save": {
                     String mime = m.optString("mime");
                     files.save(Base64.decode(m.optString("data"), Base64.DEFAULT), mime, SuiteLogic.fileName(m.optString("name"), null, null, mime), null);
@@ -930,6 +1001,7 @@ public class MainActivity extends Activity {
                 // PdfStudio shows its own sign-in form when the session has ended
                 if (p.tool == SuiteLogic.Tool.PDF && view.getTitle() != null && view.getTitle().contains("Sign in")) checkAccess(false);
             }
+            @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { updateBack(); }
             @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) { if (req.isForMainFrame()) fail(view); }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse resp) { if (req.isForMainFrame() && resp.getStatusCode() >= 500) fail(view); }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -1251,6 +1323,23 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- back, pause, resume
 
+    /**
+     * Android 13+ predictive back: the app takes "back" only while it has somewhere to go; on Home and on the first sign-in page the
+     * phone shows its own "back to the home screen" movement.
+     */
+    private void updateBack() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        boolean ours = popup != null || screen == Screen.TOOL || screen == Screen.PAGE || (screen == Screen.SIGNIN && gate != null && gate.web.canGoBack());
+        if (ours && backCallback == null) {
+            android.window.OnBackInvokedCallback cb = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            backCallback = cb;
+        } else if (!ours && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+    }
+
     @Override public void onBackPressed() {
         if (lock.locked()) { moveTaskToBack(true); return; }
         if (popup != null) { if (popup.canGoBack()) popup.goBack(); else closePopup(); return; }
@@ -1313,6 +1402,15 @@ public class MainActivity extends Activity {
         openTool(SuiteLogic.Tool.LEDGER, "about:blank");
         ui.postDelayed(() -> showError(panes.get(SuiteLogic.Tool.LEDGER)), 800);
     }
+
+    void demoWeb(SuiteLogic.Tool t, String html) { panes.get(t).web.loadDataWithBaseURL(SuiteLogic.BASE + t.path + "demo", html, "text/html", "utf-8", null); }
+
+    /** For the pictures: switch to another app the way a tap on its tab does, or press a Home shortcut. */
+    void demoSwitch(SuiteLogic.Tool t) { ui.postDelayed(() -> openTool(t, null), 3500); }
+
+    void demoQuick(SuiteLogic.Quick q) { ui.postDelayed(() -> { openTool(q.tool, null); press(q, 0); }, 1500); }
+
+    void demoPrivacy() { openPage(SuiteLogic.BASE + "/ai/privacy"); }
 
     void demoMenu() { ui.postDelayed(this::menu, 600); }
 

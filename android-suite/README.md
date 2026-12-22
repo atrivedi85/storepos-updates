@@ -1,29 +1,36 @@
 # "Trivedi" for Android: Ledger Desk, PdfStudio and TrivediAI in one app
 
 App ID `com.trivedipos.suite`, version in `version.txt`. Only these three apps: no Hotel Desk, Store POS or Back Office.
-Each app is the website's own page in its own web view (kept alive while you switch); Home, the bars, the menu, lock, notices and sharing are the app's own.
+Each app is the website's own page in its own web view (kept alive while you switch); Home, the tabs, the menu, lock, notices and sharing are the app's own.
 
 ## DESIGN
 
-For the owner and his staff, one-handed on a phone; Home's job is to get into the right app in one tap. Dark only.
+For the owner and his staff, one-handed on a phone. Calm and quiet: the page you are working in leads, the app's own parts stay out of the way. Dark only.
+
+**Palette** (one neutral ladder and one accent; the colour you see otherwise is the apps' own icons)
 
 | Name | Hex | Used for |
 | --- | --- | --- |
-| Night | #0F1522 | background, splash |
-| Surface | #182032 | top and bottom bars, sheets |
-| Raised | #232E46 | secondary buttons, notices |
-| Paper | #F1F4F9 | text |
-| Mist | #9EABC2 | second-line text, idle icons |
-| Amber | #F4B942 | the one accent: the main button and the open tab (and the loading line) |
+| Night | #101217 | background, bottom bar, splash |
+| Surface | #191C23 | Home rows, shortcuts, sheets |
+| Raised | #232833 | account button, notices, secondary buttons |
+| Paper | #ECEEF3 | text |
+| Mist | #99A1B0 | second-line text, idle icons |
+| Amber | #F2B84B | the open tab, the main button, shortcut icons, loading line |
 
-Each app has a quiet tint of its own colour on Home: Ledger Desk green #2F9C78, PdfStudio violet #7A62F5, TrivediAI blue #4573E8.
+**Type:** Roboto only, tabular figures. 28 greeting, 17 names, 14 text, 12 captions and tabs. Sentence case. Tab names stop growing at 1.15x and use short names when narrow.
 
-- Type: Roboto only. 26 title, 20 card name, 15 body, 12 caption. Sentence case, tabular figures.
-- Layout: left aligned, 8dp grid, touch targets 48dp or more. Home is NOT three equal cards: the app used last is large with the button; the other two sit under it (beside it from 600dp wide).
-  An app that is off is an empty outline that says "Not turned on for your account".
-- Corners are concentric: outer = inner + padding (30 = 12 + 18 on the large card, 24 = 10 + 14 on the rows).
-- Motion: Home's cards come in once per start; screens fade in 180 ms; pressed things shrink to 0.97. All off with "remove animations".
-- Words: say what happens ("Open Ledger Desk", "Sign out"); errors say what to do.
+**Spacing and shape:** 8dp grid (4 for hairline adjustments). 20 side margin (32 on tablets), 12 between rows, 28 between groups. Corners: 12 controls, 20 rows and cards, 28 sheets. Touch targets 48dp or more.
+
+**Motion:** 200 ms, ease-out. Switching apps cross-fades with each page kept as you left it. Home's rows come up once per start (8dp, 40 ms apart). Pressed things shrink to 0.97. Tabs tick. All of it follows the phone's "remove animations" setting. Android 13+ predictive back works from Home.
+
+**No frame** (what changed on Dec 21, after the owner tried it on his phone: "it doesn't really look that polished")
+- No app bar over the three apps: each page's own header leads, and the status bar takes its colour. Before, there were two headers.
+- One bottom bar: Home, the apps, More (reload, account, app lock, privacy, sign out). Ledger Desk's and PdfStudio's own bottom tabs move to the top of their page inside the app.
+- Home is three equal rows (before: one giant and two small), a live Mac line on TrivediAI, two shortcuts, and the account button at the top right.
+- Sign-in: no floating box and no app bar; the app mark, "Trivedi" and the fields sit on the app's background, with the privacy link at the bottom.
+
+**How the pages are touched:** only inside this app, by one style sheet the app adds (`SKIN` at the top of `assets/shim.js`, every selector in that one list). The website's files are not changed. If the website renames something, that rule does nothing and the page shows as on any phone: check the pictures after big web changes.
 
 ## Code
 
@@ -34,7 +41,7 @@ Each app has a quiet tint of its own colour on Home: Ledger Desk green #2F9C78, 
 | `Home.java`, `Ui.java` | Home, and the look (colours, buttons, sheets, error screens) |
 | `assets/shim.js` | helper put into the website's pages: saving, printing, copy, share, speech, job watching, chat search |
 | `Jobs.java`, `Voice.java`, `Lock.java`, `SharedIn.java`, `Files.java` | notices, speech typing, app lock, share / open with, Downloads |
-| `Demo.java`, `src/debug/assets/demo/` | made-up screens for pictures and the self-test (debug builds only) |
+| `Demo.java`, `src/debug/assets/demo/` | made-up screens for pictures and the self-test (debug builds only; they use the website's real style sheets) |
 
 `TRIVEDIAI-PARITY.md` compares this with the separate TrivediAI and PdfStudio Android apps.
 

@@ -8,11 +8,94 @@
   var tool = window.__trivediTool || 'page';
   var post = function (o) { try { window.TrivediNative.postMessage(JSON.stringify(o)); } catch (e) { /* app closing */ } };
 
-  // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own bars
+  // ---- the pages inside the app: no second header and no second bottom bar. Every selector the app touches is in this one list.
+  // If the website changes a name, that rule simply does nothing.
+  var SKIN = {
+    // the website's own account button would offer Hotel Desk, Store POS and its own Sign out; the app has its own menu.
+    // Inside the app there is also nothing to download and no "try it free" offer (app store rules): those go too.
+    always: '[data-account-bar]{display:none!important}'
+      + 'a[href="/ai/android"],a[href="https://trivedipos.com/ai/android"],a[href="/download"],a[href^="/download#"],a[href="https://trivedipos.com/download"],a[href*="atrivedi85/storepos-updates/releases/"]{display:none!important}'
+      + '#lockTrial,.mh-trial{display:none!important}',
+    // account and privacy pages: the app shows its own back bar, so the website's header (with its links to other products) goes
+    site: 'header.top{display:none!important}',
+    sitePaths: /^\/(account|delete-account|trivedi-privacy|pdfstudio-privacy|ai-privacy|ai\/privacy)\/?$/,
+    // sign-in: no floating box; the fields sit on the app's background under the app's mark and name
+    signinPaths: /^\/(signin|signup|books\/login|books\/invite)\/?$/,
+    signin: 'html,body{background:#101217!important;margin:0}body{min-height:100vh!important;display:grid!important;align-content:center!important;justify-items:center!important;box-sizing:border-box;padding:24px 20px!important}'
+      + 'form.card{background:transparent!important;box-shadow:none!important;padding:0!important;width:min(360px,100%)!important}'
+      + '.card .brand{flex-direction:column!important;align-items:center!important;text-align:center;gap:14px!important;margin:0 0 20px!important}'
+      + '.card .brand::before{content:"";width:72px;height:72px;border-radius:20px;background:#1a1d25 center/56px no-repeat url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'168 176 688 686\'%3E%3Crect x=\'168\' y=\'176\' width=\'688\' height=\'464\' rx=\'72\' fill=\'%23fff\'/%3E%3Cpath d=\'M344 262h336v92H563v202H461V354H344z\' fill=\'%231f5fbf\'/%3E%3Crect x=\'168\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%231e9e5a\'/%3E%3Crect x=\'428\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%237c5cff\'/%3E%3Crect x=\'688\' y=\'704\' width=\'168\' height=\'158\' rx=\'40\' fill=\'%23ffc531\'/%3E%3C/svg%3E")}'
+      + '.card .brand .mark{display:none!important}'
+      + '.card .brand-name{font-size:0!important;color:#eceef3!important}.card .brand-name::after{content:"Trivedi";font:500 28px/1.2 Roboto,sans-serif}'
+      + '.card .brand-co{max-width:none!important;white-space:normal!important;font-size:14px!important;color:#99a1b0!important;margin-top:6px}'
+      + '.card input:not(.check){min-height:52px;border-radius:12px!important;border:1px solid #333845!important;background:#191c23!important;color:#eceef3!important;padding:0 14px!important;font-size:16px!important;box-sizing:border-box}'
+      + '.card input:not(.check):focus{outline:2px solid #f2b84b!important;outline-offset:-1px}'
+      + '.card .field{font-size:13px!important;color:#99a1b0!important;margin-top:14px!important}'
+      + '.card .btn.primary{min-height:52px;border-radius:12px!important;background:#f2b84b!important;border-color:#f2b84b!important;color:#231800!important;font-size:16px!important;font-weight:600}'
+      + '.card .tip{text-align:center;font-size:14px!important;line-height:2;color:#99a1b0!important}.card .tip .link{font-size:14px!important;color:#f2b84b!important}',
+    // Ledger Desk on a phone: its own four sections move to the top (in place of a header row that only held search),
+    // so there is one bar at the bottom, the app's. Search stays, as a button at the end of that row.
+    ledger: '@media (max-width:760px){.workspace-top{display:none!important}.shell{grid-template-rows:auto minmax(0,1fr)!important}'
+      + '.mobile-nav{grid-row:1!important;grid-template-columns:repeat(4,auto) 40px!important;justify-content:space-between;padding:6px 8px!important;border-top:0!important;border-bottom:1px solid var(--workspace-edge)!important}'
+      + '.workspace{grid-row:2!important}#ledgerSidebar{top:56px!important;bottom:0!important}.nav-backdrop{inset:56px 0 0!important}'
+      + '.mobile-nav button{min-height:44px!important;border-radius:12px!important;padding:5px 2px!important;min-width:44px;overflow:hidden;text-overflow:ellipsis}'
+      + '.mobile-nav .tv-search::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'10.5\' cy=\'10.5\' r=\'6\'/%3E%3Cpath d=\'M15 15l5 5\'/%3E%3C/svg%3E") center/contain no-repeat}}',
+    ai: '.dk .top{padding-right:10px!important}',
+    // PdfStudio's phone home: its tabs move under its header; its first tab is called "Start" so there are not two "Home"s
+    // its home is dark but its header bar is white on the web: in the app the header matches the home, and shows the name
+    pdf: 'body.mhome #topbar{background:#1f2335!important;border-bottom-color:#2e3450!important}body.mhome #topbar .tb,body.mhome #topbar .tb svg{color:#e6e8f0!important;stroke:#e6e8f0}'
+      + 'body.mhome #topbar .brand span{display:inline!important;color:#e6e8f0}'
+      + '.mh-nav{top:0!important;bottom:auto!important;border-top:0!important;border-bottom:1px solid var(--line);padding-bottom:0!important}'
+      + '.mh-nav button{flex-direction:row!important;justify-content:center;min-height:48px!important;gap:6px!important;padding:4px!important;font-size:13px!important}.mh-nav svg{width:18px!important;height:18px!important}'
+      + '.mh-nav [data-nav=home] span{font-size:0}.mh-nav [data-nav=home] span::after{content:"Start";font-size:13px}'
+      + '.mh-tiles,.mh-tips{scroll-padding:0 16px}'
+      + '.mh-scroll{padding-top:58px!important;padding-bottom:96px!important}.mh-fab{bottom:16px!important}.mh-fabmenu{bottom:88px!important}',
+    // whose background colour the phone's status bar takes, first one that is showing
+    top: { ledger: ['.mobile-nav', '.workspace-top'], ai: ['.dk .top'], pdf: ['#topbar'], page: [] }
+  };
+  function skinFor(tool, path) {
+    if (SKIN.signinPaths.test(path)) return SKIN.always + SKIN.signin;
+    if (SKIN.sitePaths.test(path)) return SKIN.always + SKIN.site;
+    return SKIN.always + (tool === 'ledger' || tool === 'ai' || tool === 'pdf' ? SKIN[tool] : '');
+  }
+  window.__trivediSkin = { list: SKIN, cssFor: skinFor };
+  var path = (window.location && window.location.pathname) || '/';
+  // a demo page of a test build stands in for the app's own page
+  path = path.replace(/demo$/, '');
   function style() {
     var s = document.createElement('style');
-    s.textContent = '[data-account-bar]{display:none!important}';
+    s.textContent = skinFor(tool, path);
     (document.head || document.documentElement).appendChild(s);
+    var ready = function () { if (tool === 'ledger') searchButton(); watchTop(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+  }
+  // the Ledger Desk header held the quick search: keep it reachable
+  function searchButton() {
+    var nav = document.getElementById && document.getElementById('mobileNav'), real = nav && document.getElementById('workspaceSearch');
+    if (!real || nav.querySelector('.tv-search')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'tv-search'; b.setAttribute('aria-label', 'Quick search');
+    b.onclick = function () { real.click(); };
+    nav.appendChild(b);
+  }
+  // tell the app the colour at the top of the page, so the status bar above it matches and there is no frame
+  function watchTop() {
+    if (!window.getComputedStyle || !document.querySelector) return;
+    var last = '';
+    var look = function () {
+      var list = SKIN.sitePaths.test(path) || SKIN.signinPaths.test(path) ? [] : SKIN.top[tool] || [], el = null;
+      for (var i = 0; i < list.length && !el; i++) { var x = document.querySelector(list[i]); if (x && x.offsetHeight) el = x; }
+      var c = '';
+      [el, document.body, document.documentElement].some(function (n) {
+        var m = n && /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(window.getComputedStyle(n).backgroundColor);
+        if (!m || m[4] === '0') return false;
+        c = '#' + [m[1], m[2], m[3]].map(function (v) { return (+v + 256).toString(16).slice(1); }).join('');
+        return true;
+      });
+      if (c && c !== last) { last = c; post({ t: 'chrome', color: c }); }
+    };
+    [50, 600, 2000, 5000].forEach(function (ms) { setTimeout(look, ms); });
+    document.addEventListener('click', function () { setTimeout(look, 350); }, true);
   }
   if (document.head) style(); else document.addEventListener('DOMContentLoaded', style);
 

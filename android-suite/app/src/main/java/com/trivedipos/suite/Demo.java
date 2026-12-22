@@ -8,7 +8,8 @@ import java.util.stream.Collectors;
 
 /**
  * Screens with made-up data for the pictures and the self-test on a test phone. Only debug builds can start this
- * (adb ... --ez demo true --es screen home|grey|ledger|pdf|ai|selftest|pdftest); the pages are in src/debug/assets/demo.
+ * (adb ... --ez demo true --es screen home|grey|ledger|pdf|ai|switch|quickask|quickscan|selftest|pdftest); the pages are in
+ * src/debug/assets/demo. The three app pictures use the website's real stylesheets, copied in when the test build is made.
  */
 final class Demo {
     private Demo() { }
@@ -28,13 +29,28 @@ final class Demo {
             case "signin": a.demoSignIn(); break;
             case "menu": a.showHome(); a.demoMenu(); break;
             case "saved": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, "ledger")); a.demoSaved(); break;
+            case "switch": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, "ledger")); a.demoSwitch(SuiteLogic.Tool.AI); break;
+            case "quickask": a.showHome(); a.demoQuick(SuiteLogic.Quick.ASK); break;
+            case "quickscan": a.showHome(); a.demoQuick(SuiteLogic.Quick.SCAN); break;
+            case "privacy": a.demoPrivacy(); break;
             default: a.showHome(); a.setGauge("Mac: Busy, 1 of 3");
         }
     }
 
-    private static String read(MainActivity a, String name) {
-        try (InputStream in = a.getAssets().open("demo/" + name + ".html")) {
+    /** An app opened for the first time in a test run shows its made-up page, never the real one. */
+    static void load(MainActivity a, SuiteLogic.Tool t) {
+        a.demoWeb(t, read(a, t == SuiteLogic.Tool.LEDGER ? "ledger" : t == SuiteLogic.Tool.PDF ? "pdf" : "ai"));
+    }
+
+    private static String file(MainActivity a, String path) {
+        try (InputStream in = a.getAssets().open(path)) {
             return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).lines().collect(Collectors.joining("\n"));
-        } catch (Exception e) { return "<p>No demo page</p>"; }
+        } catch (Exception e) { return ""; }
+    }
+
+    private static String read(MainActivity a, String name) {
+        String page = file(a, "demo/" + name + ".html");
+        if (page.contains("/*CSS:")) page = page.replace("/*CSS:" + name + "*/", file(a, "demo/" + name + ".css"));
+        return page.isEmpty() ? "<p>No demo page</p>" : page;
     }
 }

@@ -58,4 +58,20 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   ok(w.PdfAndroid.getAppLock() && sent.at(-1).t === 'lock' && sent.at(-1).on === true, 'lock on');
   ok(!page('ledger').w.PdfAndroid, 'only PdfStudio gets its calls');
 }
+{ // the pages inside the app: the one list of what is hidden or moved
+  const at = (tool, path) => page(tool).w.__trivediSkin.cssFor(tool, path);
+  const { w } = page('ledger');
+  const S = w.__trivediSkin.list;
+  ok(Object.keys(S).sort().join() === 'ai,always,ledger,pdf,signin,signinPaths,site,sitePaths,top', 'every selector is in one list');
+  for (const t of ['ledger', 'ai', 'pdf', 'page']) ok(at(t, '/books/').includes('[data-account-bar]{display:none'), 'website account button hidden: ' + t);
+  ok(at('ledger', '/books/').includes('.workspace-top{display:none') && at('ledger', '/books/').includes('.mobile-nav{grid-row:1'), 'Ledger: sections on top, no second bottom bar');
+  ok(at('pdf', '/pdfstudio/app/').includes('.mh-nav{top:0'), 'PdfStudio: tabs on top');
+  ok(!at('ai', '/ai/').includes('.mobile-nav') && !at('ai', '/ai/').includes('display:none!important}header'), 'TrivediAI keeps its header (it holds the chats button)');
+  for (const t of ['ledger', 'ai', 'pdf', 'page']) ok(['#lockTrial', '.mh-trial', 'href="/ai/android"', 'href="/download"', 'storepos-updates/releases/'].every(x => at(t, '/books/').includes(x)), 'no free-trial offer and no app downloads: ' + t);
+  for (const p of ['/account', '/delete-account', '/trivedi-privacy', '/pdfstudio-privacy', '/ai/privacy']) ok(at('page', p).includes('header.top{display:none'), 'website header hidden on ' + p);
+  ok(!at('ledger', '/books/').includes('header.top'), 'not on the apps');
+  for (const p of ['/signin', '/signup', '/books/login']) ok(at('ledger', p).includes('form.card') && !at('ledger', p).includes('.mobile-nav'), 'sign-in look on ' + p);
+  ok(!at('ledger', '/books/').includes('form.card'), 'sign-in look only on sign-in');
+  ok(!/https?:\/\//.test(S.signin.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')), 'the sign-in look loads nothing from outside');
+}
 console.log(passed + ' passed, 0 failed');
