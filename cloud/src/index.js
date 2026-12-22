@@ -247,7 +247,10 @@ export default {
         if (!me.apps || !me.apps.hotel) return J({ error: 'Hotel Desk is turned off for this Trivedi account. Ask the owner to turn it on.' }, 403);
         const email = String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase();
         if (!email) return J({ error: 'Your Trivedi account has no e-mail address yet.' }, 403);
-        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email); return dir.fetch(new Request(req, { headers: h }));
+        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email);
+        // for a private hotel: did this account prove the address itself, and which account is it (hotel-dir.js /auth/sso)
+        if (String(me.emailProved || '') === email) h.set('x-hd-sso-proved', '1'); h.set('x-hd-sso-id', encodeURIComponent(String(me.username || '') + '|' + String(me.created || '')));
+        return dir.fetch(new Request(req, { headers: h }));
       }
       if (sub === '/auth/join' && req.method === 'POST') {   // a Hotel Desk login gets a Trivedi account with the same e-mail and password (made in the browser)
         const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));

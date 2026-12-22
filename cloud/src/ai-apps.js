@@ -60,7 +60,7 @@ export async function access(L, me, H) {   // { hotel: [{id,name,role}], pos: [{
   if (appOn(me, 'hotel') && email) {
     try {
       const d = await L.env.HOTEL.get(L.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/access?email=' + encodeURIComponent(email), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
-      if (d.ok) out.hotel = ((await d.json()).hotels || []).filter(h => h && h.id && h.status === 'active' && !['hk', 'hks'].includes(h.role)).slice(0, 20).map(h => ({ id: String(h.id), name: clean(h.name).slice(0, 80), role: String(h.role || '') }));
+      if (d.ok) out.hotel = ((await d.json()).hotels || []).filter(h => h && h.id && h.status === 'active' && !['hk', 'hks'].includes(h.role) && !(h.private && !h.aiOk)).slice(0, 20).map(h => ({ id: String(h.id), name: clean(h.name).slice(0, 80), role: String(h.role || '') }));
     } catch (e) { /* Hotel Desk did not answer: no hotels this time */ }
   }
   if (appOn(me, 'pos')) {

@@ -23,8 +23,15 @@ const cents = v => { const n = Math.round(Number(String(v == null ? '' : v).repl
 const parse = s => { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } };
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
+// A private hotel (hotel-private.js) is never read by the Back Office, even one typed by hand or linked before. No answer = no.
+const PRIVATE_HOTEL = 'This hotel is private, so the Back Office cannot read it.';
+async function isPrivateHotel(L, hotel) {
+  try { const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/lookup?id=' + encodeURIComponent(hotel), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); if (r.status === 404) return false; if (!r.ok) return true; return !!(((await r.json()).hotel) || {}).private; }
+  catch (e) { return true; }
+}
 async function hotelMoney(L, hotel, from, to) {   // { days: [...], name, bdate } or { error }
   if (!hotel) return { days: [], name: '', bdate: '' };
+  if (await isPrivateHotel(L, hotel)) return { days: [], name: '', bdate: '', error: PRIVATE_HOTEL };
   try {
     const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('h:' + hotel)).fetch(new Request('https://trivedipos.com/hotel/api/money?from=' + from + '&to=' + to, { headers: { 'x-hd-kind': 'money' } }));
     const j = await r.json(); if (!r.ok || !j.ok) return { error: j.error || 'Hotel Desk did not answer.', days: [] }; return j;
@@ -34,6 +41,7 @@ async function hotelMoney(L, hotel, from, to) {   // { days: [...], name, bdate 
 // The Grocery Cash Drawer feed — a SEPARATE little cash log the front desk keeps (hotel-grocery.js). Never mixed with the hotel money above; it has its own tab here.
 async function groceryMoney(L, hotel, from, to) {   // { days:[{day,cents,count,who}], entries:[...], name } or { error }
   if (!hotel) return { days: [], entries: [], name: '' };
+  if (await isPrivateHotel(L, hotel)) return { days: [], entries: [], name: '', error: PRIVATE_HOTEL };
   try {
     const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('h:' + hotel)).fetch(new Request('https://trivedipos.com/hotel/api/grocery?from=' + from + '&to=' + to, { headers: { 'x-hd-kind': 'grocery' } }));
     const g = await r.json(); if (!r.ok || !g.ok) return { error: g.error || 'Hotel Desk did not answer.', days: [], entries: [] }; return g;
@@ -53,7 +61,7 @@ export async function boUser(L, req, p, me, H) {
   /* ---- setup (site owner only) ---- */
   if (p === '/api/bo/hotels' && req.method === 'GET') {
     if (!admin) return j(403, { error: 'Only the owner can do this.' });
-    try { const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); return j(200, { hotels: ((await r.json()).hotels || []).map(h => ({ id: h.id, name: h.name })) }); }
+    try { const r = await L.env.HOTEL.get(L.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); return j(200, { hotels: ((await r.json()).hotels || []).filter(h => !h.private).map(h => ({ id: h.id, name: h.name })) }); }
     catch (e) { return j(200, { hotels: [], error: 'Hotel Desk could not be reached.' }); }
   }
   if (p === '/api/bo/place' && req.method === 'POST') {
@@ -62,6 +70,7 @@ export async function boUser(L, req, p, me, H) {
     const openDay = isDay(b.openDay) ? b.openDay : '', openCash = b.openCash === '' || b.openCash == null ? 0 : cents(b.openCash);
     if (!openDay) return j(400, { error: 'Pick the day the cash count starts.' }); if (Number.isNaN(openCash) || Math.abs(openCash) > 1e9) return j(400, { error: 'Check the starting cash.' });
     const data = JSON.stringify({ openDay, openCash });
+    if (hotel && await isPrivateHotel(L, hotel)) return j(403, { error: PRIVATE_HOTEL });
     if (b.id) { if (!place(b.id)) return j(404, { error: 'Not found.' }); L.sql.exec('UPDATE bo_place SET name=?, hotel=?, data=?, active=? WHERE id=?', name, hotel, data, b.active === false ? 0 : 1, Number(b.id)); }
     else L.sql.exec('INSERT INTO bo_place(name,hotel,data) VALUES(?,?,?)', name, hotel, data);
     return j(200, { ok: true });

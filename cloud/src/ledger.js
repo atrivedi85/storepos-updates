@@ -21,7 +21,7 @@ import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
-import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
+import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
 import { runJobDeletes } from './ai-private.js';
@@ -368,7 +368,7 @@ export class Ledger extends DurableObject {
     const lists = [];
     try {
       const dr = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
-      for (const h of ((await dr.json()).hotels || []).slice(0, 500)) {
+      for (const h of ((await dr.json()).hotels || []).filter(x => !x.private).slice(0, 500)) {   // a private hotel is never part of training, AI consent or not
         try { const r = await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/train' + (m.kind === 'replies' ? '?kind=replies' : ''), { headers: { 'x-hd-kind': 'train' } })); if (r.ok) lists.push((await r.json()).rows || []); } catch (e) { /* that hotel is skipped */ }
       }
     } catch (e) { return reply({ ok: false, error: 'Hotel Desk could not be reached.' }); }
@@ -539,6 +539,7 @@ export class Ledger extends DurableObject {
         if (!ok) { t.tries++; this.noteIpFail(ip); if (t.tries >= 5) delete this.tickets[t.id]; return json(401, { error: t.tries >= 5 ? 'Too many wrong codes. Sign in again.' : 'That code isn\'t right.' }); }
         delete this.tickets[t.id];
         if (t.method === 'setup' && this.emailTaken(t.to, u.username)) return json(400, { error: 'That email address belongs to another account. Use a different one.' });
+        if (t.method !== 'app' && t.code && sha(code + '|' + t.id) === t.code) u.emailProof = t.method === 'setup' ? t.to : u.email;   // the code came back from that address
         if (t.method === 'setup') { u.email = t.to; u.tfa = { method: 'email', trusted: [] }; }
         u.tfa = u.tfa || { method: 'email', trusted: [] }; u.tfa.trusted = (u.tfa.trusted || []).filter(x => x.exp > now());
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
@@ -557,7 +558,7 @@ export class Ledger extends DurableObject {
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
     { const r = await privacyUser(this, req, p, me, H); if (r) return r; }   // activity list, and books locked until a password confirm (privacy.js)
-    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
+    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', emailProved: emailProved(me), posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });
@@ -782,7 +783,7 @@ export class Ledger extends DurableObject {
         const was = String(me.email || '').toLowerCase();
         const t = this.setup2fa[me.username + ':email']; if (t && this.emailTaken(t.to, me.username)) return json(400, { error: 'That email address belongs to another account. Use a different one.' });
         if (!t || !t.code || t.codeExp < now() || sha(String(b.code || '').replace(/\D/g, '') + '|' + t.id) !== t.code) return json(400, { error: 'That code isn\'t right.' });
-        me.email = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
+        me.email = t.to; me.emailProof = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
         if (was !== t.to.toLowerCase()) { dropResetLinks(this, me.username); note(this, me.username, 'Your e-mail address was set to ' + t.to + '.'); }
         return json(200, { ok: true });
       }

@@ -19,6 +19,16 @@ export const dropResetLinks = (L, user) => L.sql.exec("DELETE FROM acct_tokens W
 export const siteDate = (t = Date.now()) => new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' Central time';
 export const emailFor = u => String(u.email || (String(u.username).includes('@') ? u.username : '')).trim();
 
+// The e-mail address this account PROVED is its own (a code or link sent to it came back), '' when it never did. Used for private
+// hotels (hotel-dir.js /auth/sso): an address the site admin typed, or one copied from another sign-in, is not proof.
+export function emailProved(u) {
+  const e = emailFor(u).toLowerCase(); if (!e) return '';
+  if (String(u.emailProof || '').toLowerCase() === e) return e;
+  if (u.signup && u.emailVerified) return e;   // signed up and opened the link sent there (an address only changes later with a code, which sets emailProof)
+  if (u.tfa && u.tfa.method === 'email' && String(u.email || '').toLowerCase() === e && !u.posOnly && !u.fromHotel) return e;   // signs in with codes sent there
+  return '';
+}
+
 // E-mails the person about their own sign-in. Returns false when it could not be sent.
 export async function tell(L, H, u, subject, text) {
   const C = L.cfg(), to = emailFor(u);

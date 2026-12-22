@@ -18,6 +18,7 @@ import { recheck as recheckIn } from './hotel-recheck.js';
 import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
+import * as HP from './hotel-private.js';   // private hotels: what a support visit may not do
 import * as VOICE from './hotel-voice.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
@@ -189,7 +190,7 @@ export class HotelCore {
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
   // The 15-minute timer's work for this hotel (see hotel-rulesrun.js). `ms` is a pretend time for tests.
-  cronTick(hotel, ms) { this.curOwner = false; CH.purge(this, ms); const r = RW.cronTick(this, hotel, ms); AL.tick(this, hotel, ms || this.clock(), r.mails); return r; }   // Staff Chat: everything older than 60 days is deleted
+  cronTick(hotel, ms) { this.curOwner = false; this.visitor = false; CH.purge(this, ms); const r = RW.cronTick(this, hotel, ms); AL.tick(this, hotel, ms || this.clock(), r.mails); return r; }   // Staff Chat: everything older than 60 days is deleted
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
@@ -328,7 +329,7 @@ export class HotelCore {
   dnrLegacy() { return this.rows('SELECT id, data FROM dnr ORDER BY id').map(r => ({ ...JSON.parse(r.data), oldId: r.id })); }
   dnrSet(v) { if (v && v.group) { this.dnrGroup = { hotelId: v.hotelId, hotelName: v.hotelName, hotels: v.hotels, list: v.list, at: Date.now() }; this.dnrNoGroup = 0; } else { this.dnrGroup = null; this.dnrNoGroup = Date.now(); } }
   dnrList() {
-    if (this.dnrGroup) return this.dnrGroup.list;
+    if (this.dnrGroup) return this.visitor ? this.dnrGroup.list.filter(e => e.hotelId === this.hotelId) : this.dnrGroup.list;   // a support visit to a private hotel sees this hotel's entries only
     return this.dnrLegacy().map(({ oldId, ...e }) => ({ category: 'Other', dob: '', note: '', ...e, id: oldId }));
   }
   // Is the shared list the one in use? (When the directory could not be asked yet and the hotel may have a group, nothing is added to the old list: that would be lost.)
@@ -1035,8 +1036,8 @@ export class HotelCore {
     if (name === 'importUndo') return ok(IM.undo(this, c, a, who));
     throw err(400, 'Unknown action.');
   }
-  handle(req) { this.curOwner = false;
-    try { const res = this.route(req); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
+  handle(req) { this.curOwner = false; this.visitor = false;
+    try { const res = this.route(req); if (this.visitor && res.json) res.json = HP.scrub(res.json); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
   permsOf(me) {
@@ -1068,7 +1069,10 @@ export class HotelCore {
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!me.can.audit) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     const stp = () => { if (!me.can.setup) throw err(403, 'Only the owner, a manager, or a login the owner allowed to change Setup, can do that.'); };
-    if (p === '/state') { noteSignin(this, me); AL.touch(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    this.visitor = HP.visiting(req); HP.gate(this, req);   // private hotel (hotel-private.js): refuses what a support visit, or the AI without the owner's OK, may not do
+    if (p === '/privacy/info') return HP.info(this, req);
+    if (p === '/voice/status' && HP.isPrivate(req) && !(req.hotel.aiOk && !me.master)) return { status: 200, json: { ok: true, can: false } };
+    if (p === '/state') { noteSignin(this, me); if (!this.visitor) AL.touch(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -1451,6 +1455,7 @@ export class HotelCore {
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
+    if (HP.isOp(b.op)) return HP.op(this, b.op, a, req);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;
