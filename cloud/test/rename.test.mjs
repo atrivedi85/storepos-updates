@@ -74,7 +74,7 @@ function mentions(name, skip = []) {
   for (const t of tables()) {
     if (t === 'log' || skip.includes(t)) continue;
     for (let r of all('SELECT * FROM ' + t)) {
-      if (t === 'users') { const u = JSON.parse(r.data); delete u.formerUsernames; delete u.aiName; delete u.name; if (u.username !== name) delete u.email; r = { ...r, data: JSON.stringify(u) }; }
+      if (t === 'users') { const u = JSON.parse(r.data); delete u.formerUsernames; delete u.aiName; delete u.name; delete u.recName; if (u.username !== name) delete u.email; r = { ...r, data: JSON.stringify(u) }; }   // recName: the name the saved recovery code was made with (own-key.js)
       for (const [k, v] of Object.entries(r)) if (typeof v === 'string' && k !== 'name' && (v === name || v.includes('"' + name + '"') || v.startsWith('#locked:' + name + ':'))) out.push(t + '.' + k);
     }
   }
@@ -111,9 +111,9 @@ async function giveEverything(user, other) {
 }
 const trustAndTwoStep = user => { const u = L.findUser(user); u.tfa = { method: 'app', secret: 'JBSWY3DPEHPK3PXP', trusted: [{ h: 'aa'.repeat(32), exp: Date.now() + 1e9 }] }; L.saveUser(u); };
 
+// Dec 22 2026: the rename no longer sends a new recovery code; the saved one keeps working until a new one is typed back.
 async function renameTo(browser, from, to) {
-  const dek = await V.unlockWithPassword(L.findUser(from).vault, PW), nr = await V.newRecovery(dek);
-  return browser.call('POST', '/api/me/rename', { email: to, auth: await V.authFor(from, PW), newAuth: await V.authFor(to, PW), recAuth: await V.recAuthFor(to, nr.recovery), vaultRec: nr.rec });
+  return browser.call('POST', '/api/me/rename', { email: to, auth: await V.authFor(from, PW), newAuth: await V.authFor(to, PW) });
 }
 
 test('everything a person has is still theirs after the rename, on the website and the AI computer', async () => {
@@ -205,6 +205,25 @@ function giveEverythingSmall(user) {
   q("INSERT INTO tai_chat(user,id,title,data,upd) VALUES(?,'chatu','t','[]',1)", user);
   q("INSERT INTO tai_report(id,user,name,chat,msg,reason,at) VALUES('repu',?,'U','chatu','m','wrong',1)", user);
 }
+
+test('a person who saved a recovery code and has set-aside books: the rename and the deletion take all of it', async () => {
+  const nv = await mk('kit', { email: 'kit@example.com' }); await mk('bo2', { admin: true });
+  const kit = new B(h.url); assert.equal((await kit.login('kit')).status, 200);
+  const dek = await V.unlockWithPassword(L.findUser('kit').vault, PW), nr = await V.newRecovery(dek);
+  assert.equal((await kit.call('POST', '/api/me/own-key', { auth: await V.authFor('kit', PW), recAuth: await V.recAuthFor('kit', nr.recovery), vaultRec: nr.rec, name: 'kit', seen: null })).status, 200);
+  const u = L.findUser('kit'); u.setAside = [{ stamp: 's1', rec: nv.vault.rec, pw: nv.vault.pw, pub: null, priv: 'x' }]; L.saveUser(u);
+  q('INSERT INTO companies(file,owner,keys) VALUES(?,?,?)', 'c-00000000000000b1.json', '#locked:kit:s1', JSON.stringify({ owner: 'kit', members: { kit: { key: 'k', role: 'owner' } } }));
+  assert.equal((await renameTo(kit, 'kit', 'kit@example.com')).status, 200);
+  const NEW = 'kit@example.com', moved = L.findUser(NEW);
+  assert.ok(moved.noCopy, 'still has a saved code'); assert.equal(moved.renewCode, true); assert.equal(moved.recName, 'kit'); assert.equal(moved.setAside.length, 1);
+  assert.equal(all("SELECT owner FROM companies WHERE file='c-00000000000000b1.json'")[0].owner, '#locked:' + NEW + ':s1');
+  assert.deepEqual(mentions('kit'), []);
+  assert.equal((await kit.call('GET', '/api/setaside')).data.sets[0].companies.length, 1, 'still openable under the new name');
+  const boss = new B(h.url); assert.equal((await boss.login('bo2')).status, 200);
+  assert.equal((await boss.call('POST', '/api/admin/delete', { username: NEW })).status, 200);
+  assert.equal(L.findUser(NEW), null);
+  assert.deepEqual(mentions(NEW, ['del_audit', 'del_purge']), []); assert.deepEqual(mentions('kit', ['del_audit', 'del_purge']), []);
+});
 
 test('every table that holds a person is listed in account-names.js', async () => {
   const { NAME_COLUMNS, NOT_MOVED } = await import('../src/account-names.js');
