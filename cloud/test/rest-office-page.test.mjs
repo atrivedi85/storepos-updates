@@ -32,7 +32,7 @@ function world() {
   const days = {}; [['a1', 1, 1.15, 14], ['b2', 2, .8, 13], ['c3', 3, .95, 11]].forEach(([id, s, z, u]) => { days[id] = []; for (let d = add('2026-12-23', -399); d <= '2026-12-23'; d = add(d, 1)) { const x = makeDay(d, s, z, d === '2026-12-23' ? u : 24); if (x.refunds.n) x.refunds.amount = 12.5 * s; days[id].push(x); } });
   return { me: { on: true, asked: false, admin: false, canAdd: 'ask', places }, days };
 }
-const totals = (W, from, to) => ({ places: W.me.places.filter(p => p.status === 'active').map(p => ({ id: p.id, name: p.name, tz: p.tz, seen: p.seen, days: (W.days[p.id] || []).filter(d => d.day >= from && d.day <= to) })) });
+const totals = (W, from, to) => ({ places: W.me.places.filter(p => p.status === 'active').map(p => ({ id: p.id, name: p.name, tz: p.tz, seen: p.seen, ...('totalsAt' in p ? { totalsAt: p.totalsAt } : {}), ...('dayStart' in p ? { dayStart: p.dayStart } : {}), days: (W.days[p.id] || []).filter(d => d.day >= from && d.day <= to) })) });
 
 /* ---------- the pretend browser ---------- */
 const wait = (n = 30) => new Promise(r => setTimeout(r, n));
@@ -102,6 +102,10 @@ test('all restaurants: totals, side by side, picker; one restaurant shows only i
   assert.equal(d.querySelectorAll('#c1 .slot').length, 7); assert.equal(d.querySelectorAll('.tile').length, 6);
   assert.deepEqual([...d.querySelectorAll('.types tbody th')].map(x => x.textContent), ['Dine in', 'Takeaway', 'Delivery']); assert.equal(d.querySelectorAll('.was').length, 7);
   await go(w, 'lastmonth'); assert.equal(d.querySelectorAll('.was').length, 0, 'a month is not marked day by day: its weekdays do not line up'); await go(w, 'lastweek');
+  const cards = h => [...d.querySelectorAll('.card')].find(c => c.querySelector('h2').textContent.startsWith(h)), qty = {}; for (const i of ids) for (const x of W.days[i]) if (x.day >= a && x.day <= b) for (const y of x.top) qty[y.name] = (qty[y.name] || 0) + y.qty;
+  const sold = [...cards('Most sold items').querySelectorAll('.am')].map(x => Number(x.textContent.replace(/[^\d]/g, ''))); assert.deepEqual(sold, Object.values(qty).sort((x, y) => y - x).slice(0, 8), 'most sold first, by how many'); assert.match(cards('Most sold items').querySelector('.sb').textContent, /^\$/);
+  for (const c of ['Dine in', 'How guests paid']) { assert.ok(!cards(c).textContent.includes('%'), 'no shares that would have to add up to Sales'); assert.match(cards(c).textContent, /can differ from Sales/); }
+  assert.match(text(w), /dine-in guests/); assert.match(d.querySelector('.hero h2').textContent, /with tax and charges, no tips/); assert.match(d.getElementById('about').textContent, /late refund lowers the day its bill was paid/); assert.ok(!/tables are still open/.test(text(w)));
   const calls = w.calls.length; d.querySelector('[data-place="b2"]').click(); await wait();
   assert.equal(w.calls.length, calls, 'no new question to the server'); assert.equal(d.querySelector('.big').textContent, usd(sum(W, 'b2', a, b))); assert.equal(d.querySelector('.cmp'), null); assert.equal(d.getElementById('place').value, 'b2');
   assert.equal(d.querySelectorAll('.tile .v')[1].textContent, usd(r2(Math.round(sum(W, 'b2', a, b) * 100 / sum(W, 'b2', a, b, x => x.orders)) / 100)));
@@ -114,6 +118,27 @@ test('each restaurant has its own "today", and an unfinished day gets no arrows'
   assert.equal(d.querySelector('.big').textContent, usd(r2(sum(W, 'a1', '2026-12-24', '2026-12-24') + sum(W, 'c3', '2026-12-23', '2026-12-23'))));
   assert.match(text(w), /follows its own local day/); assert.equal(d.querySelector('.hero .chg'), null); assert.match(d.querySelector('.hero .d').textContent, /^Yesterday \$/); assert.match(text(w), /still going/);
   await go(w, 'week'); assert.match(text(w), /finished days only/); assert.ok(d.querySelector('.hero .chg'));
+});
+
+test('a business day that starts at 4 AM: "Today" after midnight, clock changes, the order of the hours', async () => {
+  const { bizDay } = (await page(world())).R, ny = (s, d) => bizDay('America/New_York', Date.parse(s), d);
+  assert.equal(ny('2026-12-24T06:30:00Z', 240), '2026-12-23'); assert.equal(ny('2026-12-24T08:59:00Z', 240), '2026-12-23'); assert.equal(ny('2026-12-24T09:00:00Z', 240), '2026-12-24');
+  assert.equal(ny('2026-03-08T07:59:00Z', 240), '2026-03-07', '3:59 AM on the short night'); assert.equal(ny('2026-03-08T08:01:00Z', 240), '2026-03-08', '4:01 AM on the short night');
+  assert.equal(ny('2026-11-01T08:59:00Z', 240), '2026-10-31', '3:59 AM on the long night'); assert.equal(ny('2026-11-01T09:01:00Z', 240), '2026-11-01', '4:01 AM on the long night');
+  for (const bad of [undefined, null, 'x', -5, 9999, 0]) assert.equal(ny('2026-12-24T06:30:00Z', bad), '2026-12-24');
+  const W = world(), now = Date.parse('2026-12-24T06:30:00Z'); W.me.places = [{ ...W.me.places[0], dayStart: 240 }]; const t = W.days.a1.at(-1); t.hours = Array(24).fill(0); Object.assign(t.hours, { 18: 50, 23: 30, 0: 20, 1: 10 });
+  const w = await page(W, { now, store: { period: 'today' } }), d = w.document; assert.equal(d.querySelector('.big').textContent, usd(t.sales)); assert.match(d.querySelector('.when').textContent, /Wed, Dec 23/);
+  const when = [...d.querySelectorAll('#c1t tbody th')].map(x => x.textContent); assert.ok(when.indexOf('11 PM to 12 AM') >= 0 && when.indexOf('1 to 2 AM') > when.indexOf('11 PM to 12 AM'), when.join('; '));
+  assert.match(text(w), /Reads low while tables are still open/);
+});
+
+test('"last numbers" is the time of the last numbers, not of the last sign of life', async () => {
+  const W = world(), one = x => { W.me.places = [{ ...W.me.places[0], seen: NOW - 60e3, ...x }]; };
+  one({ totalsAt: NOW - 2 * 36e5 }); let w = await page(W); assert.match(text(w), /hasn't sent numbers since 12:20 PM\. Its counter PC is on/); assert.match(text(w), /Last numbers 12:20 PM/);
+  one({ totalsAt: NOW - 2 * 36e5, seen: NOW - 2 * 36e5 }); assert.match(text(await page(W)), /normal when its counter PC is switched off/);
+  one({ totalsAt: NOW - 6 * 60e3 }); w = await page(W); assert.ok(!/hasn't sent/.test(text(w))); assert.match(text(w), /Last numbers 6 min ago/);
+  one({ role: 'reports', linked: false, seen: 0, totalsAt: NOW - 6 * 60e3 }); w = await page(W); await go(w, 'lastmonth'); assert.match(text(w), /Last numbers 6 min ago/);
+  one({ totalsAt: null }); W.days.a1 = []; w = await page(W); assert.ok(!/Last numbers|hasn't sent/.test(text(w))); assert.match(text(w), /No numbers for today yet/);
 });
 
 test('a restaurant with nothing in the days before is left out of the arrows, and named', async () => {

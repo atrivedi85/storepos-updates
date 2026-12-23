@@ -6,7 +6,7 @@
 const KEEP = 400;            // days the server keeps, and the most it gives in one answer
 const STALE = 45 * 60e3;     // three missed updates
 const MANAGE = '/account#restaurant';
-const SALES = 'with tax, without tips';   // what the counter PC's own dashboard calls Sales: money taken in less refunds (restaurant/main/services/trivedi-account/day-totals.ts)
+const SALES = 'with tax and charges, no tips';   // the same figure as the counter PC's dashboard: money taken in, with tax and service charges, less refunds, without tips (restaurant/main/services/trivedi-account/day-totals.ts)
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -20,6 +20,14 @@ const zone = tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz || un
 function todayIn(tz, now) {
   const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: zone(tz), year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)) p[x.type] = x.value;
   return p.year + '-' + p.month + '-' + p.day;
+}
+/* The business day: before the hour the restaurant's day starts (dayStart, minutes after midnight) it is still yesterday's.
+   Read from the wall clock, not by taking hours off the time, so the two clock-change days are right too. */
+const startOf = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 720 ? Math.floor(n) : 0; };
+function bizDay(tz, now, dayStart) {
+  const start = startOf(dayStart), d = todayIn(tz, now); if (!start) return d;
+  const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: zone(tz), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now)) p[x.type] = Number(x.value);
+  return (p.hour % 24) * 60 + p.minute < start ? add(d, -1) : d;
 }
 const fmtD = (d, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(ms(d));
 const short = d => fmtD(d, { month: 'short', day: 'numeric' }), long = d => fmtD(d, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -70,6 +78,7 @@ function addDay(t, d) {
 }
 const sumDays = (days, a, b, t = blank()) => { for (const d of days || []) if (d && d.day >= a && d.day <= b) addDay(t, d); return t; };
 const avg = t => t.orders > 0 ? Math.round(t.sales / t.orders) : 0;
+const mostSold = m => [...m.values()].sort((a, b) => b.qty - a.qty || b.net - a.net || (a.name < b.name ? -1 : 1));   // the PC picks each day's 20 items by how many were sold
 const ranked = m => [...m.values()].sort((a, b) => b.net - a.net || b.qty - a.qty || (a.name < b.name ? -1 : 1));
 /* the comparison: only restaurants with numbers on both sides count, so a new one (or a PC that was off) cannot fake a rise or a drop */
 function compare(list) {
@@ -219,7 +228,7 @@ async function load(quiet) {
     if (act.length === 1) pick = act[0].id;
     if (!act.length) { noPlaces(); return; }
     const now = Date.now(); let from = '9999', to = '0';
-    for (const p of act) { const r = range(period, todayIn(p.tz, now), custom); from = min(from, r.mode === 'none' ? r.from : r.pf); to = max(to, r.to); }
+    for (const p of act) { const r = range(period, bizDay(p.tz, now, p.dayStart), custom); from = min(from, r.mode === 'none' ? r.from : r.pf); to = max(to, r.to); }
     from = max(from, add(to, 1 - KEEP));
     const t = await api('totals?from=' + from + '&to=' + to); if (my !== seq) return;
     DATA = new Map((t.places || []).map(p => [p.id, p])); problem = ''; loadedAt = now; shown = { period, custom };
@@ -234,8 +243,13 @@ async function load(quiet) {
 
 /* one object with everything the screen, the CSV file and the tests need */
 function view(places, data, now) {
-  const list = places.map(p => { const d = (data && data.get(p.id)) || {}, tz = p.tz || d.tz, r = range(period, todayIn(tz, now), custom); return { id: p.id, name: p.name, tz, rep: p.role === 'reports', linked: !!p.linked, seen: when(d.seen) || when(p.seen), days: d.days || [], r }; });
-  for (const x of list) if (x.rep) { x.linked = !!x.seen; if (x.r.to !== todayIn(x.tz, now)) x.seen = 0; }   // 'reports only' is not told about the PC; for older days there is no fair "last numbers" time
+  const list = places.map(p => {
+    const d = (data && data.get(p.id)) || {}, tz = p.tz || d.tz, start = startOf(p.dayStart === undefined ? d.dayStart : p.dayStart), today = bizDay(tz, now, start), r = range(period, today, custom), rep = p.role === 'reports';
+    const at = d.totalsAt !== undefined ? d.totalsAt : p.totalsAt, contact = when(d.seen) || when(p.seen);   // totalsAt = the last numbers; seen = the last sign of life of the PC. An older server has only seen.
+    let got = at !== undefined ? when(at) : contact; const linked = rep ? !!got : !!p.linked;
+    if (rep && at === undefined && r.to !== today) got = 0;   // 'reports only' is not told about the PC, and here seen covers only the days asked for
+    return { id: p.id, name: p.name, tz, start, today, rep, linked, got, online: !rep && now - contact <= STALE, days: d.days || [], r };
+  });
   for (const x of list) { x.t = sumDays(x.days, x.r.from, x.r.to); x.c = compare([x]); }
   const total = blank(); for (const x of list) sumDays(x.days, x.r.from, x.r.to, total);
   const r = list[0].r, len = gap(r.from, r.end) + 1, oneDay = len === 1, c = compare(list), was = r.mode !== 'none';
@@ -251,25 +265,26 @@ function view(places, data, now) {
     }
   }
   const before = blank(); if (oneDay && was) for (const x of list) sumDays(x.days, x.r.pf, x.r.pe, before);
-  let a = 24, z = -1; for (let i = 0; i < 24; i++) if (total.hours[i] || before.hours[i]) { a = Math.min(a, i); z = i; }
-  const hrs = []; for (let i = a; i <= z; i++) hrs.push({ i, label: hour(i).replace(' ', '').replace('M', '').toLowerCase(), full: hours2(i), v: total.hours[i], p: before.hours[i] || null, pfull: BEFORE[period].toLowerCase() });
+  const h0 = Math.floor(Math.max(...list.map(x => x.start)) / 60), at = k => (k + h0) % 24;   // the hours run from the start of the business day, so 1 AM comes after 11 PM
+  let a = 24, z = -1; for (let k = 0; k < 24; k++) if (total.hours[at(k)] || before.hours[at(k)]) { a = Math.min(a, k); z = k; }
+  const hrs = []; for (let k = a, i; k <= z; k++) { i = at(k); hrs.push({ i, label: hour(i).replace(' ', '').replace('M', '').toLowerCase(), full: hours2(i), v: total.hours[i], p: before.hours[i] || null, pfull: BEFORE[period].toLowerCase() }); }
   return { list, total, r, oneDay, c, day, hrs, now, zoned: new Set(list.map(x => x.tz)).size > 1, split: new Set(list.map(x => x.r.to)).size > 1 };
 }
 function merge(a, b) { a.n += b.n; a.sales += b.sales; a.orders += b.orders; }
 
 /* how fresh is each restaurant */
 function fresh(x, now, zoned) {
-  if (x.rep && !x.seen) return { s: 'none', text: x.linked ? 'See Today' : 'No numbers yet' };
-  if (!x.linked && !x.seen) return { s: 'none', text: 'No counter PC connected yet' };
-  if (!x.linked) return { s: 'late', text: 'PC no longer connected. Last numbers ' + clock(x.seen, x.tz, now, zoned) };
-  if (!x.seen) return { s: 'none', text: 'Connected, waiting for the first numbers' };
-  const m = now - x.seen; return m > STALE ? { s: 'late', text: 'Nothing since ' + clock(x.seen, x.tz, now, zoned) } : { s: 'ok', text: ago(Math.max(0, m)) || clock(x.seen, x.tz, now, zoned) };
+  if (x.rep && !x.got) return { s: 'none', text: x.linked ? 'See Today' : 'No numbers yet' };
+  if (!x.linked && !x.got) return { s: 'none', text: 'No counter PC connected yet' };
+  if (!x.linked) return { s: 'late', text: 'PC no longer connected. Last numbers ' + clock(x.got, x.tz, now, zoned) };
+  if (!x.got) return { s: 'none', text: 'Connected, waiting for the first numbers' };
+  const m = now - x.got; return m > STALE ? { s: 'late', text: 'Nothing since ' + clock(x.got, x.tz, now, zoned) } : { s: 'ok', text: ago(Math.max(0, m)) || clock(x.got, x.tz, now, zoned) };
 }
 function notes(V) {
-  const now = V.now, zoned = V.zoned, out = [], late = V.list.filter(x => x.linked && x.seen && now - x.seen > STALE), gone = V.list.filter(x => !x.linked && x.seen), none = V.list.filter(x => !x.linked && !x.seen && !x.rep);
+  const now = V.now, zoned = V.zoned, out = [], late = V.list.filter(x => x.linked && x.got && now - x.got > STALE), gone = V.list.filter(x => !x.linked && x.got), none = V.list.filter(x => !x.linked && !x.got && !x.rep);
   if (problem) out.push('<p class="warn"><b>' + esc(problem) + '</b> You are looking at the numbers from ' + esc(clock(loadedAt, undefined, now)) + '. <button class="link" type="button" id="again">Try again</button></p>');
-  for (const x of late) out.push('<p class="warn"><b>' + esc(x.name) + '</b> hasn\'t sent numbers since ' + esc(clock(x.seen, x.tz, now, zoned)) + '. That is normal when its counter PC is switched off for the night.</p>');
-  for (const x of gone) out.push('<p class="warn"><b>' + esc(x.name) + '</b> no longer has a counter PC connected. Its last numbers came ' + esc(clock(x.seen, x.tz, now, zoned)) + '. <a href="' + MANAGE + '">Connect it again</a></p>');
+  for (const x of late) out.push('<p class="warn"><b>' + esc(x.name) + '</b> hasn\'t sent numbers since ' + esc(clock(x.got, x.tz, now, zoned)) + '. ' + (x.online ? 'Its counter PC is on, so they should come soon. If not, restart Restaurant Desk on that PC.' : 'That is normal when its counter PC is switched off for the night.') + '</p>');
+  for (const x of gone) out.push('<p class="warn"><b>' + esc(x.name) + '</b> no longer has a counter PC connected. Its last numbers came ' + esc(clock(x.got, x.tz, now, zoned)) + '. <a href="' + MANAGE + '">Connect it again</a></p>');
   if (V.list.length > 1) for (const x of none) out.push('<p><b>' + esc(x.name) + '</b> has no counter PC connected yet. <a href="' + MANAGE + '">See how to connect it</a></p>');
   for (const p of ME.places || []) if (p.status === 'pending' && pick === 'all') out.push('<p><b>' + esc(p.name) + '</b> is waiting for approval.</p>');
   return out.length ? '<div class="notes">' + out.join('') + '</div>' : '';
@@ -292,21 +307,21 @@ function delta(V, get, good, money) {
   return '<span class="d">' + arrow(get(c.cur), get(c.prev), good) + ' <span class="mut">' + (c.mode === 'finished' ? 'on finished days' : 'was ' + f(get(c.prev))) + '</span></span>';
 }
 const METRICS = [
-  ['Orders', t => t.orders, 1, false, t => t.guests ? many(t.guests, 'guest') : ''], ['Average check', avg, 1, true, t => t.guests ? usd(Math.round(t.sales / t.guests)) + ' a guest' : ''],
+  ['Orders', t => t.orders, 1, false, t => t.guests ? many(t.guests, 'dine-in guest') : ''], ['Average check', avg, 1, true, (t, V) => V.c.mode === 'started' ? 'Reads low while tables are still open' : 'Sales divided by orders'],
   ['Tips', t => t.tips, 1, true, t => t.sales > 0 && t.tips ? (t.tips / t.sales * 100).toFixed(1) + '% of sales' : ''], ['Tax', t => t.tax, 0, true, () => ''],
   ['Discounts', t => t.discounts, -1, true, t => t.sales > 0 && t.discounts ? (t.discounts / t.sales * 100).toFixed(1) + '% of sales' : ''], ['Refunds', t => t.refunds, -1, true, t => t.refN ? many(t.refN, 'refund') : '']];
 
 const bars = (rows, id, limit, none) => {
   if (!rows.length) return '<p class="mut none">' + none + '</p>';
-  const top = Math.max(1, ...rows.map(r => r.net)), all = open[id], show = all ? rows : rows.slice(0, limit);
-  return '<ol class="bars">' + show.map(r => '<li><span class="nm">' + esc(r.name) + '</span>' + (r.sub ? '<span class="sb">' + esc(r.sub) + '</span>' : '') + '<span class="am">' + usd(r.net) + '</span><span class="tr" aria-hidden="true"><i style="width:' + Math.max(0, r.net / top * 100).toFixed(1) + '%"></i></span></li>').join('') + '</ol>' +
+  const size = r => r.size === undefined ? r.net : r.size, top = Math.max(1, ...rows.map(size)), all = open[id], show = all ? rows : rows.slice(0, limit);
+  return '<ol class="bars">' + show.map(r => '<li><span class="nm">' + esc(r.name) + '</span>' + (r.sub ? '<span class="sb">' + esc(r.sub) + '</span>' : '') + '<span class="am">' + (r.main || usd(r.net)) + '</span><span class="tr" aria-hidden="true"><i style="width:' + Math.max(0, size(r) / top * 100).toFixed(1) + '%"></i></span></li>').join('') + '</ol>' +
     (rows.length > limit ? '<button type="button" class="more" data-more="' + id + '" aria-expanded="' + !!all + '">' + (all ? 'Show fewer' : 'Show all ' + rows.length) + '</button>' : '');
 };
-function typesBlock(t) {
-  const rows = TYPES.map(([k, name]) => ({ k, name, ...t.types[k] })), sum = rows.reduce((s, r) => s + Math.max(0, r.sales), 0);
+function typesBlock(t) {   // the bar is the share of orders, which do add up; the money need not add up to Sales, so no percentages
+  const rows = TYPES.map(([k, name]) => ({ k, name, ...t.types[k] }));
   if (!rows.some(r => r.n || r.sales)) return '<p class="mut none">No orders in these days.</p>';
-  return '<div class="split" aria-hidden="true">' + rows.filter(r => r.sales > 0).map(r => '<i class="t-' + r.k + '" style="flex-grow:' + (r.sales / sum).toFixed(4) + '"></i>').join('') + '</div><table class="types"><thead><tr><th scope="col">Kind</th><th scope="col" class="n">Orders</th><th scope="col" class="n">Sales</th><th scope="col" class="n">Share</th></tr></thead><tbody>' +
-    rows.map(r => '<tr><th scope="row"><i class="dot t-' + r.k + '" aria-hidden="true"></i>' + r.name + '</th><td class="n">' + cnt(r.n) + '</td><td class="n">' + usd(r.sales) + '</td><td class="n">' + (sum ? Math.round(Math.max(0, r.sales) / sum * 100) : 0) + '%</td></tr>').join('') + '</tbody></table>';
+  return '<div class="split" aria-hidden="true">' + rows.filter(r => r.n > 0).map(r => '<i class="t-' + r.k + '" style="flex-grow:' + r.n + '"></i>').join('') + '</div><table class="types"><thead><tr><th scope="col">Kind</th><th scope="col" class="n">Orders</th><th scope="col" class="n">Order value</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><th scope="row"><i class="dot t-' + r.k + '" aria-hidden="true"></i>' + r.name + '</th><td class="n">' + cnt(r.n) + '</td><td class="n">' + usd(r.sales) + '</td></tr>').join('') + '</tbody></table>';
 }
 function table(V) {
   const T = V.total, best = [...V.list].sort((a, b) => b.t.sales - a.t.sales || (a.name < b.name ? -1 : 1));
@@ -322,22 +337,22 @@ function render() {
   const now = Date.now(), act = activeOf(ME), one = pick !== 'all', V = view(chosen(), DATA, now), T = V.total, r = V.r, x0 = V.list[0];
   open.V = V; for (const k of Object.keys(CH)) delete CH[k];
   const focus = document.activeElement && document.activeElement.id, label = PERIODS.find(p => p[0] === period)[1];
-  const dates = period === 'custom' ? '' : spanY(r.from, r.to, todayIn(x0.tz, now)), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.days.length ? x.seen : 0));
+  const dates = period === 'custom' ? '' : spanY(r.from, r.to, x0.today), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.days.length ? x.got : 0));
   document.title = (one ? x0.name : 'All restaurants') + ' · Restaurant back office';
   let h = '<div class="head"><div class="who">' + (act.length > 1 ? '<div class="pick"><h1>' + esc(one ? x0.name : 'All restaurants') + '</h1><select id="place" aria-label="Restaurant"><option value="all">All restaurants</option>' + act.map(p => '<option value="' + esc(p.id) + '"' + (p.id === pick ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>' : '<h1>' + esc(x0.name) + '</h1>') +
-    '<p class="when"><b>' + (period === 'custom' ? spanY(r.from, r.to, todayIn(x0.tz, now)) : label) + '</b>' + (dates ? ' <span>' + dates + '</span>' : '') + (newest ? '<span class="live ' + (okList.some(f => f.s === 'ok') ? 'ok' : '') + '">' + (one ? 'Last numbers ' : 'Newest numbers ') + esc(ago(now - newest) || clock(newest, x0.tz, now)) + '</span>' : '') + '</p></div>' +
+    '<p class="when"><b>' + (period === 'custom' ? spanY(r.from, r.to, x0.today) : label) + '</b>' + (dates ? ' <span>' + dates + '</span>' : '') + (newest ? '<span class="live ' + (okList.some(f => f.s === 'ok') ? 'ok' : '') + '">' + (one ? 'Last numbers ' : 'Newest numbers ') + esc(ago(now - newest) || clock(newest, x0.tz, now)) + '</span>' : '') + '</p></div>' +
     '<div class="acts"><button type="button" class="btn" id="refresh">Refresh</button><button type="button" class="btn" id="print"' + (T.n ? '' : ' disabled') + '>Print</button><button type="button" class="btn" id="csv"' + (T.n ? '' : ' disabled') + '>Save as CSV</button></div></div>' +
-    '<div class="periods"><div class="seg" role="group" aria-label="Period">' + PERIODS.map(p => '<button type="button" data-p="' + p[0] + '" aria-pressed="' + (p[0] === period) + '">' + p[1] + '</button>').join('') + '</div><label class="segm"><span class="sr">Period</span><select id="period">' + PERIODS.map(p => '<option value="' + p[0] + '"' + (p[0] === period ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>' + dateForm(todayIn(x0.tz, now)) + '</div>' + notes(V);
-  if (one && !x0.rep && !x0.linked && !x0.seen && !T.n) h += '<section class="empty in"><h2>No counter PC is connected yet</h2><p>Sales show here once the Restaurant Desk program on the counter PC is connected to ' + esc(x0.name) + '.</p><ol><li>Open Restaurant Desk on the counter PC.</li><li>Choose Connect your Trivedi account.</li><li>Sign in on the page it opens and pick ' + esc(x0.name) + '.</li></ol><a class="btn pri" href="' + MANAGE + '">Open my restaurants</a></section>';
+    '<div class="periods"><div class="seg" role="group" aria-label="Period">' + PERIODS.map(p => '<button type="button" data-p="' + p[0] + '" aria-pressed="' + (p[0] === period) + '">' + p[1] + '</button>').join('') + '</div><label class="segm"><span class="sr">Period</span><select id="period">' + PERIODS.map(p => '<option value="' + p[0] + '"' + (p[0] === period ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>' + dateForm(x0.today) + '</div>' + notes(V);
+  if (one && !x0.rep && !x0.linked && !x0.got && !T.n) h += '<section class="empty in"><h2>No counter PC is connected yet</h2><p>Sales show here once the Restaurant Desk program on the counter PC is connected to ' + esc(x0.name) + '.</p><ol><li>Open Restaurant Desk on the counter PC.</li><li>Choose Connect your Trivedi account.</li><li>Sign in on the page it opens and pick ' + esc(x0.name) + '.</li></ol><a class="btn pri" href="' + MANAGE + '">Open my restaurants</a></section>';
   else if (!T.n) h += '<section class="empty in"><h2>No numbers for ' + esc(period === 'today' ? 'today yet' : span(r.from, r.to)) + '</h2><p>' + (V.list.some(x => x.linked || x.rep) ? 'The counter PC sends its totals about every 15 minutes while it is on. If it was connected just now, look again in a few minutes.' : 'None of these restaurants has a counter PC connected yet.') + '</p>' + '</section>' + (one ? '' : table(V));
   else {
     const hero = V.oneDay ? V.hrs : V.day, pk = peakOf(V.hrs);
     const heroTitle = V.oneDay ? 'Sales by hour' : V.day.length && gap(r.from, r.end) + 1 > 62 ? 'Sales by week' : 'Sales by day';
     h += '<p class="cmpline">' + esc(compareLine(V)) + '</p><div class="lead"><section class="card hero" aria-labelledby="hS"><div class="ht"><div><h2 id="hS">Sales <span class="mut">' + SALES + '</span></h2><p class="big">' + usd(T.sales) + '</p>' + delta(V, t => t.sales, 1, true) + '</div><p class="mut">' + heroTitle.slice(6).replace(/^b/, 'B') + '</p></div>' + (hero.length ? chart('c1', heroTitle, hero, 250, period === 'custom' ? 'These days' : label, BEFORE[period]) : '<p class="mut none">No sales by hour.</p>') + '</section>' +
-      '<div class="tiles">' + METRICS.map(m => '<section class="card tile"><h2>' + m[0] + '</h2><p class="v">' + (m[3] ? usd : cnt)(m[1](T)) + '</p>' + delta(V, m[1], m[2], m[3]) + '<span class="x">' + (m[4](T) || '&nbsp;') + '</span></section>').join('') + '</div></div>';
+      '<div class="tiles">' + METRICS.map(m => '<section class="card tile"><h2>' + m[0] + '</h2><p class="v">' + (m[3] ? usd : cnt)(m[1](T)) + '</p>' + delta(V, m[1], m[2], m[3]) + '<span class="x">' + (m[4](T, V) || '&nbsp;') + '</span></section>').join('') + '</div></div>';
     if (!one) h += table(V);
-    const tp = '<section class="card"><div class="ch"><h2>Dine in, takeaway, delivery</h2></div>' + typesBlock(T) + '</section>', pay = '<section class="card"><div class="ch"><h2>How guests paid</h2><p class="mut">Money taken in, less refunds.</p></div>' + bars(ranked(T.pay), 'pay', 6, 'No payments in these days.') + '</section>';
-    const items = '<section class="card"><div class="ch"><h2>Top items</h2><p class="mut">' + (V.oneDay && one ? 'By sales.' : 'By sales, added up from each day\'s 20 best sellers.') + '</p></div>' + bars(ranked(T.top).map(x => ({ ...x, sub: cnt(x.qty) + ' sold' })), 'top', 8, 'No items sold in these days.') + '</section>', cats = '<section class="card"><div class="ch"><h2>Categories</h2><p class="mut">Sales by menu category.</p></div>' + bars(ranked(T.cats).map(x => ({ ...x, sub: cnt(x.qty) + ' sold' })), 'cats', 8, 'No categories in these days.') + '</section>';
+    const tp = '<section class="card"><div class="ch"><h2>Dine in, takeaway, delivery</h2><p class="mut">The bar shows orders. The money includes orders not paid yet, so it can differ from Sales.</p></div>' + typesBlock(T) + '</section>', pay = '<section class="card"><div class="ch"><h2>How guests paid</h2><p class="mut">Payments less refunds. It can differ from Sales.</p></div>' + bars(ranked(T.pay), 'pay', 6, 'No payments in these days.') + '</section>';
+    const items = '<section class="card"><div class="ch"><h2>Most sold items</h2><p class="mut">' + (V.oneDay && one ? 'By how many were sold.' : 'By how many were sold, added up from each day\'s 20 most sold.') + '</p></div>' + bars(mostSold(T.top).map(x => ({ ...x, size: x.qty, main: cnt(x.qty) + ' sold', sub: usd(x.net) })), 'top', 8, 'No items sold in these days.') + '</section>', cats = '<section class="card"><div class="ch"><h2>Categories</h2><p class="mut">Sales by menu category.</p></div>' + bars(ranked(T.cats).map(x => ({ ...x, sub: cnt(x.qty) + ' sold' })), 'cats', 8, 'No categories in these days.') + '</section>';
     if (V.oneDay) h += '<div class="g3">' + items + cats + '<div class="stack">' + tp + pay + '</div></div>';
     else h += '<div class="g3"><div class="left"><section class="card two" aria-labelledby="hH"><div class="ch"><h2 id="hH">Busiest hours</h2><p class="mut">' + (pk >= 0 ? 'Most sales from ' + V.hrs[pk].full + ', all days added together.' : 'No sales by hour.') + '</p></div>' + (V.hrs.length ? chart('c2', 'Sales by hour of the day', V.hrs, 210, 'Sales', '') : '') + '</section>' + items + cats + '</div><div class="stack">' + tp + pay + '</div></div>';
   }
@@ -385,9 +400,9 @@ function csv(V, title) {
   rows.push([], ['Day', 'Restaurant', ...heads]);
   for (const x of V.list) for (const d of [...x.days].filter(d => d.day >= x.r.from && d.day <= x.r.to).sort((a, b) => a.day < b.day ? -1 : 1)) rows.push([d.day, x.name, ...line(sumDays([d], d.day, d.day))]);
   rows.push([], ['Hour', 'Sales']); for (const s of V.hrs) rows.push([s.full, m(s.v)]);
-  rows.push([], ['Kind of order', 'Orders', 'Sales']); for (const [k, n] of TYPES) rows.push([n, T.types[k].n, m(T.types[k].sales)]);
+  rows.push([], ['Kind of order', 'Orders', 'Order value']); for (const [k, n] of TYPES) rows.push([n, T.types[k].n, m(T.types[k].sales)]);
   rows.push([], ['Paid with', 'Amount']); for (const x of ranked(T.pay)) rows.push([x.name, m(x.net)]);
-  rows.push([], ['Item', 'Sold', 'Sales']); for (const x of ranked(T.top)) rows.push([x.name, x.qty, m(x.net)]);
+  rows.push([], ['Most sold items', 'Sold', 'Sales']); for (const x of mostSold(T.top)) rows.push([x.name, x.qty, m(x.net)]);
   rows.push([], ['Category', 'Sold', 'Sales']); for (const x of ranked(T.cats)) rows.push([x.name, x.qty, m(x.net)]);
   return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
@@ -398,7 +413,7 @@ function saveCsv() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-window.RestOffice = { range, todayIn, sumDays, compare, avg, csv, clock, columns, load };   // for the tests
+window.RestOffice = { range, todayIn, bizDay, sumDays, compare, avg, csv, clock, columns, load };   // for the tests
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(draw, 120); });
 const later = () => { if (!document.hidden && DATA && Date.now() - loadedAt > 5 * 60e3 && !(document.activeElement && /^d[FT]$/.test(document.activeElement.id))) load(); };
 setInterval(later, 60e3); document.addEventListener('visibilitychange', later);
