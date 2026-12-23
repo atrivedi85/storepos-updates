@@ -12,16 +12,24 @@ SF=$(adb shell dumpsys SurfaceFlinger --display-id | tr -d '\r' | grep -i overla
 adb shell am start -W --display $D -n $P/.MainActivity
 sleep 6; adb exec-out screencap -p > out/1-home.png
 [ -n "$SF" ] && adb exec-out screencap -p -d $SF > out/1-home-car.png
-n=2
-for u in https://m.youtube.com/watch?v=aqz-KE-bpKQ https://www.netflix.com/login https://tubitv.com/ https://bitmovin.com/demos/drm; do
-  adb shell am start -W --display $D -n $P/.MainActivity -a android.intent.action.VIEW -d "'$u'"
-  sleep 20; adb exec-out screencap -p > out/$n.png
-  [ -n "$SF" ] && adb exec-out screencap -p -d $SF > out/$n-car.png
-  n=$((n+1))
-done
-adb shell dumpsys activity activities | grep -i "$P" | head -20 > out/activities.txt
 adb shell am force-stop $P
-adb shell settings delete global overlay_display_devices; sleep 4
-adb shell am start -W -n $P/.MainActivity; sleep 5; adb exec-out screencap -p > out/9-phone.png
+adb shell settings delete global overlay_display_devices; sleep 3
+adb shell am start -W -n $P/.MainActivity; sleep 5; adb exec-out screencap -p > out/2-phone.png
+# the test phone itself in the shape of a car screen, for clear pictures
+adb shell wm size 1280x720; adb shell wm density 160; adb shell settings put system accelerometer_rotation 0; sleep 4
+adb shell am force-stop $P
+show() { adb shell am start -W -n $P/.MainActivity -a android.intent.action.VIEW -d "'$1'"; sleep $2; adb exec-out screencap -p > out/$3.png; }
+playing() { adb shell dumpsys audio | grep 'AudioPlaybackConfiguration' | grep -c 'state:started'; }
+show https://shaka-player-demo.appspot.com/support.html 40 3-drm
+show https://www.netflix.com/login 25 4-netflix
+show "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4" 35 5-video
+echo "sound streams while a video is on the screen: $(playing)" > out/result.txt
+adb shell input keyevent KEYCODE_HOME; sleep 4
+echo "sound streams after the app left the screen: $(playing)" >> out/result.txt
+show "https://www.youtube.com/watch?v=aqz-KE-bpKQ" 60 6-youtube
+echo "sound streams on YouTube: $(playing)" >> out/result.txt
+adb shell input keyevent KEYCODE_HOME; sleep 4
+echo "sound streams after leaving YouTube: $(playing)" >> out/result.txt
+cat out/result.txt
 adb logcat -d | grep -E "FATAL|AndroidRuntime|$P" | tail -60 > out/log.txt
 if grep -q "FATAL EXCEPTION" out/log.txt; then cat out/log.txt; exit 1; fi

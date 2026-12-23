@@ -99,6 +99,11 @@ public class MainActivity extends Activity {
             } else v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             return in;
         });
+        // narrow screen (phone upright): smaller buttons, so the address box keeps its room
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) bar.post(() -> {
+            int w = dp(bar.getWidth() < dp(520) ? 38 : 52), gap = dp(bar.getWidth() < dp(520) ? 1 : 3);
+            for (int i = 0; i < bar.getChildCount(); i++) { View c = bar.getChildAt(i); if (c == address) continue; LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) c.getLayoutParams(); p.width = w; p.setMargins(gap, 0, gap, 0); c.setLayoutParams(p); }
+        }); });
         home.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol && r > l) home.post(this::drawTiles); });
         pages.addView(home, new FrameLayout.LayoutParams(-1, -1));
         addWeb();
