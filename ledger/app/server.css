@@ -40,11 +40,7 @@ input[type=password] { background: var(--panel); border: 1px solid var(--line); 
 .bk-card { border: 1px solid var(--accent); }
 .bk-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .bk-btns select { max-width: 280px; }
-.bk-say { display: flex; gap: 6px; margin-top: 8px; }
-.bk-say input { flex: 1; min-width: 0; }
 .bk-pic img { max-width: 360px; width: 100%; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; background: #fff; display: block; }
-.bk-drop { border: 2px dashed var(--line); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-#bkDrop.bk-over .bk-drop { border-color: var(--accent); background: var(--accent-soft); }
 
 .acct-row { cursor: pointer; }
 .acct-row:hover td { background: var(--accent-soft); }
@@ -71,3 +67,62 @@ input[type=password] { background: var(--panel); border: 1px solid var(--line); 
 /* New category box (opens over anything, even another dialog) */
 .nc-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; z-index: 10000; }
 .nc-card { background: var(--panel, #fff); color: var(--ink); border-radius: 10px; padding: 18px 20px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+
+/* "Ask the AI bookkeeper": the card at the top of the opening page and Dashboard, and the one chat */
+.ac-card { margin: 0 0 16px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.ac-card-head, .ac-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ac-card-head h2 { margin: 0; font-size: 1.1rem; }
+.ac-spark { color: var(--accent); font-size: 1.2rem; }
+.ac-state { margin-left: auto; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.ac-ask { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.ac-ask input { flex: 1; min-width: 0; min-height: 3rem; padding: 8px 18px; border: 1px solid var(--line); border-radius: 26px !important; background: var(--panel-2); color: var(--ink); font: inherit; font-size: max(16px, 1rem) !important; }
+.ac-send, .ac-plus { flex: none; width: 3rem; height: 3rem; min-width: 44px; min-height: 44px; border-radius: 50%; border: 0; cursor: pointer; font: 700 1.4rem/1 var(--f-ui); }
+.ac-send { background: var(--accent); color: var(--accent-ink); }
+.ac-plus { background: none; color: var(--muted); font-weight: 400; font-size: 1.8rem; }
+.ac-send:disabled, .ac-plus:disabled { opacity: .5; cursor: default; }
+.ac-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ac-chip { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 22px; background: none; color: var(--ink); cursor: pointer; font: inherit; font-size: .87rem; }
+.ac-off { margin: 8px 0 0; }
+.workspace main .ac-link { min-height: 44px; min-width: 44px; }
+.workspace .ac-head h1 { margin: 0; font-size: 1.2rem; }
+.ac-co { flex: 1 1 3.5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+.ac-head > :last-child:not(.ac-co) { margin-left: auto; }
+.ac-tools { margin: 8px 0; justify-content: flex-start; }
+.ac-more { position: relative; }
+.ac-more summary { display: flex; align-items: center; justify-content: flex-end; list-style: none; }
+.ac-more summary::-webkit-details-marker { display: none; }
+.ac-menu { position: absolute; right: 0; top: 100%; z-index: 5; display: grid; gap: 6px; width: max-content; max-width: min(19rem, 86vw); max-height: 60vh; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.workspace .ac-menu .btn { min-height: 44px; text-align: left; white-space: normal; }
+.workspace main:has(> .ac) { display: flex; flex-direction: column; padding-top: 12px; padding-bottom: 8px; }
+.ac { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 760px; margin: 0 auto; }
+.ac > * { flex: none; }
+.ac-status { margin: 2px 0 0; color: var(--muted); font-size: .75rem; line-height: 1.35; }
+.ac > .chat { flex: 1 1 0; min-height: 8rem; max-height: none; margin: 8px 0; grid-template-columns: minmax(0, 1fr); align-content: start; overflow: auto; overscroll-behavior: contain; }
+.ac .msg { min-width: 0; justify-self: start; border: 1px solid var(--line); border-radius: 16px 16px 16px 4px; overflow-wrap: anywhere; }
+.ac .msg.q { justify-self: end; border-color: transparent; border-radius: 16px 16px 4px 16px; }
+.ac .msg.a.bk-card { border-color: var(--accent); justify-self: stretch; max-width: 100%; }
+.workspace .ac .msg .btn, .workspace .ac .examples .btn, .workspace .ac .msg .link { min-height: 44px; white-space: normal; }
+.ac .msg select, .ac .msg input[type=text] { max-width: 100%; }
+.ac-foot .ac-chips { margin: 0 0 8px; }
+.ac-box { display: flex; align-items: flex-end; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 28px; background: var(--panel); }
+.ac-box textarea { flex: 1; min-width: 0; height: 3rem; max-height: 140px; resize: none; padding: .7rem 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: max(16px, 1rem); line-height: 1.4; }
+.ac-box textarea::placeholder { white-space: nowrap; }
+.workspace .ac-box #askMic { flex: none; min-width: 44px; min-height: 3rem; padding: 0 8px; border: 0; background: none; }
+#bkDrop.bk-over .ac-box { border: 2px dashed var(--accent); background: var(--accent-soft); }
+.ac-note { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: .75rem; }
+@media (max-width: 760px) { body:has(main > .ac) .toast { bottom: calc(var(--nav-h) + 8.5rem); } }
+/* on a phone the list of found transactions is two short lines each, not a squeezed table */
+@media (max-width: 600px) {
+  .ac .msg .table-wrap { max-height: 7rem !important; }
+  .ac .msg .table-wrap :is(table, tbody) { display: block; }
+  .ac .msg .table-wrap tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .ac .msg .table-wrap td { display: block; padding: 0; border: 0; background: none !important; font-size: .75rem; color: var(--muted); }
+  .ac .msg .table-wrap td:nth-child(2) { order: -2; flex: 1 1 60%; min-width: 0; font-size: .87rem; color: var(--ink); }
+  .ac .msg .table-wrap td:last-child { order: -1; margin-left: auto; font-size: .87rem; color: var(--ink); }
+}
+/* keyboard open: the page fits what is left above it */
+html.ac-kb .shell { height: var(--ac-vvh); }
+/* inside the phone app the bottom bar is hidden while typing: keep clear of the app's own button */
+html.inapp body:has(#askQ:focus) main:has(> .ac) { padding-bottom: calc(8px + max(var(--host-bottom-inset, 0px), var(--app-bottom-inset, 0px))); }
+@media (max-height: 520px) { .ac-status, .ac-note { display: none; } .ac > .chat { min-height: 4rem; } }
+@media print { .ac-card { display: none; } }

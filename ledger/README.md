@@ -54,6 +54,12 @@ Open a saved company you own and choose **Company & Backup → Delete company**.
 - AI Bookkeeper (`aichat.js`): for transactions with no store (shared cards), the question card has a Store choice, pre-set to the
   store most used before for that payee (`storeGuess`); sure-of sorts fill that store too. A Bank Rule made there keeps the store.
 
+## Direct AI chat (Dec 22, 2026)
+- **The card** "Ask the AI bookkeeper" (`ST.card` in `ai.js`) is at the top of Chart of Accounts (the opening page) and the Dashboard, phone and computer. Before a yes for the company (or when AI is off) it shows only one line and **Turn it on**.
+- **One chat** (`ST.tabViews.chat` in `aichat.js`) replaces the old "Chat" and "Bookkeeper" tabs; the tab keys `ask` and `chat` both open it. Sort, Month-end, Summary, Problems, Receipts, Notes for the AI and Teach my AI PC are under **More tools**.
+- **Where typed words go** (`ST.routeAnswer`): when a Bookkeeper question that takes words is open, they answer it (a check or receipt: they are put in the name box and "Yes, save it" is still pressed). A clear command or a question is asked as before.
+- Test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/direct-chat-e2e.mjs [screenshot-folder]`.
+
 ## AI Assistant › Chat (`aitasks.js`) and "+ New category…"
 
 - The sidebar's AI Assistant opens on **Chat** (first tab). Questions go to the AI as before. Commands are read in the browser

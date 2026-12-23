@@ -9,9 +9,9 @@
   const ST = L.viewState.ai, S = () => L.S, H = () => ST.h || {}, H2 = () => ST.h2 || {};
   const BK = ST.bk = { msgs: [], q: [], cur: null, busy: '', auto: [], stats: { auto: 0, rules: 0, asked: 0, skipped: 0 } };
   const ready = () => ST.status && ST.status.ok && ST.status.hasText;
-  const say = (html, who) => { BK.msgs.push({ who: who || 'a', html }); };
+  const say = (html, who) => { BK.msgs.push({ n: ST.stamp(), who: who || 'a', html }); };
   const me = text => say(esc(text), 'q');
-  const draw = () => { if (L.view === 'ai' && ST.tab === 'chat') L.render(); };
+  const draw = () => { if (L.view === 'ai' && ST.isChat()) L.render(); };
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const busy = t => { BK.busy = t; draw(); };
   // ---------------- stores: suggest the store from what was picked before for the same payee ----------------
@@ -235,9 +235,9 @@
   // ---------------- questions ----------------
   function next() {
     BK.cur = BK.q.shift() || null;
+    if (BK.cur) BK.curN = ST.stamp();
     if (!BK.cur && BK.started) finish();
     draw();
-    setTimeout(() => { const c = document.querySelector('#bkChat'); if (c) c.scrollTop = c.scrollHeight; }, 30);
   }
   function finish() {
     BK.started = false;
@@ -285,7 +285,7 @@
       const storeRow = noStore.length ? `<div class="bk-btns"><span class="small">Store</span><select id="bkStore"><option value="">No store</option>${L.stores().map(o => `<option value="${o.id}"${o.id === x.store ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select><span class="small muted">${x.store ? 'Same store as before for this payee.' : 'Which store was this for?'}</span></div>` : '';
       return `${what}${big}<div style="margin-top:6px">${q}</div>${storeRow}
         <div class="bk-btns">${c ? `<button class="btn sm primary" data-act="bkYes">Yes</button>` : ''}${catSel(c ? '' : '', t)}<button class="btn sm" data-act="bkPick">Use this</button><button class="btn sm" data-act="bkSkip">Skip for now</button></div>
-        <div class="bk-say"><input type="text" id="bkSay" placeholder="Or tell me in your words, e.g. &quot;towels for the rooms&quot;" maxlength="300"><button class="btn sm" data-act="bkSay">Send</button></div>
+        <div class="small muted" style="margin-top:6px">Or tell me in your words in the box below, e.g. "towels for the rooms".</div>
         ${/^(check|chk|deposit|withdrawal|atm|transfer|online transfer|mobile deposit|pos|debit|ach)\b/i.test(t.payee) ? '' : `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="bkRule"${many ? ' checked' : ''}> Do this every time for ${esc(L.suggestMatch(t.payee))} (make a Bank Rule)</label>`}`;
     }
     if (x.type === 'check') {
@@ -293,7 +293,7 @@
       return `<div class="bk-pic"><img src="${c.thumb}" alt="Check ${esc(c.n)}"></div>
         Check <b>#${esc(c.n || '?')}</b> for <b>${money(c.amount)}</b>${c.date ? ' (' + usDate(c.date) + ')' : ''} matches <b>${esc(t.payee)}</b> on ${esc((acc(t.accountId) || {}).name || '')}.${c.warn ? ` <span class="neg">⚠️ ${esc(c.warn)}</span>` : ''}
         <div style="margin-top:6px">${c.payee ? 'It looks like it was paid to:' : 'I couldn\'t read who it was paid to. Please type it:'}</div>
-        <div class="bk-btns"><input type="text" id="bkPayee" value="${esc(c.payee)}" placeholder="Paid to" style="width:220px">${catSel(c.cat, t)}<button class="btn sm primary" data-act="bkCheck">Yes, save it</button><button class="btn sm" data-act="bkSkip">Skip</button></div>
+        <div class="bk-btns"><input type="text" id="bkPayee" value="${esc(x.typed != null ? x.typed : c.payee)}" aria-label="Paid to" placeholder="Paid to" style="width:220px">${catSel(c.cat, t)}<button class="btn sm primary" data-act="bkCheck">Yes, save it</button><button class="btn sm" data-act="bkSkip">Skip</button></div>
         ${c.why ? `<div class="ai-reason">${esc(c.why)}</div>` : ''}`;
     }
     if (x.type === 'doc') {
@@ -302,7 +302,7 @@
         ${esc(x.name)}: a ${x.kind} from <b>${esc(d.vendor || '?')}</b> for <b>${d.total ? money(d.total) : '?'}</b>${d.date ? ' on ' + usDate(d.date) : ''}${d.tax ? ' (tax ' + money(d.tax) + ')' : ''}.
         <div style="margin-top:6px">${ts.length === 1 ? 'It matches this charge:' : 'Which charge is it?'}</div>
         <div class="bk-btns"><select id="bkMatch">${ts.map(t => `<option value="${t.id}">${usDate(t.date)} · ${esc(t.payee)} · ${money(t.amount)} · ${esc((acc(t.accountId) || {}).name || '')}</option>`).join('')}</select></div>
-        <div class="bk-btns"><input type="text" id="bkPayee" value="${esc(d.vendor || '')}" placeholder="Vendor" style="width:200px">${catSel(x.cat, ts[0])}<button class="btn sm primary" data-act="bkDoc">Yes, save it</button><button class="btn sm" data-act="bkSkip">Skip</button></div>`;
+        <div class="bk-btns"><input type="text" id="bkPayee" value="${esc(x.typed != null ? x.typed : d.vendor || '')}" aria-label="Vendor" placeholder="Vendor" style="width:200px">${catSel(x.cat, ts[0])}<button class="btn sm primary" data-act="bkDoc">Yes, save it</button><button class="btn sm" data-act="bkSkip">Skip</button></div>`;
     }
     return '';
   }
@@ -361,16 +361,16 @@
     say(`Done: ${plural(n, 'payment')} recorded as money moved ${isCard(acc(x.acct)) ? 'from ' + esc(to.name) : 'to ' + esc(to.name)}${m ? ', and ' + plural(m, 'one') + ' matched with the other side' : ''}.${isCard(acc(x.acct)) ? ' Next time I\'ll do this on my own.' : ''}`); next();
   };
   acts.bkSkip = () => { me('Skip'); BK.stats.skipped++; next(); };
-  acts.bkSay = async () => {
-    const g = BK.cur, inp = document.querySelector('#bkSay'), text = inp ? inp.value.trim() : ''; if (!text || BK.busy) return;
-    if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
+  acts.bkSay = async (b, said) => {
+    const g = BK.cur, text = String(said || '').trim().slice(0, 300); if (!g || !text || BK.busy) return;
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = document.querySelector('#askQ'); if (el) el.value = text; ST.draft = text; return; }
     me(text); busy('Thinking…');
     const h = H(), t = S().txns.find(y => y.id === g.ids[0]), a = acc(t.accountId) || {}, cats = h.categoryList();
     try {
       const r = await SV.post('/api/ai/categorize', { business: S().company, notes: (H().notesFor ? H().notesFor() : S().aiNotes || '').slice(0, 2600) + '\n\nTHE OWNER JUST SAID ABOUT "' + t.payee + '": ' + text + '\nFollow what the owner said.', categories: cats.map(c => ({ name: c.name, type: c.type })), rules: h.rulesForAI(), examples: h.examples(),
         txns: [{ id: t.id, date: t.date, payee: t.payee, memo: (t.memo || '') + ' | owner says: ' + text, amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : 'bank', bankDeposit: L.isBankDeposit(t) }] });
       const x = r.results[0], c = x && cats.find(c => c.name === x.category);
-      if (c && L.allowedCat(t, c.id)) { g.cat = c.id; g.said = true; g.reason = ''; }
+      if (c && L.allowedCat(t, c.id)) { g.cat = c.id; g.said = true; g.reason = ''; BK.curN = ST.stamp(); }
       else say('I couldn\'t match that to a category. Pick one from the list.', 'err');
     } catch (e) { say('The AI stopped: ' + esc(e.message), 'err'); }
     busy('');
@@ -435,37 +435,94 @@
     BK.auto = []; L.save(); L.updateBadge(); say(`Undone: ${plural(n, 'transaction')} ${n === 1 ? 'is' : 'are'} back to uncategorized. Use "Sort what's waiting" when you want me to ask about them instead.`); draw();
   };
 
-  // ---------------- the screen ----------------
+  // ---------------- what is typed in the one box ----------------
+  // While a question that takes words is open, typed words answer it. A clear command ("move all ... to ...") or a question is still asked as before.
+  const looksAsked = q => /\?\s*$/.test(q) || /^(how|what|when|why|which|who|where|show|run|open|list|tell me|is|are|did|do|does|can you|could you)\b/i.test(q);
+  ST.routeAnswer = q => {
+    const x = BK.cur;
+    if (!x || BK.busy || !['group', 'check', 'doc'].includes(x.type) || looksAsked(q) || (ST.isCommand && ST.isCommand(q))) return false;
+    const el = document.querySelector('#askQ'); if (el) el.value = ''; ST.draft = '';
+    if (x.type === 'group') { acts.bkSay(null, q); return true; }
+    // a check or a receipt: the words go in the name box; "Yes, save it" still has to be pressed
+    const cat = curSel(); if (cat) { if (x.type === 'check') x.x.cat = cat; else x.cat = cat; }
+    x.typed = q.slice(0, 120);
+    me(q); say(`I put <b>${esc(x.typed)}</b> in "${x.type === 'check' ? 'Paid to' : 'Vendor'}". Check it, then press <b>Yes, save it</b>.`);
+    BK.curN = ST.stamp(); draw();
+    return true;
+  };
+
+  // ---------------- the screen: one chat for questions, commands and files ----------------
+  const EXAMPLES = ['What were our biggest expenses last month?', 'How much do we owe on all credit cards?', 'Move all that say SPECTRUM to Utilities', 'Ignore everything that says PAYMENT THANK YOU'];
+  let was = null;   // where the thread was scrolled to, before it is drawn again
+  function thread() {
+    const items = ST.chat.map(m => ({ n: m.n || 0, html: `<div class="msg ${m.role === 'user' ? 'q' : m.err ? 'a err' : 'a'}${m.html ? ' bk' : ''}">${m.html ? m.html : esc(m.text)}</div>` }))
+      .concat(BK.msgs.map(m => ({ n: m.n || 0, html: `<div class="msg bk ${m.who === 'q' ? 'q' : m.who === 'err' ? 'a err' : 'a'}">${m.html}</div>` })));
+    if (BK.cur && !BK.busy) items.push({ n: BK.curN || 0, html: `<div class="msg bk a bk-card" id="bkCard">${card(BK.cur)}${BK.q.length ? `<div class="small muted" style="margin-top:6px">${plural(BK.q.length, 'more question')} after this.</div>` : ''}</div>` });
+    return items.sort((a, b) => a.n - b.n).map(x => x.html).join('');
+  }
   ST.tabViews = ST.tabViews || {};
-  ST.tabViews.chat = () => {
+  ST.tabViews.chat = o => {
     if (ST.bkAutoStart && !BK.busy) { ST.bkAutoStart = false; setTimeout(acts.bkStart, 50); }
     else if (!BK.cardChecked && !BK.busy) { BK.cardChecked = true; setTimeout(() => { if (fixCardPayments()) { BK.started = true; if (!BK.cur) next(); } draw(); }, 50); }
-    const waiting = H().candidates ? H().candidates().length : 0;
+    const oldBox = document.querySelector('#askQ'), oldThread = document.querySelector('#chat'), oldMore = document.querySelector('.ac-more');
+    if (oldBox) ST.draft = oldBox.value;
+    was = oldThread ? { top: oldThread.scrollTop, bottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 40, key: oldThread.dataset.key, typing: document.activeElement === oldBox } : null;
+    const moreOpen = !!(oldMore && oldMore.open);
+    const waiting = H().candidates ? H().candidates().length : 0, started = ST.chat.length || BK.msgs.length || BK.cur || BK.busy || ST.asking;
     const intro = `Hi! Drop your files here and I'll do the bookkeeping for <b>${esc(S().company)}</b>. I only ask about what I can't figure out.<br>I can read:<br>• bank and card statements (.QBO, .QFX, .OFX), for any of your companies<br>• PDF bank statements with check pictures (I fill in who each check was paid to)<br>• receipts, bills and invoices (photos, screenshots or PDFs)`;
-    const msgs = [{ who: 'a', html: intro }].concat(BK.msgs);
-    return `<div class="panel" id="bkDrop"><div class="page-head" style="margin:0"><div><h2 style="margin:0">AI Bookkeeper</h2>
-      <p class="sub small">Answers are saved right away. Anything I sort on my own can be undone, and I learn from your answers.</p></div>
-      ${BK.msgs.length ? '<button class="link" data-act="bkClear">Clear chat</button>' : ''}</div>
-      <div class="chat" id="bkChat" style="max-height:none">${msgs.map(m => `<div class="msg bk ${m.who === 'q' ? 'q' : m.who === 'err' ? 'a err' : 'a'}">${m.html}</div>`).join('')}
-      ${BK.cur && !BK.busy ? `<div class="msg bk a bk-card" id="bkCard">${card(BK.cur)}${BK.q.length ? `<div class="small muted" style="margin-top:6px">${plural(BK.q.length, 'more question')} after this.</div>` : ''}</div>` : ''}
-      ${BK.busy ? `<div class="msg bk a"><span class="spin"></span>${esc(BK.busy)}</div>` : ''}</div>
-      <div class="bk-drop"><div><b>Drop files here</b> <span class="muted small">or</span> <button class="btn sm primary" data-act="bkFiles"${BK.busy ? ' disabled' : ''}>Add files…</button><input type="file" id="bkIn" multiple hidden accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX,.pdf,image/*,.heic,.csv,.xlsx,.xls,.iif"></div>
-      ${waiting && !BK.cur && !BK.busy ? `<button class="btn sm" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button>` : ''}</div></div>`;
+    const welcome = `<div class="msg bk a">${intro}</div><div class="msg bk a">You can also ask about this company's books, or tell me to delete, ignore, move, rename or set the store of transactions. I always show you the list first, and nothing changes until you click. Answers to my questions are saved right away. Anything I sort on my own can be undone, and I learn from your answers. For exact figures you'll file or send, check them in Reports.</div>
+      <div class="examples">${EXAMPLES.map(q => `<button class="btn" data-act="aiEx">${esc(q)}</button>`).join('')}</div>`;
+    const more = `<details class="ac-more"${moreOpen ? ' open' : ''}><summary class="link ac-link">More tools</summary><div class="ac-menu">
+      ${ST.otherTabs().map(([k, n]) => `<button class="btn" data-act="aiTab" data-tab="${k}">${n}${k === 'sort' && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}
+      ${ST.toolButtons()}${ST.chat.length || BK.msgs.length ? '<button class="btn" data-act="aiClearAll">Clear chat</button>' : ''}</div></details>`;
+    const key = [ST.seq || 0, ST.asking ? 1 : 0, BK.busy, BK.cur ? BK.curN : ''].join('|');
+    return `<div class="ac" id="bkDrop">${ST.headRow(more)}<p class="ac-status">${o.statusLine}</p>
+      <div class="chat" id="chat" data-key="${esc(key)}" role="log" aria-label="Chat with the AI bookkeeper">${started ? '' : welcome}${thread()}
+      ${ST.asking ? '<div class="msg a"><span class="spin"></span>Thinking…</div>' : ''}${BK.busy ? `<div class="msg bk a"><span class="spin"></span>${esc(BK.busy)}</div>` : ''}</div>
+      <div class="ac-foot">${waiting && !BK.cur && !BK.busy ? `<div class="ac-chips"><button class="ac-chip" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button></div>` : ''}
+      <div class="ac-box"><button type="button" class="ac-plus" data-act="bkFiles" aria-label="Add files" title="Add statements, PDFs or receipt photos"${BK.busy ? ' disabled' : ''}>+</button><input type="file" id="bkIn" multiple hidden accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX,.pdf,image/*,.heic,.csv,.xlsx,.xls,.iif"><textarea id="askQ" rows="1" placeholder="Ask, or tell me what to do…" maxlength="1000" aria-label="Your question or instruction">${esc(ST.draft || '')}</textarea><button type="button" class="ac-send" data-act="aiAsk" aria-label="Send"${ST.asking ? ' disabled' : ''}>↑</button></div>
+      <p class="ac-note">The AI can be wrong. Check the numbers in Reports.</p></div></div>`;
   };
+  acts.aiClearAll = () => { ST.chat = []; acts.bkClear(); };
   const prevAfter = afterRender.ai;
   afterRender.ai = () => {
     if (prevAfter) prevAfter();
-    if (ST.tab !== 'chat') return;
+    if (!ST.isChat()) return;
     const inp = document.querySelector('#bkIn'); if (inp) inp.addEventListener('change', () => { const f = Array.from(inp.files); inp.value = ''; handleFiles(f); });
     const dz = document.querySelector('#bkDrop');
     if (dz) {
       dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('bk-over'); });
       dz.addEventListener('dragleave', e => { if (!dz.contains(e.relatedTarget)) dz.classList.remove('bk-over'); });
-      dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('bk-over'); handleFiles(e.dataTransfer.files); });
+      // stopPropagation: the page-wide drop (app.js) would otherwise also open the Import page over the chat
+      dz.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('bk-over'); handleFiles(e.dataTransfer.files); });
     }
-    const say = document.querySelector('#bkSay'); if (say) say.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); acts.bkSay(); } });
-    const c = document.querySelector('#bkChat'); if (c && BK.cur) { const card = document.querySelector('#bkCard'); if (card) card.scrollIntoView({ block: 'nearest' }); }
+    const box = document.querySelector('#askQ');
+    if (box) {
+      const grow = () => { box.style.height = 'auto'; if (box.value) box.style.height = Math.min(box.scrollHeight, 140) + 'px'; };
+      box.addEventListener('input', () => { ST.draft = box.value; grow(); }); grow();
+      if (was && was.typing) box.focus({ preventScroll: true });
+    }
+    // newest message in view; someone who scrolled up to read is left where they are
+    const t = document.querySelector('#chat');
+    if (t) {
+      if (was && was.key === t.dataset.key && !was.bottom) t.scrollTop = was.top;
+      else if (ST.chat.length || BK.msgs.length || BK.cur || BK.busy || ST.asking) {
+        t.scrollTop = t.scrollHeight;
+        const c = document.querySelector('#bkCard');   // a tall question that is the newest thing: show its top
+        if (c && c === t.lastElementChild && c.offsetHeight > t.clientHeight) t.scrollTop += c.getBoundingClientRect().top - t.getBoundingClientRect().top;
+      }
+    }
   };
+  // The More tools list closes when something else is tapped
+  document.addEventListener('click', e => { const m = document.querySelector('.ac-more[open]'); if (m && (!m.contains(e.target) || e.target.closest('.ac-menu button'))) m.open = false; });
+  // With the on-screen keyboard open, fit the page into what is left, so the typing box stays above it
+  const vv = window.visualViewport;
+  if (vv) vv.addEventListener('resize', () => {
+    const typing = document.activeElement && document.activeElement.id === 'askQ', open = typing && innerHeight - vv.height > 150;
+    const root = document.documentElement;
+    root.classList.toggle('ac-kb', open);
+    if (open) { root.style.setProperty('--ac-vvh', vv.height + 'px'); scrollTo(0, 0); const t = document.querySelector('#chat'); if (t) t.scrollTop = t.scrollHeight; }
+  });
 
   // Import .QBO page: after importing, go straight to the Bookkeeper
   const baseImport = acts.doImport;

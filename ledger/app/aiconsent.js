@@ -56,14 +56,14 @@
       return quiet ? false : offNotice();
     })().finally(() => { asking = null; }));
   }
-  window.LedgerAI = { ready, isOff: () => !!st && st.use === false, OFF };
+  window.LedgerAI = { ready, isOff: () => !!st && st.use === false, use: () => (st ? st.use : undefined), OFF };
   // The last line of defence: no AI request leaves this browser without a yes, whichever screen made it.
   SV.post = async (url, body, headers) => {
     if (!RELAY.test(url)) return send(url, body, headers);
     if (!(await ready(true))) { const e = new Error(OFF); e.aiOff = true; throw e; }
     return send(url, url === '/api/ai/train-books' ? Object.assign({ file: file() }, body) : body, Object.assign({ 'x-ld-co': file() }, headers || {}));
   };
-  load().then(() => { if (st.use === false && (L.view === 'ai' || L.view === 'settings')) L.render(); }).catch(() => {});
+  load().then(() => { if ((st.use === false && (L.view === 'ai' || L.view === 'settings')) || (st.use !== true && (L.view === 'accounts' || L.view === 'dashboard'))) L.render(); }).catch(() => {});
 
   // ---------------- Company & Backup ----------------
   const was = L.afterRender.settings;

@@ -15,11 +15,15 @@
   after.insertAdjacentElement('afterend', nb);
   nb.addEventListener('click', () => { ST.tab = 'ask'; }); // the sidebar button always opens the Chat
 
+  ST.stamp = () => (ST.seq = (ST.seq || 0) + 1);   // one running number for both chats, so they show as one thread in order
+  const isChatTab = () => ST.tab === 'ask' || ST.tab === 'chat';   // the two old tabs are now one chat
+  ST.isChat = isChatTab;
   async function refreshStatus() {
     ST.statusAt = Date.now();
     try { ST.status = await SV.api('/api/ai/status'); } catch (e) { ST.status = { ok: false, reason: e.message }; }
     const d = $('#aiDot'); if (d) d.className = 'ai-dot ' + (ST.status.ok && ST.status.hasText ? 'on' : 'off');
     if (L.view === 'ai') L.render();
+    const s = $('#aiCardState'); if (s) s.innerHTML = cardState();
   }
   refreshStatus(); setInterval(refreshStatus, 60000);
 
@@ -82,7 +86,7 @@
       return !(r && r.categoryId === x.e.to);
     }).sort((a, b) => b.n - a.n).slice(0, 5);
   }
-  acts.aiTurnOn = async () => { if (window.LedgerAI && (await window.LedgerAI.ready())) L.render(); };
+  acts.aiTurnOn = async () => { if (window.LedgerAI) { await window.LedgerAI.ready(); L.render(); } };
   acts.aiMakeRule = b => {
     const x = ruleOffers().find(o => o.k === b.dataset.k); if (!x) return;
     const match = L.suggestMatch(x.e.py);
@@ -272,20 +276,20 @@
     q = (q || '').trim(); if (!q || ST.asking) return;
     const cmd = reportCommand(q);
     if (cmd) {
-      ST.chat.push({ role: 'user', text: q }, { role: 'assistant', text: 'Opening the ' + (cmd.tab === 'pl' ? 'Profit & Loss' : 'Balance Sheet') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.') });
+      ST.chat.push({ n: ST.stamp(), role: 'user', text: q }, { n: ST.stamp(), role: 'assistant', text: 'Opening the ' + (cmd.tab === 'pl' ? 'Profit & Loss' : 'Balance Sheet') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.') });
       Object.assign(L.viewState.reports, cmd.tab === 'bs' ? { tab: 'bs', range: 'custom', from: '', to: cmd.to || L.today() } : { tab: 'pl', range: cmd.range, from: cmd.from, to: cmd.to });
       L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
       return;
     }
-    if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = $('#askQ'); if (el) el.value = q; return; }
+    if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = $('#askQ'); if (el) el.value = q; ST.draft = q; return; }
     const history = ST.chat.filter(m => !m.err).slice(-6).map(m => ({ role: m.role, content: m.text }));
-    ST.chat.push({ role: 'user', text: q }); ST.asking = true; L.render();
+    ST.chat.push({ n: ST.stamp(), role: 'user', text: q }); ST.asking = true; L.render();
     try {
       const r = await SV.post('/api/ai/ask', { question: q, context: bookContext(q), history });
-      ST.chat.push({ role: 'assistant', text: r.answer });
-    } catch (e) { ST.chat.push({ role: 'assistant', text: 'The AI could not answer: ' + e.message, err: true }); }
+      ST.chat.push({ n: ST.stamp(), role: 'assistant', text: r.answer });
+    } catch (e) { ST.chat.push({ n: ST.stamp(), role: 'assistant', text: 'The AI could not answer: ' + e.message, err: true }); }
     ST.asking = false;
-    if (L.view === 'ai') { L.render(); const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; }
+    if (L.view === 'ai') L.render();
   }
   acts.aiAsk = () => { const el = $('#askQ'); const q = el.value; el.value = ''; ask(q); };
   acts.aiEx = b => ask(b.textContent);
@@ -477,7 +481,7 @@
   acts.docClear = () => { ST.doc = null; ST.docImg = ''; L.render(); };
 
   // ================= the screen (tabs) =================
-  const TABS = [['ask', 'Chat'], ['chat', 'Bookkeeper'], ['sort', 'Sort'], ['month', 'Month-end'], ['summary', 'Summary'], ['problems', 'Problems'], ['receipts', 'Receipts']];
+  const TABS = [['ask', 'Chat'], ['sort', 'Sort'], ['month', 'Month-end'], ['summary', 'Summary'], ['problems', 'Problems'], ['receipts', 'Receipts']];
   acts.aiTab = b => { ST.tab = b.dataset.tab; L.render(); };
   function learnPanel() {
     const m = accuracy(L.today().slice(0, 7) + '-01'), d = new Date(); d.setDate(d.getDate() - 90);
@@ -500,13 +504,38 @@
       : !st.hasText ? '<span class="ai-dot off"></span><b>The AI model is not downloaded yet.</b> ' + (SV.me.admin ? 'Ledger Desk AI on your AI PC is still downloading the model. It can take a while the first time.' : 'Ask the owner to finish the AI setup.')
       : window.LedgerAI && window.LedgerAI.isOff() ? '<span class="ai-dot off"></span><b>AI is turned off for this company.</b> <button class="link" data-act="aiTurnOn">Turn it on</button>'
       : '<span class="ai-dot on"></span>Ready · runs on an AI computer run by the person who runs this website · only what each AI request needs is sent to it' + (st.busy ? ' · busy with ' + st.busy + ' request' + (st.busy === 1 ? '' : 's') : '');
-    const g = null, prov = g ? `<div class="seg" style="display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-right:8px" title="Which AI does the work for you">
-      <button class="btn sm${g.on ? '' : ' primary'}" style="border:0;border-radius:0" data-act="aiProv" data-p="local">This PC's AI</button><button class="btn sm${g.on ? ' primary' : ''}" style="border:0;border-radius:0" data-act="aiProv" data-p="gemini">Google Gemini</button></div>` : '';
-    const head = `<div class="page-head"><div><h1>AI Assistant</h1><p class="sub">${statusLine}</p></div>
-      <div class="toolbar" style="margin:0">${prov}<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button>${SV.me && SV.me.admin ? `<button class="btn" data-act="aiTeachPc" title="Let your AI PC learn from this company's categorized transactions (owner only)"${ST.teaching ? ' disabled' : ''}>Teach my AI PC from these books</button>` : ''}</div></div>
-      <div class="tabs">${TABS.map(([k, n]) => `<button data-act="aiTab" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${n}${(k === 'sort' || k === 'chat') && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}</div>`;
-    return head + (TAB_VIEW[ST.tab] || (ST.tabViews && ST.tabViews[ST.tab]) || TAB_VIEW.sort)();
+    if (isChatTab() && ST.tabViews && ST.tabViews.chat) return ST.tabViews.chat({ statusLine });
+    const head = `${headRow('<button class="link ac-link" data-act="aiTab" data-tab="ask">Back to chat</button>')}<p class="sub small">${statusLine}</p>
+      <div class="toolbar ac-tools">${toolButtons()}</div>
+      <div class="tabs">${TABS.map(([k, n]) => `<button data-act="aiTab" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${n}${k === 'sort' && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}</div>`;
+    return head + (TAB_VIEW[ST.tab] || TAB_VIEW.sort)();
   };
+  const headRow = right => `<div class="ac-head"><span class="ac-spark" aria-hidden="true">✦</span><h1>AI bookkeeper</h1><span class="ac-co">${esc(S().company)}</span>${right}</div>`;
+  const toolButtons = () => `<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button>${SV.me && SV.me.admin ? `<button class="btn" data-act="aiTeachPc" title="Let your AI PC learn from this company's categorized transactions (owner only)"${ST.teaching ? ' disabled' : ''}>Teach my AI PC from these books</button>` : ''}`;
+  ST.headRow = headRow; ST.toolButtons = toolButtons; ST.otherTabs = () => TABS.slice(1); ST.waiting = () => candidates().length;
+
+  // ================= the "Ask the AI bookkeeper" card at the top of the opening page and the Dashboard =================
+  const cardState = () => !ST.status ? '<span class="ai-dot"></span>Checking…' : aiReady() ? '<span class="ai-dot on"></span>Ready' : '<span class="ai-dot off"></span>Not available';
+  ST.card = () => {
+    const use = window.LedgerAI && window.LedgerAI.use ? window.LedgerAI.use() : undefined, waiting = candidates().length;
+    const old = $('#aiCardQ'); if (old) ST.cardDraft = old.value;
+    const body = use === false || use === null
+      ? `<p class="ac-off">${use === false ? 'AI is turned off for this company.' : 'AI is not turned on for this company yet.'} <button class="link ac-link" data-act="aiTurnOn">Turn it on</button></p>`
+      : `<div class="ac-ask"><input type="text" id="aiCardQ" placeholder="Ask, or tell me what to do…" aria-label="Ask the AI bookkeeper" maxlength="1000" enterkeyhint="send" autocomplete="off" value="${esc(ST.cardDraft || '')}"><button type="button" class="ac-send" data-act="aiCardSend" aria-label="Send">↑</button></div>
+        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
+    return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${body}</section>`;
+  };
+  const openChat = () => { ST.tab = 'ask'; L.go('ai'); };
+  function sendFromCard(q) {
+    openChat();
+    const box = $('#askQ'); if (!box || !q) return;
+    box.value = q; acts.aiAsk();
+  }
+  acts.aiCardSend = () => { const el = $('#aiCardQ'), q = el ? el.value.trim() : ''; if (el) el.value = ''; ST.cardDraft = ''; sendFromCard(q); };
+  acts.aiCardTop = () => sendFromCard('What were our biggest expenses last month?');
+  acts.aiCardSort = () => { ST.tab = 'sort'; L.go('ai'); };
+  acts.aiCardFile = () => { openChat(); const i = $('#bkIn'); if (i) i.click(); };   // still inside the tap, so the file picker may open
+  document.addEventListener('keydown', e => { if (e.target.id === 'aiCardQ' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); acts.aiCardSend(); } });
   const monthPicker = () => `<label class="field" style="flex-direction:row;align-items:center;gap:8px">Month <select data-ai-month>${monthOptions(ST.month)}</select></label>`;
   const TAB_VIEW = {
     sort: () => {
@@ -530,11 +559,6 @@
         <td style="white-space:nowrap;text-align:right"><button class="btn sm primary" data-act="aiApprove">Approve</button> <button class="btn sm" data-act="aiSkip">Skip</button></td></tr>`; }).join('')}
       </tbody></table></div>` : ''}</div>`;
     },
-    ask: () => `<div class="panel"><div class="page-head" style="margin:0"><div><h2 style="margin:0">Ask me, or tell me what to do · ${esc(S().company)}</h2>
-      <p class="sub small">Ask about this company's books, or tell me to delete, ignore, move, rename or set the store of transactions. I always show you the list first, and nothing changes until you click. For exact figures you'll file or send, check them in Reports.</p></div>${ST.chat.length ? '<button class="link" data-act="aiChatClear">Clear</button>' : ''}</div>
-      ${ST.chat.length || ST.asking ? `<div class="chat" id="chat">${ST.chat.map(m => `<div class="msg ${m.role === 'user' ? 'q' : m.err ? 'a err' : 'a'}${m.html ? ' bk' : ''}">${m.html ? m.html : esc(m.text)}</div>`).join('')}${ST.asking ? '<div class="msg a"><span class="spin"></span>Thinking…</div>' : ''}</div>` : ''}
-      <div class="ask-row" style="margin-top:12px"><textarea id="askQ" placeholder="e.g. How much did we spend on utilities this year?  or  Move all that say VECTREN to Utilities" maxlength="1000" aria-label="Your question"></textarea><button class="btn primary" data-act="aiAsk"${ST.asking ? ' disabled' : ''}>Send</button></div>
-      ${ST.chat.length ? '' : `<div class="examples">${['What were our biggest expenses last month?', 'How much do we owe on all credit cards?', 'Move all that say SPECTRUM to Utilities', 'Ignore everything that says PAYMENT THANK YOU'].map(q => `<button class="btn" data-act="aiEx">${esc(q)}</button>`).join('')}</div>`}</div>`,
     month: () => {
       const r = monthEndCheck(ST.month), left = r.items.filter(x => !x.ok && !x.info).length;
       return `<div class="panel"><div class="page-head" style="margin:0 0 8px"><div><h2 style="margin:0">Month-end check: ${esc(monthName(ST.month))}</h2>
@@ -607,6 +631,6 @@
       const x = ST.sugg.find(y => y.id === sel.closest('tr').dataset.id);
       if (x && sel.closest('tr').querySelector('[data-ai-rule]')) { x.catId = sel.value; x.conf = 'high'; x.reason = 'You chose this.'; }
     }));
-    const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
   };
+  if (L.view === 'accounts' || L.view === 'dashboard') L.render();   // the card appears as soon as this file is loaded
 })();

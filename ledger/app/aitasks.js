@@ -151,18 +151,21 @@
       <div class="bk-btns" data-k="${id}"><button class="btn sm ${p.action === 'delete' ? 'danger' : 'primary'}" data-act="taskGo" data-k="${id}">${esc(d.btn.replace('{n}', plural(hits.length, 'transaction')))}</button><button class="btn sm" data-act="taskNo" data-k="${id}">Cancel</button></div>`;
     return { id, html, text: `Found ${hits.length} transactions that say ${p.text}. ${WHAT[p.action]}?` };
   }
-  function say(html, text, err) { ST.chat.push({ role: 'assistant', html, text: text || html.replace(/<[^>]+>/g, ''), err: !!err }); }
+  function say(html, text, err) { ST.chat.push({ n: ST.stamp(), role: 'assistant', html, text: text || html.replace(/<[^>]+>/g, ''), err: !!err }); }
   function scrollChat() { setTimeout(() => { const c = document.querySelector('#chat'); if (c) c.scrollTop = c.scrollHeight; }, 30); }
+  const isCommand = q => { const p = parse(q); return !!p && !p.error; };
+  ST.isCommand = isCommand;
 
   function handle(q) {
     const p = parse(q); if (!p) return false;
-    ST.chat.push({ role: 'user', text: q });
+    ST.chat.push({ n: ST.stamp(), role: 'user', text: q });
+    const el = document.querySelector('#askQ'); if (el) el.value = '';
     if (p.error) {
       say(`I can do that, but I couldn't tell ${esc(p.error)}. Try it like this:<br>• <i>delete all transactions that say "TRANSFER FROM A S HOTEL"</i><br>• <i>move all that say VECTREN to Utilities</i><br>• <i>ignore everything that says BANK OF AMERICA in September</i><br>• <i>set the store for STAPLES to Store 2</i>`);
     } else {
       const { hits, loose } = matches(p);
       if (!hits.length) say(`I didn't find any ${p.action === 'restore' ? 'ignored ' : ''}transactions that say <b>${esc(p.text)}</b>${p.account ? ' on ' + esc(p.account.name) : ''}${p.dateLabel ? ' in ' + esc(p.dateLabel) : ''} in ${esc(S().company)}. Check the spelling, or search for it on Transactions.`);
-      else { const c = card(p, hits, loose); ST.chat.push({ role: 'assistant', html: c.html, text: c.text, task: c.id }); }
+      else { const c = card(p, hits, loose); ST.chat.push({ n: ST.stamp(), role: 'assistant', html: c.html, text: c.text, task: c.id }); }
     }
     L.render(); scrollChat();
     return true;
@@ -207,7 +210,13 @@
 
   // ---------------- hook into the chat ----------------
   const baseAsk = acts.aiAsk, baseEx = acts.aiEx;
-  acts.aiAsk = () => { const el = document.querySelector('#askQ'); const q = el ? el.value : ''; if (handle(q)) { if (el) el.value = ''; return; } baseAsk(); };
+  acts.aiAsk = () => {
+    const el = document.querySelector('#askQ'); const q = el ? el.value.trim() : ''; if (!q) return;
+    if (ST.routeAnswer && ST.routeAnswer(q)) return;   // the Bookkeeper is waiting on a question: this is the answer
+    if (handle(q)) return;
+    if (ST.asking) return;   // one question at a time: the words stay in the box
+    baseAsk();
+  };
   acts.aiEx = b => { if (!handle(b.textContent)) baseEx(b); };
   window.LedgerTasks = { parse };   // for tests
 })();

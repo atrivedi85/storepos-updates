@@ -32,7 +32,7 @@
       const o = open[kind];
       return `<button type="button" class="ph-line" data-act="goto" data-v="${view}"><span><b>${title}</b><small>${o.count ? o.count + ' open' + (o.overdue ? ' · <em>' + o.overdue + ' overdue</em>' : '') : 'Nothing open'}</small></span><strong class="num">${money(o.cents / 100)}</strong></button>`;
     };
-    return L.sampleBanner() + `<div class="ph-home">
+    return (viewState.ai && viewState.ai.card ? viewState.ai.card() : '') + L.sampleBanner() + `<div class="ph-home">
       <h1 class="ph-sr">Dashboard</h1>
       ${canEdit() ? `<div class="ph-quicks" role="group" aria-label="Quick actions">
         ${quick('goto', 'Scan receipt', 'scan', ' data-v="scan"')}${quick('newTxn', 'Add expense', 'expense')}${quick('phInvoice', 'New invoice', 'invoice')}${quick('goto', 'Import statement', 'import', ' data-v="import"')}</div>` : ''}

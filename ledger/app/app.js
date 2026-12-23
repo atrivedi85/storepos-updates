@@ -498,12 +498,13 @@
     const recent = transactions.filter(t => t.date >= from && t.date <= to).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
     return { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all, periods: PERIODS };
   }
+  const aiCard = () => (viewState.ai && viewState.ai.card ? viewState.ai.card() : '');   // "Ask the AI bookkeeper" (ai.js)
   views.dashboard = () => {
-    if (!S.txns.length && !journals().length) return onboarding();
+    if (!S.txns.length && !journals().length) return aiCard() + onboarding();
     const { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all } = dashboardData();
     const maxS = spend.length ? spend[0].v : 1;
     const periodOptions = PERIODS;
-    return sampleBanner() + `
+    return aiCard() + sampleBanner() + `
     <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)}</p></div>
       <div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     <div class="dashboard-heading"><h2>Financial overview</h2><select data-change="dashRange" aria-label="Dashboard period">${periodOptions.map(key =>
@@ -1242,7 +1243,7 @@
     const d = C.debits(accountingRows());
     const used = new Set(); S.txns.forEach(t => { used.add(t.accountId); used.add(t.categoryId); });
     const groups = ['asset', 'liability', 'equity', 'income', 'expense'];
-    return sampleBanner() + `<div class="page-head"><div><h1>Chart of Accounts</h1><p class="sub">Balance sheet accounts show today's balance. Income and expense accounts show all-time totals.</p></div>
+    return aiCard() + sampleBanner() + `<div class="page-head"><div><h1>Chart of Accounts</h1><p class="sub">Balance sheet accounts show today's balance. Income and expense accounts show all-time totals.</p></div>
       <button class="btn primary" data-act="newAcct">New account</button></div>
       <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th class="num">Balance</th><th></th></tr></thead><tbody>
       ${groups.map(g => {

@@ -150,6 +150,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - **Tested:** browser play-through (phone, tablet, desktop, 360 px) and the 12 Math Quest tests pass. Headless with no graphics chip: phone size holds 60 frames a second at 4x slowed CPU (a few long frames on an attack); desktop 1366x768 dips to about 30-60. Not tried on a real device.
 - **Left:** merge with `mq-art2` and look at the pictures again; owner to OK before it goes to `main`.
 
+- **2026-12-22, Claude (cloud), Ledger Desk: talk to the AI right away.** Branch `ledger-direct-chat` — **NOT on main, NOT live** (the owner looks at the pictures first).
+  New "Ask the AI bookkeeper" card at the top of the opening page (Chart of Accounts) and the Dashboard; the AI page's "Chat" and "Bookkeeper" tabs are now one chat with one box ("+", microphone, send), other tools under **More tools**.
+  Also fixed: a file dropped on the Bookkeeper used to open the Import page over it as well. No server change. Details in `ledger/README.md`; test `ledger/test/direct-chat-e2e.mjs`.
+
 ### 2026-12-22 — Claude helper (cloud): Math Quest, the new math game. Branch `math-quest`, NOT live
 - **What:** replaces the Kids Math page at trivedipos.com/math with a math adventure game (owner's request). No sign-in, account or codes: a child types a name, picks an age and a hero. Age picks the grade (6 or under = 1 ... 11+ = 6), with easier / harder in Settings. Progress is saved on the device only; the page makes no server calls.
 - **In it:** 3 realms of 8 stages with bosses, battles, treasure boxes, power-ups, shop, daily quests and gift, badges, 2-player duel on one device, sound and music made in the browser.
