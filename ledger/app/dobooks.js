@@ -31,7 +31,13 @@
   }
   // while the sorting by itself is still looking a payee up, it is not a question yet
   const asking = item => !(window.LedgerAutoBooks && window.LedgerAutoBooks.unsettled(item));
-  const count = () => { const q = queue(); return q.pays.length + new Set(q.items.filter(asking).map(i => i.gk)).size; };
+  // checks without a picture are one question together (checkpics.js), unless the person said "ask me without pictures"
+  const CK = () => window.LedgerCheckPics;
+  const blindItem = item => !!CK() && !CK().noPics && item.kind === 'check' && linesOf(item).every(CK().needs);
+  const count = () => { const q = queue(), items = q.items.filter(asking); return q.pays.length + new Set(items.filter(i => !blindItem(i)).map(i => i.gk)).size + (items.some(blindItem) ? 1 : 0); };
+  // a check the bank names only "On-Us Check": whatever is suggested comes from the name read on it, never from those words
+  const bankCheck = item => item.kind === 'check' && C.isBankWording(item.payee) && !!CK();
+  const paidTo = item => (run && run.paid[item.id]) || (CK() ? CK().nameOf(linesOf(item)[0]) : '');
   const linesOf = item => { const set = new Set(item.ids); return S().txns.filter(t => set.has(t.id)); };
   // the card's own transactions, on every question (cardpayui.js)
   const TL = () => window.ledgerTxnList;
@@ -69,6 +75,10 @@
   }
   function suggest(item, r = run) {
     if (!r) return null;
+    if (bankCheck(item)) {
+      const t = linesOf(item)[0], p = t && CK().suggestFor(t, paidTo(item));
+      return p ? { name: acc(p.catId).name, catId: p.catId, from: p.from, conf: p.conf, why: p.why } : null;
+    }
     const s = R.suggestion(Object.assign({}, r.know[item.gk], { past: recallOf(item) })); if (!s) return null;
     // for a person, a check or a tax a low guess is no answer
     if (['person', 'check', 'tax'].indexOf(item.kind) >= 0 && s.conf === 'low') return null;
@@ -88,7 +98,7 @@
   const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
     working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0,
     own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false, shown: new Set(),
-    quiet: false, keep: null, onStep: null, onBatch: null, did: false });
+    quiet: false, keep: null, onStep: null, onBatch: null, did: false, paid: {}, told: {} });
 
   // Does something to the books, saves, and remembers what changed so it can be put back.
   function record(fn, meta) {
@@ -156,7 +166,7 @@
   }
 
   const AI = () => window.LedgerAI;
-  const needsAI = (r, x) => ['', 'big', 'person', 'tax', 'check'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && !recallOf(x);
+  const needsAI = (r, x) => ['', 'big', 'person', 'tax', 'check'].indexOf(x.kind) >= 0 && !bankCheck(x) && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && !recallOf(x);
   async function askAI(st, on, r) {
     const todo = () => queue(r.skipped).items.filter((x, i, all) => needsAI(r, x) && all.findIndex(y => y.gk === x.gk) === i);
     const list = todo();
@@ -265,15 +275,23 @@
   }
   // "sort by myself" (autobooks.js): the other waiting lines of an answered payee go the same way, in the same step
   const learnFrom = ids => (window.LedgerAutoBooks ? window.LedgerAutoBooks.learn(ids, { inStep: true }) : null);
+  // an answered check takes the name read on it (or the one the person typed), the same way as in the chat
+  function nameChecks(item) {
+    if (!bankCheck(item) || !ST.nameCheck) return item.payee;
+    const name = paidTo(item), words = run.told[item.id] || '';
+    if (name || words) stillWaiting(item.ids).forEach(t => ST.nameCheck(t, { payee: name, memo: (t.checkRead || {}).memo || '', words }));
+    return name || item.payee;
+  }
   // one click that files one card
   function choose(item, target) {
     const store = storeFor(item);
-    let filed = [], name = '', catId = '', more = null;
+    let filed = [], name = '', catId = '', more = null, payee = item.payee;
     const said = { how: 'cat' };
     const entry = record(() => {
       const id = catId = target.id || (stillWaiting(item.ids).length ? makeAccount(target.name, target.type) : '');
       if (!id) return;
       name = acc(id).name;
+      payee = nameChecks(item);
       filed = file(item, id, store);
       said.to = id; said.ids = filed;
       const asked = (S().auto || {}).ask; if (asked && filed.length) delete asked[item.gk];   // the person has said
@@ -283,7 +301,7 @@
     if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
     run.msg = '';
     const ordinary = ['income', 'expense'].indexOf(acc(catId).type) >= 0;   // a Bank Rule is only offered for those
-    run.last = { text: item.payee + ' → ' + name + (more ? ', ' + more.text : ''), undo: !!more, payee: item.payee, catId: ordinary && !remembered(filed[0], catId) ? catId : '', out: item.dir === 'out' };
+    run.last = { text: payee + ' → ' + name + (more ? ', ' + more.text : ''), undo: !!more, payee, catId: ordinary && !remembered(filed[0], catId) ? catId : '', out: item.dir === 'out' };
     verify(filed, entry);
     paint();
   }
@@ -438,9 +456,9 @@
   function usable(item) { const ts = linesOf(item); return id => ts.every(t => L.allowedCat(t, id)); }
   const catB = (item, a) => { const p = recallOf(item), n = p && (p.level === 'split' || govOf(item)) && p.counts.find(c => c[0] === a.id); return b(esc(a.name) + (n ? ` <small>${n_(n[1], 'time')} before</small>` : ''), () => choose(item, { id: a.id }), { cls: 'cat' }); };
   function likelyButtons(item, not) {
-    const k = run.know[item.gk] || {}, p = recallOf(item), first = (p ? p.counts.map(c => c[0]) : []).concat([k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id));
-    const hit = M.lookup(item.payee, ''); if (hit) first.push((accountNamed(hit.category) || {}).id);
-    return R.likely({ item, accounts: S().accounts, txns: L.live(), first, ok: id => id !== not && usable(item)(id) }).map(id => catB(item, acc(id))).join('');
+    const own = bankCheck(item), k = own ? {} : run.know[item.gk] || {}, p = recallOf(item), first = (p ? p.counts.map(c => c[0]) : []).concat([k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id));
+    const hit = M.lookup(own ? paidTo(item) : item.payee, ''); if (hit) first.push((accountNamed(hit.category) || {}).id);
+    return R.likely({ item, accounts: S().accounts, txns: own ? L.live().filter(t => !C.isBankWording(t.payee)) : L.live(), first, ok: id => id !== not && usable(item)(id) }).map(id => catB(item, acc(id))).join('');
   }
   function otherButtons(item) {
     const out = item.dir === 'out';
@@ -499,12 +517,19 @@
     if (!text || r.asking) return;
     const say = m => { r.asking = ''; r.ownMsg = m; if (run === r) paint(); };
     delete r.got[item.id]; r.ownMsg = '';
+    // "paid to Mike for AC repair" about a check: who it was is the name on it, the rest is what it was for
+    let words = text;
+    if (bankCheck(item) && window.LedgerCheckWords) {
+      const s = window.LedgerCheckWords.read(text);
+      if (s.payee) { r.paid[item.id] = s.payee; words = s.purpose; if (!words) { r.words[item.id] = ''; r.own = ''; r.sub = null; return paint(); } }
+      r.told[item.id] = words;
+    }
     // to skip or to leave out is not a category: understood here, and still only done on Accept
     if (item.kind !== 'cardq' && /\b(leave (it|this|them) out|skip( (it|this|them|that))?( for now)?)\b/i.test(text)) {
       r.got[item.id] = /leave/i.test(text) ? { leave: true } : { skip: true }; r.sub = null; return paint();
     }
     // the words name a category ("payroll", "not taxes, just payroll"): that one, without asking the AI. What was ruled out is not offered to it.
-    const W = window.LedgerCheckWords, all = choices(item), cats = W ? W.allowed(text, all) : all, c0 = W && W.named(text, cats);
+    const W = window.LedgerCheckWords, all = choices(item), cats = W ? W.allowed(words, all) : all, c0 = W && W.named(words, cats);
     r.asking = item.id; paint();
     try {
       if (!c0) {
@@ -515,7 +540,7 @@
       }
       const id = item.kind === 'cardq' ? item.ids[0] : (stillWaiting(item.ids)[0] || {}).id, t = S().txns.find(x => x.id === id);
       if (!t) return say('That one was already done somewhere else.');
-      const res = c0 ? null : await ST.sayToAI(t, text, cats);
+      const res = c0 ? null : await ST.sayToAI(bankCheck(item) && paidTo(item) ? Object.assign({}, t, { payee: paidTo(item) }) : t, words, cats);
       const x = res && (res.results || [])[0], c = c0 || (x && cats.find(c => c.name === x.category));
       if (!c) return say('I didn’t understand that. Pick a button, or say it another way.');
       r.got[item.id] = { catId: c.id || '', name: c.name, type: c.type };
@@ -542,7 +567,46 @@
   // ---- the parts of one screen: { title, body, foot } ----
   // an answer button of a card payment question: off while nothing is ticked
   const needs = item => ` data-tlneed="${esc(item.g.key)}"${cardIds(item).length ? '' : ' disabled'}`;
+  // ---- the picture of a check ----
+  const pics = {};   // line id -> the picture, once opened ('' = it could not be opened)
+  function picOf(item) {
+    const t = linesOf(item)[0]; if (!t || !t.att || !t.att.length || !window.ledgerPhotos) return null;
+    const key = t.att[0].id || t.id;
+    if (key in pics) return pics[key];
+    pics[key] = undefined;
+    window.ledgerPhotos.open(t.att.slice(0, 1)).then(p => { pics[key] = p[0] || ''; }, () => { pics[key] = ''; }).then(paint);
+    return undefined;
+  }
+  function picBox(item) {
+    const p = picOf(item);
+    if (p === null) return '';
+    if (p === undefined) return spin('Opening the picture…');
+    if (!p) return '<p class="db-msg" role="status">The picture of this check could not be opened.</p>';
+    return b(`<img src="${p}" alt="Picture of the check"><small>Tap to make it bigger</small>`, sub('zoom'), { cls: 'pic' });
+  }
+
+  // ---- checks that need a picture: one card for all of them ----
+  const checkLines = () => queue(run.skipped).items.filter(i => i.kind === 'check').flatMap(linesOf);
+  function picsScreen(item) {
+    const K = CK(), P = K.state, list = checkLines(), need = list.filter(K.needs).length, ready = list.length - need;
+    const title = need ? (need === 1 ? '1 check needs' : need.toLocaleString('en-US') + ' checks need') + ' a picture.' : 'Every check has its picture.';
+    const body = (need ? '<p class="db-q">Upload the PDF bank statements and I’ll show you each check.</p>' : '') + K.statusHtml() + K.monthsHtml(list) +
+      (need ? '<p class="db-note">Several at once is fine. You can also drop them here. Nothing is imported: I only take the check pictures.</p>' : '');
+    if (P && P.busy) return { title, body, foot: b('Stop reading', () => K.stop(), { cls: 'wide' }) };
+    const leave = () => {
+      const ids = queue(run.skipped).items.filter(blindItem).flatMap(i => i.ids); K.clear();
+      ids.forEach(id => run.skipped.add(id)); run.journal.push({ skip: ids });
+      run.sub = null; run.msg = ''; run.last = { text: n_(ids.length, 'check') + ' left for later' }; paint();
+    };
+    const show = P && ready ? b('Show me the ' + (ready === 1 ? 'check' : ready.toLocaleString('en-US') + ' checks') + ' with pictures', () => { K.clear(); run.sub = null; paint(); }, { primary: true, cls: 'all' }) : '';
+    return { title, body, foot: show + (need ? b('Upload PDF statements', () => K.choose('db'), { primary: !show, cls: 'all big' }) : '') +
+      (P && P.again.length ? b('Try again', () => K.retry(), { cls: 'all' }) : '') +
+      (need ? b('I know them: ask me without pictures', () => { K.noPics = true; K.clear(); run.sub = null; run.last = null; paint(); }, { cls: 'wide' }) + b('Leave the checks for now', leave, { cls: 'quiet wide' }) : '') +
+      (!need && !show ? b('Carry on', () => { K.clear(); paint(); }, { primary: true, cls: 'all' }) : '') + undoB() };
+  }
+
   function subScreen(item) {
+    if (run.sub.type === 'zoom') return { title: item.checkNum ? 'Check ' + item.checkNum : 'The check', body: `<div class="db-zoom" tabindex="0"><img src="${picOf(item) || ''}" alt="Picture of the check, large"></div><p class="db-note">Slide the picture sideways to see all of it.</p>`, foot: b('Back', () => { run.sub = null; paint(); }, { primary: true }) };
     const s = run.sub, head = (item.n ? `<p class="db-facts"><b>${esc(item.payee)}</b> · ${facts(item)}</p>` : '') + linesBox(item, { ticks: item.kind === 'cardq' });
     if (s.type === 'choose') return { title: 'Where should it go?', body: head + storeChips(item) + chooser(item, s.not) + ownBox(item), foot: ownB(item) + skipB(item) + backB() };
     if (s.type === 'more') {
@@ -590,6 +654,7 @@
   }
 
   function cardScreen(item) {
+    if (item.kind === 'pics') return picsScreen(item);
     if (run.got[item.id] && !run.sub) return gotScreen(item);
     if (run.sub) return subScreen(item);
     const x = item.kind === 'cardq' ? payScreen(item) : plainCard(item);
@@ -637,8 +702,14 @@
         ${cat('My own income tax', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
         ${cat('Something else', sub('choose'))}</div>`, foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
     }
-    if (item.kind === 'check') return { title: (item.checkNum ? 'Check ' + item.checkNum : item.payee) + ': what was it for?', body: head + chips + (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') + chooser(item, s && s.catId),
-      foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail + skipChecksB() };
+    if (item.kind === 'check') {
+      const t = linesOf(item)[0] || {}, read = t.checkRead || {}, name = bankCheck(item) ? paidTo(item) : '', pic = picBox(item);
+      const paid = name ? `<p class="db-paid">Paid to <b>${esc(name)}</b>${read.memo ? ', memo “' + esc(read.memo) + '”' : ''}</p>` : pic || t.checkRead ? '<p class="db-paid">I couldn’t read who it was paid to.</p>' : '';
+      const warn = read.warn ? `<p class="db-msg">${esc(read.warn)}</p>` : '';
+      const num = item.checkNum || (window.LedgerCheckWords ? window.LedgerCheckWords.numberOf(t) : '');
+      return { title: (num ? 'Check ' + num : item.payee) + ': what was it for?', body: pic + paid + warn + head + chips + (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') + chooser(item, s && s.catId),
+        foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail + skipChecksB() };
+    }
     if (item.kind === 'transfer') {
       const list = L.sortAccs(L.registers()).filter(a => usable(item)(a.id));
       return { title: 'Money moved: ' + item.payee, body: head + '<p class="db-q">Which of your accounts was on the other side?</p>' + chips + `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` +
@@ -660,7 +731,7 @@
 
   // in the run that files sure ones by itself, this list holds the likely ones: an answer there is, but not a sure one
   const likely = x => { const s = suggest(x); return !x.kind && !!s && !!s.catId && s.conf !== 'low'; };
-  const listed = x => (autoMode() ? likely(x) : sure(x));
+  const listed = x => !bankCheck(x) && (autoMode() ? likely(x) : sure(x));
   const sureItems = () => queue(run.skipped).items.filter(listed);
   function sureScreen(rows) {
     const ts = rows.flatMap(linesOf), ticked = rows.filter(i => !run.unticked.has(i.id)).length;
@@ -858,20 +929,25 @@
     if (run.working) return { name: 'work', title: 'Working on your books', body: spin(run.working) + '<p class="db-note">You can stop any time. What you accept is saved.</p>', foot: b('Stop', close) };
     if (run.done) return Object.assign({ name: 'done' }, doneScreen());
     const q = queue(run.skipped);
+    // files being read, or what was found in them: that card stays until the person has seen it
+    const K = CK(), reading = !!(K && K.state && (K.state.busy || K.state.from === 'db'));
     if (run.did) return Object.assign({ name: 'did' }, didScreen());
-    if (!run.sureDone && !run.sub) {
+    if (!run.sureDone && !run.sub && !reading) {
       const rows = q.items.filter(listed);
       if (rows.length) return Object.assign({ name: 'sure' }, sureScreen(rows));
     }
     let items = q.items.filter(asking);
     if (run.oneByOne) items = items.filter(i => sure(i)).concat(items.filter(i => !sure(i)));
-    const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
+    const blind = items.filter(blindItem);
+    const picsItem = { id: 'checkpics', gk: 'checkpics', kind: 'pics', ids: blind.flatMap(i => i.ids), payee: '' };
+    if (blind.length || reading) items = items.filter(i => !blindItem(i)).concat(picsItem);
+    const all = q.pays.concat(items), item = reading ? picsItem : (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
     if (!item && q.items.length) return { name: 'work', title: 'Still sorting', body: spin('I am still sorting your new transactions.') + '<p class="db-note">Close this and I will say what needs you.</p>', foot: b('Close', close) };
     if (!item) { run.done = true; run.cur = ''; return Object.assign({ name: 'done' }, doneScreen()); }
     if (run.cur !== item.id) { run.cur = item.id; run.sub = null; run.ownMsg = ''; run.own = ''; hush(); }
     const x = cardScreen(item), many = autoMode() && !run.sub ? items.filter(likely) : [];
     if (many.length > 1) x.body += b('See the ' + many.length + ' likely ones together', () => { run.sureDone = false; paint(); }, { cls: 'chip' });
-    return Object.assign({ name: 'card', left: all.length, item: item.id }, x);
+    return Object.assign({ name: 'card', left: all.length || 1, item: item.id, pics: item.kind === 'pics' }, x);
   }
 
   function draw() {
@@ -892,7 +968,7 @@
     dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' || x.name === 'did' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
       <div class="db-body">${net ? `<p class="db-msg" role="status">${net}</p>` : ''}${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}${again}</div>
       <div class="db-foot">${x.foot}</div>`;
-    dlg.dataset.screen = x.name;
+    dlg.dataset.screen = x.name; dlg.dataset.pics = x.pics ? '1' : '';
     if (!same) drawnAt = Date.now();
     shown = key;
     if (same) { dlg.querySelector('.db-body').scrollTop = y; const el = focused !== undefined && dlg.querySelector(`[data-i="${focused}"]`); (el || dlg.querySelector('#dbTitle')).focus({ preventScroll: true }); }
@@ -918,6 +994,12 @@
     if (e.detail > 1 && Date.now() - drawnAt < 350) return;   // the second click of a double click would land on the next card
     btns[el.dataset.i]();
   });
+  // statements and check pictures can be dropped on the card; a file dropped anywhere else in this window does nothing
+  const dropHere = () => dlg.dataset.pics === '1' && CK() && canEdit();
+  dlg.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dlg.classList.toggle('ckp-drop', !!dropHere()); });
+  dlg.addEventListener('dragleave', e => { if (!dlg.contains(e.relatedTarget)) dlg.classList.remove('ckp-drop'); });
+  dlg.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dlg.classList.remove('ckp-drop'); if (dropHere()) CK().add(e.dataTransfer.files, 'db'); });
+  if (window.LedgerCheckPics) window.LedgerCheckPics.watch(() => { if (run) paint(); });
   dlg.addEventListener('keydown', e => {
     e.stopPropagation();   // the pages behind have shortcuts of their own
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') return;
@@ -936,6 +1018,7 @@
 
   function stopWork() {
     gen++; hush();
+    if (CK() && CK().state && CK().state.from === 'db') { CK().stop(); CK().clear(); }
     if (run && (run.working || run.looking) && ST.lookup) ST.lookup.stop();
     if (run) { run.working = ''; run.looking = ''; run.sub = null; run.asking = ''; }
     shown = '';
@@ -1012,6 +1095,14 @@
 
   const css = document.createElement('style');
   css.textContent = `
+  .db-b.pic{display:block;width:100%;padding:6px;margin:0 0 10px;text-align:center}
+  .db-b.pic img{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:6px}
+  .db-b.pic small{margin-top:4px}
+  .db-paid{font-size:18px;margin:0 0 10px!important}
+  .db-zoom{overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .db-zoom img{display:block;width:max(100%,900px)}
+  .db-foot .db-b.all{flex:1 1 100%}
+  .db-foot .db-b.big{min-height:60px;font-size:17px}
   .db-open{display:inline-flex;gap:12px;align-items:center;justify-content:center;min-height:52px;padding:10px 22px;font-size:16px;margin:0 0 12px}
   .db-open span{font-weight:400;font-size:13px;opacity:.85}
   .db-open.card{width:100%;margin:2px 0 10px}

@@ -180,6 +180,7 @@ try {
   await press('Look at them'); ok(await page.evaluate(() => window.ledgerDeskApp.viewState.ai.tab) === 'problems' && /Possible double charge/.test(await page.locator('#main').innerText()), 'Look at them: the Problems tab');
   ok(await now() === before, 'looking changes nothing');
   await openChat(); await type('what is left'); await press('Go through the checks');
+  await page.locator('#bkCard button', { hasText: 'I know them: ask me without pictures' }).click();   // the upload card comes first (checkpics-e2e.mjs)
   const card = () => page.locator('#bkCard').innerText().catch(() => '(no card)');
   ok(/Check #200\d/.test(await card()), 'Go through the checks: a check is asked');
   // ---------- with a question open ----------
