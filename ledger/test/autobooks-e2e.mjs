@@ -150,8 +150,8 @@ try {
   const done = data(S);
 
   // ---------- what the AI did ----------
-  await bar().getByRole('button', { name: 'See what I did' }).click();
-  await db().getByText('What the AI did').waitFor();
+  await bar().getByRole('button', { name: 'See what was done' }).click();
+  await db().getByText('What was done').waitFor();
   ok(/MEGACORP[\s\S]*Office Supplies/.test(await db().innerText()), 'the list shows payee, category and reason');
   await shot('what-ai-did');
   await db().getByRole('button', { name: 'Put MEGACORP LLC back' }).click(); await saved();
@@ -165,6 +165,10 @@ try {
   await sleep(2500);
   ok(data(await books()) === data(start), 'and it does not file them again by itself');
 
+  // ---------- everything was undone: the old line's button must not open an empty page ----------
+  await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+  ok(await page.locator('.db-did').count() === 0, 'after the undo there is no "See what was done"');
+
   // ---------- only the questions, straight to the first card ----------
   await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
   await page.locator('.db-open').first().click();
@@ -177,7 +181,7 @@ try {
 
   // ---------- a correction is remembered ----------
   await reset(true); await consent(true, true); await bringIn(MONTH); await finished();
-  await bar().getByRole('button', { name: 'See what I did' }).click();
+  await bar().getByRole('button', { name: 'See what was done' }).click();
   await db().getByRole('button', { name: 'Change the category of MEGACORP LLC' }).click();
   await db().locator('.db-b', { hasText: 'Utilities' }).click(); await saved();
   ok(cat(await books(), 'MEGACORP LLC')[0] === 'Utilities', 'changed from the list');
@@ -196,6 +200,21 @@ try {
   if (await page.locator('.stmt [data-act=doImport]:not([disabled])').count()) await page.locator('.stmt [data-act=doImport]').click();
   await saved(); await sleep(2500);
   ok((await books()).txns.length === lines && data(await books()) === was, 'a second import of the same file files nothing twice');
+
+  // ---------- both parts on "What was done" ----------
+  await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+  await page.locator('.db-open').first().click();
+  await page.waitForFunction(() => document.getElementById('db').dataset.screen === 'card');
+  for (let i = 0; i < 12 && !/QUARTZ/.test(await page.locator('#dbTitle').innerText()); i++) await db().locator('.db-b', { hasText: 'Skip' }).click();
+  await db().locator('.db-b', { hasText: 'It’s personal' }).click(); await saved();
+  await db().locator('[data-top]').click();
+  await page.locator('.db-did').first().click(); await db().getByText('What was done').waitFor();
+  const both = await db().innerText();
+  ok(/You answered[\s\S]*QUARTZ[\s\S]*The AI did by itself[\s\S]*MEGACORP/i.test(both) && both.match(/QUARTZ/g).length === 1, 'what was answered first, then what the AI did: ' + both.replace(/\n/g, ' '));
+  await db().getByRole('button', { name: 'Show the transactions for MEGACORP LLC' }).click();
+  const rows = await db().locator('.db-lines').innerText();
+  ok(/MEGACORP LLC/.test(rows) && /\$\d+\.00/.test(rows), 'the AI rows open their lines too: ' + rows.replace(/\s+/g, ' '));
+  await db().locator('[data-top]').click();
 
   // ---------- reload in the middle, and a second device ----------
   await reset(true); AI.hold = true; await bringIn(MONTH);
@@ -292,9 +311,34 @@ try {
   await finished();
   ok(await clear(), 'phone: the ending message and its buttons fit');
   await shot('auto-phone');
-  await bar().getByRole('button', { name: 'See what I did' }).tap();
-  await db().getByText('What the AI did').waitFor();
+  await bar().getByRole('button', { name: 'See what was done' }).tap();
+  await db().getByText('What was done').waitFor();
   ok(await page.evaluate(() => { const b = document.querySelector('#db .db-body'); return b.scrollWidth <= b.clientWidth; }), 'phone: the list does not scroll sideways');
+  // pictures of "What was done" with both parts, computer and phone
+  const picture = async (file, size) => {
+    await page.setViewportSize(size);
+    await db().locator('[data-top]').click().catch(() => {});
+    await reset(true); await consent(true, true);
+    await page.evaluate(async () => { const L = window.ledgerDeskApp, id = n => L.S.accounts.find(a => a.name === n).id;
+      L.S.accounts.push({ id: 'card1', name: 'Sample Card 1001', type: 'liability', detail: 'credit', sys: '' });
+      [['cp1', 20, 500], ['cp2', 4, 250]].forEach(([i, d, amount]) => L.S.txns.push({ id: i, date: new Date(Date.now() - d * 864e5).toISOString().slice(0, 10), payee: 'MOBILE PAYMENT - THANK YOU', amount, accountId: 'card1', categoryId: id('Uncategorized Money In') }));
+      L.save(); await window.ledgerServer.flushed(); });
+    await bringIn(MONTH); await finished();
+    await bar().getByRole('button', { name: 'Close' }).click();
+    await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+    await page.locator('.db-open').first().click();
+    await page.waitForFunction(() => document.getElementById('db').dataset.screen === 'card');
+    await db().locator('.db-b', { hasText: 'Business Checking' }).click(); await saved();
+    await db().locator('[data-top]').click();
+    await page.locator('.db-did').first().click(); await db().getByText('What was done').waitFor();
+    await db().getByRole('button', { name: /Show the transactions for .*PAYMENT/ }).click();
+    ok(await page.evaluate(() => { const b = document.querySelector('#db .db-body'); return b.scrollWidth <= b.clientWidth; }), file + ': the page does not scroll sideways');
+    if (OUT) { await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; }); await page.waitForTimeout(350); await page.screenshot({ path: path.join(OUT, file) }); }
+  };
+  await picture('done-2-phone.png', { width: 390, height: 844 });
+  await context.close();
+  context = await device(); page = watch(await context.newPage()); await signIn(page);
+  await picture('done-1-books.png', { width: 1280, height: 1000 });
   ok(errors.length === 0, 'no errors on the page: ' + errors.join(' | '));
 } catch (e) { console.log('FAIL ' + e.stack); fails++; if (OUT && page) await page.screenshot({ path: path.join(OUT, 'failed.png') }).catch(() => {}); }
 await browser.close(); if (mac) mac.close(); AI.ws.close(); h.close();

@@ -411,6 +411,83 @@ try {
   assert((await books()).txns.filter(t => /^ou/.test(t.id)), beforeChecks, 'and changes nothing about them in the books');
   await press('Close');
 
+  // ---------- "What was done": what the person answered is on it (the owner's case, Dec 23 2026) ----------
+  const emptyRun = { by: { 'pat@example.com': true }, last: { id: 'r0', at: 0, changes: [], filed: [], learned: 384 } };
+  // a run that filed nothing, two card payments to answer, and nothing else waiting
+  const onlyCard = async () => {
+    await reset();
+    await page.evaluate(async auto => { const L = window.ledgerDeskApp;
+      const two = Object.assign({}, L.S.txns.find(t => t.payee === 'MOBILE PAYMENT - THANK YOU'), { id: 'cp2', date: '2026-10-14', amount: 250 });
+      L.S.txns = L.S.txns.filter(t => !/^Uncategorized/.test((L.S.accounts.find(a => a.id === t.categoryId) || {}).name) || t.payee === two.payee).concat(two);
+      L.S.auto = auto; L.save(); await window.ledgerServer.flushed(); }, emptyRun);
+  };
+  const didB = () => db().locator('.db-b', { hasText: 'See what was done' });
+  await onlyCard();
+  await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+  ok(await page.locator('.db-did').count() === 0, 'nothing done yet: no "See what was done" on the dashboard');
+  await openFlow();
+  ok(/Which bank account did you pay Amex 1001 from\?/.test(await title()) && /2 payments/.test(await db().innerText()), 'the question about 2 card payments');
+  const card0 = await books();
+  await press('Business Checking'); await screenIs('done');
+  ok(await didB().count() === 1, 'the end screen offers "See what was done"');
+  await didB().click(); await screenIs('did');
+  let txt = await db().innerText();
+  ok(await title() === 'What was done' && /You answered/i.test(txt) && /2 card payments, Amex 1001/.test(txt) && /paid from Business Checking/.test(txt) && /\$750\.00/.test(txt) && !/The AI did by itself|Nothing from the last run|past transactions/i.test(txt), 'it lists what was answered, and no empty AI part: ' + txt.replace(/\n/g, ' '));
+  await db().getByRole('button', { name: /Show the transactions/ }).click();
+  ok(await db().locator('.db-lines li').count() === 2 && /MOBILE PAYMENT - THANK YOU/.test(await db().locator('.db-lines').innerText()) && /\$500\.00/.test(await db().locator('.db-lines').innerText()), 'the lines open in place: date, the bank\'s words, amount');
+  ok((await fits()).length === 0, 'computer: the page fits ' + (await fits()).join('; '));
+  await db().getByRole('button', { name: /Hide the transactions/ }).click();
+  ok(await db().locator('.db-lines').count() === 0, 'and close again');
+  await db().locator('[data-top]').click();
+  ok(await page.locator('.db-did').count() >= 1, 'the dashboard button is there now');
+  await page.locator('.db-did').first().click(); await screenIs('did');
+  ok(/paid from Business Checking/.test(await db().innerText()), 'and opens the same list, also in a later run of this sitting');
+  await db().getByRole('button', { name: /Put back your answer/ }).click(); await saved();
+  assert(await books(), card0, 'Put back restores the books exactly');
+  ok(/Put back\. 2 card payments are waiting/.test(await db().innerText()) && /Nothing is left on this list/.test(await db().innerText()), 'and says so');
+  await db().locator('[data-top]').click();
+  ok(await page.locator('.db-did').count() === 0, 'with nothing left the button is gone');
+  await page.evaluate(() => window.LedgerDoBooks.open(true));
+  ok(!(await db().isVisible()), 'and no other way in opens an empty page');
+
+  // after a reload "You answered" is empty: no button rather than an empty page
+  await onlyCard(); await openFlow(); await press('Business Checking'); await screenIs('done'); await press('Close'); await saved();
+  await page.reload(); await ready(); await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+  ok(await page.locator('.db-did').count() === 0, 'after a reload, with nothing filed by itself: no button');
+
+  // skipping is not "done"
+  await reset(page, { auto: emptyRun }); await openFlow(); await cardFor(/Which bank account/); await press('Skip');
+  for (let i = 0; i < 30 && await btn('Skip').count(); i++) await press('Skip');
+  await screenIs('done');
+  ok(await didB().count() === 0, 'everything skipped: no "See what was done"');
+  await press('Close');
+
+  // accept all, a new category, sales money and left out: each listed once, newest first, each can be put back
+  await reset(); await openFlow(); await screenIs('sure');
+  const seed0 = await books();
+  await press('Accept all'); await saved();
+  const accepted = await books();
+  await cardFor(/Money came in/); await press('Yes, record it as income'); if (/What kind of sales/.test(await title())) await db().locator('.db-grid .db-b').first().click();
+  await cardFor(/BLUE HERON/); await press('Yes, make it');
+  await cardFor(/Money moved:/); await press('It was something else'); await press('Leave it out'); await saved();
+  for (let i = 0; i < 30 && await btn('Skip').count(); i++) await press('Skip');
+  await screenIs('done'); await didB().click(); await screenIs('did');
+  const heads = await db().locator('.db-row b').allInnerTexts();
+  txt = await db().innerText();
+  ok(/TRANSFER/.test(heads[0]) && /BLUE HERON/.test(heads[1]) && /DEPOSIT/.test(heads[2]) && new Set(heads).size === heads.length && heads.length === 6, 'one row each, newest first: ' + heads.join(' | '));
+  ok(/Left out \(not counted\)/.test(txt) && /Income, /.test(txt) && /Legal & Accounting \(new category\)/.test(txt), 'where each went is said');
+  for (const p of ['TRANSFER', 'DEPOSIT', 'BLUE HERON']) await db().getByRole('button', { name: new RegExp('Put back your answer for .*' + p) }).click();
+  await saved();
+  assert(await books(), accepted, 'left out, sales and the new category are put back exactly');
+  await db().getByRole('button', { name: /Put back your answer for SHELL OIL/ }).click(); await saved();
+  let now = await books();
+  ok(cat(now, 'SHELL OIL 57441').every(c => /Uncategorized/.test(c)) && cat(now, 'ZQX SERVICES LLC').every(c => c === 'Utilities'), 'one payee of "Accept all" is put back alone');
+  for (const p of ['COMCAST', 'ZQX']) await db().getByRole('button', { name: new RegExp('Put back your answer for ' + p) }).click();
+  await saved();
+  now = await books();
+  assert(now.txns, seed0.txns, 'and all of them: every line is as before');
+  await db().locator('[data-top]').click();
+
   // ---------- view-only ----------
   await reset();
   await page.evaluate(() => { const sv = window.ledgerServer, was = sv.current; sv.current = () => Object.assign({}, was(), { role: 'view' }); window.ledgerDeskApp.go('dashboard'); });
