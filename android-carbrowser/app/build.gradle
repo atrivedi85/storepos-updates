@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Car Browser: a plain web browser that also shows on the Android Auto screen while the car is parked.
+android {
+    namespace 'com.trivedipos.carbrowser'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.trivedipos.carbrowser'
+        minSdk 26
+        targetSdk 36
+        versionCode 1 + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KS_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KS_PASS')
+                keyAlias System.getenv('KS_ALIAS') ?: 'storepos'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('KS_FILE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

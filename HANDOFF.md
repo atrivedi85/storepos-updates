@@ -152,6 +152,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Car Browser (new, test, branch `car-browser`, NOT merged)
+- Owner wants a Tesla-style browser on the Android Auto screen while parked. New folder `android-carbrowser/` + workflow `android-carbrowser.yml` (release `carbrowser-latest`). Needs Android 15+ and Android Auto "Unknown sources". Never send it to Google Play and never mark it distractionOptimized. Sister test: MD's IPTV branch `car-test`.
+- NOT done: tried in a real car. Guest Wi-Fi the same day: One Life = room + last name only; Evansville + North = password off, codes still on; 5 devices per room everywhere (settings only, no code).
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: two bugs from Do my books
 - A category made from a question ("Which tax was this?", "A worker") was saved with the kind "propose", so it was missing on the profit and loss. Fixed; books with such a category are repaired when they open (`migrate` in `app.js`).
 - "Payroll" was never offered when the books had "Payroll Taxes", so the AI answered Payroll Taxes. Fixed (`missing` in `dobooks-rules.js`). Words that name a category are taken as that category without the AI, and what is ruled out ("not taxes") is not offered (`named`, `allowed` in `checkchat-rules.js`), in Do my books and in the chat.
