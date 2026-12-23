@@ -324,10 +324,20 @@
   // import, sends hundreds of unrelated lines to one category.
   function memorized() {
     const map = {}, cats = {};
-    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
+    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee) || isFiledCardPay(t)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
     Object.keys(cats).forEach(k => { if (cats[k].size >= 3) delete map[k]; });
     return map;
   }
+  // Credit card payments (cardpay.js). Which bank or card one goes with is decided there, so it is not remembered by payee.
+  const CP = window.LedgerCardPay;
+  const canEdit = () => !window.ledgerServer || !window.ledgerServer.current || window.ledgerServer.current().role !== 'view';
+  const isFiledCardPay = t => { if (!CP) return false; const a = acc(t.accountId), c = acc(t.categoryId); return !!c && (CP.isCard(c) || CP.isBank(c)) && CP.isCardPay(t, a); };
+  function cardPay() {
+    if (!CP || !canEdit()) return { matched: 0, filed: 0, changed: false, hold: new Set() };
+    const r = CP.run(S); if (r.changed) save(); return r;
+  }
+  // what a line is filed under, in words: a card payment still waiting for an answer is never "Uncategorized Money In"
+  const catLabel = t => { const w = CP && CP.waiting(t, S); return w ? 'Card payment: which ' + w + '?' : (acc(t.categoryId) || {}).name; };
   // Order: your rules → payees you've categorized before → built-in merchant directory → bank's business type / codes
   const catByName = n => S.accounts.find(a => !a.archived && a.name.toLowerCase() === String(n).toLowerCase() && (a.type === 'expense' || a.type === 'income'));
   function autoCategorize(t, memo) {
@@ -624,6 +634,7 @@
   // A bare "CHECK 1234" or "DEPOSIT" says nothing about what it was, so those are never grouped.
   const GENERIC = /^(CHECK|CHK|CHECK PAID|DEPOSIT|MOBILE DEPOSIT|ATM|ATM WITHDRAWAL|WITHDRAWAL|DEBIT|CREDIT|POS|POS PURCHASE|PURCHASE|PAYMENT|TRANSFER|ONLINE TRANSFER|FEE|SERVICE CHARGE|INTEREST|CASH|BRANCH DEPOSIT|ACH|WIRE|MISC|OTHER|UNKNOWN)$/;
   function similarKey(t) {
+    if (CP && isUncat(t) && CP.isCardPay(t, acc(t.accountId)) && CP.waiting(t, S)) return 'cardpay:' + t.accountId;   // all payments of one card are one group
     const words = String(t.payee || t.origPayee || '').toUpperCase().replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ').replace(/#\s*\d+/g, ' ')
       .split(/[\s,]+/).map(w => w.replace(/^[^A-Z0-9*&]+|[^A-Z0-9*&]+$/g, '')).filter(w => w && !/^\d+$/.test(w) && !(/\d/.test(w) && w.length >= 7));
     const k = words.slice(0, 6).join(' ');
@@ -637,6 +648,8 @@
       .sort((a, b) => b.ts.length - a.ts.length || Math.abs(b.total) - Math.abs(a.total));
   }
   function groupedTable(list) {
+    const asked = window.ledgerCardPayAsked;   // card payments being asked about above the list (cardpayui.js)
+    if (asked && asked.size) { list = list.filter(t => !asked.has(t.id)); if (!list.length) return '<div class="empty">Nothing else is waiting here: just the question above.</div>'; }
     const st = viewState.register, sel = st.sel, groups = similarGroups(list), open = st.openGroups || (st.openGroups = new Set());
     const shown = groups.slice(0, st.limit);
     return `<div class="small muted" style="padding:10px 12px;border-bottom:1px solid var(--line)">${list.length} uncategorized in <b>${groups.length} group${groups.length === 1 ? '' : 's'}</b> of similar transactions. Pick a category once and it's used for the whole group.</div>
@@ -1288,8 +1301,9 @@
   const dayNum = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
   const isOpenSide = t => isUncat(t) || t.categoryId === depAcc().id;
   function matchTransfers() {
+    const card = cardPay();   // credit card payments first; the lines it holds back are not guessed at here
     const regs = new Set(registers().map(a => a.id));
-    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb');
+    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb' && !card.hold.has(t.id));
     const byAmt = {};
     pool.forEach(t => { const k = Math.abs(t.amount).toFixed(2); (byAmt[k] = byAmt[k] || []).push(t); });
     const used = new Set(); let n = 0;
@@ -1315,7 +1329,7 @@
       hide.ignored = true; hide.matchOf = keep.id;
       used.add(a.id); used.add(best.id); n++;
     });
-    return n;
+    return n + card.matched;
   }
   function unmatch(id) {
     const t = S.txns.find(x => x.id === id); if (!t) return;
@@ -1323,6 +1337,7 @@
     const hide = t.transferWith ? S.txns.find(x => x.id === t.transferWith) : t.matchOf ? t : null;
     if (keep) { delete keep.transferWith; if (hide && keep.categoryId === hide.accountId) keep.categoryId = defaultCat(keep); delete keep.why; }
     if (hide) { delete hide.matchOf; hide.ignored = false; }
+    if (CP) CP.leave(S, [keep, hide].filter(Boolean).map(x => x.id));   // never put these two together again by itself
     save(); render(); toast('Unmatched. Both transactions are back to review.');
   }
 
@@ -1838,7 +1853,7 @@
     more: () => { viewState.register.limit += 500; render(); },
     exportRegister: () => {
       const rows = registerRows();
-      downloadFile('transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(rows.map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', (acc(t.categoryId) || {}).name, t.amount.toFixed(2)]))), 'text/csv');
+      downloadFile('transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(rows.map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', catLabel(t), t.amount.toFixed(2)]))), 'text/csv');
     },
     doImport: b => {
       const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key);
@@ -2012,7 +2027,7 @@
     S = books; migrate(); save(); acts.qbClear(); go('dashboard'); toast('Restored ' + books.company + ' from QuickBooks');
   };
 
-  acts.exportAll = () => downloadFile('all-transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(live().sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', (acc(t.categoryId) || {}).name, t.amount.toFixed(2)]))), 'text/csv');
+  acts.exportAll = () => downloadFile('all-transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(live().sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', catLabel(t), t.amount.toFixed(2)]))), 'text/csv');
 
   main.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -2158,13 +2173,14 @@
   window.ledgerDeskApp = {
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
-    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, applyToGroup, get view() { return view; },
+    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, cardPay, smartCategorizeExisting, applyRulesToUncat, applyToGroup, get view() { return view; },
     dashboardData, registerRows, sampleBanner, stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);
 
   migrate();
+  cardPay();   // card payments already in the books
   if (S.pendingSmart) {
     delete S.pendingSmart;
     const m = matchTransfers(), n = smartCategorizeExisting();
