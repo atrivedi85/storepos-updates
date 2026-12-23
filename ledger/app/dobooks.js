@@ -1,5 +1,5 @@
 /* "Do my books" (Dec 22 2026): everything waiting in the books, done by clicks only. There is not one box to type in here, on any
-   path. It runs the app's own steps in order (card payments and transfers, Bank Rules and remembered payees, the built-in list,
+   step unless the person presses "Answer in my own words"; every path also finishes by clicks alone. It runs the app's own steps in order (card payments and transfers, Bank Rules and remembered payees, the built-in list,
    the AI, the internet look-up), then shows what it is sure of on one screen and the rest one card at a time.
    Nothing is filed without a click (rules, remembered payees and card matching work by themselves, as they always have), and
    every step can be undone. The parts without a screen are in dobooks-rules.js. Loaded by bridge.js after payeelookup.js. */
@@ -38,8 +38,9 @@
   function suggest(item) {
     if (!run) return null;
     const s = R.suggestion(run.know[item.gk]); if (!s) return null;
-    if (item.kind === 'person' && !(s.conf === 'high')) return null;
-    if (['deposit', 'check', 'tax', 'transfer'].indexOf(item.kind) >= 0) return null;
+    // for a person, a check or a tax a low guess is no answer
+    if (['person', 'check', 'tax'].indexOf(item.kind) >= 0 && s.conf === 'low') return null;
+    if (item.kind === 'deposit' || item.kind === 'transfer') return null;
     const ts = linesOf(item), a = accountNamed(s.name);
     if (a) return ts.every(t => L.allowedCat(t, a.id)) ? Object.assign(s, { catId: a.id, name: a.name }) : null;
     const std = R.standard(s.name);
@@ -52,7 +53,8 @@
   // ---------------- one run ----------------
   let run = null, gen = 0;
   const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
-    working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0 });
+    working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0,
+    own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false });
 
   // Does something to the books, saves, and remembers what changed so it can be put back.
   function record(fn, meta) {
@@ -106,7 +108,7 @@
 
   const AI = () => window.LedgerAI;
   async function askAI(st, on) {
-    const r = run, todo = () => queue(r.skipped).items.filter((x, i, all) => ['', 'big', 'person', 'tax'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && all.findIndex(y => y.gk === x.gk) === i);
+    const r = run, todo = () => queue(r.skipped).items.filter((x, i, all) => ['', 'big', 'person', 'tax', 'check'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && all.findIndex(y => y.gk === x.gk) === i);
     const list = todo();
     if (!list.length) return;
     if (!navigator.onLine) { r.failed = true; r.notes.ai = 'There is no internet connection, so I did not ask the AI.'; return; }
@@ -200,6 +202,13 @@
       r.msg = 'The books were changed on another device, so that was not saved. Here it is again.'; r.last = null; r.done = false; paint();
     }, 100));
   }
+  // would the next line from this payee go there anyway (rules and the app's memory)?
+  function remembered(id, catId) {
+    const t = S().txns.find(x => x.id === id); if (!t) return true;
+    const trial = Object.assign({}, t, { id: 'next', memo: '' }); trial.categoryId = (L.sysAcc(t.amount < 0 ? 'uncatOut' : 'uncatIn') || {}).id;
+    L.autoCategorize(trial, L.memorized());
+    return trial.categoryId === catId;
+  }
   // one click that files one card
   function choose(item, target) {
     const store = storeFor(item);
@@ -214,7 +223,7 @@
     if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
     run.msg = '';
     const ordinary = ['income', 'expense'].indexOf(acc(catId).type) >= 0;   // a Bank Rule is only offered for those
-    run.last = { text: item.payee + ' → ' + name, payee: item.payee, catId: ordinary ? catId : '', out: item.dir === 'out' };
+    run.last = { text: item.payee + ' → ' + name, payee: item.payee, catId: ordinary && !remembered(filed[0], catId) ? catId : '', out: item.dir === 'out' };
     verify(filed, entry);
     paint();
   }
@@ -356,10 +365,90 @@
   }
   const chooser = (item, not) => `<div class="db-grid">${likelyButtons(item, not)}</div><div class="db-grid other">${otherButtons(item)}</div>`;
 
+  // ---- "Answer in my own words": one box, closed until asked for. It only ever brings back a suggestion to Accept or Decline ----
+  const ownB = item => (run.own === item.id ? '' : b('Answer in my own words', () => {
+    run.own = item.id; run.ownMsg = ''; paint();
+    if (window.ledgerVoice) window.ledgerVoice().then(v => { if (run && v && !run.mic) { run.mic = true; paint(); } }).catch(() => {});
+  }, { cls: 'quiet words' }));
+  function ownBox(item) {
+    if (run.own !== item.id) return '';
+    const busy = run.asking === item.id;
+    return `<div class="db-own"><textarea id="dbWords" rows="2" maxlength="300" aria-label="Your answer in your own words" placeholder="For example: this is the man who fixes our AC" enterkeyhint="send">${esc(run.words[item.id] || '')}</textarea>
+      <div class="db-send">${run.mic ? b(rec ? 'Stop talking' : '🎤 Talk', () => talk(item), { attrs: ' aria-pressed="' + !!rec + '"' }) : ''}${b('Send', () => send(item), { primary: !run.got[item.id], cls: 'send', attrs: busy ? ' disabled' : '' })}</div>
+      ${busy ? spin('Asking the AI…') : run.ownMsg ? `<p class="db-msg" role="status">${esc(run.ownMsg)}</p>` : ''}</div>`;
+  }
+  let rec = null;
+  function hush() { if (rec) rec.cancel(); rec = null; }
+  async function talk(item) {
+    const r = run;
+    try {
+      if (rec) {
+        const was = rec; rec = null; const w = await was.stop(), j = await SV.post('/api/ai/transcribe', { audio: w.b64 }), said = String(j.text || '').trim();
+        if (run !== r) return;
+        if (said) r.words[item.id] = ((r.words[item.id] || '') + ' ' + said).trim().slice(0, 300); else r.ownMsg = 'Nothing was heard. Try again, closer to the microphone.';
+      } else {
+        if (AI() && !(await AI().ready())) return;
+        const got = await window.PCSpeech.record({ onAuto: () => { r.ownMsg = 'That is the 3-minute limit. Press "Stop talking".'; paint(); } });
+        if (run !== r || r.own !== item.id || !dlg.open) return got.cancel();
+        rec = got; r.ownMsg = '';
+      }
+    } catch (e) { rec = null; if (e.message !== 'cancelled') r.ownMsg = e.message; }
+    paint();
+  }
+  // the choices the AI may answer with for this card
+  function choices(item) {
+    if (item.kind === 'cardq') {
+      const g = item.g, list = g.kind === 'bank' ? S().accounts.filter(x => CP.isBank(x) && !x.archived).concat(ownerAccs()) : S().accounts.filter(x => CP.isCard(x) && !x.archived).concat(drawAcc() || []);
+      return list.map(a => ({ id: a.id, name: a.name, type: a.type }));
+    }
+    const have = H().categoryList().filter(c => usable(item)(c.id));
+    return have.concat(R.missing(S().accounts, item.dir === 'out' ? ['expense', 'equity', 'asset'] : ['income', 'equity']));
+  }
+  async function send(item) {
+    const r = run, text = String(r.words[item.id] || '').trim().slice(0, 300);
+    if (!text || r.asking) return;
+    const say = m => { r.asking = ''; r.ownMsg = m; if (run === r) paint(); };
+    delete r.got[item.id]; r.ownMsg = '';
+    // to skip or to leave out is not a category: understood here, and still only done on Accept
+    if (item.kind !== 'cardq' && /\b(leave (it|this|them) out|skip( (it|this|them|that))?( for now)?)\b/i.test(text)) {
+      r.got[item.id] = /leave/i.test(text) ? { leave: true } : { skip: true }; r.sub = null; return paint();
+    }
+    r.asking = item.id; paint();
+    try {
+      const st = await H().status();
+      if (!navigator.onLine) return say('There is no internet connection. Your words are kept here. The buttons still work.');
+      if (!(st && st.ok && st.hasText)) return say('The AI computer is off. Your words are kept here. The buttons still work.');
+      if (AI() && !(await AI().ready())) return say('AI is turned off for this company. Your words are kept here. The buttons still work.');
+      const id = item.kind === 'cardq' ? item.ids[0] : (stillWaiting(item.ids)[0] || {}).id, t = S().txns.find(x => x.id === id);
+      if (!t) return say('That one was already done somewhere else.');
+      const cats = choices(item), res = await ST.sayToAI(t, text, cats);
+      const x = (res.results || [])[0], c = x && cats.find(c => c.name === x.category);
+      if (!c) return say('I didn’t understand that. Pick a button, or say it another way.');
+      r.got[item.id] = { catId: c.id || '', name: c.name, type: c.type };
+      r.asking = ''; if (run === r) { if (r.cur === item.id) r.sub = null; paint(); }
+    } catch (e) { say(e.status ? 'The AI stopped: ' + e.message : 'The connection dropped. Your words are kept here. Try Send again.'); }
+  }
+  // "Got it": what was understood, on the same card, with Accept and Decline
+  function gotScreen(item) {
+    const g = run.got[item.id], them = item.n === 1 || (item.g && item.g.ids.length === 1) ? 'it' : 'them';
+    const acct = g.catId && acc(g.catId), sales_ = item.kind === 'deposit' && acct && acct.type === 'income';
+    const q = g.skip ? 'Skip this one for now?' : g.leave ? 'Leave ' + them + ' out (not counted)?' : item.kind === 'cardq' ? `Was it ${item.g.kind === 'bank' ? 'paid from' : 'for'} <b>${esc(g.name)}</b>?`
+      : sales_ ? `Record ${them} as income, <b>${esc(g.name)}</b>?` : g.catId ? `Put ${them} under <b>${esc(g.name)}</b>?` : `Make a new category <b>“${esc(g.name)}”</b> and put ${them} under it?`;
+    const done = () => { delete run.got[item.id]; run.own = ''; };
+    const yes = () => {
+      done();
+      if (g.skip) skip(item); else if (g.leave) leaveOut(item); else if (item.kind === 'cardq') cardAnswer(item, g.catId);
+      else if (sales_) sales(item, g.catId); else choose(item, g.catId ? { id: g.catId } : { name: g.name, type: g.type });
+    };
+    const no = () => { delete run.got[item.id]; run.sub = item.kind === 'cardq' ? null : { type: 'choose' }; paint(); };
+    return { title: item.kind === 'cardq' ? 'Card payment' : item.payee, body: (item.n ? `<p class="db-facts">${facts(item)}</p>` : '') + (g.skip || g.leave ? '' : storeChips(item)) + `<p class="db-q" role="status">Got it. ${q}</p>` + ownBox(item),
+      foot: b('Accept', yes, { primary: true, k: 'a' }) + b('Decline', no, { k: 'd' }) + skipB(item) + undoB() };
+  }
+
   // ---- the parts of one screen: { title, body, foot } ----
   function subScreen(item) {
     const s = run.sub, head = `<p class="db-facts"><b>${esc(item.payee)}</b> · ${item.n ? facts(item) : ''}</p>`;
-    if (s.type === 'choose') return { title: 'Where should it go?', body: head + storeChips(item) + chooser(item, s.not), foot: skipB(item) + backB() };
+    if (s.type === 'choose') return { title: 'Where should it go?', body: head + storeChips(item) + chooser(item, s.not) + ownBox(item), foot: ownB(item) + skipB(item) + backB() };
     if (s.type === 'more') {
       const ok = usable(item);
       const groups = [['expense', 'Expenses'], ['income', 'Income'], ['liability', 'Cards and loans'], ['asset', 'Bank and assets'], ['equity', 'Owner’s money']]
@@ -402,8 +491,13 @@
   }
 
   function cardScreen(item) {
-    if (item.kind === 'cardq') return run.sub ? subScreen(item) : payScreen(item);
+    if (run.got[item.id] && !run.sub) return gotScreen(item);
     if (run.sub) return subScreen(item);
+    const x = item.kind === 'cardq' ? payScreen(item) : plainCard(item);
+    if (run.looking !== item.id) { x.body += ownBox(item); x.foot += ownB(item); }
+    return x;
+  }
+  function plainCard(item) {
     const head = `<p class="db-facts">${facts(item)}</p>${about(item)}`;
     if (run.looking === item.id) return { title: item.payee, body: head + spin('Looking up this payee on the internet…'), foot: b('Stop', () => { run.looking = ''; ST.lookup.stop(); paint(); }) };
     const s = suggest(item), chips = storeChips(item);
@@ -435,12 +529,14 @@
       const have = S().accounts.filter(a => (a.type === 'expense' || a.type === 'liability') && !a.archived && !a.sys && /\btax(es)?\b/i.test(a.name));
       const news = ['Payroll Taxes', 'Sales & Occupancy Tax Paid', 'Property Taxes'].filter(n => !R.sameName(S().accounts, n));
       return { title: 'Which tax is this?', body: `<p class="db-facts"><b>${esc(item.payee)}</b></p>` + head + chips +
+        (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') +
         `<div class="db-grid">${have.filter(a => usable(item)(a.id)).map(a => catB(item, a)).join('')}
         ${news.map(n => cat(esc(n) + ' <small>new</small>', () => pick('propose', { name: n, type: 'expense' }))).join('')}
         ${cat('My own income tax', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
-        ${cat('Something else', sub('choose'))}</div>`, foot: tail };
+        ${cat('Something else', sub('choose'))}</div>`, foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
     }
-    if (item.kind === 'check') return { title: (item.checkNum ? 'Check ' + item.checkNum : item.payee) + ': what was it for?', body: head + chips + chooser(item), foot: tail };
+    if (item.kind === 'check') return { title: (item.checkNum ? 'Check ' + item.checkNum : item.payee) + ': what was it for?', body: head + chips + (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') + chooser(item, s && s.catId),
+      foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
     if (item.kind === 'transfer') {
       const list = L.sortAccs(L.registers()).filter(a => usable(item)(a.id));
       return { title: 'Money moved: ' + item.payee, body: head + '<p class="db-q">Which of your accounts was on the other side?</p>' + chips + `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` +
@@ -502,7 +598,7 @@
     if (run.oneByOne) items = items.filter(sure).concat(items.filter(i => !sure(i)));
     const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
     if (!item) { run.done = true; run.cur = ''; mark(false); return Object.assign({ name: 'done' }, doneScreen()); }
-    if (run.cur !== item.id) { run.cur = item.id; run.sub = null; }
+    if (run.cur !== item.id) { run.cur = item.id; run.sub = null; run.ownMsg = ''; run.own = ''; hush(); }
     return Object.assign({ name: 'card', left: all.length, item: item.id }, cardScreen(item));
   }
 
@@ -520,6 +616,7 @@
     const key = x.name + '|' + (x.item || '') + '|' + (run.sub ? run.sub.type : '') + (run.done ? 'd' : '');
     const same = key === shown;
     const focused = same && dlg.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
+    const box = document.activeElement && document.activeElement.id === 'dbWords' && dlg.contains(document.activeElement) ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
       <div class="db-body">${net ? `<p class="db-msg" role="status">${net}</p>` : ''}${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}${again}</div>
       <div class="db-foot">${x.foot}</div>`;
@@ -528,7 +625,21 @@
     shown = key;
     if (same) { dlg.querySelector('.db-body').scrollTop = y; const el = focused !== undefined && dlg.querySelector(`[data-i="${focused}"]`); (el || dlg.querySelector('#dbTitle')).focus({ preventScroll: true }); }
     else dlg.querySelector('#dbTitle').focus();
+    const words = box && same && dlg.querySelector('#dbWords');
+    if (words) { words.focus({ preventScroll: true }); words.setSelectionRange(box[0], box[1]); }
   }
+  dlg.addEventListener('input', e => { if (e.target.id === 'dbWords' && run) run.words[run.own] = e.target.value; });
+  // the phone's keyboard covers the bottom of the page: keep the window, and Send, above it
+  function lift() {
+    const v = window.visualViewport, typing = document.activeElement && document.activeElement.id === 'dbWords';
+    const up = v && typing && v.height < innerHeight - 80;
+    dlg.style.height = up ? v.height + 'px' : ''; dlg.style.marginTop = up ? v.offsetTop + 'px' : ''; dlg.style.marginBottom = up ? 'auto' : '';
+    if (typing) { const s = dlg.querySelector('.db-b.send'); if (s) s.scrollIntoView({ block: 'nearest' }); }
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', lift); visualViewport.addEventListener('scroll', lift); }
+  addEventListener('resize', lift);
+  dlg.addEventListener('focusin', e => { if (e.target.id === 'dbWords') setTimeout(lift, 300); });
+  dlg.addEventListener('focusout', e => { if (e.target.id === 'dbWords') setTimeout(lift, 100); });
 
   dlg.addEventListener('click', e => {
     const el = e.target.closest('[data-i]'); if (!el || el.disabled) return;
@@ -538,19 +649,23 @@
   dlg.addEventListener('keydown', e => {
     e.stopPropagation();   // the pages behind have shortcuts of their own
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') return;
+    if (e.target.id === 'dbWords') {   // typing: letters are letters. Enter sends.
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const s = dlg.querySelector('.db-b.send:not([disabled])'); if (s) s.click(); }
+      return;
+    }
     let k = e.key.toLowerCase();
     if (k === 'enter') { if (e.target.closest('button, a')) return; k = 'a'; }
     if ('adlsu'.indexOf(k) < 0 || k.length !== 1) return;
     e.preventDefault();
     const el = !e.repeat && dlg.querySelector(`[data-k="${k}"]:not([disabled])`); if (el) el.click();
   });
-  dlg.addEventListener('cancel', e => { e.preventDefault(); if (run && run.sub) { run.sub = null; draw(); } else close(); });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); if (run && run.own && dlg.querySelector('#dbWords')) { hush(); run.own = ''; draw(); } else if (run && run.sub) { run.sub = null; draw(); } else close(); });
   dlg.addEventListener('close', () => { if (!dlg.open) stopWork(); });
 
   function stopWork() {
-    gen++;
+    gen++; hush();
     if (run && (run.working || run.looking) && ST.lookup) ST.lookup.stop();
-    if (run) { run.working = ''; run.looking = ''; run.sub = null; }
+    if (run) { run.working = ''; run.looking = ''; run.sub = null; run.asking = ''; }
     shown = '';
   }
   function close() {
@@ -697,6 +812,12 @@
   .db-foot .db-b{flex:1 1 120px}
   .db-foot .db-b.primary{flex:2 1 200px}
   .db-foot .db-b.wide{flex:2 1 260px}
+  .db-foot .db-b.words{flex:1 1 100%;font-size:14px;border-style:dashed}
+  .db-own{margin:14px 0 0}
+  .db-own textarea{display:block;width:100%;box-sizing:border-box;min-height:64px;padding:10px 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;resize:vertical}
+  .db-own textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+  .db-send{display:flex;gap:8px;justify-content:flex-end;margin:8px 0}
+  .db-send .db-b{min-width:120px}
   #dbPop{position:fixed;right:20px;bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px)));z-index:14;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
   #dbPop p{margin:0 0 12px;font-size:16px}
   #dbPop div{display:flex;gap:8px;flex-wrap:wrap}

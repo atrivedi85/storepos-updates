@@ -357,14 +357,20 @@
     say(`Done: ${plural(n, 'payment')} recorded as money moved ${isCard(acc(x.acct)) ? 'from ' + esc(to.name) : 'to ' + esc(to.name)}${m ? ', and ' + plural(m, 'one') + ' matched with the other side' : ''}.${isCard(acc(x.acct)) ? ' Next time I\'ll do this on my own.' : ''}`); next();
   };
   acts.bkSkip = () => { me('Skip'); BK.stats.skipped++; next(); };
+  // one line, what the owner said about it, and the choices -> the AI's answer. Also used by "Do my books" (dobooks.js). Changes nothing.
+  function sayToAI(t, text, cats) {
+    const h = H(), a = acc(t.accountId) || {};
+    return SV.post('/api/ai/categorize', { business: S().company, notes: (h.notesFor ? h.notesFor() : S().aiNotes || '').slice(0, 2600) + '\n\nTHE OWNER JUST SAID ABOUT "' + t.payee + '": ' + text + '\nFollow what the owner said.', categories: cats.map(c => ({ name: c.name, type: c.type })), rules: h.rulesForAI(), examples: h.examples(),
+      txns: [{ id: t.id, date: t.date, payee: t.payee, memo: (t.memo || '') + ' | owner says: ' + text, amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : 'bank', bankDeposit: L.isBankDeposit(t) }] });
+  }
+  ST.sayToAI = sayToAI;
   acts.bkSay = async (b, said) => {
     const g = BK.cur, text = String(said || '').trim().slice(0, 300); if (!g || !text || BK.busy) return;
     if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = document.querySelector('#askQ'); if (el) el.value = text; ST.draft = text; return; }
     me(text); busy('Thinking…');
-    const h = H(), t = S().txns.find(y => y.id === g.ids[0]), a = acc(t.accountId) || {}, cats = h.categoryList();
+    const t = S().txns.find(y => y.id === g.ids[0]), cats = H().categoryList();
     try {
-      const r = await SV.post('/api/ai/categorize', { business: S().company, notes: (H().notesFor ? H().notesFor() : S().aiNotes || '').slice(0, 2600) + '\n\nTHE OWNER JUST SAID ABOUT "' + t.payee + '": ' + text + '\nFollow what the owner said.', categories: cats.map(c => ({ name: c.name, type: c.type })), rules: h.rulesForAI(), examples: h.examples(),
-        txns: [{ id: t.id, date: t.date, payee: t.payee, memo: (t.memo || '') + ' | owner says: ' + text, amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : 'bank', bankDeposit: L.isBankDeposit(t) }] });
+      const r = await sayToAI(t, text, cats);
       const x = r.results[0], c = x && cats.find(c => c.name === x.category);
       if (c && L.allowedCat(t, c.id)) { g.cat = c.id; g.said = true; g.reason = ''; BK.curN = ST.stamp(); }
       else say('I couldn\'t match that to a category. Pick one from the list.', 'err');
