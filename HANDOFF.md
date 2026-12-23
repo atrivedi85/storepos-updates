@@ -152,7 +152,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
-- **Dec 22 (Claude): the three eye-button branches joined on `pw-eye-web`. NOT live yet.** PIN boxes never get the eye (`pweye.js` skips number-only boxes). Store POS 1.28.5 rebuilt from the final file. Also fixed: the Hotel Desk kiosk's one-second clock wiped the staff PIN window while staff typed.
+- **Dec 22 (Claude): the three eye-button branches joined and put LIVE on main (owner said "yes", Dec 22, 10:30 pm).** PIN boxes never get the eye (`pweye.js` skips number-only boxes). Store POS 1.28.5 rebuilt from the final file. Also fixed: the Hotel Desk kiosk's one-second clock wiped the staff PIN window while staff typed.
 
 ### 2026-12-22 - Claude (helper) - PdfStudio: eye button on every password box. NOT live, branch `pw-eye-pdf`
 - PdfStudio web, Windows program and its sign-in / invite / admin / signing pages use the shared `cloud/site/pweye.js` (copied by `pdfstudio/build.mjs`). Version 1.3.9. Small shared fix in `pweye.js`: the eye follows a "Show password" tick box, and Enter on the eye no longer presses a dialog's main button.
