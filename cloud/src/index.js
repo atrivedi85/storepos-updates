@@ -60,6 +60,38 @@ async function hotelAppApk() {
   const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
   return new Response(r.body, { headers: h });
 }
+// Restaurant Desk (trivedipos.com/restaurant/download): the Windows program for signed-in people who have it turned on (rest.js decides), the tablet app
+// for anyone (it does nothing without the restaurant PC). Both are built by GitHub Actions into releases and streamed from here.
+const RESTAURANT_REL = 'https://github.com/atrivedi85/storepos-updates/releases/download/';
+const REST_FILES = { windows: ['restaurant-windows-latest/', 'RestaurantDesk-Setup.exe', 'application/octet-stream', 'restaurant-windows.json'], tablet: ['restaurant-tablet-latest/', 'RestaurantDesk-tablet.apk', 'application/vnd.android.package-archive', 'restaurant-tablet.json'] };
+async function restaurantDownload(req, env, kind) {
+  if (req.method !== 'GET') return J({ error: 'Not allowed' }, 405);
+  const back = msg => new Response(null, { status: 303, headers: { Location: new URL('/restaurant/download?err=' + encodeURIComponent(msg), req.url).toString(), 'Cache-Control': 'no-store' } });
+  if (kind === 'windows') {
+    let r = null, d = {};
+    try { r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/rest/may-download', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); d = await r.json(); } catch (e) { r = null; }
+    if (!r || r.status >= 500) return back('The account server did not answer. Try again in a minute.');
+    if (r.status === 401) return back('Sign in with your Trivedi account first, then press Download again.');
+    if (!r.ok || d.ok !== true) return back(d.error || 'Restaurant Desk is not turned on for your account yet.');
+  }
+  const [rel, name, type] = REST_FILES[kind]; let f = null;
+  try { f = await fetch(RESTAURANT_REL + rel + name, { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { f = null; }
+  if (!f || !f.ok || !f.body) return back('The download is being updated. Try again in a few minutes.');
+  const h = { 'content-type': type, 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  const len = f.headers.get('content-length'); if (len) h['content-length'] = len;
+  return new Response(f.body, { headers: h });
+}
+async function restaurantInfo() {
+  const one = async kind => {
+    try {
+      const r = await fetch(RESTAURANT_REL + REST_FILES[kind][0] + REST_FILES[kind][3], { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' }, cf: { cacheTtl: 300 } });
+      const j = r.ok ? JSON.parse((await r.text()).replace(/^\uFEFF/, '')) : null;
+      return j && j.version ? { version: String(j.version), bytes: Number(j.bytes) || 0 } : null;
+    } catch (e) { return null; }
+  };
+  const [windows, tablet] = await Promise.all([one('windows'), one('tablet')]);
+  return new Response(JSON.stringify({ windows, tablet }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
 async function hotelAppInfo() {
   let r = null;
   try { r = await fetch(HOTELDESK_REL + 'hoteldesk-android-build.json', { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { r = null; }
@@ -164,6 +196,10 @@ export default {
     const path = new URL(req.url).pathname;
     if (path === '/dl/windows' && req.method === 'POST') return posDownload(req, env);
     if (path === '/dl/info') return posInfo();
+    if (path === '/restaurant/dl/windows' || path === '/restaurant/dl/tablet') return restaurantDownload(req, env, path.slice(15));
+    if (path === '/restaurant/dl/info') return restaurantInfo();
+    // Restaurant Desk pages are plain files in cloud/site/restaurant (served before this Worker). Only an address with a / too many or too few lands here: the ?c= code is kept.
+    { const m = /^\/restaurant\/(link|download|terms|office)(\/?)$/.exec(path), to = m && '/restaurant/' + m[1] + (m[1] === 'office' ? '/' : ''); if (m && to !== path && req.method === 'GET') return Response.redirect(new URL(to + new URL(req.url).search, req.url).toString(), 302); }
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
     // What the app (7.9+) reads for "Check for updates": the newest version on trivedipos.com
@@ -431,6 +467,7 @@ async function myAccess(req, env) {
   const notes = [];
   if (a.companiesError) notes.push('Ledger Desk companies could not be read just now.');
   if (a.storesError) notes.push('Store POS stores could not be read just now.');
+  if (a.restError) notes.push('Restaurants could not be read just now.');
   let hotel = { allowed: !!(a.apps && a.apps.hotel), linked: false, master: false, hotels: [] };
   if (hotel.allowed && a.user.email) {
     try {
@@ -440,5 +477,5 @@ async function myAccess(req, env) {
       if (a.canAddHotel && !j.linked && !j.made) hotel.canAddHotel = true;
     } catch (e) { hotel.error = true; notes.push('Hotel Desk could not be reached just now.'); }
   }
-  return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, notes });
+  return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, rest: a.rest || { places: [] }, notes });
 }
