@@ -51,6 +51,11 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           script: sh android-carbrowser/test/emulator.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: carbrowser-shots, path: out/ }
+      - name: Keep the test pictures and the APK on the branch car-browser-out (one commit, always replaced)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out && cp CarBrowser.apk out/ && cd out
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "car browser test $GITHUB_SHA"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/car-browser-out
