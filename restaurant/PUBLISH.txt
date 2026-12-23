@@ -7,6 +7,7 @@
 #
 # "no" publishes nothing. Raise the version in the code for every new download:
 # the same version with different contents is refused.
+# If a check failed, fix it, raise the version and change the line here again.
 
 windows: no
 tablet: no

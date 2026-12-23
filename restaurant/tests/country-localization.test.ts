@@ -74,13 +74,13 @@ try {
 
   assert.deepEqual(
     codes(sortCountriesByLocalizedName(selectedCountries(), 'es')),
-    ['IN', 'AR', 'DE', 'US', 'JP'],
-    'Spanish sorting keeps pinned countries first and then sorts localized names',
+    ['US', 'DE', 'AR', 'IN', 'JP'],
+    'Spanish sorting keeps the United States first and then sorts localized names',
   );
   assert.deepEqual(
     codes(sortCountriesByLocalizedName(selectedCountries(), 'pt-BR')),
-    ['IN', 'AR', 'DE', 'US', 'JP'],
-    'Portuguese sorting keeps pinned countries first and then sorts localized names',
+    ['US', 'DE', 'AR', 'IN', 'JP'],
+    'Portuguese sorting keeps the United States first and then sorts localized names',
   );
 
   console.log('✅ Issue #392 country localization checks passed');
