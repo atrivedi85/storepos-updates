@@ -66,7 +66,8 @@
       if (rest.length) add(g.gk, g.gk, rest, '');
       big.forEach(t => add(g.gk, g.gk + '#' + t.id, [t], 'big'));
     });
-    return out.sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || b.n - a.n);
+    // biggest first; checks last (only the person can say what they were for)
+    return out.sort((a, b) => (a.kind === 'check') - (b.kind === 'check') || Math.abs(b.total) - Math.abs(a.total) || b.n - a.n);
   }
 
   // ---------------- learned from the past ----------------

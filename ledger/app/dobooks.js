@@ -282,6 +282,11 @@
     run.journal.push({ skip: item.ids.slice() });
     run.sub = null; run.msg = ''; run.last = null; paint();
   }
+  // Nobody can look a check up, and a bank that prints no name ("On-Us Check") can leave hundreds: all of them can be left for later at once
+  const checksLeft = () => queue(run.skipped).items.filter(i => i.kind === 'check');
+  const skipChecksB = () => { const n = checksLeft().length; return n > 2 ? b('Skip all ' + n.toLocaleString('en-US') + ' checks for now', () => {
+    const ids = checksLeft().flatMap(i => i.ids); ids.forEach(id => run.skipped.add(id)); run.journal.push({ skip: ids });
+    run.sub = null; run.msg = ''; run.last = { text: n_(ids.length, 'check') + ' left for later' }; paint(); }, { cls: 'quiet wide' }) : ''; };
   function leaveOut(item) {
     record(() => { L.ignoreTxns(stillWaiting(item.ids).map(t => t.id), true); const t = document.getElementById('toast'); if (t) t.hidden = true; }, { item: item.id });
     run.sub = null; run.msg = ''; run.last = { text: item.payee + ' left out (not counted)' }; paint();
@@ -562,7 +567,7 @@
         ${cat('Something else', sub('choose'))}</div>`, foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
     }
     if (item.kind === 'check') return { title: (item.checkNum ? 'Check ' + item.checkNum : item.payee) + ': what was it for?', body: head + chips + (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') + chooser(item, s && s.catId),
-      foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
+      foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail + skipChecksB() };
     if (item.kind === 'transfer') {
       const list = L.sortAccs(L.registers()).filter(a => usable(item)(a.id));
       return { title: 'Money moved: ' + item.payee, body: head + '<p class="db-q">Which of your accounts was on the other side?</p>' + chips + `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` +

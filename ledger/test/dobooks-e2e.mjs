@@ -397,6 +397,20 @@ try {
   await press('Stop');
   await startAI(); mac.start(); await mac.ready();
 
+  // ---------- many nameless checks: last, and all left for later with one press ----------
+  await reset(page, null);
+  await page.evaluate(async () => { const L = window.ledgerDeskApp, id = n => L.S.accounts.find(a => a.name === n).id;
+    for (let i = 0; i < 40; i++) L.S.txns.push({ id: 'ou' + i, date: '2026-11-' + String(i % 28 + 1).padStart(2, '0'), payee: 'On-Us Check', memo: 'On-Us Check CK # ' + (2000 + i), amount: -100 - i, accountId: id('Business Checking'), categoryId: id('Uncategorized Expense') });
+    L.save(); await window.ledgerServer.flushed(); });
+  const kinds = await page.evaluate(() => window.LedgerDoBooks.queue().items.map(i => i.kind));
+  ok(kinds.filter(k => k === 'check').length >= 40 && kinds.lastIndexOf('person') < kinds.indexOf('check') && kinds.slice(kinds.indexOf('check')).every(k => k === 'check'), 'nameless checks are checks, not people, and come last');
+  const beforeChecks = (await books()).txns.filter(t => /^ou/.test(t.id));
+  await openFlow(); await cardFor(/what was it for/);
+  await press('Skip all');
+  ok(!/what was it for/.test(await title()), 'one press leaves all the checks for later: ' + await title());
+  assert((await books()).txns.filter(t => /^ou/.test(t.id)), beforeChecks, 'and changes nothing about them in the books');
+  await press('Close');
+
   // ---------- view-only ----------
   await reset();
   await page.evaluate(() => { const sv = window.ledgerServer, was = sv.current; sv.current = () => Object.assign({}, was(), { role: 'view' }); window.ledgerDeskApp.go('dashboard'); });

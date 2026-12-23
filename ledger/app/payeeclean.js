@@ -205,7 +205,7 @@
     if (/\b(IRS|USATAXPYMT|EFTPS|TAXPYMT|TAXPMT|INTERNAL REVENUE|FRANCHISE TAX|SALES TAX|WITHHOLDING TAX|STATE TAX|COUNTY TAX|PROPERTY TAX|DEPT REVENUE|DEPT OF REV|DOR (PMT|PAYMENT|TAX))\b/.test(u)
       || /\bTAX ?(PMT|PYMT|PAYMT|PAYMENT|DEPOSIT|DEP)\b|\b(DEPT|DEPARTMENT) OF (REVENUE|TAXATION|TAX)\b|\bREVENUE (DEPT|SERVICE)\b|\bTREAS(URY)?\b.*\bTAX\b|\bTAX\b.*\bTREAS(URY)?\b/.test(u)) return 'tax';
     if (/\b(ZELLE|VENMO|CASH ?APP|APPLE CASH|SQC)\b/.test(u)) return 'p2p';
-    if (/^\W*(CHECK|CHK|CHEQUE|CK)\b\s*(#|NO\b\.?|NUMBER\b|PAID\b|TO\b|FROM\b|\d|$)/.test(u) || /\b(CASHIERS?|COUNTER|PAID) CHECK\b|\bCHECK\s*#/.test(u)) return 'check';
+    if (/^\W*(CHECK|CHK|CHEQUE|CK)\b\s*(#|NO\b\.?|NUMBER\b|PAID\b|TO\b|FROM\b|\d|$)/.test(u) || /\b(CASHIERS?|COUNTER|PAID|ON[- ]?US) CHECK\b|\bCHECK\s*#/.test(u)) return 'check';
     if (/\bWIRE\b/.test(u)) return 'wire';
     if (/\b(TRANSFER|XFER|TRNSFR|TRSF|TFR)\b|\b(TO|FROM) (CHK|SAV|CHECKING|SAVINGS)\b/.test(u)) return 'transfer';
     if (/\b(CREDIT C(A)?RD|CRD|CARDMEMBER SERV\w*|CARD SERVICES?)\b.*\b(PMT|PYMT|PAYMENT|EPAY|E-PAYMENT|AUTOPAY)\b|\b(PMT|PYMT|PAYMENT|EPAY|AUTOPAY)\b.*\bCARD\b|\bPAYMENT THANK YOU\b|\bONLINE PAYMENT\b|\bEPAYMENT\b|CRCARDPMT|\bCCPYMT\b/.test(u)) return 'cardpay';
