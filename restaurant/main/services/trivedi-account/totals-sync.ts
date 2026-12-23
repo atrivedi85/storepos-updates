@@ -9,7 +9,13 @@ import path from 'node:path';
 import { app } from 'electron';
 import { getDatabase, isDatabaseOpen, onDatabaseReplaced, parseDbTimestamp } from '../../db';
 import { isOfflineMode } from '../offline-mode';
-import { buildDayTotals, businessDayOf, dayHasRecords, readDayBasis } from './day-totals';
+import {
+  buildDayTotals,
+  businessDayOf,
+  dayHasRecords,
+  dayStartMinutes,
+  readDayBasis,
+} from './day-totals';
 import type { DayBasis, DayTotals } from './day-totals';
 import { postDevice, readDeviceToken } from './device-client';
 
@@ -212,11 +218,13 @@ export class TotalsSync {
     const generation = this.generation;
     const current = () => !this.stopped && generation === this.generation && isDatabaseOpen();
     const waiting: { totals: DayTotals; hash: string }[] = [];
+    let unchanged: (typeof waiting)[number] | null = null;
     let sent = false;
 
     const flush = async (batch: typeof waiting): Promise<Outcome> => {
       const answer = await this.deps.post('totals', {
         tz: basis.timezone,
+        dayStart: dayStartMinutes(basis),
         days: batch.map((row) => row.totals),
       });
       if (!current()) return 'stopped';
@@ -250,6 +258,8 @@ export class TotalsSync {
         const hash = digest(JSON.stringify([basis.timezone, totals]));
         if (state.days[day] !== hash && this.refused.get(day) !== hash) {
           waiting.push({ totals, hash });
+        } else {
+          unchanged ??= { totals, hash };
         }
         await this.deps.pause();
         if (!current()) return 'stopped';
@@ -261,6 +271,11 @@ export class TotalsSync {
     }
     if (waiting.length > 0) {
       const outcome = await flush(waiting);
+      if (outcome === 'failed' || outcome === 'stopped') return outcome;
+    }
+    if (moved && !sent && unchanged) {
+      // The website learns the new day start or time zone only together with a day.
+      const outcome = await flush([unchanged]);
       if (outcome === 'failed' || outcome === 'stopped') return outcome;
     }
     const oldest = days[days.length - 1];

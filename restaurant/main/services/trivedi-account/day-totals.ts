@@ -98,6 +98,12 @@ export function readDayBasis(db: Db): DayBasis {
   };
 }
 
+/** Minutes after midnight at which the business day starts. */
+export function dayStartMinutes(basis: DayBasis): number {
+  const [hours, minutes] = basis.startTime.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
 export function businessDayOf(instant: Date, basis: DayBasis): string {
   return businessDateForInstant({ instant, ...basis });
 }

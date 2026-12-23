@@ -37,7 +37,7 @@ const dayBack = (back: number) =>
   new Date(Date.parse(`${TODAY}T00:00:00Z`) - back * DAY).toISOString().slice(0, 10);
 
 type Answer = { ok: boolean; status: number };
-type Call = { at: number; days: any[]; tz: string };
+type Call = { at: number; days: any[]; tz: string; dayStart: number };
 
 async function main() {
   const db = initTestDb();
@@ -63,7 +63,7 @@ async function main() {
     token: () => token,
     post: async (name: string, body: any) => {
       assert.equal(name, 'totals');
-      calls.push({ at: clock, days: body.days, tz: body.tz });
+      calls.push({ at: clock, days: body.days, tz: body.tz, dayStart: body.dayStart });
       return answer(body.days);
     },
   };
@@ -130,6 +130,10 @@ async function main() {
       'at most 14 days a call',
     );
     assert.equal(calls[0].tz, 'UTC');
+    assert.ok(
+      calls.every((call) => call.dayStart === 0),
+      'midnight is minute 0, in every call',
+    );
     assert.equal(sentDays()[0], TODAY, 'today first');
     assert.ok(sentDays().includes(dayBack(91)), 'the 92nd day is included');
     assert.ok(!sentDays().includes(dayBack(92)), 'older days are not');
@@ -266,6 +270,16 @@ async function main() {
     await tick(again, 15 * MINUTE);
     const moved = Object.fromEntries(calls.flatMap((c) => c.days.map((d) => [d.day, d.sales])));
     assert.deepEqual(moved, { [dayBack(5)]: 40, [dayBack(4)]: 0 }, 'both days are corrected');
+    assert.equal(calls[0].dayStart, 240);
+    // No order lies between 04:00 and 04:30, so every number stays the same.
+    set('business_day_start_time', '04:30');
+    answer = () => ({ ok: false, status: 503 });
+    assert.equal(await tick(again, 15 * MINUTE), 'failed');
+    answer = () => ({ ok: true, status: 200 });
+    assert.equal(await tick(again, 2 * MINUTE), 'sent', 'tried again until the website knows it');
+    assert.equal(sentDays().length, 1, 'one day is enough to carry the new day start');
+    assert.equal(calls[0].dayStart, 270);
+    assert.equal(await tick(again, 15 * MINUTE), 'nothing_changed', 'and it is told only once');
 
     console.log('An emptied database keeps the history on the website');
     const orders = db.prepare('SELECT COUNT(*) AS n FROM orders').get().n;
