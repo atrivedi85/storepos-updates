@@ -10,6 +10,7 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { TrivediAccountCard } from '@/components/settings/TrivediAccountCard';
 
 export interface CloudAccountData {
   email?: string | null;
@@ -41,6 +42,7 @@ export interface AccountSettingsTabProps {
   userEmail?: string | null;
   tenantRole?: string | null;
   isOwner: boolean;
+  canManage: boolean;
   cloudAccount: CloudAccountData | null;
   cloudAccountAvailable: boolean;
   cloudAccountLoadFailed: boolean;
@@ -61,6 +63,7 @@ export function AccountSettingsTab({
   userEmail,
   tenantRole,
   isOwner,
+  canManage,
   cloudAccount,
   cloudAccountAvailable,
   cloudAccountLoadFailed,
@@ -95,6 +98,7 @@ export function AccountSettingsTab({
           </div>
         </div>
       </SettingsSectionCard>
+      {canManage && <TrivediAccountCard />}
       {isOwner && upstreamServicesEnabled() && (
         <SettingsSectionCard
           data-setting-section="account-contact-email"

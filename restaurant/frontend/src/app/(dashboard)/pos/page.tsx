@@ -129,6 +129,7 @@ import {
   resolveRetryScheduledFor,
   buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
+import { isAccountStopped } from '@/lib/trivedi-account';
 import { orderTypeFields, supportsSendToPayment } from '@/lib/pos-order-types';
 import {
   buildPosSupportTicketRequestBody,
@@ -307,6 +308,7 @@ export default function POSPage() {
   const tNav = useTranslations('nav');
   const tOrders = useTranslations('orders');
   const tSupport = useTranslations('support');
+  const tAccount = useTranslations('trivediAccount');
   const currencyFmt = useFormatCurrency();
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
   const cashDrawer = useCashDrawerMovements();
@@ -1221,6 +1223,7 @@ export default function POSPage() {
       ['bill_refunded', 'bill_already_paid', 'idempotency_conflict'].includes(
         failure.displayCode || '',
       );
+    const accountStopped = isAccountStopped(error);
     const unknownMessage =
       operation === 'order.discount'
         ? t('discountOutcomeUnknown')
@@ -1247,30 +1250,34 @@ export default function POSPage() {
     reportOrderFailure({
       code: failure.code,
       title,
-      message: paymentRejection
-        ? failure.displayCode
-          ? paymentMessages[failure.displayCode] || t('paymentValidationRejected')
-          : t('paymentValidationRejected')
-        : expectedRejection && failure.reasonCode
-          ? failure.reasonCode === 'discount.rejected' && failure.displayCode
-            ? discountMessages[failure.displayCode] || t('operationOutcomeUnknown')
-            : rejectionMessage
-          : confirmedNotSaved
-            ? t('operationNotSaved')
-            : appliedPayment
-              ? t('paymentCompletionApplied')
-              : failure.outcome === 'unknown'
-                ? unknownMessage
-                : t('operationMayHaveCompleted'),
-      nextStep: paymentNeedsStatusCheck
-        ? t('operationCheckBeforeRetry')
+      message: accountStopped
+        ? tAccount('stopped')
         : paymentRejection
-          ? t('paymentCorrectAndRetry')
-          : expectedRejection
-            ? t('operationCorrectAndRetry')
+          ? failure.displayCode
+            ? paymentMessages[failure.displayCode] || t('paymentValidationRejected')
+            : t('paymentValidationRejected')
+          : expectedRejection && failure.reasonCode
+            ? failure.reasonCode === 'discount.rejected' && failure.displayCode
+              ? discountMessages[failure.displayCode] || t('operationOutcomeUnknown')
+              : rejectionMessage
             : confirmedNotSaved
-              ? t('operationNotSavedNextStep')
-              : t('operationCheckBeforeRetry'),
+              ? t('operationNotSaved')
+              : appliedPayment
+                ? t('paymentCompletionApplied')
+                : failure.outcome === 'unknown'
+                  ? unknownMessage
+                  : t('operationMayHaveCompleted'),
+      nextStep: accountStopped
+        ? tAccount('stoppedHelp')
+        : paymentNeedsStatusCheck
+          ? t('operationCheckBeforeRetry')
+          : paymentRejection
+            ? t('paymentCorrectAndRetry')
+            : expectedRejection
+              ? t('operationCorrectAndRetry')
+              : confirmedNotSaved
+                ? t('operationNotSavedNextStep')
+                : t('operationCheckBeforeRetry'),
       detail: failure.detail,
       status: failure.status,
       operation: registeredOperation,
@@ -2955,7 +2962,9 @@ export default function POSPage() {
         toast.error(
           errData?.code === 'MULTI_COUNTER_DISABLED'
             ? tSettings('multiCounterDisabled')
-            : errData?.error || t('placeOrderFailed'),
+            : isAccountStopped(err)
+              ? `${tAccount('stopped')} ${tAccount('stoppedHelp')}`
+              : errData?.error || t('placeOrderFailed'),
         );
       }
     } finally {

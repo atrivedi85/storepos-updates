@@ -24,6 +24,7 @@ import { parsePhone } from '@/lib/phone';
 import { useSyncServerLanguage } from '@/lib/i18n';
 import { useTranslations } from 'use-intl';
 import { toastApiError } from '@/lib/api-error';
+import { isAccountStopped } from '@/lib/trivedi-account';
 import { parseLoginFailure } from '@/lib/login-errors';
 import { formatCurrencyForTenant } from '@/lib/countries';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
@@ -159,6 +160,7 @@ export default function ServerStandalonePage() {
   const tNav = useTranslations('nav');
   const tSettings = useTranslations('settings');
   const tStaff = useTranslations('staff');
+  const tAccount = useTranslations('trivediAccount');
 
   // Fall back to caller-supplied localized message for server-app errors without dotted error codes.
   const apiErrorT = (key: string): string => key;
@@ -1253,7 +1255,13 @@ export default function ServerStandalonePage() {
         if (isCurrent()) await printOrderSlip(orderId, enrichedOrder, requestToken, isCurrent);
       })();
     } catch (error: unknown) {
-      if (isCurrent()) toastApiError(error, t('couldNotSendOrder'), apiErrorT);
+      if (!isCurrent()) return;
+      const stopped = isAccountStopped(error);
+      toastApiError(
+        error,
+        stopped ? `${tAccount('stopped')} ${tAccount('stoppedHelp')}` : t('couldNotSendOrder'),
+        apiErrorT,
+      );
     } finally {
       if (sendSeqRef.current === sendSeq) {
         sendInFlightRef.current = false;

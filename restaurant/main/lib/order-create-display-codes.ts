@@ -22,6 +22,7 @@ const ERROR_CODE_TO_DISPLAY_CODE: Readonly<Record<string, OrderCreateDisplayCode
   ITEM_NOTES_TOO_LONG: 'item_notes_too_long',
   DELIVERY_ADDRESS_TOO_LONG: 'delivery_address_too_long',
   DELIVERY_NOTE_TOO_LONG: 'delivery_note_too_long',
+  account_new_orders_stopped: 'account_new_orders_stopped',
   EXPECTED_PAYMENT_METHOD_INVALID: 'expected_payment_method_invalid',
 };
 
