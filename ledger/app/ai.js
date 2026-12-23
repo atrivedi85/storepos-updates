@@ -260,31 +260,25 @@
     (ST.ctxExtra || []).forEach(f => { try { out.push(f(question)); } catch (e) {} });
     return out.join('\n');
   }
-  // "Run the P&L for last year", "show me the balance sheet", "P&L for September in Excel": open the report instead of asking the AI
-  function reportCommand(q) {
-    const t = q.toLowerCase();
-    const pl = /\b(p\s*&\s*l|p\s*and\s*l|pnl|profit\s*(and|&)\s*loss|income statement)\b/.test(t), bs = /\bbalance sheet\b/.test(t);
-    if (!pl && !bs) return null;
-    if (!/\b(run|show|open|pull|give|make|get|see|print|download|export|need|want|create|generate)\b/.test(t) && t.split(/\s+/).length > 6) return null;
-    const MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-    const now = new Date(), Y = now.getFullYear(), pad = n => String(n).padStart(2, '0'), last = (y, m) => new Date(y, m, 0).getDate();
-    let range = 'ytd', from = '', to = '';
-    const yr = /\b(20\d\d)\b/.exec(t), mi = MON.findIndex(m => new RegExp('\\b' + m.slice(0, 3) + '(' + m.slice(3) + ')?\\b').test(t));
-    if (mi > -1) { const y = yr ? Number(yr[1]) : (mi <= now.getMonth() ? Y : Y - 1); range = 'custom'; from = `${y}-${pad(mi + 1)}-01`; to = `${y}-${pad(mi + 1)}-${last(y, mi + 1)}`; }
-    else if (yr) { range = 'custom'; from = yr[1] + '-01-01'; to = Number(yr[1]) === Y ? L.today() : yr[1] + '-12-31'; }
-    else if (/last year/.test(t)) range = 'lastYear'; else if (/last month/.test(t)) range = 'lastMonth'; else if (/this month/.test(t)) range = 'thisMonth';
-    else if (/this quarter|quarter/.test(t)) range = 'thisQuarter'; else if (/last 12|twelve months/.test(t)) range = 'last12'; else if (/all (time|dates)|since the start/.test(t)) range = 'all';
-    return { tab: pl ? 'pl' : 'bs', range, from, to, excel: /\bexcel|xlsx|spreadsheet|download\b/.test(t) };
-  }
+  // "Run the P&L for last year", "P&L for the first 6 months in Excel": open the report instead of asking the AI. The words are read in
+  // chatlist-rules.js (report). ST.lastReport: a sentence with only dates right after it ("no, just january to june") is about that report.
+  const REPORT = { pl: 'Profit & Loss', bs: 'Balance Sheet' };
+  ST.openReport = q => {
+    const R = window.LedgerChatRules, end = ST.chat[ST.chat.length - 1], just = ST.lastReport && end && end.n === ST.lastReport.n && ST.lastReport.book === L.S ? ST.lastReport.tab : '';
+    const cmd = R && R.report(q, L.today(), just); if (!cmd) return false;
+    const say = text => { const n = ST.stamp(); ST.chat.push({ n: ST.stamp(), role: 'user', text: q }, { n, role: 'assistant', text }); ST.lastReport = { n, tab: cmd.tab, book: L.S }; };
+    const el = document.querySelector('#askQ'); if (el) el.value = ''; ST.draft = '';
+    if (cmd.unclear) { say('Which dates should the ' + REPORT[cmd.tab] + ' be for? For example: January to June, the first 6 months, last year, or 1/1/2026 to 6/30/2026.'); L.render(); return true; }
+    const rp = L.viewState.reports;
+    Object.assign(rp, cmd.tab === 'bs' ? { tab: 'bs', range: 'custom', from: '', to: cmd.to && cmd.to < L.today() ? cmd.to : cmd.range === 'lastYear' ? cmd.to : L.today() } : { tab: 'pl', range: cmd.range, from: cmd.from, to: cmd.to });
+    const [from, to] = L.reportRange();
+    say('Opening the ' + REPORT[cmd.tab] + (cmd.tab === 'bs' ? ' as of ' + usDate(to) : from ? ' from ' + usDate(from) + ' to ' + usDate(to) : ' for all dates') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.'));
+    L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
+    return true;
+  };
   async function ask(q) {
     q = (q || '').trim(); if (!q || ST.asking) return;
-    const cmd = reportCommand(q);
-    if (cmd) {
-      ST.chat.push({ n: ST.stamp(), role: 'user', text: q }, { n: ST.stamp(), role: 'assistant', text: 'Opening the ' + (cmd.tab === 'pl' ? 'Profit & Loss' : 'Balance Sheet') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.') });
-      Object.assign(L.viewState.reports, cmd.tab === 'bs' ? { tab: 'bs', range: 'custom', from: '', to: cmd.to || L.today() } : { tab: 'pl', range: cmd.range, from: cmd.from, to: cmd.to });
-      L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
-      return;
-    }
+    if (ST.openReport(q)) return;
     if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = $('#askQ'); if (el) el.value = q; ST.draft = q; return; }
     const history = ST.chat.filter(m => !m.err).slice(-6).map(m => ({ role: m.role, content: m.text }));
     ST.chat.push({ n: ST.stamp(), role: 'user', text: q }); ST.asking = true; L.render();
@@ -530,7 +524,7 @@
     const body = use === false || use === null
       ? `<p class="ac-off">${use === false ? 'AI is turned off for this company.' : 'AI is not turned on for this company yet.'} <button class="link ac-link" data-act="aiTurnOn">Turn it on</button></p>`
       : `<div class="ac-ask"><input type="text" id="aiCardQ" placeholder="Ask, or tell me what to do…" aria-label="Ask the AI bookkeeper" maxlength="1000" enterkeyhint="send" autocomplete="off" value="${esc(ST.cardDraft || '')}"><button type="button" class="ac-send" data-act="aiCardSend" aria-label="Send">↑</button></div>
-        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
+        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button>${ST.incomeChip ? ST.incomeChip() : ''}<button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
     return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${ST.doBooksButton ? ST.doBooksButton('card') : ''}${body}</section>`;
   };
   const openChat = () => { ST.tab = 'ask'; L.go('ai'); };

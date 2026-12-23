@@ -169,3 +169,26 @@ test('"find the 899 charge" means the amount, not the line on the screen', () =>
   assert.equal(R.understand('find the 899 charge', V, TODAY).ref, false);
   assert.equal(R.understand('amex bill how much was it last month', V, TODAY).type, 'total');
 });
+
+test('reports: the dates that were asked, never others', () => {
+  const r = (q, tab) => R.report(q, TODAY, tab), is = (q, from, to, tab) => { const x = r(q, tab); assert.ok(x && x.range === 'custom' && x.from === from && x.to === to, q + ' -> ' + JSON.stringify(x)); };
+  const HALF = ['2026-01-01', '2026-06-30'];
+  for (const q of ['show me the P&L for the first 6 months', 'show me the p&l for first six months', 'P&L first 6 months of this year', 'profit and loss for the first half', 'show me P and L january to june', 'p&l jan - june', 'give me the P&L from January 1st to June 31st',
+    'show me the P&L for January 1st to the June 31st', 'open the profit & loss through june', 'p&l up to june 2026', 'show the p&l 1/1/2026 to 6/30/2026', 'can you show me the P&L for the first 6 months of 2026 in excel']) is(q, ...HALF);
+  is('p&l for the first 6 months of last year', '2025-01-01', '2025-06-30'); is('p&l first quarter', '2026-01-01', '2026-03-31'); is('p&l for the 2nd quarter of 2025', '2025-04-01', '2025-06-30'); is('p&l q3', '2026-07-01', '2026-09-30');
+  is('p&l for the second half', '2026-07-01', '2026-12-31'); is('p&l for the last 3 months of the year', '2026-10-01', '2026-12-31'); is('p&l since march', '2026-03-01', TODAY); is('p&l for september', '2026-09-01', '2026-09-30');
+  is('run the P&L for last year', '2025-01-01', '2025-12-31'); is('p&l for 2025', '2025-01-01', '2025-12-31'); is('p&l march 5 to april 10', '2026-03-05', '2026-04-10'); is('p&l for last quarter', '2026-07-01', '2026-09-30');
+  for (const q of ['show me the p&l', 'p&l this year', 'p&l year to date', 'p&l for 2026']) assert.equal(r(q).range, 'ytd', q);
+  assert.equal(r('p&l for all time').range, 'all'); assert.equal(r('p&l last 12 months').range, 'last12');
+  assert.deepEqual([r('balance sheet as of june 30').tab, r('balance sheet as of june 30').to], ['bs', '2026-06-30']);
+  for (const q of ['p&l for 6 months', 'p&l for the middle of the year half', 'p&l for the 5th month']) assert.equal(r(q).unclear, true, q + ' ' + JSON.stringify(r(q)));
+  // right after a report: only the dates are said
+  for (const q of ['no, only the first 6 months', 'just january to june', 'I said january 1st to june 30th', 'first 6 months only']) is(q, ...HALF, 'pl');
+  for (const q of ['no only first 6 months', 'show me walmart in june', 'ok', 'how much did we spend in june', 'thanks']) assert.equal(r(q, /walmart|ok|how|thanks/.test(q) ? 'pl' : ''), null, q);
+  assert.equal(r('why is my profit and loss so low in june'), null); assert.equal(r('what is a balance sheet'), null);
+});
+test('parts of a year in lists and money questions too', () => {
+  const d = q => { const x = R.takeDates(q, TODAY); return [x.from, x.to]; };
+  assert.deepEqual(d('walmart in the first 6 months'), ['2026-01-01', '2026-06-30']); assert.deepEqual(d('expenses for the first quarter'), ['2026-01-01', '2026-03-31']);
+  assert.deepEqual(d('from february 1 to february 31'), ['2026-02-01', '2026-02-28']); assert.deepEqual(d('last 6 months'), ['2026-06-23', TODAY]);
+});

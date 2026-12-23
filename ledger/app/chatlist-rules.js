@@ -83,6 +83,24 @@
   // ---------------- dates ----------------
   const MON = '(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)';
   const monthIndex = s => (MONTHS.indexOf(s) >= 0 ? MONTHS.indexOf(s) : SHORT[s]);
+  // a part of a year: "first 6 months", "the first half of 2025", "2nd quarter", "last 3 months of the year", "year to date"
+  const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+  const NTH = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, last: -1 };
+  function takePart(t, Y, M, D, today) {
+    const OF = '(?: (?:of |in |for )?(?:(20\\d\\d)|(this|last|the) year))?', LEAD = '\\b(?:(?:in|for|during|of|from) )?(?:the )?';
+    const year = (a, b) => (a ? +a : b === 'last' ? Y - 1 : Y);
+    const made = (y, m0, m1, label, hit) => ({ from: iso(utc(y, m0, 1)), to: iso(utc(y, m1 + 1, 0)), label: label + ' of ' + y, hit });
+    let m;
+    if ((m = new RegExp(LEAD + '(first|1st|last) (\\d{1,2}|' + Object.keys(COUNT).join('|') + ') ?(?:months?|mos?)\\b' + OF).exec(t))) {
+      const n = COUNT[m[2]] || +m[2], y = year(m[3], m[4]), first = m[1] !== 'last';
+      if (n >= 1 && n <= 12 && (first || m[3] || m[4])) return made(y, first ? 0 : 12 - n, first ? n - 1 : 11, 'the ' + (first ? 'first ' : 'last ') + (n === 1 ? 'month' : n + ' months'), m[0]);
+      if (!first && COUNT[m[2]]) return { from: iso(utc(Y, M - n, D)), to: today, label: 'in the last ' + n + ' months', hit: m[0] };
+    }
+    if ((m = new RegExp(LEAD + '(first|1st|second|2nd|last) half\\b' + OF).exec(t))) { const a = NTH[m[1]] === 1; return made(year(m[2], m[3]), a ? 0 : 6, a ? 5 : 11, 'the ' + (a ? 'first' : 'second') + ' half', m[0]); }
+    if ((m = new RegExp(LEAD + '(first|1st|second|2nd|third|3rd|fourth|4th) (?:quarter|qtr)\\b' + OF).exec(t))) { const q = NTH[m[1]]; return made(year(m[2], m[3]), q * 3 - 3, q * 3 - 1, 'Q' + q, m[0]); }
+    if ((m = /\b(?:year to date|ytd|so far this year|this year so far)\b/.exec(t))) return { from: Y + '-01-01', to: today, label: 'this year so far', hit: m[0] };
+    return null;
+  }
   function takeDates(t, today) {
     const Y = +today.slice(0, 4), M = +today.slice(5, 7) - 1, D = +today.slice(8, 10);
     const out = { from: '', to: '', label: '' };
@@ -92,8 +110,17 @@
     const day = (a, b, y) => { const yy = y ? (+y < 100 ? 2000 + +y : +y) : (utc(Y, +a - 1, +b) <= utc(Y, M, D) ? Y : Y - 1); return (+a >= 1 && +a <= 12 && +b >= 1 && +b <= 31) ? iso(utc(yy, +a - 1, +b)) : ''; };
     const md = '(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?';
     let m;
+    t = t.replace(new RegExp('\\b(?:the )(?=' + MON + '\\b)', 'g'), '');
+    const part = takePart(t, Y, M, D, today);
+    if (part) set(part.from, part.to, part.label, part.hit);
+    // "january 1st to june 31st": a day the month does not have is its last day
+    else if ((m = new RegExp('\\b(?:from |between )?' + MON + ' (\\d{1,2})(?:st|nd|rd|th)?(?: (20\\d\\d))? ?(?:to|and|-|through|thru|until|till) ?' + MON + ' (\\d{1,2})(?:st|nd|rd|th)?\\b(?: (20\\d\\d))?').exec(t)) && +m[2] <= 31 && +m[5] <= 31) {
+      const a = monthIndex(m[1]), b = monthIndex(m[4]), yb = m[6] ? +m[6] : yearFor(b), ya = m[3] ? +m[3] : (a <= b ? yb : yb - 1);
+      const at = (y, i, d) => iso(utc(y, i, Math.min(d, utc(y, i + 1, 0).getUTCDate())));
+      set(at(ya, a, +m[2]), at(yb, b, +m[5]), 'from ' + usDate(at(ya, a, +m[2])) + ' to ' + usDate(at(yb, b, +m[5])), m[0]);
+    }
     // "3/1 to 3/15", "from march to june", "between may and july"
-    if ((m = new RegExp('\\b(?:from |between )?' + md + ' ?(?:to|and|-|through|thru|until) ?' + md + '\\b').exec(t)) && day(m[1], m[2], m[3]) && day(m[4], m[5], m[6])) set(day(m[1], m[2], m[3]), day(m[4], m[5], m[6]), 'from ' + usDate(day(m[1], m[2], m[3])) + ' to ' + usDate(day(m[4], m[5], m[6])), m[0]);
+    else if ((m = new RegExp('\\b(?:from |between )?' + md + ' ?(?:to|and|-|through|thru|until) ?' + md + '\\b').exec(t)) && day(m[1], m[2], m[3]) && day(m[4], m[5], m[6])) set(day(m[1], m[2], m[3]), day(m[4], m[5], m[6]), 'from ' + usDate(day(m[1], m[2], m[3])) + ' to ' + usDate(day(m[4], m[5], m[6])), m[0]);
     else if ((m = new RegExp('\\b(?:from |between )?' + MON + '(?: (20\\d\\d))? ?(?:to|and|-|through|thru|until) ?' + MON + '\\b(?: (20\\d\\d))?').exec(t))) {
       const a = monthIndex(m[1]), b = monthIndex(m[3]), yb = m[4] ? +m[4] : yearFor(b), ya = m[2] ? +m[2] : (a <= b ? yb : yb - 1);
       set(monthRange(ya, a)[0], monthRange(yb, b)[1], cap(MONTHS[a]) + ' to ' + cap(MONTHS[b]) + ' ' + yb, m[0]);
@@ -132,6 +159,42 @@
       if (!out.from && (m = /\b(?:(?:in|for|during|of|from) )?(20[1-4]\d)\b/.exec(t))) set(m[1] + '-01-01', m[1] + '-12-31', m[1], m[0]);
     }
     return { t: t.replace(/\s+/g, ' ').trim(), from: out.from, to: out.to, dateLabel: out.label };
+  }
+  /* "show me the P&L for the first 6 months", "balance sheet as of march", "p&l jan to june in excel"
+     -> null, or { tab: 'pl' | 'bs', range, from, to, excel, unclear }. unclear = a time is named that is not understood: ask, never show other dates.
+     tab = the report that was just opened: then a sentence with only dates ("no, just the first 6 months") is about it. */
+  const TIME = /\b(?:\d+|months?|quarters?|qtr|years?|weeks?|days?|half|since|until|till|through|thru|before|after|january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b/;
+  function report(q, today, tab) {
+    let t = clean(q); const Y = today.slice(0, 4);
+    const PL = /\b(p ?& ?l|p and l|pnl|profit (?:and|&) loss|income statement)\b/, BS = /\bbalance sheet\b/;
+    const named = PL.test(t) ? 'pl' : BS.test(t) ? 'bs' : '';
+    if (!named && !tab) return null;
+    const asked = /\b(run|show|open|pull|give|make|get|see|print|download|export|need|want|create|generate|do|look)\b/.test(t);
+    if (named && !asked && t.split(' ').length > 9) return null;
+    if (/^(?:why|how|is|are|does|did|what (?:is|was|does|did)|whats)\b/.test(t) && !/\b(show|open|run|pull)\b/.test(t)) return null;
+    const out = { tab: named || tab, range: 'ytd', from: '', to: '', excel: /\b(excel|xlsx|spreadsheet|download)\b/.test(t) };
+    t = t.replace(PL, ' ').replace(BS, ' ').replace(/\bas of\b/, ' ').replace(/\b(?:each|every|per|by|month by) (?:month|quarter|year)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const all = /\b(?:all (?:time|dates|years)|since the start|everything)\b/.exec(t); let d = { from: '', to: '', t };
+    if (all) { out.range = 'all'; t = t.replace(all[0], ' '); }
+    else if (/\b(?:last 12 months|last twelve months|past 12 months)\b/.test(t)) { out.range = 'last12'; t = t.replace(/\b(?:last|past) (?:12|twelve) months\b/, ' '); }
+    else {
+      // "through june", "up to june": from January on
+      const up = new RegExp('\\b(?:through|thru|until|till|up to|upto|to) ' + MON + '\\b(?: (?:\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\d))?(?: (20\\d\\d))?').exec(t);
+      d = takeDates(t, today);
+      if (up && d.from.slice(5) !== '01-01' && !new RegExp(MON + '[^a-z]*(?:to|through|thru|until|till|-) ?' + MON).test(t)) { const e = takeDates(up[0].replace(/^(?:through|thru|until|till|up to|upto|to) /, ''), today); if (e.to) d = { from: e.to.slice(0, 4) + '-01-01', to: e.to, t: t.replace(up[0], ' ') }; }
+      if (d.from || d.to) {
+        out.range = 'custom'; out.from = d.from; out.to = d.to || today;
+        if (out.from === Y + '-01-01' && out.to >= today) { out.range = 'ytd'; out.from = out.to = ''; }   // this year
+      }
+      t = d.t;
+    }
+    const left = t.replace(/\bmay (?=i\b|we\b|you\b)/g, '');
+    if (!d.from && !d.to && !all && out.range === 'ytd' && TIME.test(left)) out.unclear = true;
+    if (!named) {   // only the dates were said
+      const extra = left.split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w) && !/^(?:report|instead|wrong|not|whole|entire|full|said|asked|told|change|make|dates?|period|excel|download|until|till|sorry|right|year|\d+(?:st|nd|rd|th))$/.test(w));
+      if ((out.range === 'ytd' && !out.unclear && !/\b(this year|year to date|ytd|so far)\b/.test(clean(q))) || out.unclear || extra.length) return null;
+    }
+    return out;
   }
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -472,5 +535,5 @@
     return '<div class="cl-md">' + html + '</div>';
   }
 
-  root.LedgerChatRules = { STOP, takeDates, tokens, wordIs, hasAll, near, clean, makeVocab, parseFilter, empty, unknownWords, merge, apply, describe, understand, fromAI, AI_QUESTION, markdown, dates };
+  root.LedgerChatRules = { STOP, takeDates, report, tokens, wordIs, hasAll, near, clean, makeVocab, parseFilter, empty, unknownWords, merge, apply, describe, understand, fromAI, AI_QUESTION, markdown, dates };
 })(typeof window !== 'undefined' ? window : globalThis);

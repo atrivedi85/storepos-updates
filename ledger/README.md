@@ -360,3 +360,6 @@ and "is October done?", are now answered in the chat from the books by code. No 
 - Every step on the page has an Undo (kept until the page is reloaded). View only: no buttons. No AI is used.
 - "This week" (from Sunday) and "This month" go by when a line was filed (`auto.at`, or the last run's time), else by the line's date.
 - Tests: `node --test ledger/test/aihistory.test.mjs`; browser: `ledger/test/aihistory-e2e.mjs` (run like the other browser tests).
+
+## Reports from the chat (Dec 23 2026)
+`LedgerChatRules.report(q, today, tab)` reads the report and its dates; `ST.openReport` in `ai.js` opens it and says the dates. `unclear` = a time was named that is not understood: ask. `ST.incomeChip` (`yearincome.js`) is the "Record my income" button.
