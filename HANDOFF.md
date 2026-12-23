@@ -142,6 +142,14 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 - **Voice to text on the AI PC (Dec 20 2026, website part LIVE; AI PC part being installed):** see the top Log entry. Needs the new `ledger-desk-ai.js` + `whisper_worker.py` on the AI PC and `ai-train/Get speech AI.cmd` run once.
 
+
+### Dec 22 2026 — Claude: eye button (show / hide password) on every website page with a password box (branch `pw-eye-web`, NOT live)
+- Pages: Trivedi sign-in (all its screens), Ledger Desk (unlock, confirm, change password, recovery code, e-mail setup), My account, Delete my account, TrivediAI connect e-mail/calendar, Hotel Desk (all its boxes, incl. kiosk staff PIN). Hotel Desk got one script tag and one line in `sw.js` so it still opens offline; `app.js` and the protected code are untouched.
+- One shared file `cloud/site/pweye.js` (PdfStudio branch `pw-eye-pdf` merged in): a page's own button styles cannot restyle the eye; the box looks and behaves the same when shown.
+- **Store POS (`pw-eye-pos`) has its own copy `source/app/pweye.js` of an OLDER version: copy the final `cloud/site/pweye.js` over it and rebuild the .posupdate before release.**
+- Tests: `cloud/test/pweye.test.mjs`, `ledger/test/pweye-e2e.mjs` (123 checks, phone and computer). ai-consent-e2e failed once (page reloaded mid-step), passed twice after.
+- Seen, not changed: on the Hotel Desk kiosk's first screen the "Staff only" PIN window is emptied by the kiosk's one-second tick.
+
 ## Log
 
 ### 2026-12-22 - Claude (helper) - PdfStudio: eye button on every password box. NOT live, branch `pw-eye-pdf`

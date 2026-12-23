@@ -10,9 +10,13 @@
   var items = [];   // {box, btn, timer}
   // The rules are doubled and !important so a page's own button styles (dialogs, tables, phone layouts) cannot resize, move or paint the eye.
   var css = document.createElement('style');
-  css.textContent = 'button.pw-eye.pw-eye{position:absolute!important;z-index:2;display:flex;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;flex:none!important;transform:none!important;float:none!important;line-height:1!important;opacity:.62;cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
-    'button.pw-eye.pw-eye:hover,button.pw-eye.pw-eye:focus-visible{opacity:1}button.pw-eye.pw-eye:focus-visible{outline:2px solid currentColor!important;outline-offset:-4px!important}button.pw-eye.pw-eye[aria-pressed="true"]{opacity:.95}' +
-    'button.pw-eye svg{display:block;width:20px;height:20px;flex:none;pointer-events:none}button.pw-eye[aria-pressed="false"] svg+svg,button.pw-eye[aria-pressed="true"] svg:first-child{display:none}input[data-pw-eye]::-ms-reveal{display:none}';
+  // :not(#_) adds the weight of an id, so even a page's "#dialog button { ... !important }" or ".login button" cannot restyle the eye.
+  var B = 'button.pw-eye.pw-eye:not(#_):not(#__)';
+  css.textContent = B + '{position:absolute!important;z-index:2!important;align-items:center!important;justify-content:center!important;align-self:auto!important;grid-area:auto!important;box-sizing:border-box!important;right:auto!important;bottom:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;text-shadow:none!important;text-transform:none!important;letter-spacing:normal!important;font:400 0/0 sans-serif!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;flex:none!important;order:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;filter:none!important;animation:none!important;transition:none!important;float:none!important;line-height:1!important;visibility:inherit!important;opacity:.62!important;outline:0!important;cursor:pointer!important;-webkit-appearance:none!important;appearance:none!important;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    B + ':hover,' + B + ':focus-visible{opacity:1!important}' + B + ':focus-visible{outline:2px solid currentColor!important;outline-offset:-4px!important}' + B + '[aria-pressed="true"]{opacity:.95!important}' +
+    B + '::before,' + B + '::after{content:none!important;display:none!important}' +
+    B + ' svg{display:block!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;padding:0!important;flex:none!important;fill:none!important;pointer-events:none}' +
+    B + '[aria-pressed="false"] svg+svg,' + B + '[aria-pressed="true"] svg:first-child{display:none!important}input[data-pw-eye]::-ms-reveal{display:none}';
   (document.head || document.documentElement).appendChild(css);
 
   // A page may style password boxes by their type (input[type=password] / input[type=text]); while shown, the box keeps the look it had with dots.
@@ -54,7 +58,8 @@
     var words = l.textContent.replace(/\s+/g, ' ').trim();
     if (words && words !== it.named) { it.named = words; b.setAttribute('aria-label', words); }
   }
-  function set(st, p, v) { if (st[p] !== v) st[p] = v; }
+  // inline and !important: nothing in a page's style sheet can outrank where the eye is put or how big it is
+  function set(st, p, v) { if (st.getPropertyValue(p) !== v) st.setProperty(p, v, 'important'); }
   function place(it) {
     var b = it.box, btn = it.btn;
     if (it.shown && b.type === 'password') hide(it);   // the page put the dots back itself
@@ -66,14 +71,14 @@
     var h = b.offsetHeight, size = Math.max(28, Math.min(44, h));
     set(btn.style, 'display', 'flex'); set(btn.style, 'width', size + 'px'); set(btn.style, 'height', size + 'px');
     set(btn.style, 'color', cs.color);
-    if (!btn.style.left) { btn.style.left = '0px'; btn.style.top = '0px'; }
+    if (!btn.style.left) { set(btn.style, 'left', '0px'); set(btn.style, 'top', '0px'); }
     // measured correction: right wherever the containing block is (labels, table cells, flex rows, dialogs, scrolled sheets)
     var br = b.getBoundingClientRect(), now = btn.getBoundingClientRect();
     var k = b.offsetWidth ? br.width / b.offsetWidth : 1; if (!(k > 0.2)) k = 1;   // a dialog that is still growing in
     var dx = ((rtl ? br.left + 2 * k : br.right - (size + 2) * k) - now.left) / k;
     var dy = (br.top + br.height / 2 - (now.top + now.height / 2)) / k;
-    if (Math.abs(dx) > 0.6) btn.style.left = Math.round(parseFloat(btn.style.left) + dx) + 'px';
-    if (Math.abs(dy) > 0.6) btn.style.top = Math.round(parseFloat(btn.style.top) + dy) + 'px';
+    if (Math.abs(dx) > 0.6) set(btn.style, 'left', Math.round(parseFloat(btn.style.left) + dx) + 'px');
+    if (Math.abs(dy) > 0.6) set(btn.style, 'top', Math.round(parseFloat(btn.style.top) + dy) + 'px');
     var side = rtl ? 'padding-left' : 'padding-right', want = size + 6;   // typed text never runs under the eye
     if (parseFloat(cs.getPropertyValue(side)) < want - 0.5) {
       var w = b.offsetWidth; b.style.setProperty(side, want + 'px', 'important');

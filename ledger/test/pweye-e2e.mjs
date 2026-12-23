@@ -37,7 +37,7 @@ const shot = async (page, name) => { if (!OUT) return; await page.evaluate(() =>
 // shows and hides without moving or restyling the box, and it has the right name for screen readers.
 const state = box => box.evaluate(b => { const c = getComputedStyle(b), r = b.getBoundingClientRect(); return { rect: [r.x, r.y, r.width, r.height].map(Math.round).join(), look: [c.paddingTop, c.paddingLeft, c.borderTopWidth, c.borderTopColor, c.borderRadius, c.backgroundColor, c.color, c.fontSize, c.textAlign].join('|'), value: b.value, type: b.type, ac: b.getAttribute('autocomplete') }; });
 async function checkBoxes(page, where, expect) {
-  await sleep(500);   // dialogs grow in
+  await page.waitForLoadState('networkidle'); await sleep(700);   // pages finish loading, dialogs grow in
   const boxes = page.locator('input[type=password]:visible');
   const ids = await boxes.evaluateAll(l => l.map(b => b.id || b.name || '?'));
   if (expect != null) assert.equal(ids.length, expect, where + ': password boxes found: ' + ids.join(', '));
@@ -46,19 +46,20 @@ async function checkBoxes(page, where, expect) {
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i], tag = where + ' #' + id + ' @' + w;
     const box = ids[i] === '?' ? page.locator('input[data-pw-eye]:visible').nth(i) : page.locator((/^[A-Za-z_][\w-]*$/.test(id) ? '#' + id + ', ' : '') + '[name="' + id + '"]').first();
-    await box.scrollIntoViewIfNeeded(); await sleep(60);
+    await box.evaluate(b => b.scrollIntoView({ block: 'center', behavior: 'instant' })); await sleep(150);   // clear of fixed bars and the chat bubble
     const eye = box.locator('xpath=following-sibling::*[1]');
     assert.equal(await eye.getAttribute('data-pw-eye-btn'), '1', tag + ': the button follows its box');
     const typed = await box.inputValue(); if (!typed) await box.fill(/pin/i.test(id) ? '4321' : 'Sample words 123');
     await box.focus();
     const g = await page.evaluate(b => { const e = b.nextElementSibling, x = b.getBoundingClientRect(), y = e.getBoundingClientRect(); const hit = document.elementFromPoint(y.x + y.width / 2, y.y + y.height / 2);
-      return { b: [x.left, x.top, x.right, x.bottom], e: [y.left, y.top, y.right, y.bottom], h: b.offsetHeight, w: b.offsetWidth, pad: parseFloat(getComputedStyle(b).paddingRight), top: hit === e || e.contains(hit), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }, await box.elementHandle());
+      return { b: [x.left, x.top, x.right, x.bottom], e: [y.left, y.top, y.right, y.bottom], h: b.offsetHeight, w: b.offsetWidth, pad: parseFloat(getComputedStyle(b).paddingRight), top: hit === e || e.contains(hit), over: hit && hit.outerHTML.slice(0, 150), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }, await box.elementHandle());
     assert.ok(g.e[0] >= g.b[0] - 1 && g.e[2] <= g.b[2] + 1, tag + ': inside the box left to right ' + JSON.stringify(g));
     assert.ok(g.e[0] > g.b[0] + g.w / 2 - 1, tag + ': at the right end ' + JSON.stringify(g));
     assert.ok(Math.abs((g.e[1] + g.e[3]) / 2 - (g.b[1] + g.b[3]) / 2) <= 2, tag + ': centred on the box ' + JSON.stringify(g));
     assert.ok(g.e[2] - g.e[0] >= Math.min(40, g.h) - 1, tag + ': big enough to tap ' + JSON.stringify(g));
     assert.ok(g.pad >= g.e[2] - g.e[0], tag + ': typed text does not run under it');
-    assert.ok(g.top, tag + ': nothing lies on top of the button');
+    assert.ok(g.top, tag + ': nothing lies on top of the button: ' + g.over);
+    assert.deepEqual(await eye.evaluate(e => { const c = getComputedStyle(e), s = getComputedStyle(e.querySelector('svg')); return [c.backgroundColor, c.borderTopWidth, c.boxShadow, c.paddingLeft, c.marginTop, c.position, c.width === c.height, s.width]; }), ['rgba(0, 0, 0, 0)', '0px', 'none', '0px', '0px', 'absolute', true, '20px'], tag + ': the page\'s own button styles do not reach the eye');
     assert.ok(g.sideways <= 1, tag + ': no sideways scroll');
     const before = await state(box);
     assert.equal(before.type, 'password'); assert.equal(await eye.getAttribute('aria-label'), 'Show password');
@@ -75,7 +76,7 @@ async function checkBoxes(page, where, expect) {
     await page.keyboard.press('Enter'); assert.equal(await box.getAttribute('type'), 'text', tag + ': Enter on the button shows');
     await page.keyboard.press('Space'); assert.equal(await box.getAttribute('type'), 'password', tag + ': Space hides');
     const name = await box.evaluate(b => b.getAttribute('aria-label') || [...(b.labels || [])].map(l => l.textContent).join(' ') || b.placeholder);
-    assert.ok(name && !/Show password|Hide password/.test(name), tag + ': the box has its own name: ' + name);
+    assert.ok(!/Show password|Hide password/.test(name) && (name || id === 'ki_pin'), tag + ': the box has its own name: ' + name);   // (the kiosk PIN box never had a label of its own)
     if (!typed) await box.fill('');
     seen.set(where + ' #' + id, [...(seen.get(where + ' #' + id) || []), w]);
   }
@@ -110,6 +111,8 @@ async function trivedi(viewport) {
   await page.locator('#go').click();
   await page.waitForFunction(() => window.ledgerDeskApp && document.getElementById('wPw'));
   ok(new URL(page.url()).pathname === '/books/', 'sign-in really signs in with the eye used (' + w + ')');
+
+  await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.company = 'Sample Bakery LLC'; L.save(); await window.ledgerServer.flushed(); });   // a made-up company, so My account has a name to unlock
 
   // ---------- Ledger Desk: unlock in a new tab ----------
   const tab = await context.newPage(); tab.on('pageerror', e => errors.push(e.message));
@@ -155,9 +158,8 @@ async function trivedi(viewport) {
   }
 
   // ---------- My account ----------
-  await page.goto(h.url + '/account'); await page.locator('#pOld').waitFor();
-  const names = await page.locator('#coPw').count();
-  await checkBoxes(page, 'My account', names ? 4 : 3);
+  await page.goto(h.url + '/account'); await page.locator('#pOld').waitFor(); await page.waitForLoadState('networkidle');
+  await checkBoxes(page, 'My account');
   await page.locator('#pOld').fill(PW); await page.locator('#pNew').fill(PW2); await page.locator('#pNew2').fill(PW2);
   for (const s of ['#pOld', '#pNew', '#pNew2']) await eyeOf(page, s).click();
   if (small) { await page.locator('#pOld').evaluate(e => e.closest('.card').scrollIntoView()); await shot(page, 'phone-5-account-password'); }
@@ -167,8 +169,9 @@ async function trivedi(viewport) {
   // ---------- company names on My account (a new tab has no key yet) ----------
   {
     const t2 = await context.newPage(); t2.on('pageerror', e => errors.push(e.message)); await t2.goto(h.url + '/account'); await t2.locator('#pOld').waitFor();
-    await sleep(800);
-    if (await t2.locator('#coPw').count()) { await checkBoxes(t2, 'My account company names'); await t2.locator('#coPw').fill(PW2); await eyeOf(t2, '#coPw').click(); await t2.locator('#coShow').click(); await t2.locator('#coPw').waitFor({ state: 'detached' }); ok(true, 'company names unlock with the eye used (' + w + ')'); }
+    await t2.locator('#coPw').waitFor();
+    await checkBoxes(t2, 'My account company names'); await t2.locator('#coPw').fill(PW2); await eyeOf(t2, '#coPw').click(); await t2.locator('#coShow').click(); await t2.locator('#coPw').waitFor({ state: 'detached' });
+    ok(true, 'company names unlock with the eye used (' + w + ')');
     await t2.close();
   }
 
@@ -291,10 +294,10 @@ async function hotel(viewport, port) {
     await checkBoxes(s, 'Hotel change Master key', 3);
     await s.locator('#modal [data-act=closeModal]').click();
 
-    await tap(s, '[data-act=mHotelNew]'); await s.locator('#mh_name').fill('Sample Inn'); await s.locator('#mh_ownerName').fill('Olive Owner'); await s.locator('#mh_ownerEmail').fill('olive@example.com'); await s.locator('#mh_template').selectOption('ky55'); await s.locator('#mh_own').check();
-    await s.locator('[data-act=mHotelSave]').click(); await s.locator('#linkTxt').waitFor(); const link = await s.locator('#linkTxt').inputValue() || await mailLink('olive@example.com');
+    await tap(s, '[data-act=mHotelNew]'); await s.locator('#mh_name').fill('Sample Inn'); await s.locator('#mh_ownerName').fill('Olive Owner'); await s.locator('#mh_ownerEmail').fill('olive@example.com'); await s.locator('#mh_template').selectOption('ky55');
+    await s.locator('[data-act=mHotelSave]').click(); await s.locator('#linkTxt, #modal .mbox:has-text("link is not shown")').first().waitFor(); const link = (await s.locator('#linkTxt').count()) ? await s.locator('#linkTxt').inputValue() : await mailLink('olive@example.com');
     await s.locator('#modal [data-act=closeModal]').click();
-    await tap(s, '[data-act=mHotelEdit]'); await s.locator('#mh_paydel').check();   // a new hotel starts OFF: a change asks for the key await s.locator('[data-act=mHotelSave]').click(); await s.locator('#mk_ask').waitFor();
+    await tap(s, '[data-act=mHotelEdit]'); await s.locator('#mh_paydel').check(); await s.locator('[data-act=mHotelSave]').click(); await s.locator('#mk_ask').waitFor();   // a new hotel starts OFF: a change asks for the key
     await checkBoxes(s, 'Hotel ask for Master key', 1);
     await s.locator('#mk_ask').fill('my master key 1'); await eyeOf(s, '#mk_ask').click(); await s.locator('#ask [data-act=askYes]').click();
     await s.locator('#mh_paydel').waitFor({ state: 'detached' });
@@ -302,12 +305,12 @@ async function hotel(viewport, port) {
 
     // the owner: choose a password from the link, then sign in
     const o = await who(), page = o.page;
-    await page.goto(link); await page.locator('#lp2').waitFor();
+    await page.goto(link.replace(/localhost:\d+/, 'localhost:' + port)); await page.locator('#lp2').waitFor();
     await checkBoxes(page, 'Hotel choose a password', 2);
     await page.locator('#lp').fill('ownerpassword1'); await page.locator('#lp2').fill('ownerpassword1'); await eyeOf(page, '#lp').click(); await eyeOf(page, '#lp2').click(); await page.locator('#lf button[type=submit]').click();
     await page.locator('main, #rcCode').first().waitFor();
     if (await page.locator('#rcCode').count()) { await page.locator('#rcOk').check(); await page.locator('#rcGo').click(); await page.locator('main').waitFor(); }
-    if (await page.locator('#pvOk').count()) await page.locator('#pvOk').click();
+    await page.locator('#pvOk').waitFor(); await page.locator('#pvOk').click(); await page.locator('#pvAsk').waitFor({ state: 'detached' });   // "Your hotel is private"
     const o2 = await who(); await o2.page.goto(base); await o2.page.locator('#lp').waitFor();
     await checkBoxes(o2.page, 'Hotel sign in', 1);
     await o2.page.locator('#lu').fill('olive@example.com'); await o2.page.locator('#lp').fill('ownerpassword1'); await eyeOf(o2.page, '#lp').click();
@@ -338,25 +341,37 @@ async function hotel(viewport, port) {
     await gone(); await page.evaluate(() => { CHN.tab = 'chan'; view.name = 'channels'; render(); });
     await page.locator('[data-ca=chOpen]').first().click(); await page.locator('input[id^=cf_][type=password]').first().waitFor();
     await checkBoxes(page, 'Hotel channel sign-in');
-    await gone(); await page.evaluate(() => { view.name = 'setup'; view.setup = 'rules'; render(); ruOpen('mypin'); });
-    await sleep(800); if (!(await page.locator('#ruPin').count())) { const ids = await page.evaluate(() => (RU.data.pages || []).map(p => p.id)); for (const id of ['pins', 'pin', 'myPin', ...ids]) { await page.evaluate(i => ruOpen(i), id); await sleep(300); if (await page.locator('#ruPin').count()) break; } }
+    await gone(); await page.evaluate(() => { view.name = 'setup'; view.setup = 'cashier'; render(); });   // "My PIN" is on the Cashier rules page
+    await page.locator('#ruPin').waitFor();
     await checkBoxes(page, 'Hotel Setup My PIN', 1);
     await page.locator('#ruPin').fill('4826'); await eyeOf(page, '#ruPin').click(); await page.locator('[data-ru=pinSet]').click(); await page.locator('#toast:has-text("PIN is saved")').waitFor();
     ok(true, 'My PIN is saved with the eye used (' + w + ')');
-    await gone(); await page.evaluate(() => { window.__ak = ruAsk({ own: true }, 'Type your PIN to go on.'); });
+    await gone(); await page.evaluate(() => { view.name = 'home'; render(); }); await page.evaluate(() => { window.__ak = ruAsk({ own: true }, 'Type your PIN to go on.'); });
     await page.locator('#ak_pin').waitFor(); await checkBoxes(page, 'Hotel approval: your PIN', 1);
     await page.locator('#ak_pin').fill('4826'); await eyeOf(page, '#ak_pin').click(); await page.locator('#ak_yes').click();
     assert.equal((await page.evaluate(() => window.__ak)).pin, '4826'); ok(true, 'the approval window hands over the PIN typed with the eye used (' + w + ')');
     await page.evaluate(() => { window.__ak = ruAsk({ pin: true }, 'A manager must approve.'); }); await page.locator('#ak_mpin').waitFor(); await checkBoxes(page, 'Hotel approval: manager PIN', 1); await page.locator('#ak_no').click();
-    await gone(); await page.evaluate(() => { view.name = 'setup'; view.setup = ''; render(); }); await page.locator('[data-pv=open]:visible').first().click(); await page.locator('#pvWin').waitFor(); await sleep(600);
-    if (!(await page.locator('#pv_pass').isVisible())) { for (const t of await page.locator('#pvWin [data-pv=tab]').all()) { await t.click(); await sleep(400); if (await page.locator('#pv_pass').isVisible()) break; } }
-    if (!(await page.locator('#pv_pass').isVisible()) && await page.locator('#pv_pass').count()) await page.evaluate(() => { let n = document.getElementById('pv_pass'); while (n) { if (n.tagName === 'DETAILS') n.open = true; n = n.parentElement; } });
+    await gone(); await page.evaluate(() => pvOpen()); await page.locator('#pv_pass').waitFor();   // Setup > Who can see my hotel
     await checkBoxes(page, 'Hotel privacy: own e-mail', 1);
     // kiosk: the manager PIN that leaves the guest screen
-    await gone(); await page.evaluate(() => { document.body.classList.add('kiosk'); if (!document.getElementById('kiover')) { const d = document.createElement('div'); d.id = 'kiover'; document.body.appendChild(d); } kiStaffPin(); });
+    await gone(); await page.evaluate(async () => { await op('kioskSet', { settings: { on: true, scan: 'off', photo: 'off', pay: 'ask' } }); await kiStart(); });
+    await page.locator('[data-ki=staff]').first().waitFor(); await sleep(1300); await page.evaluate(() => clearInterval(KI.tick));   // (the kiosk's own one-second tick empties this window on the first guest screen)
+    await page.locator('[data-ki=staff]').first().click();
     await page.locator('#ki_pin').waitFor(); await checkBoxes(page, 'Hotel kiosk staff PIN', 1);
+    if (small) await shot(page, 'phone-6-kiosk-staff-pin');
+    await page.locator('#ki_pin').fill('4826'); await eyeOf(page, '#ki_pin').click(); await page.locator('[data-ki=pinok]').click(); await page.locator('#ki_pin').waitFor({ state: 'detached' });
+    ok(true, 'the kiosk is left with the PIN typed with the eye used (' + w + ')');
     await o.context.close(); await sc.close();
   } finally { server.kill(); }
+}
+
+/* ---------------- a page that styles every button hard (as the Store POS does) cannot restyle the eye ---------------- */
+async function hostile() {
+  const { context, page } = await person(SIZES[0]);
+  await page.setContent('<style>button,form button,.login button,#d button{background:green!important;border:4px solid red!important;padding:20px 40px!important;width:100%!important;height:80px!important;min-width:200px!important;margin:12px!important;box-shadow:0 0 9px #000!important;flex:1!important;display:block!important;position:static!important;text-transform:uppercase!important;font-size:30px!important;opacity:1!important}button svg{width:60px!important;height:60px!important}button::after{content:"GO"!important}input{width:260px;height:44px}</style><div id="d" class="login"><form><label>PIN<input id="a" type="password"></label><div style="display:flex"><input id="b" type="password" aria-label="Second"></div><table><tr><td><input id="c" type="password" aria-label="Third" style="height:30px"></td></tr></table></form></div>');
+  await page.addScriptTag({ path: path.join(root, 'cloud/site/pweye.js') });
+  await checkBoxes(page, 'page that styles every button', 3);
+  await context.close();
 }
 
 /* ---------------- Hotel Desk still opens without internet, eye included ---------------- */
@@ -374,6 +389,7 @@ async function offline() {
 try {
   for (const size of SIZES) await trivedi(size);
   let port = 8871; for (const size of SIZES) await hotel(size, port++);
+  await hostile();
   await offline();
   ok(errors.length === 0, 'no errors on any page ' + errors.join(' | '));
   console.log('\nPassword boxes checked:'); for (const [k, v] of seen) console.log('  ' + k + '  @' + [...new Set(v)].join(','));
