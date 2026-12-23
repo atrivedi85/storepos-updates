@@ -152,6 +152,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: three fixes the owner found while doing his books
+- "Is everything done?" and "what is left" are counted from the books by code, never guessed by the AI (`leftchat.js`, `leftover-rules.js`).
+- Card payment questions name the card company the bank wrote, list the transactions with ticks, and can go to another card of the business, a personal card or another company's card. Every question lists its transactions. A card's company is also learned from its matched payments; matches with the wrong company are put right (Undo). `cardpay.js`, `cardpayui.js`, `dobooks.js`, `aichat.js`.
+- "What was done" replaces the page that could open empty: what the person answered (Put back) and what the AI did.
+- Tested: all ledger browser tests, 89 unit, 521 cloud. Not tried: real phone. Next round: branch `ledger-chat-qa` (plain questions in the chat, "how much did we pay X" by code).
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: two bugs from Do my books
 - A category made from a question ("Which tax was this?", "A worker") was saved with the kind "propose", so it was missing on the profit and loss. Fixed; books with such a category are repaired when they open (`migrate` in `app.js`).
 - "Payroll" was never offered when the books had "Payroll Taxes", so the AI answered Payroll Taxes. Fixed (`missing` in `dobooks-rules.js`). Words that name a category are taken as that category without the AI, and what is ruled out ("not taxes") is not offered (`named`, `allowed` in `checkchat-rules.js`), in Do my books and in the chat.

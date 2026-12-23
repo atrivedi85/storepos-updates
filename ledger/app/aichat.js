@@ -180,15 +180,13 @@
     const matched = Math.max(0, L.live().filter(t => t.transferWith).length - before);
     const remembered = Math.max(0, L.live().filter(t => t.cardAuto && t.cardAuto.how !== 'matched').length - filedBefore);
     if (moved || matched || remembered) { L.save(); L.updateBadge(); }
-    const waits = CP.waiter(S());
-    const left = L.live().filter(t => waits(t));
     const queued = new Set(BK.q.filter(x => x.type === 'cardpay').flatMap(x => x.ids));
-    const g = {};
-    left.filter(t => !queued.has(t.id)).forEach(t => { const k = t.accountId; (g[k] = g[k] || { type: 'cardpay', acct: t.accountId, ids: [], total: 0, dates: [] }); g[k].ids.push(t.id); g[k].total += Math.abs(t.amount); g[k].dates.push(t.date); });
-    const qs = Object.values(g); qs.forEach(x => x.dates.sort()); { let at = 0; const checks = BK.cur && BK.cur.type === 'check'; BK.q.forEach((y, i) => { if (y.type === 'route' || y.type === 'pdfstmt' || (checks && y.type === 'check')) at = i + 1; }); BK.q.splice(at, 0, ...qs); }   // not in the middle of the checks
+    // one question for each bank and card company (the ones left with "Not sure yet" too: the chat asks again)
+    const qs = CP.groups(S(), true).map(g => ({ type: 'cardpay', key: g.key, acct: g.acct, ids: g.ids.filter(id => !queued.has(id)) })).filter(x => x.ids.length);
+    { let at = 0; const checks = BK.cur && BK.cur.type === 'check'; BK.q.forEach((y, i) => { if (y.type === 'route' || y.type === 'pdfstmt' || (checks && y.type === 'check')) at = i + 1; }); BK.q.splice(at, 0, ...qs); }   // not in the middle of the checks
     if (moved) say(`I found ${plural(moved, 'credit card payment')} filed as income, an expense or Owner's Draw. Paying a card from your bank just moves money between your own accounts, so it isn't income or a draw. I took ${moved === 1 ? 'it' : 'them'} out of there${matched ? ' and matched ' + plural(matched, 'payment') + ' with the bank side' : ''}.`);
     else if (matched) say(`I matched ${plural(matched, 'credit card payment')} with the bank side.`);
-    if (remembered) say(`${plural(remembered, 'card payment')} filed under the bank account you told me before.`);
+    if (remembered) say(`${plural(remembered, 'card payment')} filed the way you told me before.`);
     return qs.length;
   }
 
@@ -277,13 +275,22 @@
         <div class="small muted" style="margin-top:4px">Anything already in that account (from this PDF or the bank's QBO file) is skipped, so nothing is doubled.</div>`;
     }
     if (x.type === 'cardpay') {
-      const a = acc(x.acct) || {}, card = isCard(a), span = usDate(x.dates[0]) + (x.dates.length > 1 ? ' – ' + usDate(x.dates[x.dates.length - 1]) : '');
-      const others = S().accounts.filter(o => !o.archived && o.id !== a.id && (card ? isBank(o) : isCard(o)));
-      const draw = S().accounts.find(o => o.type === 'equity' && /draw|distribution/i.test(o.name) && !o.archived);
-      return card ? `<b>${plural(x.ids.length, 'payment')} to ${esc(a.name)}</b> · ${money(x.total)} total · ${span}<div style="margin-top:6px">These are payments to the credit card from a bank account, not income and not an owner's draw. <b>Which bank account did you pay ${esc(a.name)} from?</b> I'll remember it for next time.</div>
-        <div class="bk-btns">${others.map(o => `<button class="btn sm primary" data-act="bkCardFrom" data-to="${o.id}">${esc(o.name)}</button>`).join('') || '<span class="small muted">No bank accounts in this company yet. Import the bank statement and I\'ll match them.</span>'}<button class="btn sm" data-act="bkSkip">Not sure yet</button></div>`
-        : `<b>${plural(x.ids.length, 'payment')} from ${esc(a.name)} to a credit card</b> · ${money(x.total)} total · ${span}<div style="margin-top:6px">Which card was paid?</div>
-        <div class="bk-btns">${others.map(o => `<button class="btn sm primary" data-act="bkCardFrom" data-to="${o.id}">${esc(o.name)}</button>`).join('')}${draw ? `<button class="btn sm" data-act="bkCardFrom" data-to="${draw.id}">A personal card (owner's draw)</button>` : ''}<button class="btn sm" data-act="bkSkip">Not sure yet</button></div>`;
+      const g = CP.describe(S(), x.ids); if (!g) return '';
+      const a = acc(g.acct) || {}, card = isCard(a), TL = window.ledgerTxnList;
+      const span = usDate(g.dates[0]) + (g.ids.length > 1 ? ' – ' + usDate(g.dates[g.dates.length - 1]) : '');
+      const ids = new Set(g.ids), lines = TL ? TL(S().txns.filter(t => ids.has(t.id)), { key: g.key, ticks: true }) : '';
+      const off = TL && !TL.ticked(g.key, g.ids).length ? ' disabled' : '';
+      const btn = (to, label, primary) => `<button class="btn sm${primary ? ' primary' : ''}" data-act="bkCardFrom" data-to="${esc(to)}" data-tlneed="${esc(g.key)}"${off}>${esc(label)}</button>`;
+      const skip = '<button class="btn sm" data-act="bkSkip">Not sure yet</button>';
+      if (card) {
+        const banks = S().accounts.filter(o => !o.archived && o.id !== a.id && isBank(o));
+        return `<b>${plural(g.ids.length, 'payment')} to ${esc(a.name)}</b> · ${money(g.total)} total · ${span}<div style="margin-top:6px">These are payments to the credit card from a bank account, not income and not an owner's draw. <b>Which bank account did you pay ${esc(a.name)} from?</b> I'll remember it for next time.</div>${lines}
+          <div class="bk-btns">${banks.map(o => btn(o.id, o.name, true)).join('') || '<span class="small muted">No bank accounts in this company yet. Import the bank statement and I\'ll match them.</span>'}${skip}</div>`;
+      }
+      const c = CP.choices(S(), g);
+      return `<b>${esc(CP.title(S(), g))}</b> · ${money(g.total)} total · ${span}<div style="margin-top:6px">${esc(CP.why(S(), g))}</div>${lines}
+        <div class="bk-btns">${c.list.map((o, i) => btn(o.id, o.label, !i)).join('')}${skip}</div>${c.warn ? `<div class="small neg" style="margin-top:4px">${esc(c.warn)}</div>` : ''}
+        <div class="small muted" style="margin-top:4px">It is not an expense: the purchases on the card already are.</div>`;
     }
     if (x.type === 'route') {
       const r = x.r, cos = L.stmtCompanies();
@@ -301,7 +308,8 @@
       const storeRow = noStore.length ? `<div class="bk-btns"><span class="small">Store</span><select id="bkStore"><option value="">No store</option>${L.stores().map(o => `<option value="${o.id}"${o.id === x.store ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select><span class="small muted">${x.store ? 'Same store as before for this payee.' : 'Which store was this for?'}</span></div>` : '';
       const g = window.LedgerPayee && window.LedgerPayee.gov(t.payee);
       const who = g ? `<div style="margin-top:6px"><b>${esc(g.agency)}.</b> ${x.sign === 'o' ? esc(g.what) + '.' + (g.kind === 'tax' && !c ? ' Which tax was this?' : '') : 'Money received from it.'}</div>` : '';
-      return `${what}${who}${big}<div style="margin-top:6px">${q}</div>${storeRow}
+      const mine = new Set(x.ids), shown = window.ledgerTxnList ? window.ledgerTxnList(S().txns.filter(y => mine.has(y.id) && L.isUncat(y)), { key: 'chat:' + x.key }) : '';
+      return `${what}${who}${big}${shown}<div style="margin-top:6px">${q}</div>${storeRow}
         <div class="bk-btns">${c ? `<button class="btn sm primary" data-act="bkYes">Yes</button>` : ''}${catSel(c ? '' : '', t)}<button class="btn sm" data-act="bkPick">Use this</button><button class="btn sm" data-act="bkSkip">Skip for now</button></div>
         <div class="small muted" style="margin-top:6px">Or tell me in your words in the box below, e.g. "towels for the rooms".</div>
         ${/^(check|chk|deposit|withdrawal|atm|transfer|online transfer|mobile deposit|pos|debit|ach)\b/i.test(t.payee) ? '' : `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="bkRule"${many ? ' checked' : ''}> Do this every time for ${esc(L.suggestMatch(t.payee))} (make a Bank Rule)</label>`}`;
@@ -364,10 +372,17 @@
     await sortWaiting(true); busy(''); next();
   };
   acts.bkCardFrom = b => {
-    const x = BK.cur, to = acc(b.dataset.to); if (!to) return;
-    const r = CP.answer(S(), x.ids, to.id), n = r.n, m = r.matched;
-    L.save(); L.updateBadge(); BK.stats.asked++; me(to.name);
-    say(`Done: ${plural(n, 'payment')} recorded as money moved ${isCard(acc(x.acct)) ? 'from ' + esc(to.name) : 'to ' + esc(to.name)}${m ? ', and ' + plural(m, 'one') + ' matched with the other side' : ''}.${isCard(acc(x.acct)) ? ' Next time I\'ll do this on my own.' : ''}`); next();
+    const x = BK.cur, TL = window.ledgerTxnList; if (!x || x.type !== 'cardpay') return;
+    const g = CP.describe(S(), x.ids); if (!g) return next();
+    const ids = TL ? TL.ticked(g.key, g.ids) : g.ids, rest = g.ids.filter(id => ids.indexOf(id) < 0);
+    if (!ids.length) { toast('Tick at least one first'); return; }
+    const r = CP.answer(S(), ids, b.dataset.to, { leftOut: rest }), n = r.n, m = r.matched;
+    if (!r.to) return;
+    if (TL) TL.clear(g.key);
+    L.save(); L.updateBadge(); BK.stats.asked++; me(r.name);
+    say(`Done: ${plural(n, 'payment')} recorded as money moved ${isCard(acc(x.acct)) ? 'from ' + esc(r.name) : 'to ' + esc(r.name)}${m ? ', and ' + plural(m, 'one') + ' matched with the other side' : ''}.${isCard(acc(x.acct)) ? ' Next time I\'ll do this on my own.' : ''}`);
+    if (rest.length) BK.q.unshift(Object.assign({}, x, { ids: rest }));   // the unticked ones stay a question
+    next();
   };
   acts.bkSkip = () => { me('Skip'); BK.stats.skipped++; next(); };
   // one line, what the owner said about it, and the choices -> the AI's answer. Also used by "Do my books" (dobooks.js). Changes nothing.

@@ -259,3 +259,219 @@ test('20,000 lines: quick, and the second run changes nothing', () => {
   assert.ok(first < 2000 && second < 1000, `first ${first.toFixed(0)}ms, again ${second.toFixed(0)}ms`);
   console.log(`# 20,000 lines: first run ${first.toFixed(0)}ms, again ${second.toFixed(0)}ms`);
 });
+
+// ---------------- which card company: the question says it, offers only that company, and remembers "another card" ----------------
+// a company with one Citi card whose statement covers March to June, and bank payments that are not on it
+function citiBooks() {
+  const S = books();
+  S.accounts = S.accounts.filter(a => a.id !== 'amex' && a.id !== 'chase');
+  S.accounts.push({ id: 'citi', name: 'Citi Sample Card •3333', type: 'liability', detail: 'credit', sys: '' }, { id: 'chs', name: 'Chase Sample Card •2222', type: 'liability', detail: 'credit', sys: '' });
+  add(S, 'chk', '2026-01-01', 'Opening balance', 20000, { categoryId: 'obe', source: 'opening' });
+  for (const d of ['2026-03-01', '2026-03-18', '2026-04-05', '2026-04-22', '2026-05-09', '2026-05-26', '2026-06-12', '2026-06-28']) add(S, 'citi', d, 'SAMPLE STORE', -10, { categoryId: 'util' });
+  const citi = ['2026-03-05', '2026-03-20', '2026-04-10', '2026-05-12', '2026-06-02', '2026-06-15'].map((d, i) => add(S, 'chk', d, i % 2 ? 'PAYMENT CITI CARD ONLINE WEB' : 'PAYMENT CITI AUTOPAY WEB', -(100 + i)));
+  const amex = add(S, 'chk', '2026-03-07', 'ACH PMT AMEX EPAYMENT', -55);
+  const disc = add(S, 'chk', '2026-03-08', 'E-PAYMENT DISCOVER WEB', -66);
+  return { S, citi, amex, disc };
+}
+const bal = (S, id) => C.natural(S.accounts.find(a => a.id === id), C.debits(S.txns.filter(t => !t.ignored))[id]);
+const pl = S => { const d = C.debits(S.txns.filter(t => !t.ignored)); return S.accounts.filter(a => (a.type === 'income' || a.type === 'expense') && a.sys !== 'uncatOut').reduce((n, a) => n + C.natural(a, d[a.id]), 0); };
+const group = (S, issuer) => CP.groups(S).find(g => g.issuer === issuer);
+const labels = (S, g) => CP.choices(S, g).list.map(c => c.label);
+const books_ = S => JSON.stringify({ accounts: S.accounts, txns: S.txns, from: S.cardPayFrom || {}, other: S.cardPayOther || {}, ask: S.cardPayAsk || {} });
+
+test('one question per card company, naming it, with only its cards and the fitting button first', () => {
+  const { S } = citiBooks();
+  assert.equal(CP.run(S).filed, 0);
+  assert.equal(CP.groups(S).length, 3);
+  const g = group(S, 'citi');
+  assert.equal(g.issuerName, 'Citi'); assert.deepEqual(g.cards, ['citi']); assert.equal(g.off, 6);
+  assert.equal(CP.title(S, g), '6 payments to Citi from Business Checking');
+  assert.equal(CP.why(S, g), 'The bank says Citi, but these are not on your Citi Sample Card •3333 statement. Did you pay another Citi card?');
+  assert.deepEqual(labels(S, g), ['Another Citi card for this business (not in these books yet)', 'A personal card (owner’s draw)', 'Another company’s card', 'Citi Sample Card •3333 anyway']);
+  assert.match(CP.choices(S, g).warn, /more paid than its statement/);
+  const a = group(S, 'amex');
+  assert.equal(CP.why(S, a), 'The bank says Amex, but there is no Amex card with a statement in these books. Whose card was it?');
+  assert.deepEqual(labels(S, a), ['An Amex card for this business (not in these books yet)', 'A personal card (owner’s draw)', 'Another company’s card']);
+  assert.equal(labels(S, group(S, 'discover'))[0], 'A Discover card for this business (not in these books yet)');
+  // words that name no company: every card
+  const n = books(); add(n, 'chk', '2026-03-07', 'CREDIT CARD AUTOPAY PAYMENT', -5);
+  add(n, 'chk', '2026-03-09', 'SAMPLE BANK CARDMEMBER PAYMENT', -6);
+  CP.run(n);
+  const none = CP.groups(n).find(g => g.issuer === '');
+  assert.match(CP.title(n, none), /to a credit card$/);
+  assert.deepEqual(labels(n, none).slice(0, 2), ['Amex Sample Card •1111', 'Chase Sample Card •2222']);
+});
+
+test('the statement does not reach the date: the known card is the normal first button', () => {
+  const { S } = citiBooks(); S.accounts.push({ id: 'citi2', name: 'Citi Other •4444', type: 'liability', detail: 'credit', sys: '' });
+  const late = add(S, 'chk', '2026-09-01', 'PAYMENT CITI AUTOPAY WEB', -9);
+  CP.run(S);
+  const g = CP.describe(S, [late.id]);
+  assert.equal(g.off, 0);
+  assert.equal(labels(S, g)[0], 'Citi Sample Card •3333'); assert.equal(CP.choices(S, g).warn, '');
+});
+
+test('another Citi card: its own account, never an expense, the bank does not move, and Undo is exact', () => {
+  const { S } = citiBooks(); CP.run(S);
+  const before = books_(S), chk = bal(S, 'chk'), spent = pl(S);
+  const r = CP.answer(S, group(S, 'citi').ids, 'newcard');
+  assert.equal(r.n, 6); assert.equal(r.name, 'Citi card (statement not added yet)');
+  const card = S.accounts.find(a => a.id === r.to);
+  assert.deepEqual([card.type, card.detail, CP.issuerOf(card.name)], ['liability', 'credit', 'citi']);
+  assert.equal(bal(S, 'chk'), chk); assert.equal(pl(S), spent); assert.equal(bal(S, 'citi'), 80, 'the known card is not touched');
+  assert.equal(S.cardPayOther['chk|citi'], r.to);
+  settled(S);
+  assert.ok(CP.undo(S) === 6);
+  assert.equal(books_(S), before);
+});
+
+test('later payments go there by themselves, only when certain; singled out lines stay a question', () => {
+  const { S, citi } = citiBooks(); CP.run(S);
+  const [first, ...rest] = citi.map(t => t.id);
+  const r = CP.answer(S, rest, 'newcard', { leftOut: [first] });
+  assert.equal(r.n, 5); assert.equal(citi[0].categoryId, 'uout'); assert.deepEqual(S.cardPayAsk, { [first]: 1 });
+  CP.run(S); assert.equal(citi[0].categoryId, 'uout', 'never filed by itself');
+  // the one left is answered as a personal card: the memory is not lost by it
+  CP.answer(S, [first], 'draw'); assert.equal(citi[0].categoryId, 'draw'); assert.equal(S.cardPayOther['chk|citi'], r.to);
+  const later = add(S, 'chk', '2026-04-15', 'PAYMENT CITI AUTOPAY WEB', -77);        // covered by the known card, not on it
+  const beyond = add(S, 'chk', '2026-09-15', 'PAYMENT CITI AUTOPAY WEB', -78);       // not covered: could be either
+  const otherBank = add(S, 'sav', '2026-04-15', 'PAYMENT CITI AUTOPAY WEB', -79);    // another bank account: asked
+  const run = CP.run(S);
+  assert.equal(run.filed, 1); assert.equal(later.categoryId, r.to);
+  assert.equal(beyond.categoryId, 'uout'); assert.equal(otherBank.categoryId, 'uout');
+  assert.equal(labels(S, CP.describe(S, [beyond.id]))[0], 'Citi Sample Card •3333');
+  assert.ok(labels(S, CP.describe(S, [beyond.id])).includes('Another Citi card for this business (statement not added yet)'));
+  // forgotten in the card's window: asked again, not filed as "the only card"
+  delete S.cardPayOther['chk|citi'];
+  const again = add(S, 'chk', '2026-04-16', 'PAYMENT CITI AUTOPAY WEB', -80); CP.run(S);
+  assert.equal(again.categoryId, 'uout');
+  // no Amex card at all: after one answer the next Amex payment follows
+  const a = CP.answer(S, group(S, 'amex').ids, 'newcard');
+  const next = add(S, 'chk', '2026-04-20', 'ACH PMT AMEX EPAYMENT', -12); CP.run(S);
+  assert.equal(next.categoryId, a.to);
+});
+
+test('the other card’s statement arrives later, into that account or a new one: matched, never counted twice', () => {
+  for (const into of ['same', 'new']) {
+    const { S, citi } = citiBooks(); CP.run(S);
+    const r = CP.answer(S, citi.map(t => t.id), 'newcard'), chk = bal(S, 'chk');
+    let card = r.to;
+    if (into === 'new') { card = 'citi9'; S.accounts.push({ id: card, name: 'Citi Other •9999', type: 'liability', detail: 'credit', sys: '' }); }
+    const lines = citi.map(t => add(S, card, t.date, 'PAYMENT THANK YOU', -t.amount));
+    assert.equal(CP.run(S).matched, 6, into);
+    assert.ok(lines.every(c => c.ignored && c.matchOf)); assert.ok(citi.every(b => b.categoryId === card));
+    assert.equal(bal(S, 'chk'), chk); assert.equal(CP.groups(S).filter(g => g.issuer === 'citi').length, 0);
+    settled(S);
+  }
+});
+
+test('another company’s card: money that company owes back', () => {
+  const { S, disc } = citiBooks(); CP.run(S);
+  const before = books_(S), chk = bal(S, 'chk'), spent = pl(S);
+  const r = CP.answer(S, [disc.id], 'company');
+  const acct = S.accounts.find(a => a.id === r.to);
+  assert.deepEqual([acct.name, acct.type, acct.detail], ['Paid for another company', 'asset', 'other']);
+  assert.equal(bal(S, r.to), 66); assert.equal(bal(S, 'chk'), chk); assert.equal(pl(S), spent);
+  settled(S);
+  CP.undo(S); assert.equal(books_(S), before);
+  const two = CP.answer(S, [disc.id], 'company'), amex = group(S, 'amex');
+  assert.equal(CP.answer(S, amex.ids, 'company').to, two.to, 'the account is used again');
+});
+
+// ---------------- a card whose name has no company in it ----------------
+// 9 Chase payments matched, and twice a Citi payment of the same amount a day earlier had taken the Chase line's place
+function mixedBooks(cardMore = {}) {
+  const S = books();
+  S.accounts = S.accounts.filter(a => a.id !== 'amex' && a.id !== 'chase');
+  S.accounts.push({ id: 'cc', name: 'Credit Card •5151', type: 'liability', detail: 'credit', sys: '', ...cardMore });
+  add(S, 'chk', '2026-01-01', 'Opening balance', 90000, { categoryId: 'obe', source: 'opening' });
+  add(S, 'cc', '2026-01-02', 'SAMPLE STORE', -1, { categoryId: 'util' }); add(S, 'cc', '2026-09-30', 'SAMPLE STORE', -1, { categoryId: 'util' });
+  const paired = (bankDate, words, cardDate, amount) => {
+    const c = add(S, 'cc', cardDate, 'PAYMENT THANK YOU', amount);
+    const b = add(S, 'chk', bankDate, words, -amount, { categoryId: 'cc', transferWith: c.id, cardAuto: { to: 'cc', how: 'matched', with: c.id }, why: 'Paid from Business Checking' });
+    Object.assign(c, { ignored: true, matchOf: b.id });
+    return { b, c };
+  };
+  for (let m = 1; m <= 9; m++) paired('2026-0' + m + '-03', 'CHASE CREDIT CRD AUTOPAYBUS', '2026-0' + m + '-03', 200 + m);
+  const wrong = [['2026-07-20', '2026-07-21', '2026-07-22', 4800], ['2026-09-15', '2026-09-16', '2026-09-17', 6300]].map(([citiDay, cardDay, chaseDay, n]) => {
+    const p = paired(citiDay, 'CITI CARD ONLINE PAYMENT', cardDay, n);
+    return { citi: p.b, card: p.c, chase: add(S, 'chk', chaseDay, 'CHASE CREDIT CRD AUTOPAYBUS', -n) };
+  });
+  return { S, wrong, paired };
+}
+
+test('a card’s company is learned from its own payments; the wrong matches are put right, and Undo is exact', () => {
+  const { S, wrong } = mixedBooks();
+  assert.equal(CP.companyOf(S, S.accounts.find(a => a.id === 'cc')), 'chase');
+  const before = JSON.stringify(S.txns), chk = bal(S, 'chk'), card = bal(S, 'cc'), count = S.txns.length;
+  const r = CP.run(S);
+  assert.equal(r.fixed, 2);
+  for (const w of wrong) {
+    assert.equal(w.chase.categoryId, 'cc'); assert.equal(w.chase.transferWith, w.card.id); assert.equal(w.card.matchOf, w.chase.id); assert.ok(w.card.ignored);
+    assert.equal(w.citi.categoryId, 'uout'); assert.equal(w.citi.transferWith, undefined); assert.equal(CP.waiting(w.citi, S), 'card');
+  }
+  assert.equal(bal(S, 'chk'), chk); assert.equal(bal(S, 'cc'), card); assert.equal(S.txns.length, count);
+  assert.match(CP.message(S), /Put right 2 card payments that had been matched with the wrong bank line/);
+  const g = group(S, 'citi');
+  assert.equal(CP.title(S, g), '2 payments to Citi from Business Checking');
+  assert.equal(labels(S, g)[0], 'A Citi card for this business (not in these books yet)');
+  assert.ok(!labels(S, g).some(l => /5151/.test(l)), 'a Chase card is not offered for Citi');
+  settled(S);
+  add(S, 'cc', '2026-05-12', 'SAMPLE STORE', -1, { categoryId: 'util' }); add(S, 'cc', '2026-05-27', 'SAMPLE STORE', -1, { categoryId: 'util' });
+  const chase = add(S, 'chk', '2026-05-20', 'CHASE CREDIT CRD AUTOPAYBUS', -321);
+  CP.run(S);
+  const ch = group(S, 'chase');
+  assert.equal(CP.why(S, ch), 'The bank says Chase, but this one is not on your Credit Card •5151 (Chase) statement. Did you pay another Chase card?');
+  assert.equal(labels(S, ch).at(-1), 'Credit Card •5151 (Chase) anyway');
+  S.txns.splice(S.txns.indexOf(chase) - 2, 3);
+  assert.equal(CP.undo(S), 6);
+  assert.equal(JSON.stringify(S.txns), before);
+  CP.run(S); assert.equal(JSON.stringify(S.txns), before, 'not redone after Undo');
+});
+
+test('pairs the person made, unmatched lines and pairs with no right line are not touched', () => {
+  for (const how of ['by', 'why', 'no', 'alone', 'changed']) {
+    const { S, wrong } = mixedBooks();
+    const w = wrong[0];
+    if (how === 'by') w.citi.cardAuto.by = 'you';
+    if (how === 'why') w.citi.why = 'You told the AI: that card';
+    if (how === 'no') S.cardPayNo = { [w.citi.id]: 1 };
+    if (how === 'alone') S.txns = S.txns.filter(t => t !== w.chase);
+    if (how === 'changed') w.citi.categoryId = 'util';
+    const was = JSON.stringify([w.citi, w.card]);
+    assert.equal(CP.run(S).fixed, 1, how);
+    assert.equal(JSON.stringify([w.citi, w.card]), was, how);
+  }
+});
+
+test('fresh books: the certain pairs teach the company, whatever order the lines are in', () => {
+  for (const flip of [false, true]) {
+    const { S, wrong, paired } = mixedBooks();
+    S.txns.forEach(t => {
+      if (t.transferWith) { delete t.transferWith; delete t.cardAuto; delete t.why; t.categoryId = 'uout'; }
+      if (t.matchOf) { delete t.matchOf; t.ignored = false; t.categoryId = 'uin'; }
+    });
+    if (flip) S.txns.reverse();
+    assert.equal(CP.run(S).matched, 11);
+    for (const w of wrong) { assert.equal(w.chase.categoryId, 'cc'); assert.equal(w.citi.categoryId, 'uout'); }
+    settled(S);
+  }
+  // nothing to learn from: two companies, one payment: not guessed
+  const S = books(); S.accounts.push({ id: 'cc', name: 'Credit Card •5151', type: 'liability', detail: 'credit', sys: '' });
+  add(S, 'cc', '2026-03-09', 'PAYMENT THANK YOU', 500);
+  add(S, 'chk', '2026-03-08', 'CITI CARD ONLINE PAYMENT', -500); add(S, 'chk', '2026-03-10', 'CHASE CREDIT CRD AUTOPAYBUS', -500);
+  assert.equal(CP.run(S).matched, 0);
+});
+
+test('a card with no company known is still offered, and said plainly; the statement file can name it', () => {
+  const S = books(); S.accounts = S.accounts.filter(a => a.id !== 'amex' && a.id !== 'chase');
+  S.accounts.push({ id: 'cc', name: 'Credit Card •5151', type: 'liability', detail: 'credit', sys: '' });
+  const t = add(S, 'chk', '2026-03-10', 'PAYMENT CITI AUTOPAY WEB', -500);
+  CP.run(S);
+  const g = CP.describe(S, [t.id]);
+  assert.equal(CP.why(S, g), 'The bank says Citi. Your card •5151 has no company in its name. Was it that card?');
+  assert.equal(labels(S, g)[0], 'Credit Card •5151');
+  S.accounts.find(a => a.id === 'cc').ofxId = 'pdf-chase-5151';
+  assert.equal(CP.companyOf(S, S.accounts.find(a => a.id === 'cc')), 'chase');
+  assert.ok(!labels(S, CP.describe(S, [t.id])).some(l => /5151/.test(l)));
+});

@@ -52,7 +52,7 @@ const errors = [], typed = [];
 const GUARD = () => {
   document.addEventListener('click', e => { if (e.target.closest && /Answer in my own words/.test((e.target.closest('button') || {}).textContent || '')) window.__asked = true; }, true);
   const look = () => document.querySelectorAll('#db, #dbPop, #autoBar, dialog.aic').forEach(box => {
-    const bad = box.querySelector(window.__asked ? 'input, select, [contenteditable]:not([contenteditable="false"])' : 'input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    const bad = box.querySelector(window.__asked ? 'input:not([type=checkbox]), select, [contenteditable]:not([contenteditable="false"])' : 'input:not([type=checkbox]), textarea, select, [contenteditable]:not([contenteditable="false"])');
     if (bad || box.matches('[contenteditable]')) window.__typed(box.id || box.className, (bad || box).outerHTML.slice(0, 120));
   });
   new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
@@ -418,6 +418,14 @@ try {
   assert((await books()).txns.filter(t => /^ou/.test(t.id)), beforeChecks, 'and changes nothing about them in the books');
   await press('Close');
 
+  // ---------- a category saved with a kind that does not exist is repaired when the books open ----------
+  await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.accounts.push({ id: 'broken1', name: 'Payroll Taxes', type: 'propose', detail: 'other', sys: '' }, { id: 'broken2', name: "Owner's Equity", type: 'propose', detail: 'other', sys: '' }, { id: 'broken3', name: 'Furniture & Equipment', type: 'propose', detail: 'other', sys: '' }); L.S.txns.find(t => /IRS/.test(t.payee)).categoryId = 'broken1'; L.save(); await window.ledgerServer.flushed(); });
+  await page.reload(); await ready();
+  const kinds2 = await page.evaluate(() => Object.fromEntries(window.ledgerDeskApp.S.accounts.filter(a => /^broken/.test(a.id)).map(a => [a.id, a.type])));
+  ok(kinds2.broken1 === 'expense' && kinds2.broken3 === 'asset' && kinds2.broken2 === 'equity', 'repaired: ' + JSON.stringify(kinds2));
+  await page.evaluate(() => window.ledgerDeskApp.go('reports', { tab: 'pl' })); await sleep(400);
+  ok(/Payroll Taxes/.test(await page.locator('#main').innerText()), 'and it is on the profit and loss');
+
   // ---------- "What was done": what the person answered is on it (the owner's case, Dec 23 2026) ----------
   const emptyRun = { by: { 'pat@example.com': true }, last: { id: 'r0', at: 0, changes: [], filed: [], learned: 384 } };
   // a run that filed nothing, two card payments to answer, and nothing else waiting
@@ -457,6 +465,18 @@ try {
   await page.evaluate(() => window.LedgerDoBooks.open(true));
   ok(!(await db().isVisible()), 'and no other way in opens an empty page');
 
+  // "Another Citi card": listed under its new account, and Put back takes the account away again
+  await reset(); await page.evaluate(async auto => { const L = window.ledgerDeskApp, bank = L.S.accounts.find(a => a.name === 'Business Checking').id, u = L.S.accounts.find(a => a.name === 'Uncategorized Expense').id;
+    L.S.txns = L.S.txns.filter(t => !/^Uncategorized/.test((L.S.accounts.find(a => a.id === t.categoryId) || {}).name));
+    for (let i = 0; i < 3; i++) L.S.txns.push({ id: 'ct' + i, date: '2026-10-1' + i, payee: 'CITI CARD ONLINE PAYMENT', memo: '', amount: -100 - i, accountId: bank, categoryId: u, source: 'qbo' });
+    L.S.auto = auto; L.save(); await window.ledgerServer.flushed(); }, emptyRun);
+  await openFlow(); const citi0 = await books(); await press('Citi card for this business'); await screenIs('done'); await saved();
+  await didB().click(); await screenIs('did');
+  ok(/3 card payments/.test(await db().innerText()) && /Citi card \(statement not added yet\)/.test(await db().innerText()), 'a new Citi card is listed by name: ' + (await db().innerText()).replace(/\n/g, ' '));
+  await db().getByRole('button', { name: /Put back your answer/ }).click(); await saved();
+  assert(await books(), citi0, 'and Put back takes it all back, the new card account too');
+  await db().locator('[data-top]').click();
+
   // after a reload "You answered" is empty: no button rather than an empty page
   await onlyCard(); await openFlow(); await press('Business Checking'); await screenIs('done'); await press('Close'); await saved();
   await page.reload(); await ready(); await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
@@ -494,14 +514,6 @@ try {
   now = await books();
   assert(now.txns, seed0.txns, 'and all of them: every line is as before');
   await db().locator('[data-top]').click();
-
-  // ---------- a category saved with a kind that does not exist is repaired when the books open ----------
-  await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.accounts.push({ id: 'broken1', name: 'Payroll Taxes', type: 'propose', detail: 'other', sys: '' }, { id: 'broken2', name: "Owner's Equity", type: 'propose', detail: 'other', sys: '' }, { id: 'broken3', name: 'Furniture & Equipment', type: 'propose', detail: 'other', sys: '' }); L.S.txns.find(t => /IRS/.test(t.payee)).categoryId = 'broken1'; L.save(); await window.ledgerServer.flushed(); });
-  await page.reload(); await ready();
-  const kinds2 = await page.evaluate(() => Object.fromEntries(window.ledgerDeskApp.S.accounts.filter(a => /^broken/.test(a.id)).map(a => [a.id, a.type])));
-  ok(kinds2.broken1 === 'expense' && kinds2.broken3 === 'asset' && kinds2.broken2 === 'equity', 'repaired: ' + JSON.stringify(kinds2));
-  await page.evaluate(() => window.ledgerDeskApp.go('reports', { tab: 'pl' })); await sleep(400);
-  ok(/Payroll Taxes/.test(await page.locator('#main').innerText()), 'and it is on the profit and loss');
 
   // ---------- view-only ----------
   await reset();
