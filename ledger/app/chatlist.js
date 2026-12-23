@@ -207,25 +207,30 @@
     redraw();
   }
 
+  // what the books say about the lines, then what the payee is (window.LedgerPayeeAbout, payeeabout.js)
   async function what(q, x) {
-    if (!x) return askWhich(q);
     const ts = linesOf(x.ids), by = new Map();
-    ts.forEach(t => { const k = C.normPayee(t.payee) || t.payee; if (!by.has(k)) by.set(k, []); by.get(k).push(t); });
+    ts.forEach(t => { if (!by.has(t.payee)) by.set(t.payee, []); by.get(t.payee).push(t); });
+    const groups = Array.from(by.entries()).slice(0, 3), names = groups.map(g => g[0]);
     pushUser(q);
-    const items = Array.from(by.entries()).slice(0, 3).map(([k, g]) => {
-      const t = g[0], info = (S().payeeInfo || {})[k];
-      return `<li><b>${esc(t.payee)}</b>: ${g.length > 1 ? plural(g.length, 'transaction') + ', the newest on ' : ''}${usDate(t.date)}, ${money(t.amount)}, ${esc((acc(t.accountId) || {}).name || '')}, ${esc(catName(t))}.${t.memo && t.memo !== t.payee ? ' Memo: ' + esc(t.memo.slice(0, 120)) + '.' : ''}${info && info.what ? ' ' + esc(info.what) : ''}</li>`;
-    }).join('');
-    reply(`<div class="cl-md"><ul>${items}</ul></div>`);
+    const facts = ([name, g]) => {
+      const t = g[0];
+      return `<b>${esc(name)}</b>: ${g.length > 1 ? plural(g.length, 'transaction') + ', the newest on ' : ''}${usDate(t.date)}, ${money(t.amount)}, ${esc((acc(t.accountId) || {}).name || '')}, ${esc(catName(t))}.${t.memo && t.memo !== t.payee ? ' Memo: ' + esc(t.memo.slice(0, 120)) + '.' : ''}`;
+    };
+    const draw = about => `<div class="cl-md"><ul>${groups.map((g, i) => `<li>${facts(g)}${about ? about(i) : ''}</li>`).join('')}</ul>${by.size > 3 ? '<p class="small muted">And more payees. Ask about one by name.</p>' : ''}</div>`;
+    const msg = reply(draw(), 'About ' + names.join(', ') + '.');
     setSubject(x.ids, x.filter, x.base);
     redraw();
-    // the other helper's "what is this payee", when it is there
-    if (typeof window.LedgerPayeeAbout === 'function') {
-      try {
-        const more = await window.LedgerPayeeAbout(Array.from(by.values()).slice(0, 3).map(g => g[0].payee));
-        if (typeof more === 'string' && more.trim()) { reply(R.markdown(more), more); redraw(); }
-      } catch (e) { /* what the books know is already shown */ }
-    }
+    if (typeof window.LedgerPayeeAbout !== 'function') return;
+    let found; try { found = await window.LedgerPayeeAbout(names); } catch (e) { return; }   // what the books know is already shown
+    msg.html = draw(i => {
+      const a = (found || [])[i]; if (!a) return '';
+      if (!a.what) return a.why ? `<div class="small muted">${esc(a.why)}</div>` : '';
+      const url = /^https?:\/\//i.test(a.url || '') ? a.url : '';
+      return `<div>${a.agency ? 'This is <b>' + esc(a.agency) + '</b>. ' : ''}${esc(a.what)}${a.why ? ' ' + esc(a.why) : ''}${a.from === 'books' ? ' <span class="muted">Looked up before.</span>' : a.from === 'web' ? ' <span class="muted">Found on the internet.</span>' : ''}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(a.site || url)}</a>` : ''}</div>`;
+    });
+    msg.text = 'About ' + names.join(', ') + '. ' + (found || []).map(a => a && a.what).filter(Boolean).join(' ');
+    redraw();
   }
 
   function change(q, u, x) {
@@ -274,7 +279,7 @@
     if (u.type === 'list' && u.unknown.length && !u.ref && q.split(/\s+/).length > 6 && !/\b(transactions?|payments?|charges?|deposits?|checks|purchases)\b/i.test(q) && !/^(?:(?:please|can you|could you) )?(?:show|list|let me see|pull up)\b/i.test(q)) return false;
     if (u.type === 'change') return change(q, u, x);
     if (u.type === 'why') why(q, x);
-    else if (u.type === 'what') what(q, x);
+    else if (u.type === 'what') { if (!x && ST.payeeAbout && ST.payeeAbout.asked(q)) return false; if (x) what(q, x); else askWhich(q); }
     else if (u.type === 'total') total(q, u, x);
     else if (u.unknown.length && !u.ref) viaAI(q, u);
     else list(q, u, x);
@@ -289,7 +294,12 @@
   acts.aiAsk = () => {
     const el = document.querySelector('#askQ'), q = el ? el.value.trim() : '';
     if (q && handle(q)) return;
-    if (q) noteCard();
+    if (q) {
+      noteCard();
+      // "what is <name>" (payeeabout.js): "show me those" then means that payee's lines
+      const name = ST.payeeAbout && ST.payeeAbout.asked(q);
+      if (name) setSubject(find({}).hits.filter(t => t.payee === name).map(t => t.id));
+    }
     baseAsk();
   };
   acts.aiEx = b => { if (!handle(b.textContent.trim())) baseEx(b); };

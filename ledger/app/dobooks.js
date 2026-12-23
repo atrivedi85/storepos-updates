@@ -334,7 +334,10 @@
   const accountNames = ids => ids.map(id => (acc(id) || {}).name).filter(Boolean).join(', ');
   const facts = i => `${n_(i.n, 'transaction')} · <b>${money(Math.abs(i.total))}</b> ${i.dir === 'out' ? 'out' : 'in'} · ${span(i)} · ${esc(accountNames(i.accounts))}`;
   const safeUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  const govOf = item => window.LedgerPayee.gov(item.payee);
   function about(item) {
+    const g = govOf(item);
+    if (g) return `<p class="db-about"><b>${esc(g.agency)}.</b> ${item.dir === 'in' ? 'Money received from it.' : esc(g.what) + '.'}</p>`;
     const web = (run.know[item.gk] || {}).web, kept = (S().payeeInfo || {})[C.normPayee(item.payee)];
     const what = (web && web.what) || (kept && kept.what) || '';
     const url = safeUrl((web && web.link && web.link.url) || (kept && kept.url));
@@ -363,7 +366,7 @@
     if (a) choose(item, { id: a.id }); else pick('propose', { name, type });
   };
   function usable(item) { const ts = linesOf(item); return id => ts.every(t => L.allowedCat(t, id)); }
-  const catB = (item, a) => { const p = recallOf(item), n = p && p.level === 'split' && p.counts.find(c => c[0] === a.id); return b(esc(a.name) + (n ? ` <small>${n_(n[1], 'time')} before</small>` : ''), () => choose(item, { id: a.id }), { cls: 'cat' }); };
+  const catB = (item, a) => { const p = recallOf(item), n = p && (p.level === 'split' || govOf(item)) && p.counts.find(c => c[0] === a.id); return b(esc(a.name) + (n ? ` <small>${n_(n[1], 'time')} before</small>` : ''), () => choose(item, { id: a.id }), { cls: 'cat' }); };
   function likelyButtons(item, not) {
     const k = run.know[item.gk] || {}, p = recallOf(item), first = (p ? p.counts.map(c => c[0]) : []).concat([k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id));
     const hit = M.lookup(item.payee, ''); if (hit) first.push((accountNamed(hit.category) || {}).id);
@@ -544,7 +547,10 @@
     if (item.kind === 'tax') {
       const have = S().accounts.filter(a => (a.type === 'expense' || a.type === 'liability') && !a.archived && !a.sys && /\btax(es)?\b/i.test(a.name));
       const news = ['Payroll Taxes', 'Sales & Occupancy Tax Paid', 'Property Taxes'].filter(n => !R.sameName(S().accounts, n));
-      return { title: 'Which tax is this?', body: `<p class="db-facts"><b>${esc(item.payee)}</b></p>` + head + chips +
+      // the person's past choice first, with how often
+      const past = ((recallOf(item) || {}).counts || []).map(c => c[0]), at = a => { const i = past.indexOf(a.id); return i < 0 ? past.length : i; };
+      have.sort((a, b) => at(a) - at(b));
+      return { title: 'Which tax was this?', body: `<p class="db-facts"><b>${esc(item.payee)}</b></p>` + head + chips +
         (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') +
         `<div class="db-grid">${have.filter(a => usable(item)(a.id)).map(a => catB(item, a)).join('')}
         ${news.map(n => cat(esc(n) + ' <small>new</small>', () => pick('propose', { name: n, type: 'expense' }))).join('')}
@@ -659,7 +665,7 @@
     }
     const n = rows.reduce((a, x) => a + x.n, 0), learnt = ((S().auto || {}).last || {}).learned;
     const list = rows.map(row => `<li><div><p class="db-row"><b>${esc(row.payee)}</b> <span class="db-cat">${esc((acc(row.catId) || {}).name || '')}</span></p>
-      <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>
+      <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>${govOf(row) ? about(row) : ''}
       <div class="db-acts">${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div></div></li>`).join('');
     return { title: 'What the AI did', body: `<p class="db-facts">${n ? n_(n, 'transaction') + ' sorted by itself, newest first.' : 'Nothing from the last run is left filed.'}${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p>${oddLine()}<ul class="db-list">${list}</ul>`,
       foot: (rows.length ? b('Undo this whole run', undoAuto, { cls: 'wide' }) : '') + b('Done', close, { primary: true }) };

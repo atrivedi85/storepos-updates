@@ -119,7 +119,10 @@ try {
     ok(await rows().count() === 1 && /money out \$109\.00/.test(await lastTable().innerText()), W + 'the total is worked out by the app');
     await say('why is it there');
     ok(/Permit Fees/.test(await last().innerText()) && /8 other|No reason|same as|Rule/i.test(await last().innerText()), W + 'why: says where it is and why');
+    await page.evaluate(() => { const real = window.LedgerPayeeAbout; window.askedAbout = []; window.LedgerPayeeAbout = n => { window.askedAbout.push(n); return n[0] === 'CITY PERMIT OFFICE' ? Promise.resolve([{ name: n[0], what: 'An invented permit desk.', from: 'books', why: '' }]) : real(n); }; });
     await say('what is this one');
+    await page.getByText('An invented permit desk.').last().waitFor();
+    ok(await page.evaluate(() => JSON.stringify(window.askedAbout) === '[["CITY PERMIT OFFICE"]]'), W + 'what is this one asks about the subject\'s payee');
     ok(/CITY PERMIT OFFICE/.test(await last().innerText()) && /monthly permit 9/.test(await last().innerText()), W + 'what is this one: its details');
     ok(askAi().length === asked, W + 'none of that asked the AI');
 

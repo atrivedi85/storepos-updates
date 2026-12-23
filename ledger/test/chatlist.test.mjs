@@ -103,7 +103,7 @@ test('follow-ups: only September, totals, why, what, changes', () => {
     { const u = ask(q); assert.ok(u && u.type === 'total', q + ' -> ' + JSON.stringify(u)); }
   for (const q of ['why is it there', 'why is that there', 'why is this under travel', 'why are those in shopping', 'why is it in utilities?', 'why did that go there', 'how come its there'])
     { const u = ask(q); assert.ok(u && u.type === 'why', q + ' -> ' + JSON.stringify(u)); }
-  for (const q of ['what is this one', 'what is this', 'whats that', 'what is that charge', 'who is this', 'wat is this one', 'what is this one for'])
+  for (const q of ['what is this one', 'what is this', 'whats that', 'what is that charge', 'who is this', 'wat is this one', 'what is this one for', 'look it up', 'look this up', 'research that', 'search for it'])
     { const u = ask(q); assert.ok(u && u.type === 'what', q + ' -> ' + JSON.stringify(u)); }
   for (const q of ['put them under Utilities', 'move those to Travel', 'categorize these as Shopping', 'put it under utilities', 'move them all to Office Supplies', 'can you put those under Travel', 'ignore those', 'delete these', 'rename them to Sample Co', 'mark these payments as Utilities'])
     { const u = ask(q); assert.ok(u && u.type === 'change' && /ZZSUBJECT/.test(u.command), q + ' -> ' + JSON.stringify(u)); }

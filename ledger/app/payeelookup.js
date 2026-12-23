@@ -39,7 +39,8 @@
     const c = window.LedgerPayee.clean(t.payee, { own: own() });
     if (!c.skip && ST.isCardPay && ST.isCardPay(t)) return { name: c.q, skip: 'This looks like a credit card payment, so it was not searched. A card payment is money moving between your own accounts.', kind: 'card' };
     // "Search myself" for a name that is not searched by us: the numbers are still taken out
-    return { name: c.q || window.LedgerPayee.scrub(t.payee), skip: c.skip ? c.why : '', kind: c.skip, trimmed: c.trimmed };
+    const why = c.gov && t.amount > 0 ? window.LedgerPayee.govWhy(c.gov, true) : c.why;
+    return { name: c.q || window.LedgerPayee.scrub(t.payee), skip: c.skip ? why : '', kind: c.skip, trimmed: c.trimmed };
   }
   // One row per uncategorized group. Rows already here keep what was found and what the person picked.
   function gather() {
@@ -250,6 +251,15 @@
   }
   const linkHtml = r => (r.link && safeUrl(r.link.url) ? `<a class="pl-link" href="${esc(r.link.url)}" target="_blank" rel="noopener noreferrer">${esc(r.link.title)}</a>` : '');
   const CONF = { high: 'Sure', medium: 'Fairly sure', low: 'Not sure' };
+  // the choices for a tax payment: what this agency's payments were filed under before comes first, with how often
+  function taxChips(ts) {
+    const past = L.memorized().past, p = past && past.recall(ts[0]), counts = p ? p.counts : [];
+    const first = counts.map(c => acc(c[0])).filter(a => a && !a.archived && !a.sys);
+    return first.concat(taxCats().filter(a => !first.includes(a))).filter(a => fits(ts, a.id)).map(a => {
+      const c = counts.find(x => x[0] === a.id);
+      return `<button type="button" class="pl-chip" data-act="plPick" data-cat="${esc(a.id)}">${esc(a.name)}${c ? ` <small>${plural(c[1], 'time')} before</small>` : ''}</button>`;
+    }).join('');
+  }
   function rowHtml(x) {
     const r = x.r, ts = x.ts, needs = isNeeds(r), sum = total(ts);
     const waiting = r.state === 'wait';
@@ -257,7 +267,7 @@
       : waiting ? '<p class="pl-why pl-wait">Waiting to be looked up</p>'
         : `${r.what ? `<p>${esc(r.what)}</p>` : ''}${r.state === 'none' || !r.cat && !r.sugg ? `<p class="pl-why">${esc(r.why || (r.state === 'none' ? 'Nothing clear was found.' : 'No category of yours clearly fits.'))}</p>` : ''}${linkHtml(r)}${r.memory ? '<span class="pl-note">Looked up before</span>' : ''}`;
     const search = needs && r.name ? `<a class="btn pl-btn" href="https://www.google.com/search?q=${encodeURIComponent(r.name)}" target="_blank" rel="noopener noreferrer">Search myself</a>` : '';
-    const chips = needs && r.kind === 'tax' ? taxCats().filter(a => fits(ts, a.id)).map(a => `<button type="button" class="pl-chip" data-act="plPick" data-cat="${esc(a.id)}">${esc(a.name)}</button>`).join('') : '';
+    const chips = needs && (r.kind === 'tax' || r.kind === 'gov') ? taxChips(ts) : '';
     return `<li class="pl-row${needs ? ' needs' : ''}" data-k="${esc(r.key)}">
       <label class="pl-tick"><input type="checkbox" class="check" data-pl="tick"${(r.cat ? r.tick : r.wantMany) ? ' checked' : ''}${r.cat || needs ? '' : ' disabled'} aria-label="Tick ${esc(r.payee)}"></label>
       <div class="pl-who"><b>${esc(r.payee)}</b><span>${plural(ts.length, 'transaction')} · <span class="num${sum > 0 ? ' pos' : ''}">${money(sum)}</span></span></div>

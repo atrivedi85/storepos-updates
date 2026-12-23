@@ -155,7 +155,16 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 ### 2026-12-23 - Claude (cloud helper) - Ledger Desk AI chat: real tables for "show me those", NOT released (branch `ledger-chat`, made from `ledger-do-books`)
 - What: asking to see transactions now draws a table from the books (never written by the AI), with count, totals, Show all, Open in Transactions; cards on a phone. "Those / that / it" means the question card, last table or last answer. "Only September", "how much is that", "why is it there", "what is this", "put them under X" (asks first) work on it. Whole-word matching; bold and lists drawn properly. Details: ledger/README.md, "Show me those".
 - Tested: `chatlist.test.mjs` and `chatlist-e2e.mjs` (1280/820/390), direct-chat, followups, dobooks, autobooks, cardpay, phone, qa-phone. `categorize-e2e` has one failing check that fails the same way on `ledger-do-books` without this change. No WebKit, no real phone, not tried with the real AI model.
-- NOT finished: not merged to main. Branch `ledger-payee` also changes the chat ("what is this payee", `window.LedgerPayeeAbout`): check both together when merging.
+- `ledger-do-books` with the payee branch is merged into this branch; "what is this one" uses `window.LedgerPayeeAbout`.
+- NOT finished: not merged to main.
+
+- **Dec 23 (Claude): `ledger-do-books` joined with `ledger-payee`; NOT live.** Fixed: the rules for past choices now load before app.js (they could arrive late, and a payee with a mixed past was then guessed instead of asked); an Undo right after an accept no longer blames another device; the "sorted by itself" line sits at the top on a phone's chat so Send stays free.
+
+### 2026-12-23 — Claude (cloud) — Ledger Desk: knows tax offices by their bank wording, "what is <payee>" (branch `ledger-payee`, NOT released)
+- What: government payees (IRS, 50 states and DC, unemployment agencies, county treasurers, lodging tax, secretary of state) are recognized and the card asks which tax it was, past choice first with its count; fewer false "person's name"; `LedgerPayeeAbout()` and "what is <payee>" in the chat. No change in `home/`. Details in `ledger/README.md`.
+- Tested: website tests 461 pass (1 skipped), ledger unit tests, browser tests payee-lookup, dobooks, autobooks, direct-chat, ai-consent, followups, csv and the new payee-tax. `categorize-e2e` has one failing check ("Same as before for this payee") that also fails on `ledger-do-books` without this change.
+- Seen, not changed: on a phone the "sorted by itself" line lies over the chat's Send button until it is closed (from `ledger-do-books`).
+- NOT finished: not merged to main; built on `ledger-do-books`. Only a few states have a confirmed exact wording (list in `ledger/README.md`).
 
 ### 2026-12-22 — Claude (cloud) — Ledger Desk: sorts new transactions by itself, "Do my books" for the rest (branch `ledger-do-books`, NOT released)
 - What: once the person says yes (asked once per company), new transactions are sorted as they arrive; only unsure ones are asked, one card at a time (Accept / Decline / Look up / Skip / own words). Learns from all past transactions. "What the AI did" with put back and undo. Details: ledger/README.md, last section.

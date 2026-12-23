@@ -238,7 +238,7 @@
   #autoBar p{margin:0;flex:1 1 180px}
   #autoBar div{display:flex;gap:8px;flex-wrap:wrap}
   #autoBar .db-b{min-height:44px;padding:8px 14px;font-size:14px}
-  @media (max-width:760px){#autoBar{left:12px;right:12px;max-width:none;bottom:calc(var(--nav-h,70px) + 8px)}
+  @media (max-width:760px){body:has(#main .ac) #autoBar{bottom:auto!important;top:calc(66px + max(env(safe-area-inset-top,0px),var(--host-top-inset,0px)))}#autoBar{left:12px;right:12px;max-width:none;bottom:calc(var(--nav-h,70px) + 8px)}
     body:has(#autoBar:not([hidden])) .toast{bottom:calc(var(--nav-h,70px) + 160px)}}`;
   document.head.appendChild(css);
 })();

@@ -361,6 +361,7 @@
     const out = (type, more) => Object.assign({ type, filter: f, ref, unknown }, more);
 
     if (/^(?:and |so |but |ok |okay )?(?:why|how come)\b/.test(t)) return (PRONOUN.test(noDates) || THE_THING.test(noDates) || /\b(there|here)\b/.test(t)) ? out('why') : null;
+    if (/^(?:(?:can you |please )?(?:look (?:it|this|that) up|(?:look up|research|search for) (?:it|this|that)(?: one)?))$/.test(t)) return out('what');
     if (/^(?:and |so |ok |okay )?(?:(?:what|who)(?:s| is| was)?(?: exactly)? (?:this|that|it)|who (?:are|were) (?:these|those|they))(?: (?:one|charge|payment|transaction|deposit|check|vendor|company|place))?(?: (?:for|about))?$/.test(t) || /^what (?:is|was) (?:this|that) (?:one |charge |payment )?for$/.test(t)) return out('what');
 
     // totals
