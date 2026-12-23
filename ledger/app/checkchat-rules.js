@@ -27,7 +27,7 @@
     /^(?:did|do|does|is|are|have|has|can|could) (?:we|i|you|they|there|my|our)\b/, /^(?:did|was|is|were|has|have)\b.*\b(?:paid|sent|cleared|pay)\b/,
     /\bhow (?:much|many)\b/, /\btotals?$/, /^any\b/, /\bbalance sheet\b/, /\b(?:profit and loss|profit & loss|p ?& ?l)\b/, /^(?:my )?balance (?:of|on|in)\b.*\b(?:card|account|bank|checking|savings|amex|visa|citi)\b/,
     /^(?:biggest|largest|highest) (?:expenses?|payments?|charges?)\b/, /^only (?:in )?(?:january|february|march|april|may|june|july|august|september|october|november|december|this|last)\b/,
-    /^and (?:last|this) (?:week|month|year)$/,
+    /^and (?:last|this) (?:week|month|year)$/, /^total (?:sales|income|expenses?|deposits?|spent|paid|payments?)\b/,
     // not about the books at all
     /^(?:help|help me|thanks|thank you|go back|undo\b.*)$/
   ];

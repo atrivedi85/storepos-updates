@@ -62,7 +62,7 @@
       <td class="cl-a">${esc((acc(t.accountId) || {}).name || '')}</td>
       <td class="cl-c">${esc(catName(t))}</td>
       <td class="cl-n num${t.amount > 0 ? ' pos' : ''}">${money(t.amount)}</td></tr>`;
-    return `<p class="cl-say">${k.say}</p>
+    return `<p class="cl-say">${k.say}</p>${k.note ? `<p class="small muted cl-note">${k.note}</p>` : ''}
       <div class="cl-sum"><span>${plural(ts.length, 'transaction')}</span><span>${totals(ts)}</span></div>
       <div class="cl-scroll"><table class="cl-t"><thead><tr><th>Date</th><th>Payee</th>${memos ? '<th>Memo</th>' : ''}<th>Account</th><th>Category</th><th class="num">Amount</th></tr></thead>
       <tbody>${shown.map(row).join('')}</tbody></table></div>
@@ -75,10 +75,10 @@
   }
   function reply(html, text) { const m = { n: ST.stamp(), role: 'assistant', html, text: text || html.replace(/<[^>]+>/g, ' ') }; ST.chat.push(m); return m; }
   // the table is drawn from the books every time, so an edit shows at once
-  function showTable(ids, say, label, sorted) {
+  function showTable(ids, say, label, sorted, note) {
     if (!sorted) ids = linesOf(ids).sort((a, b) => b.date.localeCompare(a.date) || (b.seq || 0) - (a.seq || 0)).map(t => t.id);   // newest first
     const key = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const k = LISTS[key] = { key, ids: ids.slice(), all: false, say: esc(say), label };
+    const k = LISTS[key] = { key, ids: ids.slice(), all: false, say: esc(say), note: note ? esc(note) : '', label };
     const m = { n: ST.stamp(), role: 'assistant', text: 'The app showed a table of ' + plural(ids.length, 'transaction') + (label ? ' (' + label + ')' : '') + '.' };
     Object.defineProperty(m, 'html', { get: () => `<div class="cl">${table(k)}</div>`, enumerable: true });
     ST.chat.push(m);
@@ -179,7 +179,7 @@
     if (!ts.length) { reply(`<p>I found no transactions for ${esc(d || 'that')}.</p>`); return redraw(); }
     setSubject(ids, filter, base);
     const dates = ts.map(t => t.date).sort();
-    showTable(ids, plural(ts.length, 'transaction') + (d ? ' for ' + d : '') + (dates.length > 1 ? ', ' + usDate(dates[0]) + ' to ' + usDate(dates[dates.length - 1]) : '') + '.', d);
+    showTable(ids, plural(ts.length, 'transaction') + (d ? (/^(?:on|under|paid|in|since|from|between|over|for|before|after) /.test(d) ? ' ' : ' for ') + d : '') + (dates.length > 1 ? ', ' + usDate(dates[0]) + ' to ' + usDate(dates[dates.length - 1]) : '') + '.', d);
     redraw();
   }
 
@@ -266,6 +266,8 @@
     redraw();
   }
 
+  ST.cl = { showTable, reply, pushUser, redraw, setSubject, why };   // askbooks.js
+
   // -> true when the words are answered here
   function handle(q) {
     const u = R.understand(q, vocab(), today()); if (!u) return false;
@@ -337,6 +339,7 @@
   .ac .msg.a:has(.cl){justify-self:stretch;max-width:100%}
   .cl{container-type:inline-size}
   .cl-say{margin:0 0 4px}
+  .cl-note{margin:0 0 6px}
   .cl-sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;font-size:13px;margin:0 0 6px;color:var(--muted)}
   .cl-sum b{color:var(--ink)}
   .cl-scroll{max-height:min(420px,52vh);overflow:auto;border:1px solid var(--line);border-radius:8px}

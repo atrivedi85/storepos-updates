@@ -289,3 +289,19 @@ and "is October done?", are now answered in the chat from the books by code. No 
 - Buttons start the work (none for view-only people). With the AI off or not allowed, "Sort them" / "Match them" become "Show them".
 - "Show me those" then means the lines in the answer. The AI is given the same facts for questions worded some other way (`ST.ctxExtra`).
 - Tests: `test/leftover.test.mjs` (also run before publishing) and `test/leftover-e2e.mjs` (run like `checkchat-e2e.mjs`).
+
+## Money questions in the chat, answered from the books (Dec 23, 2026)
+`app/askbooks-rules.js` (reads the question and counts; `test/askbooks.test.mjs`, also run before publishing) and `app/askbooks.js`
+(screen, `test/askbooks-e2e.mjs`). No AI. The chat sees these words first, also while a question is open; the question stays open.
+- Answered: paid to / spent on a payee, category or card ("how much did we pay Duke Energy this year", "home depot how much",
+  "add up all the travel"), when last, how many times, "did Spectrum get paid this month", income, expenses, profit, deposits,
+  owed on a card, what is in the bank, which bank paid a card, double charges, "what was the 899 for".
+- Numbers are made the way Reports and account balances make them (`debits` / `natural` in `core.js`). No dates said:
+  paid = everything in the books (with first and last date); income, expenses and profit = this year. All stores together.
+- Profit and income say when bank deposits are not recorded as income yet, and when payments have no category.
+- A name that fits several things is asked (buttons). A name that fits nothing is said so. Only sentences of a known shape
+  are taken; "how much is a new roof", "how much did we spend on flour" (only a word inside one payee's name) go to the AI.
+- "Undo" (when no check is waiting to be undone) never claims anything: it shows the buttons that can take work back.
+  "All Home Depot is repairs" lists the lines with the Move button. "Why is Best Buy travel" gives the reason.
+- While a payee, receipt, card or check question is open, questions, "undo", "go back", yes, no and skip are never taken as
+  what it was for (one test: `short` and `isQuestion` in `checkchat-rules.js`).

@@ -414,7 +414,7 @@
     // pointing and nothing else: "those", "that one please"
     if (ref && none && words.length <= 3 && words.every(w => STOP.has(w))) return /^(those|them|these|that one|this one|those ones|these ones)\b/.test(t) ? out('list') : null;
     // half a sentence that is all things in the books: "home depot september"
-    if (!asked && !none && !unknown.length && words.length <= 6 && !/^(what|how|who|why|when|where|is|are|was|were|do|does|did|can|could|should|our|the|i|we|it|its|this|that|these|those)\b/.test(t)) {
+    if (!asked && !none && !unknown.length && words.length <= 6 && !/^(what|how|who|which|why|when|where|is|are|was|were|do|does|did|can|could|should|our|the|i|we|it|its|this|that|these|those)\b/.test(t)) {
       if (ref) return out('list', { refine: true });
       return out('list', { bare: true });
     }
@@ -472,5 +472,5 @@
     return '<div class="cl-md">' + html + '</div>';
   }
 
-  root.LedgerChatRules = { STOP, tokens, wordIs, hasAll, near, clean, makeVocab, parseFilter, empty, unknownWords, merge, apply, describe, understand, fromAI, AI_QUESTION, markdown, dates };
+  root.LedgerChatRules = { STOP, takeDates, tokens, wordIs, hasAll, near, clean, makeVocab, parseFilter, empty, unknownWords, merge, apply, describe, understand, fromAI, AI_QUESTION, markdown, dates };
 })(typeof window !== 'undefined' ? window : globalThis);

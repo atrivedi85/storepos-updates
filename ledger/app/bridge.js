@@ -283,7 +283,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'leftover-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'hooks.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'leftover-rules.js', 'askbooks-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'askbooks.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

@@ -159,6 +159,7 @@
     const x = BK.cur, a = W.short(q);
     if (a === 'undo' && BK.checkUndo && BK.checkUndo.book === L.S) { me(q); acts.ckUndo(); return true; }
     if (!x) return false;
+    const answer = m => { me(q); say(m); draw(); return true; };
     if (isMine(x)) {
       if (a === 'skipall') { acts.ckSkipAll(); return true; }
       if (a === 'skip') { me(q); BK.stats.skipped++; next(); return true; }
@@ -168,14 +169,22 @@
       me(q); draw(); words(x, q); return true;
     }
     if (x.type === 'group') {
-      if (a === 'yes' && (x.cat || (x.said && x.newCat))) { acts.bkYes(); return true; }
+      if (a === 'yes') { if (x.cat || (x.said && x.newCat)) { acts.bkYes(); return true; } return answer('Tell me what it was for first.'); }
       if (a === 'no') { me(q); x.cat = ''; x.newCat = null; x.said = false; say('OK. What was it for?'); BK.curN = ST.stamp(); draw(); return true; }
-      if (a === 'skip') { acts.bkSkip(); return true; }
+      if (a === 'skip' || a === 'skipall') { acts.bkSkip(); return true; }
+    }
+    if (x.type === 'doc') {
+      if (a === 'yes' && document.querySelector('#bkCard [data-act=bkDoc]')) { acts.bkDoc(); return true; }
+      if (a === 'no') return answer('OK, nothing is saved. Change what is wrong in the boxes, or press Skip.');
+      if ((a === 'skip' || a === 'skipall') && acts.bkSkip) { acts.bkSkip(); return true; }
     }
     if (x.type === 'cardpay') {
-      if (a === 'skip') { acts.bkSkip(); return true; }
+      if (a === 'skip' || a === 'skipall') { acts.bkSkip(); return true; }
+      if (a === 'yes' || a === 'no') return answer('Press the button for the account it was, or type its name. Nothing is recorded until then.');
       const to = Array.from(document.querySelectorAll('#bkCard [data-act=bkCardFrom]')).map(b => ({ id: b.dataset.to, name: b.textContent, b }));
-      const hit = a || W.isQuestion(q) ? null : accountNamed(to, q); if (hit) { acts.bkCardFrom(hit.b); return true; }
+      // "it was from business checking" names the account as well as "business checking" does
+      const named = q.replace(/^(?:(?:it|that|this|they|these|those)(?: was| were| is| are| came| got paid)? )?(?:(?:was |were )?paid )?(?:(?:from|with|by|to|out of|using) )?(?:(?:the|my|our) )?/i, '').replace(/[.!]+$/, '').replace(/ account$/i, '');
+      const hit = a || W.isQuestion(q) ? null : accountNamed(to, q) || accountNamed(to, named); if (hit) { acts.bkCardFrom(hit.b); return true; }
     }
     return false;
   }

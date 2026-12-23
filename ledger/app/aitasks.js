@@ -82,6 +82,8 @@
     return { text: m ? m[1] : t };
   }
   function stripNoise(s) {
+    // "the Best Buy one" is Best Buy ("Capital One" is a name)
+    const one = /^(?:the|that|this)\s+(.+?)\s+one$/i.exec(String(s || '')); if (one && !/\bcapital$/i.test(one[1])) s = one[1];
     return String(s || '').replace(/^(the|all|every|each|of|my|our)\s+/ig, '').replace(/^(transactions?|trasn?actions?|trasctions?|transcations?|charges?|payments?|deposits?|entries|ones)\s+/i, '')
       .replace(/\s+(transactions?|trasn?actions?|trasctions?|transcations?|charges?|payments?|deposits?|entries|ones)$/i, '').replace(/^(that|which)\s+(say|says|contain|contains)\s+/i, '').replace(/^["“”']|["“”']$/g, '').trim();
   }

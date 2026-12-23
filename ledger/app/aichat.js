@@ -461,7 +461,8 @@
 
   // ---------------- what is typed in the one box ----------------
   // While a question that takes words is open, typed words answer it. A clear command ("move all ... to ...") or a question is still asked as before.
-  const looksAsked = q => /\?\s*$/.test(q) || /^(how|what|when|why|which|who|where|show|run|open|list|tell me|is|are|did|do|does|can you|could you)\b/i.test(q);
+  // The same test as for the checks (checkchat-rules.js): a question, "undo", "go back", yes, no and skip are never what it was for.
+  const looksAsked = q => { const W = window.LedgerCheckWords; return !!W.short(q) || W.isQuestion(q) || /^(how|what|when|why|which|who|where|show|run|open|list|tell me|is|are|did|do|does|can you|could you)\b/i.test(q); };
   ST.routeAnswer = q => {
     const x = BK.cur;
     if (!x || BK.busy || !['group', 'doc'].includes(x.type) || looksAsked(q) || (ST.isCommand && ST.isCommand(q))) return false;
