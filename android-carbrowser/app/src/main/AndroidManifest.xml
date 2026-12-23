@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- CAR_LAUNCHER puts the icon on the Android Auto screen (Android 15 or newer phone). The app is NOT marked distractionOptimized,
-     on purpose: that is what makes Android Auto block it while driving. Never add it. -->
+     on purpose: that is what makes Android Auto block it while driving. Never add it.
+     appCategory="game" is needed: Android Auto (17.x) lists a home-installed parked app only when it is marked as a game. For the owner's own
+     phone only; one more reason this must never go to Google Play. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
     <application
         android:label="Car Browser"
+        android:appCategory="game"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"

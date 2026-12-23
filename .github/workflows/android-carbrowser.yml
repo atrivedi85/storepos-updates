@@ -29,6 +29,9 @@ jobs:
           gradle -p android-carbrowser assembleRelease --no-daemon --stacktrace
           rm -f "$RUNNER_TEMP/release.jks"
           cp android-carbrowser/app/build/outputs/apk/release/app-release.apk CarBrowser.apk
+          A=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); $A/aapt2 dump xmltree CarBrowser.apk --file AndroidManifest.xml > m.txt
+          grep -q CAR_LAUNCHER m.txt && grep appCategory m.txt
+          if grep -q distractionOptimized m.txt; then echo "::error::must stay parked only"; exit 1; fi
       - name: Put it on the carbrowser-latest release
         env:
           GH_TOKEN: ${{ github.token }}

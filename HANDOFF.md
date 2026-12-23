@@ -154,7 +154,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ### Dec 23 2026 - Claude (claude.ai app) - Car Browser (new, test, branch `car-browser`, NOT merged)
 - Owner wants a Tesla-style browser on the Android Auto screen while parked. New folder `android-carbrowser/` + workflow `android-carbrowser.yml` (release `carbrowser-latest`). Needs Android 15+ and Android Auto "Unknown sources". Never send it to Google Play and never mark it distractionOptimized. Sister test: MD's IPTV branch `car-test`.
-- NOT done: tried in a real car. Guest Wi-Fi the same day: One Life = room + last name only; Evansville + North = password off, codes still on; 5 devices per room everywhere (settings only, no code).
+- First try in the owner's truck: icons not listed in Android Auto. 1.0.1 marks the app as a game (Android Auto lists home-installed parked apps only then).
+- NOT done: seen working in a real car. Guest Wi-Fi the same day: One Life = room + last name only; Evansville + North = password off, codes still on; 5 devices per room everywhere (settings only, no code).
 
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: two bugs from Do my books
 - A category made from a question ("Which tax was this?", "A worker") was saved with the kind "propose", so it was missing on the profit and loss. Fixed; books with such a category are repaired when they open (`migrate` in `app.js`).
