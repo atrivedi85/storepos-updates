@@ -170,13 +170,13 @@
     el.innerHTML = `<span class="spin" aria-hidden="true"></span><p>Sorting your new transactions… ${Math.max(Math.min(sorted, total), total - open, 0).toLocaleString('en-US')} of ${total.toLocaleString('en-US')}</p>${button('stop', 'Stop')}`;
   }
   function finish(offAI, offWeb) {
-    const need = D.count(), did = (((S().auto || {}).last || {}).filed || []).length, learnt = ((S().auto || {}).last || {}).learned;
+    const need = D.count(), did = D.hasDone(), learnt = ((S().auto || {}).last || {}).learned;
     let text = need ? (sorted ? 'Sorted ' + n_(sorted, 'transaction') + '. ' : '') + n_(need, 'payee') + (need === 1 ? ' needs' : ' need') + ' your help.'
       : 'All sorted' + (sorted ? ': ' + n_(sorted, 'transaction') : '') + '.';
     if (sorted && learnt && !learnedSaid) { learnedSaid = true; text += ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.'; }
     if ((offAI || offWeb) && !A.saidOff) { A.saidOff = true; text += ' The ' + (offAI ? 'AI computer' : 'internet look-up') + ' is off right now. I will finish by myself when it is back.'; }
     bars.running = false; el.hidden = false; el.setAttribute('aria-live', 'polite');
-    el.innerHTML = `<p>${esc(text)}</p><div>${need ? button('do', 'Do my books', ' primary') : ''}${did ? button('did', 'See what I did') : ''}${button('x', 'Close')}</div>`;
+    el.innerHTML = `<p>${esc(text)}</p><div>${need ? button('do', 'Do my books', ' primary') : ''}${did ? button('did', 'See what was done') : ''}${button('x', 'Close')}</div>`;
   }
   el.addEventListener('click', e => {
     const k = (e.target.closest('[data-a]') || {}).dataset; if (!k) return;

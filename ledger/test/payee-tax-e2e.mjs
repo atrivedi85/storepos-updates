@@ -87,11 +87,11 @@ try {
   await shot('payee-real-tax.png');
   await db().locator('[data-top]').click();
 
-  // ---------- "What the AI did" ----------
+  // ---------- "What was done" ----------
   await page.evaluate(() => window.ledgerDeskApp.go('register'));
   await page.locator('.db-did').first().click();
-  await db().getByText('What the AI did').first().waitFor();
-  ok(/Tennessee Department of Revenue\. State tax payment\./.test(await db().innerText()), '"What the AI did" says who it is');
+  await db().getByText('What was done').first().waitFor();
+  ok(/Tennessee Department of Revenue\. State tax payment\./.test(await db().innerText()), '"What was done" says who it is');
   await db().locator('[data-top]').click();
 
   // ---------- "Needs you" ----------

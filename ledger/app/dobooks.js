@@ -65,7 +65,7 @@
   let run = null, gen = 0;
   const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
     working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0,
-    own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false,
+    own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false, shown: new Set(),
     quiet: false, keep: null, onStep: null, onBatch: null, did: false });
 
   // Does something to the books, saves, and remembers what changed so it can be put back.
@@ -76,9 +76,15 @@
     if (!change && !(meta && meta.skip)) return null;
     const entry = Object.assign({ change }, meta || {});
     run.journal.push(entry);
+    if (change && entry.said) sitting.push(Object.assign(entry, { file: SV.current().file }));
     if (change) { L.save(); L.updateBadge(); }
     return entry;
   }
+
+  // What the person answered since the page was opened, over all the runs: the "You answered" part of "What was done".
+  // Entries are the ones in run.journal (with `said`: what was answered about which lines); what is undone is forgotten.
+  let sitting = [];
+  const forget = entry => { sitting = sitting.filter(e => e !== entry); };
 
   // What a search wrote in the books, and nothing else. The search takes minutes: whatever the person or another device does in
   // the meantime must never become part of the run, or Undo would take it away.
@@ -221,7 +227,7 @@
     SV.flushed().then(() => setTimeout(() => {
       if (run !== r || !ids.length || stillWaiting(ids).length !== ids.length) return;
       const i = r.journal.indexOf(entry); if (i < 0) return;   // the person undid it himself in the meantime: nothing was lost
-      r.journal.splice(i, 1);
+      r.journal.splice(i, 1); forget(entry);
       r.msg = 'The books were changed on another device, so that was not saved. Here it is again.'; r.last = null; r.done = false; paint();
     }, 100));
   }
@@ -236,13 +242,15 @@
   function choose(item, target) {
     const store = storeFor(item);
     let filed = [], name = '', catId = '';
+    const said = { how: 'cat' };
     const entry = record(() => {
       const id = catId = target.id || (stillWaiting(item.ids).length ? makeAccount(target.name, target.type) : '');
       if (!id) return;
       name = acc(id).name;
       filed = file(item, id, store);
+      said.to = id; said.ids = filed;
       const asked = (S().auto || {}).ask; if (asked && filed.length) delete asked[item.gk];   // the person has said
-    }, { item: item.id });
+    }, { item: item.id, said });
     run.sub = null;
     if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
     run.msg = '';
@@ -254,6 +262,7 @@
   // "Is this sales money?": the deposit stays a deposit, and the income is recorded the way Record income does it
   function sales(item, catId) {
     let filed = [];
+    const said = { how: 'sales', to: catId };
     const entry = record(() => {
       const dep = L.sysAcc('deposits'), ts = stillWaiting(item.ids);
       ts.forEach(t => {
@@ -262,8 +271,8 @@
         const store = storeFor(item) || L.storeOf(t); if (store) income.store = store;
         S().txns.push(income);
       });
-      filed = ts.map(t => t.id);
-    }, { item: item.id });
+      filed = said.ids = ts.map(t => t.id);
+    }, { item: item.id, said });
     run.sub = null; run.msg = '';
     run.last = filed.length ? { text: item.payee + ' → income, ' + acc(catId).name } : null;
     verify(filed, entry); paint();
@@ -273,12 +282,14 @@
     const ids = cardIds(item), leftOut = item.ids.filter(id => ids.indexOf(id) < 0);
     if (!ids.length) return;
     let n = 0, name = '';
+    const said = { how: 'card', acct: item.g.acct, side: item.g.kind };
     record(() => {
       const id = to === 'new' ? makeAccount("Owner's Equity", 'equity') : to;
       delete S().cardPayLast;
+      said.ids = stillWaiting(ids).map(t => t.id);
       const r = CP.answer(S(), ids, id, { leftOut });
-      n = r.n; name = r.name;
-    }, { item: item.id });
+      n = r.n; name = r.name; said.to = r.to;
+    }, { item: item.id, said });
     if (TL()) TL().clear(item.g.key);
     run.sub = null;
     run.msg = n ? '' : 'That one was already done somewhere else.';
@@ -296,13 +307,15 @@
     const ids = checksLeft().flatMap(i => i.ids); ids.forEach(id => run.skipped.add(id)); run.journal.push({ skip: ids });
     run.sub = null; run.msg = ''; run.last = { text: n_(ids.length, 'check') + ' left for later' }; paint(); }, { cls: 'quiet wide' }) : ''; };
   function leaveOut(item) {
-    record(() => { L.ignoreTxns(stillWaiting(item.ids).map(t => t.id), true); const t = document.getElementById('toast'); if (t) t.hidden = true; }, { item: item.id });
+    const said = { how: 'out' };
+    record(() => { said.ids = stillWaiting(item.ids).map(t => t.id); L.ignoreTxns(said.ids, true); const t = document.getElementById('toast'); if (t) t.hidden = true; }, { item: item.id, said });
     run.sub = null; run.msg = ''; run.last = { text: item.payee + ' left out (not counted)' }; paint();
   }
   function acceptAll() {
     const rows = sureItems().filter(i => !run.unticked.has(i.id));
     let filed = [];
-    const entry = record(() => { rows.forEach(item => { const s = suggest(item); if (s) filed = filed.concat(file(item, s.catId, storeFor(item))); }); }, { sure: true });
+    const said = { how: 'accept' };
+    const entry = record(() => { rows.forEach(item => { const s = suggest(item); if (s) filed = filed.concat(file(item, s.catId, storeFor(item))); }); said.ids = filed; }, { sure: true, said });
     run.sureDone = true; run.msg = '';
     run.last = filed.length ? { text: n_(filed.length, 'transaction') + ' accepted' } : null;
     if (entry) verify(filed, entry);
@@ -315,6 +328,7 @@
     let i = run.journal.length - 1; while (i >= 0 && run.journal[i].auto) i--;
     if (i < 0) return;
     const e = run.journal.splice(i, 1)[0];
+    forget(e);
     let kept = 0;
     if (e.skip) e.skip.forEach(id => run.skipped.delete(id));
     if (e.change) { kept = R.revert(S(), e.change).kept; L.save(); L.updateBadge(); L.render(); }
@@ -325,7 +339,7 @@
   }
   function undoRun() {
     let kept = 0;
-    run.journal.slice().reverse().forEach(e => { if (e.change) kept += R.revert(S(), e.change).kept; });
+    run.journal.slice().reverse().forEach(e => { forget(e); if (e.change) kept += R.revert(S(), e.change).kept; });
     run.journal = []; run.skipped.clear(); run.done = true; run.undone = true; run.last = null;
     run.msg = kept ? 'Lines changed since then were left as they are.' : '';
     L.save(); L.updateBadge(); L.render(); paint();
@@ -334,7 +348,12 @@
   function always() {
     const x = run.last; if (!x || !x.catId) return;
     const match = L.suggestMatch(x.payee);
-    record(() => { S().rules.push({ id: L.uid(), match, sign: x.out ? 'out' : 'in', categoryId: x.catId, rename: '' }); L.applyRulesToUncat(); }, {});
+    const said = { how: 'rule', match };
+    record(() => {
+      const waiting = waitingTxns();
+      S().rules.push({ id: L.uid(), match, sign: x.out ? 'out' : 'in', categoryId: x.catId, rename: '' }); L.applyRulesToUncat();
+      said.ids = waiting.filter(t => !L.isUncat(t)).map(t => t.id);
+    }, { said });
     run.last = null; run.msg = 'Bank Rule made for ' + match + '.'; paint();
   }
 
@@ -631,7 +650,7 @@
     const start = S().txns.filter(t => run.start.has(t.id)), open = new Set(waitingTxns().map(t => t.id));
     const left = start.filter(t => t.ignored && !t.matchOf).length, waiting = start.filter(t => open.has(t.id)).length;
     const sorted = start.length - left - waiting;
-    const past = oddLine() + (((S().auto || {}).last || {}).filed ? b('See what I did', () => { run.done = false; run.did = true; paint(); }, { cls: 'chip' }) : '');
+    const past = oddLine() + (hasDone() ? b('See what was done', () => { run.done = false; run.did = true; paint(); }, { cls: 'chip' }) : '');
     if (run.undone) return { title: 'Everything from this run is undone', body: '<p>Your books are as they were before.</p>', foot: b('Close', close, { primary: true, k: 'a' }) };
     if (!run.start.size) return { title: 'Nothing is waiting', body: '<p>Every transaction has a category.</p>' + past + monthLine(), foot: b('Close', close, { primary: true, k: 'a' }) };
     return { title: 'Done. ' + sorted.toLocaleString('en-US') + ' sorted, ' + waiting.toLocaleString('en-US') + ' skipped.',
@@ -646,12 +665,78 @@
     return `<div class="db-warn"><span>${n_(o.ids.length, 'past line')} for ${esc(o.payee)} ${o.ids.length === 1 ? 'looks' : 'look'} different from the other ${o.n - o.ids.length}.</span>${b('Show', () => {
       close(); Object.assign(viewState.register, { uncat: false, acct: 'all', q: o.payee, range: 'all', from: '', to: '' }); L.go('register'); })}</div>`;
   }
+  // ---------------- "What was done" ----------------
+  // What the person answered, newest first. A line is listed only while it still is where the answer put it.
+  function youRows() {
+    const by = new Map(S().txns.map(t => [t.id, t])), seen = new Set(), out = [];
+    const added = entry => new Set(((entry.change.accounts || {}).items || []).filter(x => x.b === undefined).map(x => x.id));
+    sitting.slice().reverse().forEach((entry, at) => {
+      const said = entry.said; if (entry.file !== SV.current().file || !entry.change.txns) return;
+      const after = new Map((entry.change.txns.items || []).map(x => [x.id, x.a]));
+      const went = (t, to) => t.categoryId === to || (by.get(t.transferWith || t.matchOf) || {}).accountId === to;
+      const holds = t => {
+        if (said.how === 'out') return t.ignored && !t.matchOf;
+        if (said.how === 'sales') return t.categoryId === (after.get(t.id) || {}).categoryId && (entry.change.txns.items || []).some(x => x.b === undefined && x.a.date === t.date && x.a.amount === t.amount && (by.get(x.id) || {}).categoryId === said.to);
+        return went(t, said.to || (after.get(t.id) || {}).categoryId);
+      };
+      const rows = new Map();
+      (said.ids || []).forEach(id => {
+        const t = by.get(id); if (!t || seen.has(id) || !holds(t)) return;
+        const to = said.to || (after.get(id) || {}).categoryId, k = said.how === 'accept' ? L.similarKey(t) + '|' + to : '';
+        if (!rows.has(k)) rows.set(k, { id: 'you:' + at + ':' + k, entry, how: said.how, to, payee: t.payee, ids: [], n: 0, total: 0, first: t.date, last: t.date, made: added(entry).has(to) });
+        const x = rows.get(k); seen.add(id); x.ids.push(id); x.n++; x.total += t.amount;
+        if (t.date < x.first) x.first = t.date; if (t.date > x.last) x.last = t.date;
+      });
+      rows.forEach(x => out.push(Object.assign(x, { whole: rows.size === 1 })));
+    });
+    return out;
+  }
+  // The change that puts one answer back exactly, or null when something was changed since and that can't be promised.
+  function backPlan(row) {
+    const said = row.entry.said, ids = new Set(row.ids);
+    let change = row.entry.change;
+    if (!row.whole && row.how !== 'accept') return null;
+    if (!row.whole) {   // one payee out of "Accept all": only its own lines, and what was noted about them
+      S().txns.forEach(t => { if (ids.has(t.id)) { if (t.transferWith) ids.add(t.transferWith); if (t.matchOf) ids.add(t.matchOf); } });
+      const part = (c, keep) => c && Object.assign({}, c, { items: c.items.filter(x => keep.has(x.id)) });
+      const info = change.payeeInfo, key = C.normPayee(row.payee);
+      change = { txns: part(change.txns, ids) };
+      if (row.entry.change.aiLog) change.aiLog = part(row.entry.change.aiLog, ids);
+      if (info && info.subs[key]) change.payeeInfo = Object.assign({}, info, { subs: { [key]: info.subs[key] } });
+    }
+    // the card message and the run's own notes move on with every answer: they may stay as they are now
+    const rest = Object.assign({}, change); delete rest.cardPayLast; delete rest.auto;
+    return [change, rest].find(c => {
+      const trial = copy();
+      if (R.revert(trial, c).kept) return false;
+      if (said.how !== 'card') return true;
+      // the card matching works by itself: if it would only do it again, "Put back" would be an empty promise
+      const was = JSON.stringify(trial.txns.filter(t => ids.has(t.id))); CP.run(trial);
+      return JSON.stringify(trial.txns.filter(t => ids.has(t.id))) === was;
+    }) || null;
+  }
+  function putBackMine(row) {
+    const plan = backPlan(row), ids = new Set(row.ids);
+    if (!plan) { run.msg = 'Something was changed since, so this can’t be put back here.'; return paint(); }
+    const asked = (((row.entry.change.auto || {}).subs || {}).ask || {}).b;
+    R.revert(S(), plan);
+    const last = S().cardPayLast;
+    if (last && !plan.cardPayLast && row.entry.said.how === 'card') { ids.forEach(id => delete last.items[id]); if (!Object.keys(last.items).length) delete S().cardPayLast; }
+    // a payee that was on "always ask" goes back on it
+    if (asked && S().auto && !plan.auto) { const k = L.similarKey(S().txns.find(t => ids.has(t.id)) || {}); if (asked[k]) (S().auto.ask || (S().auto.ask = {}))[k] = asked[k]; }
+    row.entry.said.ids = row.entry.said.ids.filter(id => !ids.has(id));
+    if (row.whole) { forget(row.entry); const i = run.journal.indexOf(row.entry); if (i >= 0) run.journal.splice(i, 1); }
+    PAST = null; run.last = null; L.save(); L.updateBadge(); L.render();
+    run.msg = 'Put back. ' + (row.how === 'card' ? n_(row.n, 'card payment') : row.payee) + (row.n === 1 || row.how !== 'card' ? ' is' : ' are') + ' waiting for your answer again.';
+    paint();
+  }
+
   // the lines the run filed by itself that are still as it left them, by payee, newest first
-  function didRows() {
+  function didRows(mine = youRows()) {
     const last = (S().auto || {}).last; if (!last) return [];
-    const by = new Map(S().txns.map(t => [t.id, t])), rows = new Map();
+    const by = new Map(S().txns.map(t => [t.id, t])), rows = new Map(), listed = new Set(mine.flatMap(x => x.ids));
     last.filed.slice().reverse().forEach(id => {
-      const t = by.get(id); if (!t || !t.auto) return;
+      const t = by.get(id); if (!t || !t.auto || listed.has(id)) return;
       const k = L.similarKey(t) + '|' + t.categoryId;
       if (!rows.has(k)) rows.set(k, { id: 'did:' + k, gk: L.similarKey(t), payee: t.payee, dir: t.amount < 0 ? 'out' : 'in', ids: [], n: 0, total: 0, why: t.auto.why, catId: t.categoryId, changed: t.categoryId !== t.auto.cat });
       const x = rows.get(k); x.ids.push(id); x.n++; x.total += t.amount;
@@ -689,8 +774,33 @@
     last.changes = []; last.filed = [];
     PAST = null; L.save(); L.updateBadge(); L.render(); run.msg = 'Everything from that run is undone.'; paint();
   }
+  // is there anything to show? No button may ever open an empty page
+  const hasDone = () => { const mine = youRows(); return !!(mine.length || didRows(mine).length); };
+  // the lines behind a row, opened in place
+  const linesB = row => {
+    const on = run.shown.has(row.id);
+    return b(on ? 'Hide the transactions' : 'Show the transactions', () => { if (on) run.shown.delete(row.id); else run.shown.add(row.id); paint(); },
+      { cls: 'chip', attrs: ` aria-expanded="${on}" aria-label="${on ? 'Hide' : 'Show'} the transactions for ${esc(row.payee)}"` });
+  };
+  const linesList = row => {
+    if (!run.shown.has(row.id)) return '';
+    const ids = new Set(row.ids);
+    return `<ul class="db-lines">${S().txns.filter(t => ids.has(t.id)).sort((a, b) => b.date.localeCompare(a.date)).map(t => {
+      const words = t.origPayee || t.payee, memo = t.memo && t.memo !== words ? ' · ' + t.memo : '';
+      return `<li><span>${usDate(t.date)}</span><span>${esc(words + memo)}</span><b>${money(Math.abs(t.amount))}${t.amount > 0 && row.how !== 'card' ? ' in' : ''}</b></li>`;
+    }).join('')}</ul>`;
+  };
+  function youItem(row) {
+    const name = id => (acc(id) || {}).name || '', said = row.entry.said;
+    const head = row.how === 'card' ? n_(row.n, 'card payment') + ', ' + name(said.acct) : row.payee;
+    const where = row.how === 'card' ? (said.side === 'bank' ? 'paid from ' : 'for ') + name(row.to)
+      : row.how === 'out' ? 'Left out (not counted)' : row.how === 'sales' ? 'Income, ' + name(row.to) : name(row.to) + (row.made ? ' (new category)' : '');
+    const note = [row.how === 'card' ? '' : n_(row.n, 'transaction'), money(Math.abs(row.total)), span(row), row.how === 'rule' ? 'Bank Rule made for ' + said.match : ''].filter(Boolean).join(' · ');
+    return `<li><div><p class="db-row"><b>${esc(head)}</b> <span class="db-cat"><span aria-hidden="true">→ </span>${esc(where)}</span></p><p class="db-note">${esc(note)}</p>
+      <div class="db-acts">${linesB(row)}${backPlan(row) ? b('Put back', () => putBackMine(row), { cls: 'chip', attrs: ` aria-label="Put back your answer for ${esc(row.payee)}"` }) : ''}</div>${linesList(row)}</div></li>`;
+  }
   function didScreen() {
-    const rows = didRows();
+    const mine = youRows(), rows = didRows(mine);
     if (run.sub && run.sub.type === 'change') {
       const row = rows.find(x => x.id === run.sub.row);
       if (row) {
@@ -701,9 +811,10 @@
     const n = rows.reduce((a, x) => a + x.n, 0), learnt = ((S().auto || {}).last || {}).learned;
     const list = rows.map(row => `<li><div><p class="db-row"><b>${esc(row.payee)}</b> <span class="db-cat">${esc((acc(row.catId) || {}).name || '')}</span></p>
       <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>${govOf(row) ? about(row) : ''}
-      <div class="db-acts">${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div></div></li>`).join('');
-    return { title: 'What the AI did', body: `<p class="db-facts">${n ? n_(n, 'transaction') + ' sorted by itself, newest first.' : 'Nothing from the last run is left filed.'}${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p>${oddLine()}<ul class="db-list">${list}</ul>`,
-      foot: (rows.length ? b('Undo this whole run', undoAuto, { cls: 'wide' }) : '') + b('Done', close, { primary: true }) };
+      <div class="db-acts">${linesB(row)}${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div>${linesList(row)}</div></li>`).join('');
+    const yours = mine.length ? `<section aria-labelledby="dbYou"><h3 id="dbYou">You answered</h3><ul class="db-list">${mine.map(youItem).join('')}</ul></section>` : '';
+    const theirs = rows.length ? `<section aria-labelledby="dbAI"><h3 id="dbAI">The AI did by itself</h3><p class="db-facts">${n_(n, 'transaction')} sorted by itself, newest first.${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p><ul class="db-list">${list}</ul>${b('Undo this whole run', undoAuto, { cls: 'wide' })}</section>` : '';
+    return { title: 'What was done', body: (yours || theirs ? oddLine() + yours + theirs : '<p>Nothing is left on this list.</p>'), foot: b('Done', close, { primary: true }) };
   }
 
   function screen() {
@@ -798,6 +909,7 @@
   }
   function open(did) {
     if (!canEdit() || dlg.open) return;
+    if (did && !hasDone()) { L.toast('There is nothing to show any more: it was undone or changed since.'); return L.render(); }
     if (!run || run.done || autoMode()) run = newRun();
     waitingTxns().forEach(t => run.start.add(t.id));
     run.msg = ''; run.last = null; run.did = !!did;
@@ -836,9 +948,9 @@
   // shown only when something needs the person (and not while it is still sorting by itself)
   function button(where) {
     if (!canEdit()) return '';
-    const n = api.busy() ? 0 : count(), did = (((S().auto || {}).last || {}).filed || []).length;
+    const n = api.busy() ? 0 : count(), did = !api.busy() && hasDone();
     const mine = n ? `<button type="button" class="btn primary db-open ${where || ''}" data-act="dbOpen">Do my books (${n}) <span>${n_(n, 'payee')} ${n === 1 ? 'needs' : 'need'} you</span></button>` : '';
-    return mine + (did && !api.busy() ? `<button type="button" class="btn db-did ${where || ''}" data-act="dbDid">See what the AI did</button>` : '');
+    return mine + (did ? `<button type="button" class="btn db-did ${where || ''}" data-act="dbDid">See what was done</button>` : '');
   }
   ST.doBooksButton = button;
   acts.dbOpen = () => open();
@@ -858,7 +970,7 @@
     if (dlg.dataset.screen === 'sure') return q.items.filter(listed).flatMap(of);
     return of(q.pays.concat(q.items).find(x => x.id === run.cur)).slice();
   };
-  const api = window.LedgerDoBooks = { dlg, current, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
+  const api = window.LedgerDoBooks = { dlg, current, hasDone, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
 
   const css = document.createElement('style');
   css.textContent = `
@@ -867,7 +979,12 @@
   .db-open.card{width:100%;margin:2px 0 10px}
   .db-open.db-reg{width:100%;max-width:420px}
   .db-did{min-height:44px;margin:0 0 12px 8px}.db-did.card{width:100%;margin:0 0 10px}
-  .db-acts{display:flex;gap:8px;margin-top:6px}
+  .db-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .db-lines{list-style:none;margin:8px 0 0;padding:0;font-size:13px}
+  .db-list .db-lines li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}
+  .db-lines li>span:first-child{color:var(--muted)}
+  .db-lines li>b{text-align:right;white-space:nowrap}
+  .db-body section+section{margin-top:22px}
   dialog#db{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));height:min(760px,calc(100vh - 32px));height:min(760px,calc(100dvh - 32px));max-height:none;max-width:none;overflow:hidden}
   dialog#db,#dbPop{touch-action:manipulation}
   dialog#db[open]{display:flex;flex-direction:column}
