@@ -314,6 +314,22 @@ function findPdfDictEnd(raw: string, dictStart: number): number {
   return -1;
 }
 
+function decodeUtf16Hex(hex: string): string {
+  const units: number[] = [];
+  for (let i = 0; i < hex.length; i += 4) {
+    const unit = parseInt(hex.slice(i, i + 4), 16);
+    if (unit !== 0) units.push(unit);
+  }
+  return String.fromCharCode(...units);
+}
+
+function decodePdfLiteral(text: string): string {
+  const named: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' };
+  return text.replace(/\\([0-7]{1,3}|[\s\S])/g, (_all, esc: string) =>
+    /^[0-7]/.test(esc) ? String.fromCharCode(parseInt(esc, 8)) : (named[esc] ?? esc),
+  );
+}
+
 function extractPdfInfo(buf: Buffer): ExtractedPdfInfo {
   const raw = buf.toString('latin1');
   const objects = new Map<number, { body: string; streamText: string | null }>();
@@ -481,7 +497,7 @@ function extractPdfInfo(buf: Buffer): ExtractedPdfInfo {
     let currentFont: { map: Map<number, string>; keyBytes: number } | null = null;
     let pageText = '';
     const tokenRe =
-      /\/Span\s*<<\s*\/ActualText\s*<FEFF([0-9A-Fa-f]+)>\s*>>\s*BDC([\s\S]*?)EMC|\/(F\d+)\s+[\d.]+\s+Tf|<([0-9A-Fa-f]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ/g;
+      /\/Span\s*<<\s*\/ActualText\s*(?:<FEFF([0-9A-Fa-f]+)>|\(((?:\\[\s\S]|[^\\()])*)\))\s*>>\s*BDC([\s\S]*?)EMC|\/(F\d+)\s+[\d.]+\s+Tf|<([0-9A-Fa-f]+)>\s*Tj|\[([\s\S]*?)\]\s*TJ/g;
     let tm: RegExpExecArray | null;
     const decodeTokenHex = (hex: string): string => {
       if (!currentFont) return '';
@@ -494,26 +510,23 @@ function extractPdfInfo(buf: Buffer): ExtractedPdfInfo {
       return out;
     };
     while ((tm = tokenRe.exec(contentStream)) !== null) {
-      if (tm[1] !== undefined) {
+      if (tm[1] !== undefined || tm[2] !== undefined) {
         const tfRe = /\/(F\d+)\s+[\d.]+\s+Tf/g;
         let tfm: RegExpExecArray | null;
-        while ((tfm = tfRe.exec(tm[2])) !== null) {
+        while ((tfm = tfRe.exec(tm[3])) !== null) {
           currentFont = fontMap.get(tfm[1]) || null;
         }
-        const units: number[] = [];
-        for (let i = 0; i < tm[1].length; i += 4) {
-          const u = parseInt(tm[1].slice(i, i + 4), 16);
-          if (u !== 0) units.push(u);
-        }
-        pageText += String.fromCharCode(...units);
-      } else if (tm[3]) {
-        currentFont = fontMap.get(tm[3]) || null;
+        // Chromium writes the real character as hex, or as plain text when it is ASCII
+        // (fonts with alternate hyphens and digits, such as Inter).
+        pageText += tm[1] !== undefined ? decodeUtf16Hex(tm[1]) : decodePdfLiteral(tm[2]);
       } else if (tm[4]) {
-        pageText += decodeTokenHex(tm[4]);
+        currentFont = fontMap.get(tm[4]) || null;
       } else if (tm[5]) {
+        pageText += decodeTokenHex(tm[5]);
+      } else if (tm[6]) {
         const subRe = /<([0-9A-Fa-f]+)>/g;
         let sm: RegExpExecArray | null;
-        while ((sm = subRe.exec(tm[5])) !== null) {
+        while ((sm = subRe.exec(tm[6])) !== null) {
           pageText += decodeTokenHex(sm[1]);
         }
       }
@@ -1395,6 +1408,23 @@ endcmap`;
       assert.ok(
         pdfTextIncludesToken(crInfo, titleText),
         'extractPdfInfo decodes FlateDecode stream ending in 0x0d followed by \\nendstream',
+      );
+
+      const literalPdf = buildPdfWithStreams([
+        {
+          buf: zlib.deflateSync(
+            Buffer.from(
+              'BT\n/F1 9 Tf\n/Span<</ActualText (2026) >> BDC\n<00> Tj\nEMC\n' +
+                '/Span<</ActualText (-) >> BDC\n<00> Tj\nEMC\n' +
+                '/Span<</ActualText (\\(09\\)\\055) >> BDC\n<00> Tj\nEMC\nET\n',
+              'latin1',
+            ),
+          ),
+        },
+      ]);
+      assert.ok(
+        extractPdfInfo(literalPdf).normalizedText.includes('2026-(09)-'),
+        'extractPdfInfo reads /ActualText written as plain text, not only as hex',
       );
 
       const multiStreamPdf = buildPdfWithStreams(
