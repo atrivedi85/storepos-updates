@@ -116,7 +116,10 @@ function createCa(
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   const issued: IssuedCertificate = issueCaCertificate(
     keys,
-    { commonName: `FloCafe Local CA ${hostLabel()} ${suffix}`, organization: 'FloCafe' },
+    {
+      commonName: `Restaurant Desk Local CA ${hostLabel()} ${suffix}`,
+      organization: 'Restaurant Desk',
+    },
     options.now?.() ?? new Date(),
   );
 

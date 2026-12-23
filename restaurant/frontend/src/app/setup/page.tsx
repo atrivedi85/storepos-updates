@@ -42,6 +42,8 @@ import { useLocale, useTranslations, type AppConfig } from 'use-intl';
 import { LANGUAGES, getBrowserLanguage, type Language } from '@/lib/i18n';
 import { useConfirm } from '@/hooks/use-confirm';
 import { SetupConnectStep } from '@/components/account/SetupConnectStep';
+import { SetupTaxStep } from '@/components/onboarding/SetupTaxStep';
+import { needsSalesTaxRate } from '@/lib/sales-tax';
 import { TermsLink } from '@/components/account/TermsLink';
 import { RESTORE_FROM_FILE_EVENT } from '@/components/layout/MenuActionHandler';
 
@@ -117,12 +119,10 @@ export default function SetupPage() {
   const language = usePosSettingsStore((s) => s.language);
   const setStoreLanguage = usePosSettingsStore((s) => s.setLanguage);
   const [browserLanguage, setBrowserLanguage] = useState<Language>('en');
-  // Regional settings come only from what this form shows (docs/reference/product-invariants.md).
-  // The United States is suggested after the first paint; the server itself has no default.
+  // Only what this form shows is saved; the server has no default (docs/reference/product-invariants.md).
   const [country, setCountry] = useState<string>('');
   const [currency, setCurrency] = useState<string>('');
   const [countryQuery, setCountryQuery] = useState<string>('');
-  // Only a suggestion (see lib/setup-region); the owner can override it.
   const [timezone, setTimezone] = useState<string>('');
   const [form, setForm] = useState({
     name: '',
@@ -410,7 +410,7 @@ export default function SetupPage() {
       });
       // Setup is saved. The last step, connecting the Trivedi account, can be skipped.
       setConnectToken(String(data?.access_token || ''));
-      setStep(7);
+      setStep(needsSalesTaxRate(countryCode) ? 8 : 7);
     } catch {
       toast.error(t('errorGeneric'));
     } finally {
@@ -443,7 +443,7 @@ export default function SetupPage() {
               <div
                 key={s}
                 className={`w-3 h-3 rounded-full transition-colors ${
-                  s === step ? 'bg-primary' : s < step ? 'bg-primary/50' : 'bg-muted'
+                  s === Math.min(step, 7) ? 'bg-primary' : s < step ? 'bg-primary/50' : 'bg-muted'
                 }`}
               />
             ))}
@@ -451,7 +451,7 @@ export default function SetupPage() {
 
         <div
           data-testid="setup-restore-backup-callout"
-          hidden={step === 7}
+          hidden={step >= 7}
           className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/20 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between [&[hidden]]:hidden"
         >
           <div className="flex items-start gap-3">
@@ -1241,6 +1241,9 @@ export default function SetupPage() {
               </div>
             )}
 
+            {step === 8 && (
+              <SetupTaxStep authToken={connectToken} country={country} onDone={() => setStep(7)} />
+            )}
             {step === 7 && <SetupConnectStep authToken={connectToken} onDone={completeSetup} />}
           </CardContent>
         </Card>

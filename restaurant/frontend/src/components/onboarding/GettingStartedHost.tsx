@@ -18,6 +18,7 @@ import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { normalizePathname } from '@/lib/utils';
+import { useSalesTaxStep } from './useSalesTaxStep';
 import {
   ONBOARDING_EVENT_DEMO_SIGNAL,
   ONBOARDING_EVENT_OPEN,
@@ -374,6 +375,12 @@ export default function GettingStartedHost() {
     [currentTenant, demoMode],
   );
 
+  useSalesTaxStep(
+    hydrated && eligible && !demoMode && steps.some((step) => step.id === 'set_sales_tax'),
+    pathname,
+    setGuideState,
+  );
+
   if (!hydrated || !eligible) return null;
 
   const doneCount = steps.filter((step) => guideState.completedSteps.includes(step.id)).length;
@@ -385,7 +392,7 @@ export default function GettingStartedHost() {
   const compactShortPosStrip = isPos && isShortViewport && !stepsExpandedShort && !allDone;
 
   const handleStepClick = (step: ChecklistStepDefinition) => {
-    if (!demoMode) {
+    if (!demoMode && step.id !== 'set_sales_tax') {
       setGuideState((prev) => markOnboardingStepDone('live', step.id, undefined, prev));
     }
     if (step.action === 'open-virtual-printer') {

@@ -301,7 +301,10 @@ async function run() {
     // Test 6: Origin validation allows empty/local/private Origins and rejects untrusted Origins
     assertOrThrow(isAllowedOrigin(undefined) === true, 'No Origin header is allowed');
     assertOrThrow(isAllowedOrigin('http://localhost:3002') === true, 'localhost Origin is allowed');
-    assertOrThrow(isAllowedOrigin('http://flo.local:3002') === true, '.local Origin is allowed');
+    assertOrThrow(
+      isAllowedOrigin('http://restaurant-desk.local:3002') === true,
+      '.local Origin is allowed',
+    );
     assertOrThrow(isAllowedOrigin('http://192.168.1.25:3002') === true, 'LAN IP Origin is allowed');
     assertOrThrow(
       isAllowedOrigin('http://100.80.1.2:3002') === true,

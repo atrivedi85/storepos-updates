@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Gebruik hele minuten van 1 tot 240. Rood moet later komen dan oranje."
   },
   "setup": {
+    "taxTitle": "Wat is uw tarief voor verkoopbelasting?",
+    "taxHint": "Het wordt bij elke rekening opgeteld. Typ het volledige tarief voor uw adres, staat plus stad of district. Niet zeker? Vraag het de belastingdienst of uw boekhouder. U kunt het later wijzigen in Instellingen.",
+    "taxLabel": "Verkoopbelasting (%)",
+    "taxInvalid": "Typ een getal van 0 tot 30, bijvoorbeeld 8.25",
+    "taxSaveFailed": "Het tarief is niet opgeslagen. Probeer het opnieuw of doe het later in Instellingen.",
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
     "back": "Terug",
     "businessName": "Restaurantnaam",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Installeer het Restaurant Desk-certificaat één keer zodat dit apparaat Restaurant Desk veilig kan openen. Je apparaat vraagt je om het goed te keuren.",
     "downloadCertificate": "Certificaat downloaden",
     "trustLoadFailed": "Het certificaat kon niet worden geladen. Controleer of dit apparaat op hetzelfde wifi zit als Restaurant Desk.",
-    "windowsVerify": "Open vóór de installatie de opdrachtprompt in de map van het gedownloade bestand en voer certutil -hashfile FloCafe-Local-CA.cer SHA256 uit. Het resultaat moet overeenkomen met de SHA-256-vingerafdruk in de Restaurant Desk-instellingen op de Restaurant Desk-computer. Wijkt het af, installeer het bestand dan niet. Negeer bij het vergelijken de dubbele punten en hoofdletters; elk cijfer moet overeenkomen.",
+    "windowsVerify": "Open vóór de installatie de opdrachtprompt in de map van het gedownloade bestand en voer certutil -hashfile RestaurantDesk-Local-CA.cer SHA256 uit. Het resultaat moet overeenkomen met de SHA-256-vingerafdruk in de Restaurant Desk-instellingen op de Restaurant Desk-computer. Wijkt het af, installeer het bestand dan niet. Negeer bij het vergelijken de dubbele punten en hoofdletters; elk cijfer moet overeenkomen.",
     "windows1": "Open het gedownloade bestand en kies Certificaat installeren, daarna Huidige gebruiker.",
     "windows2": "Kies Alle certificaten in het volgende archief opslaan, daarna Vertrouwde basiscertificeringsinstanties.",
     "windows3": "Rond af en bevestig de Windows-beveiligingsmelding. Chrome en Edge vertrouwen Restaurant Desk dan. Firefox heeft een eigen lijst: schakel bedrijfsroots in of importeer het bestand daar.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Herinner me er niet meer aan"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Stel uw verkoopbelasting in",
+    "liveStepTaxDesc": "Tot die tijd wordt er geen belasting bij uw rekeningen opgeteld.",
     "cardTitle": "Aan de slag",
     "demoCardTitle": "Demomodus-gids",
     "cardSubtitle": "Snelle insteltips voor uw winkel. Gebruik op elk moment de demomodus om veilig te oefenen.",

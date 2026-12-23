@@ -13,7 +13,7 @@ router.get(
     const ip = getLocalIP();
     const allIps = getAllLocalIPs();
 
-    const mdnsUrl = `http://flo.local:${port}`;
+    const mdnsUrl = `http://restaurant-desk.local:${port}`;
     const ipUrl = `http://${ip}:${port}`;
     const qrUrl = ipUrl;
 

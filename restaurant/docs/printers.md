@@ -300,7 +300,7 @@ to re-grant access.
 
 Browsers expose WebUSB only on secure origins (HTTPS or `localhost`). A terminal reaches the host
 over HTTPS through **Settings > Server App > Secure Network**, which shows the HTTPS address (for
-example `https://flo.local`, with the numeric address as a fallback). Each terminal must trust the
+example `https://restaurant-desk.local`, with the numeric address as a fallback). Each terminal must trust the
 FloCafe certificate once, by following the setup guide at `/trust`; no browser flag is needed and you
 should not click through a certificate warning. Sessions, print settings, and USB permissions are
 stored per origin, so `localhost`, the host's IP address, its `.local` name, and the HTTP and HTTPS

@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Usa minutos enteros de 1 a 240. El rojo debe ser posterior al ámbar."
   },
   "setup": {
+    "taxTitle": "¿Cuál es su tasa de impuesto sobre las ventas?",
+    "taxHint": "Se suma a cada cuenta. Escriba la tasa completa de su dirección, estado más ciudad o condado. ¿No está seguro? Pregunte a la oficina de impuestos o a su contador. Puede cambiarla después en Ajustes.",
+    "taxLabel": "Tasa de impuesto sobre las ventas (%)",
+    "taxInvalid": "Escriba un número de 0 a 30, por ejemplo 8.25",
+    "taxSaveFailed": "La tasa no se guardó. Inténtelo de nuevo o hágalo después en Ajustes.",
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
     "back": "Atrás",
     "businessName": "Nombre del Restaurante",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Instala el certificado de Restaurant Desk una sola vez para que este dispositivo pueda abrir Restaurant Desk de forma segura. Tu dispositivo te pedirá que lo apruebes.",
     "downloadCertificate": "Descargar certificado",
     "trustLoadFailed": "No se pudo cargar el certificado. Comprueba que este dispositivo esté en la misma Wi-Fi que Restaurant Desk.",
-    "windowsVerify": "Antes de instalar, abra el Símbolo del sistema en la carpeta del archivo descargado y ejecute certutil -hashfile FloCafe-Local-CA.cer SHA256. El resultado debe coincidir con la huella SHA-256 que aparece en los ajustes de Restaurant Desk en el equipo de Restaurant Desk. Si es distinta, no instale el archivo. Al comparar, ignore los dos puntos y las mayúsculas; cada dígito debe coincidir.",
+    "windowsVerify": "Antes de instalar, abra el Símbolo del sistema en la carpeta del archivo descargado y ejecute certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. El resultado debe coincidir con la huella SHA-256 que aparece en los ajustes de Restaurant Desk en el equipo de Restaurant Desk. Si es distinta, no instale el archivo. Al comparar, ignore los dos puntos y las mayúsculas; cada dígito debe coincidir.",
     "windows1": "Abre el archivo descargado y elige Instalar certificado y luego Usuario actual.",
     "windows2": "Elige Colocar todos los certificados en el siguiente almacén y luego Entidades de certificación raíz de confianza.",
     "windows3": "Finaliza y confirma el aviso de seguridad de Windows. Chrome y Edge confiarán entonces en Restaurant Desk. Firefox tiene su propia lista: activa las raíces empresariales o importa el archivo allí.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "No volver a recordármelo"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Configure el impuesto sobre las ventas",
+    "liveStepTaxDesc": "Mientras no lo haga, no se suma ningún impuesto a sus cuentas.",
     "cardTitle": "Primeros pasos",
     "demoCardTitle": "Guía del modo demo",
     "cardSubtitle": "Indicaciones rápidas para configurar tu tienda. Usa el Modo Demo cuando quieras para practicar sin riesgos.",

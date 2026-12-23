@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Gumamit ng buong minuto mula 1 hanggang 240. Dapat mas huli ang pula kaysa sa dilaw."
   },
   "setup": {
+    "taxTitle": "Ano ang rate ng inyong sales tax?",
+    "taxHint": "Idinadagdag ito sa bawat bill. I-type ang buong rate para sa inyong address, estado at lungsod o county. Hindi sigurado? Magtanong sa tanggapan ng buwis o sa accountant. Mababago ito mamaya sa Settings.",
+    "taxLabel": "Rate ng sales tax (%)",
+    "taxInvalid": "Mag-type ng numero mula 0 hanggang 30, halimbawa 8.25",
+    "taxSaveFailed": "Hindi na-save ang rate ng buwis. Subukan muli, o gawin mamaya sa Settings.",
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
     "back": "Bumalik",
     "businessName": "Pangalan ng Restaurant",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "I-install nang isang beses ang certificate ng Restaurant Desk para ligtas na mabuksan ng device na ito ang Restaurant Desk. Hihingi ng pag-apruba ang device mo.",
     "downloadCertificate": "I-download ang certificate",
     "trustLoadFailed": "Hindi ma-load ang certificate. Tiyaking nasa parehong Wi-Fi ng Restaurant Desk ang device na ito.",
-    "windowsVerify": "Bago mag-install, buksan ang Command Prompt sa folder ng na-download na file at patakbuhin ang certutil -hashfile FloCafe-Local-CA.cer SHA256. Dapat tumugma ang resulta sa SHA-256 fingerprint na nakikita sa Restaurant Desk Settings sa Restaurant Desk na computer. Kung iba, huwag i-install ang file. Sa pagkukumpara, huwag pansinin ang mga tutuldok at laki ng titik; dapat tumugma ang bawat digit.",
+    "windowsVerify": "Bago mag-install, buksan ang Command Prompt sa folder ng na-download na file at patakbuhin ang certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. Dapat tumugma ang resulta sa SHA-256 fingerprint na nakikita sa Restaurant Desk Settings sa Restaurant Desk na computer. Kung iba, huwag i-install ang file. Sa pagkukumpara, huwag pansinin ang mga tutuldok at laki ng titik; dapat tumugma ang bawat digit.",
     "windows1": "Buksan ang na-download na file at piliin ang Install Certificate, pagkatapos ang Current User.",
     "windows2": "Piliin ang Place all certificates in the following store, pagkatapos ang Trusted Root Certification Authorities.",
     "windows3": "Tapusin at kumpirmahin ang security prompt ng Windows. Pagkatapos, pagkakatiwalaan na ng Chrome at Edge ang Restaurant Desk. May sariling listahan ang Firefox: i-on ang enterprise roots o i-import doon ang file.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Huwag nang ipaalala"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Itakda ang inyong sales tax",
+    "liveStepTaxDesc": "Hangga't hindi ito naitatakda, walang buwis na idadagdag sa mga bill.",
     "cardTitle": "Magsimula",
     "demoCardTitle": "Gabay sa Demo Mode",
     "cardSubtitle": "Mga mabilis na gabay sa pag-set up ng tindahan mo. Gamitin ang Demo Mode anumang oras para ligtas na magsanay.",

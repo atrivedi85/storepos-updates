@@ -10,11 +10,17 @@ import {
   type TourContext,
 } from '@/lib/tour/engine';
 import { FULL_TOUR_ID, getTour } from '@/lib/tour/tours';
+import { needsSalesTaxRate } from '@/lib/sales-tax';
 import { normalizePathname } from '@/lib/utils';
 
 export type OnboardingMode = 'live' | 'demo';
 
-export type LiveStepId = 'explore_pos' | 'customize_menu' | 'connect_printer' | 'try_demo';
+export type LiveStepId =
+  | 'explore_pos'
+  | 'customize_menu'
+  | 'connect_printer'
+  | 'try_demo'
+  | 'set_sales_tax';
 export type DemoStepId =
   | 'demo_add_item'
   | 'demo_complete_payment'
@@ -96,6 +102,14 @@ export const LIVE_CHECKLIST_STEPS: readonly ChecklistStepDefinition<LiveStepId>[
   },
 ];
 
+/** First on the list where tax is added to the menu price, until a rate is set. */
+export const LIVE_TAX_STEP: ChecklistStepDefinition<LiveStepId> = {
+  id: 'set_sales_tax',
+  titleKey: 'liveStepTaxTitle',
+  descriptionKey: 'liveStepTaxDesc',
+  href: '/settings?tab=tax',
+};
+
 export const DEMO_CHECKLIST_STEPS: readonly ChecklistStepDefinition<DemoStepId>[] = [
   {
     id: 'demo_add_item',
@@ -127,7 +141,11 @@ export function getChecklistSteps(
   demoMode: boolean,
   tenant?: Tenant | null,
 ): readonly ChecklistStepDefinition[] {
-  if (!demoMode) return LIVE_CHECKLIST_STEPS;
+  if (!demoMode) {
+    return needsSalesTaxRate(tenant?.country) && tenantCan(tenant, 'tax-packs.manage')
+      ? [LIVE_TAX_STEP, ...LIVE_CHECKLIST_STEPS]
+      : LIVE_CHECKLIST_STEPS;
+  }
   if (tenant === undefined) return DEMO_CHECKLIST_STEPS;
   const canCompletePayment =
     tenantCan(tenant, 'orders.create') &&

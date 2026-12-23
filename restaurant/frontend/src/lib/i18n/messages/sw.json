@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Tumia dakika kamili kuanzia 1 hadi 240. Nyekundu lazima ije baada ya njano."
   },
   "setup": {
+    "taxTitle": "Kiwango chako cha kodi ya mauzo ni kipi?",
+    "taxHint": "Huongezwa kwenye kila bili. Andika kiwango kamili cha anwani yako, jimbo pamoja na jiji au kaunti. Huna uhakika? Uliza ofisi ya kodi au mhasibu wako. Unaweza kukibadilisha baadaye kwenye Mipangilio.",
+    "taxLabel": "Kiwango cha kodi ya mauzo (%)",
+    "taxInvalid": "Andika nambari kuanzia 0 hadi 30, kwa mfano 8.25",
+    "taxSaveFailed": "Kiwango cha kodi hakikuhifadhiwa. Jaribu tena, au fanya baadaye kwenye Mipangilio.",
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
     "back": "Rudi",
     "businessName": "Jina la Mgahawa",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Sakinisha cheti cha Restaurant Desk mara moja ili kifaa hiki kifungue Restaurant Desk kwa usalama. Kifaa chako kitakuomba uidhinishe.",
     "downloadCertificate": "Pakua cheti",
     "trustLoadFailed": "Imeshindwa kupakia cheti. Hakikisha kifaa hiki kiko kwenye Wi-Fi ileile na Restaurant Desk.",
-    "windowsVerify": "Kabla ya kusakinisha, fungua Command Prompt kwenye folda ya faili iliyopakuliwa na uendeshe certutil -hashfile FloCafe-Local-CA.cer SHA256. Matokeo lazima yalingane na alama ya vidole ya SHA-256 inayoonyeshwa kwenye Mipangilio ya Restaurant Desk kwenye kompyuta ya Restaurant Desk. Yakitofautiana, usisakinishe faili. Unapolinganisha, puuza nukta pacha na herufi kubwa au ndogo; kila tarakimu lazima ilingane.",
+    "windowsVerify": "Kabla ya kusakinisha, fungua Command Prompt kwenye folda ya faili iliyopakuliwa na uendeshe certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. Matokeo lazima yalingane na alama ya vidole ya SHA-256 inayoonyeshwa kwenye Mipangilio ya Restaurant Desk kwenye kompyuta ya Restaurant Desk. Yakitofautiana, usisakinishe faili. Unapolinganisha, puuza nukta pacha na herufi kubwa au ndogo; kila tarakimu lazima ilingane.",
     "windows1": "Fungua faili iliyopakuliwa kisha uchague Install Certificate, halafu Current User.",
     "windows2": "Chagua Place all certificates in the following store, halafu Trusted Root Certification Authorities.",
     "windows3": "Maliza na uthibitishe ujumbe wa usalama wa Windows. Kisha Chrome na Edge zitaiamini Restaurant Desk. Firefox ina orodha yake: washa mizizi ya biashara au ingiza faili huko.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Usinikumbushe"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Weka kodi yako ya mauzo",
+    "liveStepTaxDesc": "Hadi ufanye hivyo, hakuna kodi inayoongezwa kwenye bili zako.",
     "cardTitle": "Anza Haraka",
     "demoCardTitle": "Mwongozo wa Hali ya Majaribio",
     "cardSubtitle": "Maelekezo ya haraka ya kusanidi duka lako. Tumia Hali ya Majaribio wakati wowote kufanya mazoezi kwa usalama.",

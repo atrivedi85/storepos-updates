@@ -1,4 +1,5 @@
 import api from './api';
+import { useAuthStore } from '@/store/auth';
 import {
   MenuPopupBlockedError,
   printMenuInBrowser,
@@ -6,6 +7,14 @@ import {
 } from './printer/menu-web-print';
 
 export { MenuPopupBlockedError };
+
+/** Countries that print on US Letter paper; everywhere else it is A4. */
+const LETTER_COUNTRIES = new Set(['US', 'CA', 'MX', 'PR', 'PH']);
+
+function storePaper(): 'A4' | 'Letter' {
+  const country = useAuthStore.getState().currentTenant?.country;
+  return country && LETTER_COUNTRIES.has(country) ? 'Letter' : 'A4';
+}
 
 export interface ExportHtmlDocumentPdfOptions {
   html: string;
@@ -15,11 +24,14 @@ export interface ExportHtmlDocumentPdfOptions {
 }
 
 export async function exportHtmlDocumentAsPdf({
-  html,
+  html: source,
   filename,
-  pageSize = 'A4',
+  pageSize = storePaper(),
   reservedWindow,
 }: ExportHtmlDocumentPdfOptions): Promise<void> {
+  // The page's own @page rule wins over pageSize, so both must say the same.
+  const html =
+    pageSize === 'Letter' ? source.replace(/(@page\s*\{\s*size:\s*)A4\b/g, '$1Letter') : source;
   const saveHtmlAsPdf =
     typeof window !== 'undefined' ? window.electronAPI?.saveHtmlAsPdf : undefined;
   if (saveHtmlAsPdf) {
@@ -49,7 +61,7 @@ export async function exportReportAsPdf({
   endpoint,
   params,
   filename,
-  pageSize = 'A4',
+  pageSize,
 }: ExportReportPdfOptions): Promise<void> {
   const saveHtmlAsPdf =
     typeof window !== 'undefined' ? window.electronAPI?.saveHtmlAsPdf : undefined;

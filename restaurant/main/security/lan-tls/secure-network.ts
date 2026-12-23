@@ -208,7 +208,7 @@ export class SecureNetworkService {
     const ips = this.desiredLanIps();
     this.leaf = issueLeafCertificate(
       keys,
-      { dnsNames: ['flo.local', 'localhost'], ipAddresses: ips },
+      { dnsNames: ['restaurant-desk.local', 'localhost'], ipAddresses: ips },
       { certificateDer: this.ca.certificateDer, privateKey: this.ca.privateKey },
       this.now(),
     );

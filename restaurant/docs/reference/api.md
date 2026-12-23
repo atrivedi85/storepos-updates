@@ -25,9 +25,9 @@ upgrade path on either port is answered with `404`.
 
 Base URLs:
 
-- Main API: `http://flo.local:3001` or `http://<local-ip>:3001`
-- KDS: `http://flo.local:3002`
-- Server App: `http://flo.local:3003`
+- Main API: `http://restaurant-desk.local:3001` or `http://<local-ip>:3001`
+- KDS: `http://restaurant-desk.local:3002`
+- Server App: `http://restaurant-desk.local:3003`
 
 When Secure Network is on, each server is also reachable over HTTPS (and `wss` for `/kds`) at the
 addresses shown in Settings. The HTTPS fronts serve the same routes with the same authentication and

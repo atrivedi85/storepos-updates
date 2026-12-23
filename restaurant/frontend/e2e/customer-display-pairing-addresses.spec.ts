@@ -41,7 +41,7 @@ async function startSettingsSession(page: Page): Promise<void> {
 }
 
 const posInfo = {
-  mdns_url: 'http://flo.local:4321',
+  mdns_url: 'http://restaurant-desk.local:4321',
   ip_url: 'http://10.42.0.25:4321',
   ips_data: [
     { ip: '10.42.0.25', url: 'http://10.42.0.25:4321', qr_data: null },
@@ -104,7 +104,7 @@ test('customer display pairing uses the selected POS address and reuses its toke
   pairingUrl = 'http://192.168.1.25:4321/customer-display/#token=' + token;
   await expect(page.getByText(pairingUrl, { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: /flo\.local:4321/ }).check();
-  pairingUrl = 'http://flo.local:4321/customer-display/#token=' + token;
+  pairingUrl = 'http://restaurant-desk.local:4321/customer-display/#token=' + token;
   await expect(page.getByText(pairingUrl, { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: /This computer only \(local preview\)/ }).check();
   const localOrigin = new URL(BASE).origin;
@@ -186,7 +186,7 @@ test('customer display pairing shows no-LAN and network lookup failures explicit
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        mdns_url: 'http://flo.local:3001',
+        mdns_url: 'http://restaurant-desk.local:3001',
         ip_url: 'http://127.0.0.1:3001',
         ips_data: [{ ip: '127.0.0.1', url: 'http://127.0.0.1:3001', qr_data: null }],
       }),
@@ -220,7 +220,7 @@ test('customer display pairing shows no-LAN and network lookup failures explicit
   await expect(
     page.getByRole('radio', { name: /This computer only \(local preview\)/ }),
   ).not.toBeChecked();
-  await expect(page.getByText('http://flo.local:3001', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('http://restaurant-desk.local:3001', { exact: true })).toHaveCount(0);
   await page.getByRole('radio', { name: /This computer only \(local preview\)/ }).check();
   await page.getByLabel('Display name', { exact: true }).fill('Local preview');
   await page.getByRole('button', { name: 'Pair display', exact: true }).click();

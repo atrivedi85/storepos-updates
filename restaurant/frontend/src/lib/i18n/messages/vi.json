@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Nhập số phút nguyên từ 1 đến 240. Màu đỏ phải đến sau màu hổ phách."
   },
   "setup": {
+    "taxTitle": "Thuế suất bán hàng của bạn là bao nhiêu?",
+    "taxHint": "Thuế được cộng vào mọi hóa đơn. Nhập thuế suất đầy đủ cho địa chỉ của bạn, gồm tiểu bang và thành phố hoặc quận. Không chắc? Hãy hỏi cơ quan thuế hoặc kế toán. Bạn có thể đổi sau trong Cài đặt.",
+    "taxLabel": "Thuế suất bán hàng (%)",
+    "taxInvalid": "Nhập một số từ 0 đến 30, ví dụ 8.25",
+    "taxSaveFailed": "Chưa lưu được thuế suất. Hãy thử lại hoặc nhập sau trong Cài đặt.",
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
     "back": "Quay lại",
     "businessName": "Tên nhà hàng",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Cài chứng chỉ Restaurant Desk một lần để thiết bị này mở Restaurant Desk an toàn. Thiết bị sẽ yêu cầu bạn chấp thuận.",
     "downloadCertificate": "Tải chứng chỉ xuống",
     "trustLoadFailed": "Không thể tải chứng chỉ. Hãy kiểm tra thiết bị này đang dùng cùng Wi-Fi với Restaurant Desk.",
-    "windowsVerify": "Trước khi cài đặt, mở Command Prompt trong thư mục chứa tệp đã tải và chạy certutil -hashfile FloCafe-Local-CA.cer SHA256. Kết quả phải khớp với dấu vân tay SHA-256 hiển thị trong Cài đặt Restaurant Desk trên máy tính Restaurant Desk. Nếu khác, đừng cài tệp. Khi so sánh, bỏ qua dấu hai chấm và chữ hoa chữ thường; mọi chữ số phải khớp.",
+    "windowsVerify": "Trước khi cài đặt, mở Command Prompt trong thư mục chứa tệp đã tải và chạy certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. Kết quả phải khớp với dấu vân tay SHA-256 hiển thị trong Cài đặt Restaurant Desk trên máy tính Restaurant Desk. Nếu khác, đừng cài tệp. Khi so sánh, bỏ qua dấu hai chấm và chữ hoa chữ thường; mọi chữ số phải khớp.",
     "windows1": "Mở tệp đã tải xuống rồi chọn Install Certificate, sau đó Current User.",
     "windows2": "Chọn Place all certificates in the following store, rồi Trusted Root Certification Authorities.",
     "windows3": "Hoàn tất và xác nhận cảnh báo bảo mật của Windows. Khi đó Chrome và Edge sẽ tin cậy Restaurant Desk. Firefox có danh sách riêng: bật gốc doanh nghiệp hoặc nhập tệp tại đó.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Đừng nhắc lại"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Đặt thuế bán hàng",
+    "liveStepTaxDesc": "Cho đến khi đặt xong, hóa đơn sẽ không được cộng thuế.",
     "cardTitle": "Bắt đầu nhanh",
     "demoCardTitle": "Hướng dẫn chế độ dùng thử",
     "cardSubtitle": "Gợi ý nhanh để thiết lập cửa hàng của bạn. Dùng Chế độ Demo bất cứ lúc nào để thực hành an toàn.",

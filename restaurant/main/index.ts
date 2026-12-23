@@ -1335,7 +1335,7 @@ function startMdns(): void {
       name: PRODUCT_NAME,
       type: 'http',
       port: getServerPort(),
-      host: 'flo.local', // the A/SRV record name must be the full .local hostname
+      host: 'restaurant-desk.local', // the A/SRV record name must be the full .local hostname
       txt: {
         version: app.getVersion(),
         ...(isDemoMode() ? { demo: '1' } : {}),
@@ -1642,9 +1642,9 @@ function showAbout(): void {
       'Restaurant point of sale. Your data stays on this computer.',
       UPSTREAM_CREDIT,
       '',
-      `POS URL: http://flo.local:${getServerPort()}`,
-      `KDS URL: http://flo.local:${kdsPort}`,
-      `Server App URL: http://flo.local:${serverAppPort}`,
+      `POS URL: http://restaurant-desk.local:${getServerPort()}`,
+      `KDS URL: http://restaurant-desk.local:${kdsPort}`,
+      `Server App URL: http://restaurant-desk.local:${serverAppPort}`,
       '',
       `KDS IP fallback: http://${ip}:${kdsPort}`,
       `Server App IP fallback: http://${ip}:${serverAppPort}`,

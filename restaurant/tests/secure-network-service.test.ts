@@ -163,8 +163,8 @@ async function main() {
   const cleanups: Array<() => Promise<void> | void> = [];
 
   // ── Host header policy ─────────────────────────────────────────────────────
-  assert.equal(isAllowedHostHeader('flo.local'), true);
-  assert.equal(isAllowedHostHeader('FLO.LOCAL:3441'), true);
+  assert.equal(isAllowedHostHeader('restaurant-desk.local'), true);
+  assert.equal(isAllowedHostHeader('RESTAURANT-DESK.LOCAL:3441'), true);
   assert.equal(isAllowedHostHeader('localhost:443'), true);
   assert.equal(isAllowedHostHeader('192.168.1.20:443'), true);
   assert.equal(isAllowedHostHeader('[::1]:443'), true);

@@ -288,7 +288,7 @@ export function issueLeafCertificate(
     sequence(oid(OID.ecdsaWithSha256)),
     issuerNameDer,
     sequence(formatTime(notBefore), formatTime(notAfter)),
-    name(request.commonName ?? 'FloCafe', request.organization ?? 'FloCafe'),
+    name(request.commonName ?? 'Restaurant Desk', request.organization ?? 'Restaurant Desk'),
     spki,
     explicit(
       3,

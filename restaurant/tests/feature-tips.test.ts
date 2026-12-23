@@ -307,7 +307,7 @@ function run(): void {
     {
       dismissed: false,
       collapsed: false,
-      completedSteps: onboarding.LIVE_CHECKLIST_STEPS.map((s) => s.id),
+      completedSteps: onboarding.getChecklistSteps(false, owner).map((s) => s.id),
     },
     freshStoreStorage,
   );

@@ -1373,7 +1373,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'usb printer browser',
       'trust certificate',
       'qr code connect device',
-      'flo.local',
+      'restaurant-desk.local',
       'lan address',
       'wifi connect',
     ],

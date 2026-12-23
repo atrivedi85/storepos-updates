@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Yi amfani da cikakkun mintuna daga 1 zuwa 240. Ja dole ya zo bayan rawaya."
   },
   "setup": {
+    "taxTitle": "Nawa ne adadin harajin tallace-tallacenku?",
+    "taxHint": "Ana ƙara shi a kowane lissafi. Rubuta cikakken adadin adireshinku, jiha tare da birni ko gunduma. Ba ku da tabbas? Tambayi ofishin haraji ko akawun ku. Kuna iya canza shi daga baya a Saituna.",
+    "taxLabel": "Adadin harajin tallace-tallace (%)",
+    "taxInvalid": "Rubuta lamba daga 0 zuwa 30, misali 8.25",
+    "taxSaveFailed": "Ba a adana adadin harajin ba. Sake gwadawa, ko yi daga baya a Saituna.",
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
     "back": "Koma baya",
     "businessName": "Sunan Gidan Abinci",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Shigar da takardar shaidar Restaurant Desk sau ɗaya don wannan na'urar ta iya buɗe Restaurant Desk cikin aminci. Na'urarka za ta nemi ka amince.",
     "downloadCertificate": "Zazzage takardar shaida",
     "trustLoadFailed": "Ba a iya ɗora takardar shaida ba. Tabbatar wannan na'urar tana kan Wi-Fi ɗaya da Restaurant Desk.",
-    "windowsVerify": "Kafin shigarwa, buɗe Command Prompt a babban fayil ɗin da aka sauke kuma ka gudanar da certutil -hashfile FloCafe-Local-CA.cer SHA256. Sakamakon dole ya yi daidai da sawun yatsa na SHA-256 da ke cikin Saitunan Restaurant Desk a kwamfutar Restaurant Desk. Idan ya bambanta, kada ka shigar da fayil ɗin. Lokacin kwatantawa, ka yi watsi da ɗigo biyu da girman haruffa; dole kowane lamba ya yi daidai.",
+    "windowsVerify": "Kafin shigarwa, buɗe Command Prompt a babban fayil ɗin da aka sauke kuma ka gudanar da certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. Sakamakon dole ya yi daidai da sawun yatsa na SHA-256 da ke cikin Saitunan Restaurant Desk a kwamfutar Restaurant Desk. Idan ya bambanta, kada ka shigar da fayil ɗin. Lokacin kwatantawa, ka yi watsi da ɗigo biyu da girman haruffa; dole kowane lamba ya yi daidai.",
     "windows1": "Buɗe fayil ɗin da aka zazzage ka zaɓi Install Certificate, sannan Current User.",
     "windows2": "Zaɓi Place all certificates in the following store, sannan Trusted Root Certification Authorities.",
     "windows3": "Kammala ka tabbatar da saƙon tsaro na Windows. Daga nan Chrome da Edge za su amince da Restaurant Desk. Firefox yana da jerinsa na kansa: kunna tushen kamfani ko shigo da fayil ɗin a can.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Kada ka tuna min"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Saita harajin tallace-tallace",
+    "liveStepTaxDesc": "Har sai kun yi haka, ba za a ƙara haraji a lissafinku ba.",
     "cardTitle": "Fara Cikin Sauri",
     "demoCardTitle": "Jagorar Yanayin Gwaji",
     "cardSubtitle": "Gajerun bayanai don saita shagonka. Yi amfani da Yanayin Gwaji a kowane lokaci don yin gwaji cikin aminci.",

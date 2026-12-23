@@ -1335,7 +1335,7 @@ test('Network pairing cards explain local and VPN/mesh QR choices across setting
   await startMockedSettingsSession(page);
 
   const pairingInfo = {
-    mdns_url: 'http://flo.local:3001',
+    mdns_url: 'http://restaurant-desk.local:3001',
     ip_url: 'http://192.168.1.25:3001',
     qr_url: 'http://192.168.1.25:3001/qr',
     qr_data_url: null,

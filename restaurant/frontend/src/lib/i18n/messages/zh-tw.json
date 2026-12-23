@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "請輸入 1 到 240 的整數分鐘。變紅時間必須晚於變黃時間。"
   },
   "setup": {
+    "taxTitle": "您的銷售稅率是多少？",
+    "taxHint": "稅款會加到每張帳單上。請輸入您所在地址的完整稅率，即州稅加城市或郡稅。不確定？請洽稅務局或會計師。之後可以在設定中更改。",
+    "taxLabel": "銷售稅率（%）",
+    "taxInvalid": "請輸入 0 到 30 之間的數字，例如 8.25",
+    "taxSaveFailed": "稅率未儲存。請再試一次，或稍後在設定中填寫。",
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
     "back": "返回",
     "businessName": "餐廳名稱",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "請安裝一次 Restaurant Desk 憑證，這台裝置即可安全開啟 Restaurant Desk。裝置會要求您核准。",
     "downloadCertificate": "下載憑證",
     "trustLoadFailed": "無法載入憑證。請確認此裝置與 Restaurant Desk 在同一個 Wi-Fi 中。",
-    "windowsVerify": "安裝前，請在已下載檔案的資料夾中開啟命令提示字元，執行 certutil -hashfile FloCafe-Local-CA.cer SHA256。結果必須與 Restaurant Desk 電腦上 Restaurant Desk 設定所顯示的 SHA-256 指紋相符。若不同，請勿安裝該檔案。 比對時請忽略冒號與大小寫，每個字元都必須相符。",
+    "windowsVerify": "安裝前，請在已下載檔案的資料夾中開啟命令提示字元，執行 certutil -hashfile RestaurantDesk-Local-CA.cer SHA256。結果必須與 Restaurant Desk 電腦上 Restaurant Desk 設定所顯示的 SHA-256 指紋相符。若不同，請勿安裝該檔案。 比對時請忽略冒號與大小寫，每個字元都必須相符。",
     "windows1": "開啟下載的檔案，選擇「安裝憑證」，然後選擇「目前使用者」。",
     "windows2": "選擇「將所有憑證放入以下的存放區」，然後選擇「受信任的根憑證授權單位」。",
     "windows3": "完成並確認 Windows 安全性提示。之後 Chrome 和 Edge 會信任 Restaurant Desk。Firefox 有自己的清單：請啟用企業根憑證，或在其中匯入該檔案。",
@@ -5411,6 +5416,8 @@
     "dontRemind": "不再提醒"
   },
   "onboarding": {
+    "liveStepTaxTitle": "設定銷售稅",
+    "liveStepTaxDesc": "設定之前，帳單上不會加收任何稅款。",
     "cardTitle": "快速入門",
     "demoCardTitle": "示範模式指南",
     "cardSubtitle": "門市快速設定指引。隨時使用示範模式安全練習。",

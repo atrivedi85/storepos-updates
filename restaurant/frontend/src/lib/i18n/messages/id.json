@@ -3017,6 +3017,11 @@
     "kdsAgeInvalid": "Gunakan menit bulat dari 1 sampai 240. Merah harus setelah kuning."
   },
   "setup": {
+    "taxTitle": "Berapa tarif pajak penjualan Anda?",
+    "taxHint": "Pajak ditambahkan ke setiap tagihan. Ketik tarif penuh untuk alamat Anda, negara bagian ditambah kota atau county. Tidak yakin? Tanyakan kantor pajak atau akuntan Anda. Bisa diubah nanti di Pengaturan.",
+    "taxLabel": "Tarif pajak penjualan (%)",
+    "taxInvalid": "Ketik angka dari 0 sampai 30, misalnya 8.25",
+    "taxSaveFailed": "Tarif pajak tidak tersimpan. Coba lagi, atau lakukan nanti di Pengaturan.",
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
     "back": "Kembali",
     "businessName": "Nama Restoran",
@@ -4041,7 +4046,7 @@
     "trustPageIntro": "Pasang sertifikat Restaurant Desk satu kali agar perangkat ini dapat membuka Restaurant Desk dengan aman. Perangkat Anda akan meminta persetujuan.",
     "downloadCertificate": "Unduh sertifikat",
     "trustLoadFailed": "Tidak dapat memuat sertifikat. Pastikan perangkat ini berada di Wi-Fi yang sama dengan Restaurant Desk.",
-    "windowsVerify": "Sebelum memasang, buka Command Prompt di folder berkas yang diunduh lalu jalankan certutil -hashfile FloCafe-Local-CA.cer SHA256. Hasilnya harus sama dengan sidik jari SHA-256 yang ditampilkan di Pengaturan Restaurant Desk pada komputer Restaurant Desk. Jika berbeda, jangan pasang berkas tersebut. Saat membandingkan, abaikan titik dua dan huruf besar-kecil; setiap digit harus cocok.",
+    "windowsVerify": "Sebelum memasang, buka Command Prompt di folder berkas yang diunduh lalu jalankan certutil -hashfile RestaurantDesk-Local-CA.cer SHA256. Hasilnya harus sama dengan sidik jari SHA-256 yang ditampilkan di Pengaturan Restaurant Desk pada komputer Restaurant Desk. Jika berbeda, jangan pasang berkas tersebut. Saat membandingkan, abaikan titik dua dan huruf besar-kecil; setiap digit harus cocok.",
     "windows1": "Buka file yang diunduh lalu pilih Install Certificate, kemudian Current User.",
     "windows2": "Pilih Place all certificates in the following store, lalu Trusted Root Certification Authorities.",
     "windows3": "Selesaikan dan konfirmasi perintah keamanan Windows. Chrome dan Edge kemudian memercayai Restaurant Desk. Firefox punya daftar sendiri: aktifkan root perusahaan atau impor file di sana.",
@@ -5411,6 +5416,8 @@
     "dontRemind": "Jangan ingatkan lagi"
   },
   "onboarding": {
+    "liveStepTaxTitle": "Atur pajak penjualan Anda",
+    "liveStepTaxDesc": "Sebelum diatur, tidak ada pajak yang ditambahkan ke tagihan.",
     "cardTitle": "Mulai Cepat",
     "demoCardTitle": "Panduan Mode Demo",
     "cardSubtitle": "Panduan singkat menyiapkan toko Anda. Gunakan Mode Demo kapan saja untuk berlatih dengan aman.",

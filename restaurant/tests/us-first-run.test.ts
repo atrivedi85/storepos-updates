@@ -12,7 +12,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 };
 
 const assert = require('node:assert/strict');
-const { initTestDb } = require('./helpers/test-setup');
+const { initTestDb, createApp, startServer, seedOwnerUser, api } = require('./helpers/test-setup');
 const { billLineItems, lineAmount } = require('../shared/bill-item-consolidation');
 
 async function run() {
@@ -31,6 +31,32 @@ async function run() {
   });
   assert.equal(suggestedRegion('').timezone, 'America/New_York', 'a PC without a usable zone');
   assert.equal(suggestedTimeZone(getCountryByCode('IN'), 'America/Chicago'), 'Asia/Kolkata');
+
+  // Sales tax: asked in setup, first on Get Started until the store really charges it.
+  const {
+    needsSalesTaxRate,
+    parseSalesTaxRate,
+    salesTaxPayload,
+  } = require('../frontend/src/lib/sales-tax');
+  assert.equal(needsSalesTaxRate('US'), true);
+  assert.equal(needsSalesTaxRate('DE'), false);
+  for (const [typed, rate] of [
+    ['8.25', '8.25'],
+    [' 8,25 % ', '8.25'],
+    ['0', '0'],
+    ['07', '7'],
+    ['', null],
+    ['31', null],
+    ['-1', null],
+    ['8.25.1', null],
+    ['abc', null],
+  ]) {
+    assert.equal(parseSalesTaxRate(typed), rate, `rate typed as "${typed}"`);
+  }
+  const { getChecklistSteps, LIVE_CHECKLIST_STEPS } = require('../frontend/src/lib/onboarding');
+  const owner = (country: string) => ({ country, permission_ids: ['tax-packs.manage'] });
+  assert.equal(getChecklistSteps(false, owner('US'))[0].id, 'set_sales_tax');
+  assert.equal(getChecklistSteps(false, owner('DE')), LIVE_CHECKLIST_STEPS);
 
   // Bills: with tax added at the bottom, a line is the menu price and the lines add up to the subtotal.
   const burger = { product_name: 'Burger', quantity: 1, unit_price: 12.5, total: 13.53 };
@@ -63,6 +89,22 @@ async function run() {
     const row = db.prepare("SELECT price FROM products WHERE id = 'prod-express-meal'").get();
     assert.equal((row as { price: number }).price, meal, `${country} starter price`);
     assert.equal(getSettingValue('tips_enabled'), tips, `${country} tips`);
+
+    if (country === 'US') {
+      const app = createApp({
+        '/api/tax-packs': require('../main/routes/tax-packs').taxPackRoutes,
+      });
+      const { baseUrl, server } = await startServer(app);
+      const { authHeader } = seedOwnerUser(db);
+      const saved = await api(baseUrl, '/api/tax-packs/manual-config', {
+        method: 'POST',
+        headers: authHeader,
+        body: salesTaxPayload('Sales Tax', '8.25'),
+      });
+      assert.equal(saved.status, 200, JSON.stringify(saved.data));
+      assert.equal(getSettingValue('taxes_enabled'), 'true', 'the rate from setup is charged');
+      server.close();
+    }
 
     const nowMs = Date.now();
     const backup = () =>

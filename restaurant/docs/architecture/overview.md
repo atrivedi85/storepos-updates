@@ -95,7 +95,7 @@ Defaults come from the `PORT`, `KDS_PORT`, and `SERVER_APP_PORT` environment var
 ## LAN discovery
 
 On startup the app publishes an mDNS service named `Flo` of type `http` on host `flo`, so the POS
-resolves at `flo.local:<main port>` on the LAN. The TXT record carries the app version and the
+resolves at `restaurant-desk.local:<main port>` on the LAN. The TXT record carries the app version and the
 paths and ports of the KDS and server app surfaces, and the startup log prints the LAN IP as a
 fallback for networks where mDNS resolution fails. When Secure Network is serving, the record also
 carries `https_port`, `https_kds_port`, `https_server_app_port`, and `ca_sha256` (the CA fingerprint
@@ -118,14 +118,14 @@ any proxy or helper process.
 - **Two-tier certificates.** A long-lived local root CA is created once per installation
   ([`ca-store.ts`](../../main/security/lan-tls/ca-store.ts)); its key is encrypted with Electron
   `safeStorage` under `userData/secure-network/` and never leaves that folder. A short-lived server
-  certificate ([`x509.ts`](../../main/security/lan-tls/x509.ts)) covers `flo.local`, `localhost`,
+  certificate ([`x509.ts`](../../main/security/lan-tls/x509.ts)) covers `restaurant-desk.local`, `localhost`,
   `127.0.0.1`, and the ranked private LAN addresses. It is reissued in memory when the address set
   changes or when renewal is due, without any device trusting again.
 - **Ports.** The main surface prefers `443`, then walks `3441` upward; KDS uses `3451` and the Server
   App `3461` upward. The ranges are fixed, independent of the HTTP ports, so they always sit inside the
   Windows firewall rule's `443,3441-3470`. A busy port falls through the ladder and an HTTPS failure
   never affects the HTTP listeners.
-- **Host validation.** The fronts answer `421` unless the `Host` is `localhost`, `flo.local`, `[::1]`,
+- **Host validation.** The fronts answer `421` unless the `Host` is `localhost`, `restaurant-desk.local`, `[::1]`,
   or a private IPv4 literal.
 - **Trust is never silent.** Each device must approve the CA once. The public certificate is served at
   `/api/secure-network/ca.cer` and walked through at `/trust`; the CA fingerprint is shown on the host

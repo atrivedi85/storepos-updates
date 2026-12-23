@@ -45,7 +45,7 @@ function opensslText(pem: string): string | null {
 function issueLeaf(ca: ReturnType<typeof loadOrCreateCa>, ips: string[], now?: Date) {
   return issueLeafCertificate(
     generateKeyPair(),
-    { dnsNames: ['flo.local', 'localhost'], ipAddresses: ips },
+    { dnsNames: ['restaurant-desk.local', 'localhost'], ipAddresses: ips },
     { certificateDer: ca.certificateDer, privateKey: ca.privateKey },
     now,
   );
@@ -92,7 +92,7 @@ async function main() {
   assert.equal(leafCert.ca, false, 'leaf is not a CA');
   assert.ok(leafCert.verify(caCert.publicKey), 'leaf signature verifies against the CA');
   assert.ok(leafCert.checkIssued(caCert), 'leaf names the CA as issuer');
-  assert.ok(leafCert.checkHost('flo.local'), 'leaf covers flo.local');
+  assert.ok(leafCert.checkHost('restaurant-desk.local'), 'leaf covers restaurant-desk.local');
   assert.ok(leafCert.checkHost('localhost'), 'leaf covers localhost');
   for (const ip of ['127.0.0.1', '192.168.1.20', '10.0.0.5']) {
     assert.ok(leafCert.checkIP(ip), `leaf covers ${ip}`);

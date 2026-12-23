@@ -44,13 +44,14 @@ export function logMdnsEndpoints(
   ports: { pos: number; kds: number; serverApp: number; https?: number },
 ): void {
   console.log(
-    `[mDNS] Advertising flo.local:${ports.pos}  (IP fallback: http://${ip}:${ports.pos})`,
+    `[mDNS] Advertising restaurant-desk.local:${ports.pos}  (IP fallback: http://${ip}:${ports.pos})`,
   );
   console.log(
-    `[mDNS] KDS available at http://flo.local:${ports.kds}  (IP fallback: http://${ip}:${ports.kds})`,
+    `[mDNS] KDS available at http://restaurant-desk.local:${ports.kds}  (IP fallback: http://${ip}:${ports.kds})`,
   );
   console.log(
-    `[mDNS] Server App available at http://flo.local:${ports.serverApp}  (IP fallback: http://${ip}:${ports.serverApp})`,
+    `[mDNS] Server App available at http://restaurant-desk.local:${ports.serverApp}  (IP fallback: http://${ip}:${ports.serverApp})`,
   );
-  if (ports.https) console.log(`[mDNS] Secure POS available at https://flo.local:${ports.https}`);
+  if (ports.https)
+    console.log(`[mDNS] Secure POS available at https://restaurant-desk.local:${ports.https}`);
 }
