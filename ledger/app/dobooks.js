@@ -29,7 +29,9 @@
     const items = R.items(groups, t => ({ skip: (k => (k === 'card' ? 'cardpay' : k))(classify(t).kind), bankIn: L.isBankDeposit(t) }));
     return { pays, items };
   }
-  const count = () => { const q = queue(); return q.pays.length + new Set(q.items.map(i => i.gk)).size; };
+  // while the sorting by itself is still looking a payee up, it is not a question yet
+  const asking = item => !(window.LedgerAutoBooks && window.LedgerAutoBooks.unsettled(item));
+  const count = () => { const q = queue(); return q.pays.length + new Set(q.items.filter(asking).map(i => i.gk)).size; };
   const linesOf = item => { const set = new Set(item.ids); return S().txns.filter(t => set.has(t.id)); };
   // the card's own transactions, on every question (cardpayui.js)
   const TL = () => window.ledgerTxnList;
@@ -43,7 +45,21 @@
   function recallOf(item) {
     const t = linesOf(item)[0]; if (!t || item.kind === 'deposit' || item.kind === 'transfer') return null;
     const p = (PAST || pastNow()).recall(t); if (!p || !acc(p.catId)) return null;
-    return { name: acc(p.catId).name, level: p.level, why: p.why, counts: p.counts };
+    return { name: acc(p.catId).name, level: p.level, why: p.why, counts: p.counts, told: p.told };
+  }
+  /* For a person who said "sort by myself": where one line of this card goes without a question, or null (dobooks-rules.js `own`).
+     -> { name, src, why, catId } or { name, src, why, isNew: 'expense' } for a standard category the books don't have yet */
+  function decide(item, t, r) {
+    const know = r.know[item.gk] || {}, p = (PAST || pastNow()).recall(t), past = p && acc(p.catId) ? { name: acc(p.catId).name, level: p.level, why: p.why, told: p.told } : null;
+    // a bank's own fee is a bank fee, whatever was filed under these first words before
+    const fee = R.isFee(t);
+    const d = R.own(item, fee ? { list: know.list || { name: 'Bank & Card Fees', why: 'A bank fee' }, past: past && /fee|charge|bank/i.test(past.name) ? past : null } : Object.assign({}, know, { past }), classify(t).name);
+    if (!d) return null;
+    const a = accountNamed(d.name);
+    if (a) return R.ownOk(item, d, a, t.amount) && L.allowedCat(t, a.id) ? Object.assign(d, { catId: a.id, name: a.name }) : null;
+    const std = R.standard(d.name);
+    if (!std || std[1] !== 'expense' || R.sameName(S().accounts, std[0]) || !R.ownOk(item, d, { type: 'expense' }, t.amount)) return null;
+    return Object.assign(d, { name: std[0], isNew: 'expense' });
   }
   function suggest(item, r = run) {
     if (!r) return null;
@@ -129,7 +145,7 @@
       const t = linesOf(item)[0], trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
       const k = r.know[item.gk] || (r.know[item.gk] = {});
       if (how === 'smart') k.list = { name: acc(trial.categoryId).name, why: trial.why };
-      else if (S().smartCats !== false && t.amount < 0) { const hit = M.lookup(t.payee, t.memo, t.sic); if (hit && !accountNamed(hit.category)) k.list = { name: hit.category, why: hit.why }; }
+      else if (S().smartCats !== false && t.amount < 0) { const hit = M.lookup(t.payee, t.memo, t.sic); if (hit) k.list = { name: (accountNamed(hit.category) || {}).name || hit.category, why: hit.why }; }
     });
   }
 
@@ -165,7 +181,8 @@
   async function searchWeb(st, on, r) {
     const keys = queue(r.skipped).items.filter(item => {
       const k = r.know[item.gk] || {}, t = linesOf(item)[0];
-      return (item.kind === '' || item.kind === 'big') && !k.list && !k.web && !classify(t).skip && !recallOf(item);
+      const p = recallOf(item);
+      return (item.kind === '' || item.kind === 'big') && !k.list && !k.web && !classify(t).skip && !R.isFee(t) && (!p || (autoMode() === true && p.level === 'medium'));
     }).map(i => i.gk).filter((k, i, all) => all.indexOf(k) === i);
     if (!keys.length) return;
     if (!webUp(st)) { r.notes.web = 'The computer that searches the internet is off, so I did not look anything up.'; return; }
@@ -240,10 +257,12 @@
     L.autoCategorize(trial, L.memorized());
     return trial.categoryId === catId;
   }
+  // "sort by myself" (autobooks.js): the other waiting lines of an answered payee go the same way, in the same step
+  const learnFrom = ids => (window.LedgerAutoBooks ? window.LedgerAutoBooks.learn(ids, { inStep: true }) : null);
   // one click that files one card
   function choose(item, target) {
     const store = storeFor(item);
-    let filed = [], name = '', catId = '';
+    let filed = [], name = '', catId = '', more = null;
     const said = { how: 'cat' };
     const entry = record(() => {
       const id = catId = target.id || (stillWaiting(item.ids).length ? makeAccount(target.name, target.type) : '');
@@ -252,12 +271,13 @@
       filed = file(item, id, store);
       said.to = id; said.ids = filed;
       const asked = (S().auto || {}).ask; if (asked && filed.length) delete asked[item.gk];   // the person has said
+      more = learnFrom(filed); if (more) said.ids = filed.concat(more.ids);
     }, { item: item.id, said });
     run.sub = null;
     if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
     run.msg = '';
     const ordinary = ['income', 'expense'].indexOf(acc(catId).type) >= 0;   // a Bank Rule is only offered for those
-    run.last = { text: item.payee + ' → ' + name, payee: item.payee, catId: ordinary && !remembered(filed[0], catId) ? catId : '', out: item.dir === 'out' };
+    run.last = { text: item.payee + ' → ' + name + (more ? ', ' + more.text : ''), undo: !!more, payee: item.payee, catId: ordinary && !remembered(filed[0], catId) ? catId : '', out: item.dir === 'out' };
     verify(filed, entry);
     paint();
   }
@@ -317,9 +337,10 @@
     const rows = sureItems().filter(i => !run.unticked.has(i.id));
     let filed = [];
     const said = { how: 'accept' };
-    const entry = record(() => { rows.forEach(item => { const s = suggest(item); if (s) filed = filed.concat(file(item, s.catId, storeFor(item))); }); said.ids = filed; }, { sure: true, said });
+    let more = null;
+    const entry = record(() => { rows.forEach(item => { const s = suggest(item); if (s) filed = filed.concat(file(item, s.catId, storeFor(item))); }); more = learnFrom(filed); said.ids = more ? filed.concat(more.ids) : filed; }, { sure: true, said });
     run.sureDone = true; run.msg = '';
-    run.last = filed.length ? { text: n_(filed.length, 'transaction') + ' accepted' } : null;
+    run.last = filed.length ? { text: n_(filed.length, 'transaction') + ' accepted' + (more ? ', ' + more.text : ''), undo: !!more } : null;
     if (entry) verify(filed, entry);
     paint();
   }
@@ -772,7 +793,8 @@
     const ids = new Set(row.ids);
     S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { if (t.categoryId !== catId) unpair(t); t.categoryId = catId; delete t.why; } });
     const info = (S().payeeInfo || {})[C.normPayee(row.payee)]; if (info) info.catId = catId;
-    PAST = null; run.sub = null; L.save(); L.updateBadge(); run.msg = row.payee + ' → ' + acc(catId).name + '. I will remember that.'; paint();
+    const more = learnFrom(Array.from(ids));
+    PAST = null; run.sub = null; L.save(); L.updateBadge(); run.msg = row.payee + ' → ' + acc(catId).name + (more ? ', ' + more.text : '') + '. I will remember that.'; paint();
   }
   function undoAuto() {
     const last = S().auto.last;
@@ -833,9 +855,10 @@
       const rows = q.items.filter(listed);
       if (rows.length) return Object.assign({ name: 'sure' }, sureScreen(rows));
     }
-    let items = q.items;
+    let items = q.items.filter(asking);
     if (run.oneByOne) items = items.filter(i => sure(i)).concat(items.filter(i => !sure(i)));
     const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
+    if (!item && q.items.length) return { name: 'work', title: 'Still sorting', body: spin('I am still sorting your new transactions.') + '<p class="db-note">Close this and I will say what needs you.</p>', foot: b('Close', close) };
     if (!item) { run.done = true; run.cur = ''; return Object.assign({ name: 'done' }, doneScreen()); }
     if (run.cur !== item.id) { run.cur = item.id; run.sub = null; run.ownMsg = ''; run.own = ''; hush(); }
     const x = cardScreen(item), many = autoMode() && !run.sub ? items.filter(likely) : [];
@@ -846,7 +869,7 @@
   function draw() {
     btns = []; pastNow();
     const x = screen();
-    const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
+    const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.undo && clickSteps().length ? b('Undo', undoOne, { cls: 'chip', attrs: ' aria-label="Undo that answer and the ones that followed it"' }) : ''}${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
     const notes = !run.working ? Object.values(run.notes).map(n => `<p class="db-note">${esc(n)}</p>`).join('') : '';
     const turnOn = !run.working && run.notes.ai && AI() && AI().use() === false ? b('Turn the AI on', async () => { if (await AI().ready()) work(); }, { cls: 'chip' }) : '';
     drawnNet = netNow();
@@ -977,7 +1000,7 @@
     if (dlg.dataset.screen === 'sure') return q.items.filter(listed).flatMap(of);
     return of(q.pays.concat(q.items).find(x => x.id === run.cur)).slice();
   };
-  const api = window.LedgerDoBooks = { dlg, current, hasDone, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
+  const api = window.LedgerDoBooks = { dlg, current, hasDone, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp, decide, recallOf, makeAccount, forgetPast: () => { PAST = null; }, redraw: () => paint() };
 
   const css = document.createElement('style');
   css.textContent = `

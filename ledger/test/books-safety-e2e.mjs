@@ -45,7 +45,7 @@ let context = await browser.newContext({ viewport: { width: 1280, height: 860 } 
 const ready = (p = page) => p.waitForFunction(() => window.ledgerDeskApp && window.LedgerAI && window.ledgerDesk && window.ledgerDesk.ready && window.LedgerAutoBooks, null, { timeout: 60000 });
 const books = (p = page) => p.evaluate(() => JSON.parse(JSON.stringify(window.ledgerDeskApp.S)));
 const saved = (p = page) => p.evaluate(() => window.ledgerServer.flushed());
-const finished = (p = page, ms = 240000) => p.waitForFunction(() => { const S = window.ledgerDeskApp.S; return !window.LedgerAutoBooks.running && S.auto && S.auto.last && (!S.auto.lock) && /need(s)? your help|All sorted/.test((document.querySelector('#autoBar:not([hidden])') || {}).textContent || ''); }, null, { timeout: ms, polling: 500 });
+const finished = (p = page, ms = 240000) => p.waitForFunction(() => { const S = window.ledgerDeskApp.S; return !window.LedgerAutoBooks.running && S.auto && S.auto.last && (!S.auto.lock) && /needs? you\.|Nothing needs you/.test((document.querySelector('#autoBar:not([hidden])') || {}).textContent || ''); }, null, { timeout: ms, polling: 500 });
 
 // ---------------- made-up books ----------------
 const SHOPS = ['ACORN', 'BIRCH', 'CEDAR', 'DELTA', 'EMBER', 'FJORD', 'GLADE', 'HARBOR', 'IVORY', 'JUNIPER', 'KESTREL', 'LUMEN', 'MARLIN', 'NIMBUS', 'ORCHID', 'PINNACLE', 'QUILL', 'RAVEN', 'SUMMIT', 'TUNDRA'];
@@ -177,7 +177,8 @@ try {
   const A = byId(S), filed = S.txns.filter(t => t.auto);
   const list = (l, m) => ok(!l.length, m + (l.length ? ': ' + l.length + ', e.g. ' + l.slice(0, 3).map(t => t.payee.slice(0, 40) + ' ' + t.amount + ' -> ' + (A.get(t.categoryId) || {}).name + ' (' + t.auto.src + ': ' + t.auto.why.slice(0, 60) + ')').join(' | ') : ''));
   list(filed.filter(t => t.auto.src !== 'rule' && t.amount !== 0 && !/[3-9] times|\d\d times/.test(t.auto.why) && /^(ZELLE|VENMO|PAYPAL|RAMESH|CHECK |IRS)/.test(t.payee)), 'people, checks and taxes are asked');
-  list(filed.filter(t => t.auto.src !== 'rule' && t.amount < -2500), 'one purchase over $2,500 is asked');
+  // Dec 23 2026: a big purchase of a known or looked-up business is filed too, flagged, and never into an asset account
+  list(filed.filter(t => t.amount < -2500 && (!t.auto.big || (t.auto.src !== 'rule' && (A.get(t.categoryId) || {}).type === 'asset' && (A.get(t.categoryId) || {}).detail !== 'bank'))), 'one purchase over $2,500 that was filed is flagged, and not put into an asset account');
   list(filed.filter(t => t.auto.src !== 'rule' && (A.get(t.categoryId) || {}).type === 'equity'), 'owner\'s money is asked');
   list(filed.filter(t => t.auto.src !== 'rule' && (A.get(t.categoryId) || {}).detail === 'loan'), 'loans are asked');
   list(filed.filter(t => { const c = A.get(t.categoryId); return !c || c.archived || c.sys; }), 'nothing is filed under an archived or built-in account');

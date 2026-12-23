@@ -12,6 +12,13 @@
     ['web', 'Looking up the rest on the internet…']
   ];
   const BIG = 2500;
+  const BIG_NOTE = 'Big purchase: check if it is something that lasts for years';
+  // the bank's own charge for a bounced or paid item: a bank fee, whoever's name is on the line
+  const FEE = /\b(?:return(?:ed)?|paid|nsf|overdraft|unpaid|insufficient)(?: funds)? item (?:fee|charge)\b|\b(?:nsf|overdraft) (?:fee|charge)\b/i;
+  const isFee = t => FEE.test(String((t && t.payee) || ''));
+  // a payment app or a bank's wording with no name behind it: the next one can be to anybody
+  const APP = /\b(zelle|venmo|cash ?app|apple cash|paypal)\b/i;
+  const appOnly = p => APP.test(p) && !String(p || '').toLowerCase().replace(/\b(zelle|venmo|cash ?app|apple cash|paypal|payments?|pmt|to|from|sent|received|money|transfer|debit|credit|online|mobile|instant|inst|web|ach)\b/g, ' ').replace(/[^a-z]+/g, '').length;
 
   // The only categories ever proposed as new ones (and only when the books have none like it). [name, type, detail]
   const STANDARD = [
@@ -76,7 +83,8 @@
   // guesses); 3 = a person chose, changed or accepted it, a rule, or it came filed from QuickBooks.
   const GUESS = /^(Sorted by the AI|Recognized |Bank describes|Merchant category|Same as before|You put this payee|A business I recognize|AI: )/;
   function weight(t) {
-    if (t.auto) return t.categoryId === t.auto.cat ? 0 : 3;
+    if (t.told) return 3;   // the person answered this one (also "yes, that is right")
+    if (t.auto) return t.auto.ok || t.categoryId !== t.auto.cat ? 3 : 0;   // ok = "Looks right" on Done by the AI
     if (t.aiCat && t.categoryId !== t.aiCat) return 3;
     return t.why && GUESS.test(t.why) ? 0 : 3;
   }
@@ -97,7 +105,7 @@
     (S.txns || []).forEach(t => {
       if (t.ignored || t.matchOf || t.transferWith || t.source === 'opening' || t.source === 'income' || !teaches(t.categoryId) || h.skip(t)) return;
       const w = weight(t); if (!w) return;
-      const k = keys(t), x = { cat: t.categoryId, w, date: t.date || '', amt: Math.abs(t.amount), fixed: corrected(t), id: t.id };
+      const k = keys(t), x = { cat: t.categoryId, w, date: t.date || '', amt: Math.abs(t.amount), fixed: corrected(t), id: t.id, told: +t.told || 0, sim: k.sim };
       teaching++;
       push(exact, k.ex, x); if (k.sim) push(sim, k.sim, x);
       if (stores && t.store) { push(exact, k.ex + '@' + t.store, x); if (k.sim) push(sim, k.sim + '@' + t.store, x); }
@@ -113,9 +121,16 @@
       });
       let catId = '', best = 0; sum.forEach((v, k) => { if (v > best) { best = v; catId = k; } });
       let level = list.length === 1 ? 'medium' : best / all >= 0.9 ? 'high' : 'split';
-      // the last correction by a person wins, unless lines after it went elsewhere again
-      const told = fix && list.every(x => x.date <= fix.date || x.cat === fix.cat);
-      if (told) { catId = fix.cat; level = 'high'; }
+      // the person's answer for this very name (not only the same first two words) wins, the newest one
+      const sim = keys(t).sim;
+      let ans = null; list.forEach(x => { if (x.told && x.sim === sim && (!ans || x.told > ans.told)) ans = x; });
+      // else the last correction by a person wins, unless lines after it went elsewhere again
+      let told = !!ans;
+      if (ans) { catId = ans.cat; level = 'high'; }
+      else if (fix && list.every(x => x.date <= fix.date || x.cat === fix.cat)) { told = true; catId = fix.cat; level = 'high'; }
+      // two categories that each have their own sizes (every $1,000 one here, every $5,000 one there): the size decides
+      const sized = bySize(list, Math.abs(t.amount));
+      if (sized) { if (sized.cat) { catId = sized.cat; level = 'high'; told = list.some(x => x.told && x.cat === catId); } else level = 'split'; }
       const counts = Array.from(n).sort((a, b) => b[1] - a[1]), count = n.get(catId), a = acc.get(catId);
       // a person, a check, a tax or a loan needs a clear past: three or more, all the same. The owner's own money is always asked.
       if (level === 'high' && !told && (a.type === 'equity' || (h.risky(t) || a.type === 'liability') && (count < 3 || counts.length > 1))) level = 'medium';
@@ -123,14 +138,15 @@
       let why = 'You put this payee under ' + a.name + ' ' + times(count) + ' before';
       // a payee with two usual amounts (two every month, say) is not "unusual" when the larger one comes: only an amount not seen twice before is
       const second = list.filter(x => x.cat === catId).map(x => x.amt).sort((a, b) => b - a)[1] || 0;
-      if (level !== 'split' && amt > 500 && amt > usual * 5 && amt > second * 1.5) { level = 'ask'; why += ', but this is much more than usual'; }
+      if (level !== 'split' && !ans && amt > 500 && amt > usual * 5 && amt > second * 1.5) { level = 'ask'; why += ', but this is much more than usual'; }
+      if (sized && sized.cat && level === 'high') why = 'You put this payee’s payments of about this size under ' + a.name + ' ' + times(count) + ' before';
       if (level === 'split') why = counts.slice(0, 3).map(c => acc.get(c[0]).name + ' ' + times(c[1])).join(', ');
-      return { level, catId, count, total: list.length, counts, why };
+      return { level, catId, count, total: list.length, counts, why, told: told && level === 'high' };
     }
     function recall(t) {
       if (h.skip(t)) return null;
       const k = keys(t), tag = stores && t.store ? '@' + t.store : '';
-      const find = tg => { const e = exact.get(k.ex + tg) || [], s = (k.sim && sim.get(k.sim + tg)) || []; return e.length >= 2 || e.length >= s.length ? e : s; };
+      const find = tg => { const e = exact.get(k.ex + tg) || [], s = (k.sim && sim.get(k.sim + tg)) || []; return !s.some(x => x.told) && (e.length >= 2 || e.length >= s.length) ? e : s; };
       let list = find(tag);
       if (list.length) return judge(list, t);
       if (!tag || !(list = find('')).length) return null;
@@ -194,6 +210,130 @@
     // a tax the bank's text names beyond doubt (state unemployment = Payroll Taxes, payeeclean.js `cat`)
     if (item.kind === 'tax') return sug.from === 'list' && account.type === 'expense';
     return !item.kind && usual && !loanish(item.payee);
+  }
+
+  // ---------------- the person said yes to "sort by myself": what is filed without asking ----------------
+  /* The owner's rule (Dec 23 2026): what can be looked up is filed, and only what cannot be told comes as a question. The AI's own
+     opinion is not asked here: it never files anything by itself.
+     know = { past: { name, level, why, told, type }, list: { name, why }, web: { name, conf, state, why, what, link } }, name = the
+     words that were searched. -> { name, src: 'past'|'list'|'web', why, told, conf? } (conf only for the web) or null (= ask). */
+  const squash = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  // is the look-up's description about this name? Its first real word is in the description, the page's title or the site's name.
+  function about(name, web) {
+    const first = String(name || '').replace(/\.(com|net|org)\b/gi, ' ').split(/\s+/).map(squash).find(w => w.length >= 2 && ['the', 'and', 'inc', 'llc'].indexOf(w) < 0);
+    let host = ''; try { host = new URL((web.link || {}).url).hostname; } catch (e) { /* no page */ }
+    return !!first && squash(web.what + ' ' + ((web.link || {}).title || '') + ' ' + host).indexOf(first) >= 0;
+  }
+  const webKnows = (web, name) => !!web && web.state === 'found' && (web.conf === 'high' || web.conf === 'medium') && !!web.name && !!String(web.what || '').trim() && about(name, web);
+  function own(item, know, name) {
+    const k = know || {}, past = k.past, list = k.list && k.list.name ? k.list : null;
+    if (item.kind === 'deposit' || item.kind === 'transfer') return null;
+    const mine = () => ({ name: past.name, src: 'past', why: past.why || '', told: !!past.told });
+    // people, payment apps, checks and taxes: the person's own clear past, or a tax the bank's text names beyond doubt
+    if (['person', 'check', 'tax'].indexOf(item.kind) >= 0) {
+      if (past) return past.level === 'high' ? mine() : null;
+      return item.kind === 'tax' && list ? { name: list.name, src: 'list', why: list.why || '' } : null;
+    }
+    const web = webKnows(k.web, name) ? k.web : null;
+    const other = list ? { name: list.name, src: 'list', why: list.why || 'A business I recognize' }
+      : web ? { name: web.name, src: 'web', why: 'Looked up: ' + String(web.what).slice(0, 180), conf: web.conf } : null;
+    if (!past) return other;
+    if (past.level === 'split') return null;
+    if (past.level === 'high') return web && web.conf === 'high' && !past.told && key(web.name) !== key(past.name) ? null : mine();
+    // much bigger than usual, from a known business: filed, and flagged as a big purchase
+    if (past.level === 'ask') return item.kind === 'big' ? mine() : null;
+    return other && key(other.name) === key(past.name) ? other : null;   // one line of past alone is not enough, two that agree are
+  }
+  // may it really go into this account? account = the one that is there, or { type: 'expense' } for a standard one about to be made
+  function ownOk(item, d, account, amount) {
+    if (!d || !account || account.sys || account.archived || account.detail === 'bank' || account.detail === 'credit') return false;
+    if (account.type === 'asset' && amount < -BIG) return false;   // never into an asset account by itself
+    if (d.src === 'past') return !(account.type === 'income' && amount < 0) && !(account.type === 'equity' && !d.told);
+    return account.type === 'expense' && (item.kind === 'tax' || !loanish(item.payee));
+  }
+
+  // ---------------- one answer, the rest follow ----------------
+  // the sizes (amounts without sign) of each category's lines
+  const near = (amt, list) => Math.min.apply(null, list.map(x => Math.abs(Math.log((amt || 0.01) / (x || 0.01)))));
+  const CLOSE = Math.log(1.5);   // "about the same size": no more than half as much again, above or below
+  const apart = (a, b) => Math.max.apply(null, a) * 1.5 <= Math.min.apply(null, b) || Math.max.apply(null, b) * 1.5 <= Math.min.apply(null, a);
+  /* list: [{ cat, amt, told }] of one payee. When two or more categories each have their own sizes -> { cat: the one this amount
+     belongs to, or '' }. Else null. */
+  function bySize(list, amt) {
+    const by = new Map(); list.forEach(x => { let g = by.get(x.cat); if (!g) by.set(x.cat, g = { a: [], told: false }); g.a.push(x.amt); if (x.told) g.told = true; });
+    const groups = Array.from(by).filter(([, g]) => g.a.length >= 2 || g.told);
+    if (groups.length < 2 || !groups.some(([, g]) => g.a.length >= 2) || !groups.every(([c, g]) => groups.every(([d, o]) => c === d || apart(g.a, o.a)))) return null;
+    const hit = groups.map(([c, g]) => [c, near(amt, g.a)]).sort((a, b) => a[1] - b[1]);
+    return { cat: hit[0][1] <= CLOSE && hit[0][1] < hit[1][1] ? hit[0][0] : '' };
+  }
+  /* Which waiting lines go the same way as the ones the person just answered.
+     answered / waiting / history: transactions. key(t) = payee without store numbers and direction ('' = no name: nothing follows).
+     history = every categorized line that teaches (the answered ones too). -> [{ key, catId, payee, ids, from: answered ids }] */
+  function follow({ accounts, answered, waiting, history, key: keyOf }) {
+    const by = new Map(accounts.map(a => [a.id, a])), done = new Set(answered.map(t => t.id)), out = [], groups = new Map();
+    answered.forEach(t => {
+      const k = keyOf(t), a = by.get(t.categoryId);
+      // never into a bank, card or asset account by itself
+      if (!k || appOnly(t.payee) || !a || a.sys || a.archived || ['expense', 'income', 'liability', 'equity'].indexOf(a.type) < 0 || a.detail === 'credit') return;
+      let g = groups.get(k); if (!g) groups.set(k, g = new Map());
+      let l = g.get(t.categoryId); if (!l) g.set(t.categoryId, l = []);
+      l.push(t);
+    });
+    groups.forEach((cats, k) => {
+      const past = history.filter(t => keyOf(t) === k).map(t => ({ cat: t.categoryId, amt: Math.abs(t.amount) }));
+      const rows = waiting.filter(t => !done.has(t.id) && keyOf(t) === k);
+      cats.forEach((lines, catId) => {
+        const mine = past.filter(x => x.cat === catId).map(x => x.amt).concat(lines.map(t => Math.abs(t.amount)));
+        const others = new Map(); past.forEach(x => { if (x.cat !== catId) { let l = others.get(x.cat); if (!l) others.set(x.cat, l = []); l.push(x.amt); } });
+        // really split by size: another category with two or more lines, all clearly bigger or smaller
+        const split = Array.from(others.values()).filter(l => l.length >= 2 && apart(l, mine));
+        const fee = isFee(lines[0]);
+        const ids = rows.filter(t => {
+          if (done.has(t.id) || isFee(t) !== fee) return false;
+          const amt = Math.abs(t.amount), d = near(amt, mine);
+          // two kinds of answer given at once for one payee: each waiting line goes with the nearest size, or stays a question
+          const rivals = split.concat(Array.from(cats).filter(([c]) => c !== catId).map(([, l]) => l.map(x => Math.abs(x.amount))));
+          return !rivals.length || (d <= CLOSE && rivals.every(l => d < near(amt, l)));
+        }).map(t => t.id);
+        ids.forEach(id => done.add(id));
+        if (ids.length) out.push({ key: k, catId, payee: lines[0].payee, ids, from: lines.map(t => t.id) });
+      });
+    });
+    return out;
+  }
+
+  // ---------------- payments that bounced ----------------
+  const BOUNCE = /\b(revers(?:al|ed|e)|return(?:ed)?)\b/i;
+  const BOUNCE_NOISE = new Set(('reversal reversed reverse return returned returns item items payment payments pmt ach debit credit check chk deposit of the to from for nsf pos card ' +
+    'electronic online entry orig co name ccd ppd web tel eft insufficient funds').split(' '));
+  const bounceWords = p => String(p || '').toLowerCase().replace(/[’']/g, '').split(/[^a-z&]+/).filter(w => w.length > 1 && !BOUNCE_NOISE.has(w));
+  const days = d => Date.parse(d + 'T00:00:00Z') / 864e5;
+  /* A payment out and, within 5 days, the same amount back in the same bank account as a reversal or return with the payee's words:
+     the money back goes where the payment went, so the two cancel. -> [{ id: the deposit, from: the payment, catId }] */
+  function bounces({ txns, accounts, deposit, skip }) {
+    const by = new Map(accounts.map(a => [a.id, a]));
+    const back = txns.filter(t => t.amount > 0 && !t.ignored && !t.matchOf && !t.transferWith && BOUNCE.test(t.payee + ' ' + (t.memo || '')) && !isFee(t));
+    if (!back.length) return [];
+    const paid = new Map(), used = new Set();
+    txns.forEach(t => {
+      if (t.amount >= 0 || t.ignored || t.matchOf || t.transferWith || isFee(t)) return;
+      const k = t.accountId + '|' + Math.round(-t.amount * 100); let l = paid.get(k); if (!l) paid.set(k, l = []); l.push(t);
+    });
+    const out = [];
+    back.sort((a, b) => a.date.localeCompare(b.date)).forEach(t => {
+      const words = bounceWords(t.payee).length ? bounceWords(t.payee) : bounceWords(t.memo);
+      const hit = (paid.get(t.accountId + '|' + Math.round(t.amount * 100)) || []).filter(p => {
+        const gap = days(t.date) - days(p.date), w = bounceWords(p.payee);
+        if (used.has(p.id) || gap < 0 || gap > 5 || !w.length || !words.length || BOUNCE.test(p.payee)) return false;
+        const few = w.length <= words.length ? w : words, many = new Set(few === w ? words : w);
+        return few.every(x => many.has(x));
+      }).sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (!hit) return;
+      used.add(hit.id);   // one payment bounces once, also when its return is already filed
+      const a = by.get(hit.categoryId);
+      if (a && a.type === 'expense' && !a.sys && !a.archived && t.categoryId !== hit.categoryId && deposit(t) && !(skip && skip(t))) out.push({ id: t.id, from: hit.id, catId: hit.categoryId });
+    });
+    return out;
   }
 
   // ---------------- category buttons ----------------
@@ -293,5 +433,5 @@
     return { kept };
   }
 
-  root.LedgerDoBooksRules = { STEPS, BIG, STANDARD, key, sameName, standard, missing, kindOf, items, suggestion, isSure, likely, diff, pack, revert, weight, learn, loanish };
+  root.LedgerDoBooksRules = { STEPS, BIG, BIG_NOTE, isFee, appOnly, about, webKnows, own, ownOk, bySize, follow, bounces, STANDARD, key, sameName, standard, missing, kindOf, items, suggestion, isSure, likely, diff, pack, revert, weight, learn, loanish };
 })(typeof window !== 'undefined' ? window : globalThis);

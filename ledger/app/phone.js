@@ -109,6 +109,7 @@
     }
     save(); render();
     toast(acc(id).name + (more.length ? ' · ' + more.length + ' similar too' : '') + (rule ? ' · rule saved' : ''));
+    if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id].concat(more.map(x => x.id)))) render();
   }
   function picker(t) {
     // money coming into a bank or card account is never income here
@@ -176,6 +177,7 @@
       const was = t.categoryId, why = t.why;
       delete t.why; t.categoryId = id; save(); render();
       toast(acc(id).name, 'Undo', () => { const now = L.S.txns.find(x => x.id === t.id); if (!now) return; now.categoryId = was; if (why) now.why = why; save(); render(); });
+      if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id])) render();   // the message is then the followers', with their Undo
     };
     wrap.after(strip);
     strip.querySelector('button').focus({ preventScroll: true });

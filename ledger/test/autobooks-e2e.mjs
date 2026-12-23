@@ -64,7 +64,7 @@ const shot = async (name, p = page) => { if (!OUT) return; await p.evaluate(() =
 const bar = (p = page) => p.locator('#autoBar');
 const pop = (p = page) => p.locator('#dbPop');
 const db = (p = page) => p.locator('#db');
-const finished = (p = page, ms = 60000) => p.waitForFunction(() => !window.LedgerAutoBooks.running && /need(s)? your help|All sorted/.test((document.querySelector('#autoBar:not([hidden])') || {}).textContent || ''), null, { timeout: ms });
+const finished = (p = page, ms = 60000) => p.waitForFunction(() => !window.LedgerAutoBooks.running && /needs? you\.|Nothing needs you/.test((document.querySelector('#autoBar:not([hidden])') || {}).textContent || ''), null, { timeout: ms });
 const cat = (S, payee) => S.txns.filter(t => t.payee === payee).map(t => (S.accounts.find(a => a.id === t.categoryId) || {}).name);
 const money = S => Object.fromEntries(S.accounts.filter(a => a.detail === 'bank' || a.detail === 'credit').map(a => [a.name, Math.round(S.txns.filter(t => !t.ignored && !t.matchOf).reduce((n, t) => n + (t.accountId === a.id ? t.amount : t.categoryId === a.id ? -t.amount : 0), 0) * 100) / 100]));
 const flat = v => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, flat(v[k])])) : v);
@@ -136,11 +136,11 @@ try {
   await finished();
   let S = await books();
   const msg = (await bar().innerText()).replace(/\n/g, ' ');
-  ok(/Sorted \d+ transactions?\. \d+ payees need your help\./.test(msg), 'the end: ' + msg);
-  ok(/past transactions to learn/.test(msg), 'and says it learned from the past');
+  ok(/I sorted \d+ by myself\. \d+ needs? you\./.test(msg) && /See what was done/.test(msg), 'the end: ' + msg);
   ok(cat(S, 'ZQX SERVICES LLC').every(c => c === 'Utilities') && cat(S, 'MEGACORP LLC')[0] === 'Office Supplies', 'sure AI answers are filed');
   ok(cat(S, 'SUNNY LINEN 4410')[0] === 'Office Supplies', 'the past files the same shop with another number');
-  for (const p of ['BLUE HERON LLC', 'QUARTZ RIDGE SUPPLY', 'ZELLE PAYMENT TO RAMESH PATEL', 'NORTHSTAR FURNISHINGS LLC', 'NORTH BIG BOX STORE']) ok(cat(S, p).pop() === 'Uncategorized Expense', 'always asked: ' + p);
+  ok(cat(S, 'BLUE HERON LLC')[0] === 'Legal & Accounting' && S.accounts.filter(a => a.name === 'Legal & Accounting' && a.type === 'expense').length === 1, 'found on the internet: filed, the standard category is made');
+  for (const p of ['QUARTZ RIDGE SUPPLY', 'ZELLE PAYMENT TO RAMESH PATEL', 'NORTHSTAR FURNISHINGS LLC', 'NORTH BIG BOX STORE']) ok(cat(S, p).pop() === 'Uncategorized Expense', 'always asked: ' + p);
   const marked = S.txns.filter(t => t.auto);
   ok(marked.length >= 3 && marked.every(t => t.auto.why && t.auto.cat === t.categoryId), 'every line it filed is marked with a reason (' + marked.length + ')');
   ok(JSON.stringify(money(S)) === JSON.stringify(money(start)), 'bank totals unchanged');

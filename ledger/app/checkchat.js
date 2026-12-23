@@ -80,6 +80,7 @@
     H().logResult(t, c.ai === catId ? c.ai : '', catId);
     BK.checkUndo = { before, x, made, book: L.S };
     L.save(); L.updateBadge(); BK.stats.asked++;
+    if (window.LedgerAutoBooks) window.LedgerAutoBooks.learn([t.id]);   // a named check: the same name's others follow
     say(`Saved. ${c.n ? 'Check #' + esc(c.n) : 'The check'}${c.payee ? ', ' + esc(c.payee) : ''}, is under <b>${esc(acc(catId).name)}</b>.${c.payee ? ' Next time I’ll suggest that for this name.' : ''} <button class="link" data-act="ckUndo" data-id="${esc(t.id)}">Undo</button>`);
     next();
   }

@@ -55,9 +55,11 @@
       const r = { key: 'p' + (++LK.seq), gk, ids, total, payee: t.payee, norm: C.normPayee(t.payee), dir, name: c.name || '', skip: c.skip, kind: c.kind, biz: !!c.biz, trimmed: !!c.trimmed,
         state: c.skip ? 'skipped' : 'wait', what: '', why: '', conf: '', link: null, sugg: '', cat: '', tick: false, touched: false, memory: false, hidden: false };
       const m = !r.skip && info()[r.norm];
-      if (m && (m.name === undefined || m.name === r.name) && (!m.dir || m.dir === dir)) {
+      // kept before Dec 23 2026 without what the internet itself said, and the AI alone once filed this payee: searched again
+      const doubt = m && m.web === undefined && S().txns.some(x => x.auto && x.auto.src === 'ai' && C.normPayee(x.payee) === r.norm);
+      if (m && !doubt && (m.name === undefined || m.name === r.name) && (!m.dir || m.dir === dir)) {
         const id = m.catId && acc(m.catId) && !acc(m.catId).archived && fits(g.ts, m.catId) ? m.catId : '';
-        Object.assign(r, { state: 'found', memory: true, what: m.what || '', conf: m.conf || 'medium', link: m.url ? { url: m.url, title: m.site || siteOf(m.url) } : null, sugg: id, cat: id, tick: !!id && m.conf === 'high' });
+        Object.assign(r, { cname: String(m.web !== undefined ? m.web : (id && acc(id).name) || ''), state: 'found', memory: true, what: m.what || '', conf: m.conf || 'medium', link: m.url ? { url: m.url, title: m.site || siteOf(m.url) } : null, sugg: id, cat: id, tick: !!id && m.conf === 'high' });
       }
       return r;
     });
@@ -162,7 +164,7 @@
   }
   // Kept in the books (not a change to any transaction), so the same payee is not searched again.
   function remember(r, catId) {
-    const s = S(); (s.payeeInfo || (s.payeeInfo = {}))[r.norm] = { what: r.what.slice(0, 300), site: r.link ? siteOf(r.link.url) : '', url: r.link ? r.link.url.slice(0, 300) : '', conf: r.conf, at: L.today(), catId: catId || '', name: r.name, dir: r.dir };
+    const s = S(); (s.payeeInfo || (s.payeeInfo = {}))[r.norm] = { what: r.what.slice(0, 300), site: r.link ? siteOf(r.link.url) : '', url: r.link ? r.link.url.slice(0, 300) : '', conf: r.conf, at: L.today(), catId: catId || '', web: String(r.cname || '').slice(0, 120), name: r.name, dir: r.dir };
     LK.dirty = true;
   }
   function keep(force) {
@@ -218,6 +220,7 @@
     });
     LK.undo = { txns, log, had, n };
     L.save(); LK.dirty = false; L.updateBadge(); draw();
+    setTimeout(() => { if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn(txns.map(b => b.id))) draw(); });
     toast(plural(n, 'transaction') + ' categorized for ' + plural(payees, 'payee') + (skipped ? ' · ' + skipped + ' skipped (money coming in can\'t be income)' : '') + '.', 'Undo', undo);
   }
   function undo() {

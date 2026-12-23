@@ -201,3 +201,92 @@ test('Payroll is still offered when the books only have Payroll Taxes', () => {
   const R = globalThis.LedgerDoBooksRules, n = R.missing([{ name: 'Payroll Taxes' }, { name: 'Hotel Supplies' }]).map(c => c.name);
   assert.ok(n.includes('Payroll')); assert.ok(!n.includes('Payroll Taxes')); assert.ok(!n.includes('Supplies'));
 });
+
+// ---------------- the person said yes to "sort by myself" (Dec 23 2026) ----------------
+const web = (name, category, conf = 'high', what) => ({ name: category, conf, state: 'found', what: what === undefined ? name + ' sells sample things' : what });
+const plain = payee => ({ payee, kind: '', dir: 'out' });
+
+test('a line "Looks right" was pressed on teaches; one the program filed and nobody touched does not', () => {
+  const auto = extra => Object.assign({ auto: { cat: 'sup' } }, extra);
+  assert.equal(R.weight(Object.assign({ categoryId: 'sup' }, auto())), 0);
+  assert.equal(R.weight({ categoryId: 'sup', auto: { cat: 'sup', ok: 1 } }), 3);
+  assert.equal(R.weight(Object.assign({ categoryId: 'uti' }, auto())), 3);   // moved by a person
+  assert.equal(learn(past('LOOKED AT', 'sup', 2, { auto: { cat: 'sup' } })).teaching, 0);
+  assert.equal(ask(learn(past('LOOKED AT', 'sup', 2, { auto: { cat: 'sup', ok: 1 } })), 'LOOKED AT').level, 'high');
+});
+
+test('files by itself: the internet, about this name, high or medium; never low, not found or about something else', () => {
+  const own = (know, name = 'QUARTZ HARBOR') => R.own(plain(name), know, name);
+  assert.deepEqual([own({ web: web('Quartz Harbor', 'Supplies', 'medium') }).src, own({ web: web('Quartz Harbor', 'Supplies', 'medium') }).conf], ['web', 'medium']);
+  assert.equal(own({ web: web('Quartz Harbor', 'Supplies', 'low') }), null);
+  assert.equal(own({ web: Object.assign(web('Quartz Harbor', 'Supplies'), { state: 'none' }) }), null);
+  assert.equal(own({ web: web('Quartz Harbor', 'Supplies', 'high', '') }), null);
+  assert.equal(own({ web: web('x', 'Supplies', 'high', 'A different company altogether') }), null);
+  assert.equal(own({ ai: { name: 'Supplies', conf: 'high' } }), null, 'the AI alone never files');
+  assert.equal(own({ ai: { name: 'Advertising', conf: 'high' }, web: web('Quartz Harbor', 'Security') }).name, 'Security', 'the internet wins');
+});
+
+test('files by itself: the past and the internet disagreeing clearly asks; the person’s own answer wins', () => {
+  const past_ = (level, extra) => Object.assign({ name: 'Utilities', level }, extra);
+  const own = past => R.own(plain('QUARTZ HARBOR'), { past, web: web('Quartz Harbor', 'Supplies') }, 'QUARTZ HARBOR');
+  assert.equal(own(past_('high')), null);
+  assert.equal(own(past_('high', { told: true })).name, 'Utilities');
+  assert.equal(own(past_('split')), null);
+  assert.equal(own(past_('medium')), null);
+  assert.equal(R.own(plain('QUARTZ HARBOR'), { past: past_('medium'), web: web('Quartz Harbor', 'Utilities') }, 'QUARTZ HARBOR').src, 'web');
+  for (const kind of ['person', 'check', 'tax']) assert.equal(R.own({ payee: 'X', kind, dir: 'out' }, { web: web('X', 'Supplies') }, 'X'), null, kind);
+  for (const kind of ['deposit', 'transfer']) assert.equal(R.own({ payee: 'X', kind, dir: 'in' }, { list: { name: 'Sales' } }, 'X'), null, kind);
+});
+
+test('files by itself: never money paid out as income, never a bank account, never a big one as an asset', () => {
+  const ok = (src, account, amount = -10, told) => R.ownOk(plain('QUARTZ'), { src, told }, account, amount);
+  assert.equal(ok('web', { type: 'expense' }, -9000), true);
+  assert.equal(ok('web', { type: 'asset' }), false);
+  assert.equal(ok('past', { type: 'asset' }, -9000), false);
+  assert.equal(ok('past', { type: 'asset' }, -100), true);
+  assert.equal(ok('past', { type: 'income' }), false);
+  assert.equal(ok('past', { type: 'equity' }), false);
+  assert.equal(ok('past', { type: 'equity' }, -10, true), true);
+  assert.equal(ok('list', { type: 'expense', detail: 'bank' }), false);
+  assert.equal(R.ownOk(plain('SAMPLE LENDING'), { src: 'web' }, { type: 'expense' }, -10), false);
+});
+
+test('two usual sizes: each line goes by its size, one in between stays a question', () => {
+  const list = [...[1000, 1100].map(amt => ({ cat: 'sup', amt })), ...[5000, 5200].map(amt => ({ cat: 'lab', amt }))];
+  assert.equal(R.bySize(list, 1200).cat, 'sup');
+  assert.equal(R.bySize(list, 4500).cat, 'lab');
+  assert.equal(R.bySize(list, 2400).cat, '');
+  assert.equal(R.bySize(list.slice(0, 2), 1200), null);
+  assert.equal(R.bySize([{ cat: 'sup', amt: 50 }, { cat: 'sup', amt: 60 }, { cat: 'lab', amt: 55 }, { cat: 'lab', amt: 58 }], 55), null);
+});
+
+const chart = [['pay', 'Payroll', 'expense'], ['uti', 'Utilities', 'expense'], ['bank', 'Checking', 'asset']].map(([id, name, type]) => ({ id, name, type }));
+const simKey = x => String(x.payee).toUpperCase().replace(/#?\s*\d+/g, '').trim() + '|' + (x.amount < 0 ? 'o' : 'i');
+const follow = (answered, waiting, history = answered) => R.follow({ accounts: chart, answered, waiting, history, key: simKey });
+const line = (id, payee, amount, categoryId = 'un', date = '2026-05-10') => ({ id, payee, amount, categoryId, date, accountId: 'bank' });
+
+test('one answer: the other waiting lines of the payee and direction follow, big ones too; not money the other way', () => {
+  const waiting = [line('b', 'A SAMPLE #12', -40), line('c', 'A SAMPLE #9', -9000), line('d', 'A SAMPLE', 40), line('e', 'A SAMPLE ITEM FEE', -35), line('f', 'ANOTHER', -40)];
+  assert.deepEqual(follow([line('a', 'A SAMPLE #7', -45, 'pay')], waiting)[0].ids, ['b', 'c']);
+  assert.deepEqual(follow([line('a', 'A SAMPLE', -45, 'bank')], waiting), []);
+});
+
+test('one answer for a payee split by size: only the lines of about that size', () => {
+  const history = [line('1', 'CREW', -1000, 'pay'), line('2', 'CREW', -1050, 'pay'), line('3', 'CREW', -5000, 'uti'), line('4', 'CREW', -5100, 'uti')];
+  const out = follow([line('5', 'CREW', -1020, 'pay')], [line('a', 'CREW', -990), line('b', 'CREW', -5050), line('c', 'CREW', -2400)], history);
+  assert.deepEqual(out.map(g => g.ids), [['a']]);
+});
+
+test('a bounced payment: same account, same amount, within 5 days, the payee’s words, expense only, once', () => {
+  const run = txns => R.bounces({ txns, accounts: chart, deposit: x => x.categoryId === 'un' });
+  const paid = line('p', 'SAMPLE POWER CO', -120, 'uti', '2026-05-10');
+  const back = (id, payee, date, amount = 120, extra) => Object.assign(line(id, payee, amount, 'un', date), extra);
+  assert.deepEqual(run([paid, back('r', 'RETURNED PAYMENT SAMPLE POWER', '2026-05-13')]), [{ id: 'r', from: 'p', catId: 'uti' }]);
+  assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-16')]).length, 0, 'too late');
+  assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-09')]).length, 0, 'before the payment');
+  assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-12', 121)]).length, 0);
+  assert.equal(run([paid, back('r', 'REVERSAL OTHER PEOPLE', '2026-05-12')]).length, 0);
+  assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-12', 120, { accountId: 'other' })]).length, 0);
+  assert.equal(run([Object.assign({}, paid, { categoryId: 'bank' }), back('r', 'REVERSAL SAMPLE POWER', '2026-05-12')]).length, 0);
+  assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-12'), back('s', 'REVERSAL SAMPLE POWER', '2026-05-13')]).length, 1);
+});

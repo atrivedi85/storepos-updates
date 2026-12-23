@@ -186,12 +186,13 @@
   acts.aiApprove = b => {
     const x = ST.sugg.find(y => y.id === b.closest('tr').dataset.id), sel = b.closest('tr').querySelector('select');
     if (!approve(x, sel.value)) { toast('Choose a category first'); return; }
-    L.save(); L.updateBadge(); L.render();
+    L.save(); L.updateBadge(); if (window.LedgerAutoBooks) window.LedgerAutoBooks.learn([x.id]); L.render();
   };
   acts.aiSkip = b => { const x = ST.sugg.find(y => y.id === b.closest('tr').dataset.id); x.state = 'skipped'; L.render(); };
   acts.aiApproveHigh = () => {
-    let n = 0; ST.sugg.filter(x => x.state === 'new' && x.conf === 'high' && x.catId).forEach(x => { if (approve(x, x.catId)) n++; });
-    L.save(); L.updateBadge(); L.render(); toast(n + ' approved');
+    const ids = []; ST.sugg.filter(x => x.state === 'new' && x.conf === 'high' && x.catId).forEach(x => { if (approve(x, x.catId)) ids.push(x.id); });
+    L.save(); L.updateBadge(); L.render(); toast(ids.length + ' approved');
+    if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn(ids)) L.render();
   };
   acts.aiClear = () => { ST.sugg = []; L.render(); };
   acts.aiNotes = () => {
@@ -483,6 +484,7 @@
     t.doc = { kind: d.kind, vendor: d.vendor, date: d.date, total: d.total, tax: d.tax, number: d.number };
     if (cat && L.allowedCat(t, cat)) { t.categoryId = cat; t.why = 'From the ' + label.toLowerCase() + ' picture'; }
     L.save(); L.updateBadge(); L.render(); toast('Updated: ' + t.payee);
+    if (cat && t.categoryId === cat && window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id])) L.render();
   };
   acts.docClear = () => { ST.doc = null; ST.docImg = ''; L.render(); };
 

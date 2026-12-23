@@ -219,7 +219,7 @@
     // sure → done now (can be undone); not sure → one question per payee
     const run = Date.now(); let autoN = 0;
     list.forEach(t => {
-      const r = res[t.id]; if (!r || r.conf !== 'high' || BK.noAuto || own === false) return;
+      const r = res[t.id]; if (!r || r.conf !== 'high' || BK.noAuto || own !== undefined) return;   // the AI's word alone never files for a person who has chosen
       BK.auto.push({ id: t.id, prev: t.categoryId, run });
       t.categoryId = r.id; t.why = 'Sorted by the AI Bookkeeper: ' + r.reason; h.logResult(t, r.id, r.id); autoN++;
       if (storeOn() && !L.storeOf(t)) { const sg = storeGuess(t); if (sg) { t.store = sg; t.why += ' · store ' + L.storeName(sg) + ', same as before'; } }
@@ -337,6 +337,7 @@
       if (!S().rules.some(r => r.match.toLowerCase() === match.toLowerCase() && r.categoryId === cat)) { const nr = { id: L.uid(), match, sign: g.sign === 'o' ? 'out' : 'in', categoryId: cat, rename: '' }; if (store) nr.store = store; S().rules.push(nr); }
     }
     L.save(); L.updateBadge(); BK.stats.asked++;
+    if (n && window.LedgerAutoBooks) window.LedgerAutoBooks.learn(g.ids);
     return n;
   }
   acts.bkYes = () => { const g = BK.cur; if (!g.cat && g.newCat) { g.cat = L.uid(); S().accounts.push({ id: g.cat, name: g.newCat.name, type: g.newCat.type, detail: 'other', sys: '' }); } me('Yes, ' + acc(g.cat).name); const n = applyGroup(g, g.cat, g.said ? 'You told the AI Bookkeeper' : 'You confirmed the AI\'s guess'); say(`Done: ${plural(n, 'transaction')} under ${esc(acc(g.cat).name)}.`); next(); };
@@ -416,6 +417,7 @@
     if (cat && L.allowedCat(t, cat)) { t.categoryId = cat; t.why = 'From the ' + x.kind + ' you gave the AI Bookkeeper'; }
     L.save(); L.updateBadge(); BK.stats.asked++;
     me('Yes' + (cat ? ', ' + acc(cat).name : '')); say(`Saved: ${esc(t.payee)} ${money(t.amount)}${cat ? ' under ' + esc(acc(cat).name) : ''}, with the ${x.kind} noted.`); next();
+    if (cat && window.LedgerAutoBooks) window.LedgerAutoBooks.learn([t.id]);
   };
   acts.bkRoute = async b => {
     const x = BK.cur; x.r.company = b.dataset.co;

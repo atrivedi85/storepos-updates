@@ -206,6 +206,7 @@
         else if (p.action === 'rename') { if (!t.origPayee) t.origPayee = t.payee; t.payee = p.target.name.slice(0, 120); n++; }
       });
       L.save(); L.updateBadge();
+      if (p.action === 'cat' && window.LedgerAutoBooks) window.LedgerAutoBooks.learn(txns.map(t => t.id));
       if ((p.action === 'cat' || p.action === 'store') && p.text) extra = ` <button class="link" data-act="taskRule" data-k="${b.dataset.k}">Do this automatically for new ones too (make a Bank Rule)</button>`;
     }
     say(`Done: ${plural(n, 'transaction')} ${{ delete: 'deleted', ignore: 'ignored', restore: 'restored', cat: 'moved to ' + esc((p.target || {}).name), store: p.target && p.target.id ? 'set to ' + esc(p.target.name) : 'set back to their account\'s store', rename: 'renamed to ' + esc((p.target || {}).name) }[p.action]}.${skipped ? ' ' + skipped + (skipped === 1 ? ' was' : ' were') + ' skipped.' : ''}${extra}`);
