@@ -370,8 +370,9 @@
       const who = f.groups || f.category || f.account || f.paidTo || f.cardPay || f.checks || f.uncat;
       if (ref && (!who || !spend)) return out('total', { refine: !none });
       if (none && !spend && (words.length <= 7)) return /\b(total|sum|add|altogether|how many|how much (?:is|was|are|were))\b/.test(t) ? out('total', { ref: true }) : null;
-      if (who && (spend || /\b(totals?|how many|add up)\b/.test(t)) && !unknown.length) return out('total');
-      if (!spend && /\b(totals?|how many)\b/.test(t) && !none && !unknown.length) return out('total');
+      // "how much did we spend on ...?" is a question: the AI answers it as before, with the totals worked out by code in what it is given
+      if (spend) return null;
+      if (/\b(totals?|how many|add up)\b/.test(t) && !none && !unknown.length) return out('total');
       return null;
     }
 

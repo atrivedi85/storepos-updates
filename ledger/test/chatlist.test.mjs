@@ -110,8 +110,8 @@ test('follow-ups: only September, totals, why, what, changes', () => {
 });
 
 test('totals by name are worked out here; general questions still go to the AI', () => {
-  for (const q of ['how much did we spend at harbor hardware', 'how much have we paid river power', 'total harbor hardware charges', 'how many harbor hardware transactions']) { const u = ask(q); assert.ok(u && u.type === 'total' && !u.ref, q + ' -> ' + JSON.stringify(u)); }
-  for (const q of ['What were our biggest expenses last month?', 'How much do we owe on all credit cards?', 'What did we spend on utilities?', 'Our utilities this month?', 'how much did we spend last month', 'why is my profit low', 'how do I import a statement',
+  for (const q of ['total harbor hardware charges', 'how many harbor hardware transactions']) { const u = ask(q); assert.ok(u && u.type === 'total' && !u.ref, q + ' -> ' + JSON.stringify(u)); }
+  for (const q of ['What were our biggest expenses last month?', 'How much do we owe on all credit cards?', 'What did we spend on utilities?', 'Our utilities this month?', 'how much did we spend last month', 'how much did we spend at harbor hardware', 'how much have we paid river power', 'why is my profit low', 'how do I import a statement',
     'can I deduct these charges', 'what is depreciation', 'hello', 'thanks', 'thank you', 'ok', 'yes', 'towels for the rooms', 'this is the man who fixes our AC', 'new TVs for the rooms', 'skip it', 'it was for the pool',
     'show me the balance sheet', 'open the import page', 'show me my invoices', 'run the P&L for last year', 'what is the balance of amex', 'show me how to add a company', 'Move all that say SPECTRUM to Utilities', 'ignore everything that says PAYMENT THANK YOU', 'delete all transactions that say SAMPLE', 'move all RIVER GAS to Utilities'])
     assert.equal(ask(q), null, q + ' -> ' + JSON.stringify(ask(q)));
