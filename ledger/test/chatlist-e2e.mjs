@@ -145,10 +145,10 @@ try {
     // ---------- over 25: Show all; Open in Transactions; a row opens the edit window ----------
     await say('show me river gas');
     ok(await rows().count() === 25 && /30 transactions/.test(await lastTable().innerText()) && /money out \$1,035\.00/.test(await lastTable().innerText()), W + '25 shown, count and total of all 30');
+    if (width === 1280) { await page.evaluate(() => { const c = document.querySelector('#chat'), t = [...c.querySelectorAll('.cl')].pop(); c.scrollTop += t.getBoundingClientRect().top - c.getBoundingClientRect().top - 60; }); await shot('chat-real-2-table'); }
     await lastTable().getByRole('button', { name: 'Show all 30' }).click();
     ok(await rows().count() === 30, W + 'Show all');
     ok(await noSideways(), W + 'no sideways scroll');
-    if (width === 1280) { await page.evaluate(() => { document.querySelector('.cl-scroll:last-of-type'); const c = document.querySelector('#chat'), t = [...c.querySelectorAll('.cl')].pop(); c.scrollTop += t.getBoundingClientRect().top - c.getBoundingClientRect().top - 60; }); await shot('chat-real-2-table'); }
     await rows().first().locator('.cl-open').click();
     await page.locator('#mMemo').waitFor();
     await page.locator('#mMemo').fill('edited from the chat'); await page.locator('#mSave').click();
@@ -180,6 +180,18 @@ try {
     await last().getByRole('button', { name: 'Card payments' }).click();
     ok(await rows().count() === 2 && await noSideways(), W + 'a button answers it');
   }
+
+  // ---------- a change made from the list also closes the question it answered ----------
+  await fresh();
+  await page.locator('[data-act="bkStart"]').click();
+  await page.locator('#bkCard').waitFor({ timeout: 20000 });
+  await page.locator('#bkCard [data-act="bkSkip"]').click();
+  await page.locator('#bkCard [data-act="bkPick"]').waitFor();
+  const open = (await page.locator('#bkCard b').first().innerText()).trim();
+  await say('put them under Office Supplies');
+  await page.locator('.ac [data-act="taskGo"]').last().click();
+  ok(await page.evaluate(p => { const L = window.ledgerDeskApp; return !L.S.txns.some(t => t.payee === p && L.isUncat(t)); }, open) &&
+    !((await page.locator('#bkCard').count()) && (await page.locator('#bkCard').innerText()).includes(open)), 'the question about ' + open + ' is closed once its lines are filed');
 
   // ---------- the Do my books card ----------
   await fresh();

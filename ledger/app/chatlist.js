@@ -267,9 +267,11 @@
     const BK = ST.bk, card = BK && BK.cur, x = current();
     const takesWords = card && ['group', 'check', 'doc'].includes(card.type);
     if (u.bare && takesWords) return false;   // half a sentence while a question is open is its answer
-    if (card && card.type === 'pdfstmt' && u.type === 'list' && u.ref && R.empty(u.filter) && card.n !== 0 && (!x || x.n < (BK.curN || 0))) {
+    if (card && card.type === 'pdfstmt' && u.type === 'list' && u.ref && R.empty(u.filter) && (!x || x.n < (BK.curN || 0))) {
       pushUser(q); reply('<p>These are on the statement and not in the books yet.</p>'); redraw(); if (acts.bkStShow) acts.bkStShow(); return true;
     }
+    // a long sentence about nothing in the books ("find me a way to lower our costs") is a question for the AI, not a search
+    if (u.type === 'list' && u.unknown.length && !u.ref && q.split(/\s+/).length > 6 && !/\b(transactions?|payments?|charges?|deposits?|checks|purchases)\b/i.test(q) && !/^(?:(?:please|can you|could you) )?(?:show|list|let me see|pull up)\b/i.test(q)) return false;
     if (u.type === 'change') return change(q, u, x);
     if (u.type === 'why') why(q, x);
     else if (u.type === 'what') what(q, x);
@@ -278,6 +280,10 @@
     else list(q, u, x);
     return true;
   }
+
+  // a confirmed change may have answered the open question too
+  const baseGo = acts.taskGo;
+  acts.taskGo = b => { baseGo(b); if (ST.bkDropDone) ST.bkDropDone(); };
 
   const baseAsk = acts.aiAsk, baseEx = acts.aiEx;
   acts.aiAsk = () => {
@@ -345,7 +351,7 @@
     table.cl-t,.cl-t tbody{display:block}
     .cl-t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
     .cl-t tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 6px;min-height:44px}
-    .cl-t td{display:block;border:0;padding:0}
+    .cl-t td{display:block;border:0;padding:0;background:none !important}
     .cl-t td:empty{display:none}
     .cl-t td.cl-p{grid-column:1;grid-row:1;font-size:14px}
     .cl-t td.cl-n{grid-column:2;grid-row:1;font-size:14px;font-weight:600}

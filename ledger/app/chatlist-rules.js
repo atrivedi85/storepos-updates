@@ -23,7 +23,7 @@
     'table tables screen everything anything instead since until till before after during through card cards credit account accounts bank ' +
     'whats thats theres heres whos didnt dont').split(' '));
   // dropped when nothing in the books has them ("the hardware store")
-  const FILLER = new Set('store stores shop place company business guy people vendor payee called named labeled says say contain contains containing like memo description'.split(' '));
+  const FILLER = new Set('store stores shop place company business guy people vendor payee bill bills called named labeled says say contain contains containing like memo description'.split(' '));
   const ACCT_PLAIN = new Set('checking savings card cards credit business bank account the and elite gold platinum rewards cash main first'.split(' '));
 
   // ---------------- words ----------------
@@ -326,7 +326,7 @@
   }
 
   // ---------------- what is being asked ----------------
-  const OTHER = /\b(p ?& ?l|p and l|pnl|profit|loss|balance sheet|income statement|reports?|dashboard|chart of accounts|(?<!opening )balances?(?! sheet)|owe[ds]?|owing|bank rules?|my rules|categories|accounts list|list of accounts|what (?:you|the ai|i) sorted|sort(?:ed)? (?:whats|what is) waiting|should (?:i|we)|deduct(?:ible|ion)?|how (?:do|can|should) (?:i|we)|how to|what can you|write[- ]?off|depreciat\w*|1099|invoices?|bills?|quotes?|customers?|suppliers?)\b/;
+  const OTHER = /\b(p ?& ?l|p and l|pnl|profit|loss|balance sheet|income statement|reports?|dashboard|chart of accounts|(?<!opening )balances?(?! sheet)|owe[ds]?|owing|bank rules?|my rules|categories|accounts list|list of accounts|what (?:you|the ai|i) sorted|sort(?:ed)? (?:whats|what is) waiting|should (?:i|we)|deduct(?:ible|ion)?|how (?:do|can|should) (?:i|we)|how to|what can you|write[- ]?off|depreciat\w*|1099|invoices?|quotes?|customers?|suppliers?|page|screen|settings|help|password|backup|statements?)\b/;
   const PRONOUN = /\b(those|them|these|they|it|that one|this one|that|this|the same|both)\b/;
   const THE_THING = /\b(?:the|that|this) (?:\d+ |two |three )?(?:transactions?|payments?|charges?|deposits?|ones?|checks?|lines?|entry|entries|items?)\b/;
   const VERB = /\b(show|see|list|view|display|pull(?: up)?|bring up|give me|get me|find|search|look at|open|check out|lemme see|let me see)\b/;

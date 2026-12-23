@@ -239,6 +239,8 @@
     if (!BK.cur && BK.started) finish();
     draw();
   }
+  // the lines of the open question were filed another way (chatlist.js): go on to the next one
+  ST.bkDropDone = () => { const x = BK.cur; if (x && x.type === 'group' && !x.ids.some(id => S().txns.some(t => t.id === id && L.isUncat(t)))) next(); };
   function finish() {
     BK.started = false;
     const left = L.live().filter(L.isUncat).length;

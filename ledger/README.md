@@ -233,3 +233,12 @@ Paying a card from the bank moves the person's own money: never income, never an
   Lines the app or the AI filed and nobody touched do not teach. High = 2 or more and 90% in one category, or the last correction. A person, check, tax or loan needs 3 the same. Much bigger than usual, or a split history: asked, with the past choices first. Past lines are never changed.
 - Do my books holds only the questions: Accept, Decline, Look up, Skip, category buttons, and "Answer in my own words" (one box, closed until pressed; the AI's reading of it is again Accept or Decline).
 - Tests: `node --test ledger/test/dobooks.test.mjs`; browser: `ledger/test/dobooks-e2e.mjs` and `ledger/test/autobooks-e2e.mjs` (run like the other browser tests).
+
+## "Show me those" — tables and follow-ups in the AI chat (Dec 23, 2026)
+`app/chatlist-rules.js` (pure rules, tested by `test/chatlist.test.mjs`) and `app/chatlist.js` (screen, `test/chatlist-e2e.mjs`).
+- Asking to see transactions is understood without the AI: payee words, category, account (also last 4 digits), dates, amounts, money in / out, uncategorized, card payments, checks. The table is always drawn by code from the books.
+- Words match **whole words** (or the start of a word, 4+ letters). Opening balances, ignored lines and the hidden twin of a transfer are left out unless asked for.
+- **Subject** ("those", "that", "it"): the newest of the question card on screen, the last table, the last answer's matches, the Do my books card. With none, one question with buttons.
+- Changes ("put them under Utilities") go through `aitasks.js` (`ST.propose`): the list is shown and nothing changes until the button.
+- Harder requests: `/api/ai/ask` (same consent) may return only a filter as JSON from a fixed list, checked in `fromAI`.
+- The AI's answers are escaped, then bold and lists are drawn (`markdown`); the AI also gets the subject's lines and what is known about their payees.
