@@ -152,6 +152,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-23, Claude (cloud)**: new workflow `testflight-link.yml` ("TestFlight public link"): shows an app's TestFlight groups and builds (beta review state) and, with enable ticked, turns on the external group's public link (anyone with the link installs via TestFlight, no e-mail invite). Owner asked for a public Hotel Desk iPhone link.
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: the checks are answered in the AI chat (live, owner approved the pictures)
 - "Go through the checks": one check at a time with its picture; the person types what it was for, the AI picks the category, nothing is filed before Yes. Pictures come from a bank PDF or a photo dropped in the chat and stay with the line. The old name box + category list for checks is gone.
 - New: `ledger/app/checkchat.js`, `checkchat-rules.js`, tests `ledger/test/checkchat*.mjs` (also run before publishing). Changed: `aichat.js`, `checks.js`, `scan.js`, `chatlist.js`, `chatlist-rules.js` ("show me the checks" now finds "On-Us Check"), `bridge.js`. Details in `ledger/README.md`.
