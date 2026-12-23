@@ -1,6 +1,6 @@
 {
     "name":  "pdfstudio",
-    "version":  "1.3.8",
+    "version":  "1.3.9",
     "description":  "PdfStudio - a modern PDF editor",
     "main":  "dist/main/main.js",
     "author":  "PdfStudio",
@@ -70,7 +70,7 @@
                                   "url":  "https://trivedipos.com/pdfstudio/"
                               },
                   "releaseInfo":  {
-                                      "releaseNotes":  "Open and add passwords on PDFs. New Organize pages screen (big page cards to drag, rotate, copy and delete). New Combine files and easier Split. Comments list and file attachments panel. Find any tool by name with Ctrl+K."
+                                      "releaseNotes":  "Every password box now has an eye button, so you can see what you type."
                                   }
               }
 }

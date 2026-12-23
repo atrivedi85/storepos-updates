@@ -2,7 +2,7 @@ name: PdfStudio web
 on:
   push:
     branches: [main]
-    paths: ['pdfstudio/**', '.github/workflows/pdfstudio.yml']
+    paths: ['pdfstudio/**', 'cloud/site/pweye.js', '.github/workflows/pdfstudio.yml']
   workflow_dispatch:
 jobs:
   deploy:

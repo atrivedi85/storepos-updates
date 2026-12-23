@@ -3,6 +3,13 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 22, 2026 - 1.3.9: eye button on every password box (Claude helper). NOT live: branch `pw-eye-pdf`
+
+- Every PdfStudio password box has the shared eye: sign-in screen, both "Set password" boxes, "open a protected PDF", the Gmail app password, the signing page's access code, and `worker/app-login.html`, `join.html`, `admin.html`. The "Show password" tick boxes are still there and the eyes follow them.
+- One source: `cloud/site/pweye.js`. `build.mjs` copies it into the desktop, web and signing-page folders (never commit a copy under `pdfstudio/`); worker pages load `/pweye.js` from the website. Test: `node scripts/t-pweye.mjs`.
+- Note: merging `pdfstudio/package.json` (1.3.9) into `main` starts **pdfstudio-publish** by itself, so the Windows program update goes out with the merge.
+- The website (`cloud.yml`) has to publish `/pweye.js` too (it comes from the `pw-eye` work), or the three worker pages just have no eye.
+
 ## December 21, 2026 (later) - phone follow-ups (Claude helper). NOT live: branch `pdfstudio-followups`
 
 - Send for signature on a phone is four steps: who signs, where they sign (tap the page; one big resize handle; panel under the page), message, check and send. Screens in `src/renderer/esign-phone.ts`; rules shared with the desktop form in `esign-logic.ts`; same sending code (`esign.ts` `doSend`). The desktop form is unchanged.

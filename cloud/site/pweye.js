@@ -24,12 +24,12 @@
   }
   function hide(it) {
     clearTimeout(it.timer);
-    if (!it.shown) return;
-    it.shown = false;
+    if (!it.shown && it.box.type === 'password') { draw(it); return; }
+    var ours = it.shown; it.shown = false;
     if (it.box.type !== 'password') { try { it.box.type = 'password'; } catch (e) { /* none */ } }
     (it.kept || []).forEach(function (k) { if (k[1]) it.box.style.setProperty(k[0], k[1], k[2]); else it.box.style.removeProperty(k[0]); }); it.kept = [];
     // a page may have changed autocomplete while the box was plain text: put back what it said, so password managers see no difference
-    if (it.ac === null) it.box.removeAttribute('autocomplete'); else it.box.setAttribute('autocomplete', it.ac);
+    if (ours) { if (it.ac === null) it.box.removeAttribute('autocomplete'); else it.box.setAttribute('autocomplete', it.ac); }
     draw(it);
   }
   function show(it) {
@@ -42,7 +42,7 @@
   }
   function hideAll(test) { items.forEach(function (x) { if (!test || test(x)) hide(x); }); }
   function draw(it) {   // only attributes change: the page's own watchers of new or removed parts see nothing
-    var on = !!it.shown;
+    var on = it.box.type !== 'password';   // also true when the page shows it itself (a "Show password" tick box)
     it.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     it.btn.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); it.btn.title = on ? 'Hide password' : 'Show password';
   }
@@ -57,6 +57,8 @@
   function set(st, p, v) { if (st[p] !== v) st[p] = v; }
   function place(it) {
     var b = it.box, btn = it.btn;
+    if (it.shown && b.type === 'password') hide(it);   // the page put the dots back itself
+    else if ((btn.getAttribute('aria-pressed') === 'true') !== (b.type !== 'password')) draw(it);
     if (!b.offsetWidth || !b.offsetHeight) { set(btn.style, 'display', 'none'); return; }
     if (btn.parentNode !== b.parentNode) b.parentNode.insertBefore(btn, b.nextSibling);   // the page moved its box
     var par = b.parentNode; if (par.nodeType === 1 && getComputedStyle(par).position === 'static') par.style.position = 'relative';
@@ -89,7 +91,7 @@
     btn.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       var s = box.selectionStart, en = box.selectionEnd, had = document.activeElement === box;
-      if (it.shown) hide(it); else show(it);
+      if (box.type !== 'password') hide(it); else show(it);
       try { if (had && s != null) box.setSelectionRange(s, en); } catch (x) { /* none */ }
     });
     par.insertBefore(btn, box.nextSibling);
@@ -113,11 +115,12 @@
     scan();
     new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { if (!ours(ms[i].target)) { later(); return; } } })
       .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'hidden', 'class', 'style', 'open'] });
+    addEventListener('keydown', function (e) { if (e.key === 'Enter' && ours(e.target)) e.stopPropagation(); }, true);   // Enter on the eye presses the eye, not a dialog's main button
     addEventListener('resize', later); addEventListener('load', later); document.addEventListener('toggle', later, true);
     document.addEventListener('animationend', later, true); document.addEventListener('transitionend', later, true);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
     // Boxes that are not in a <form> are "sent" by a button or the Enter key: back to dots before the page reads them.
-    document.addEventListener('click', function (e) { var t = e.target && e.target.closest && e.target.closest('button, [data-act], input[type="submit"], input[type="button"]'); if (t && !ours(t)) hideAll(function (x) { return !x.box.form; }); }, true);
+    document.addEventListener('click', function (e) { var t = e.target && e.target.closest && e.target.closest('button, [data-act], input[type="submit"], input[type="button"]'); if (t && !ours(t)) hideAll(function (x) { return x.shown && !x.box.form; }); }, true);
     document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.__pwEye && !e.target.form) hide(e.target.__pwEye); }, true);
     document.addEventListener('visibilitychange', function () { if (document.hidden) hideAll(); });
     addEventListener('pagehide', function () { hideAll(); });

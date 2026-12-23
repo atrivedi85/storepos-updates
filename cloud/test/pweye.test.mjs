@@ -94,6 +94,18 @@ test('eye button: a page that changes autocomplete while the box is shown gets t
   p.close();
 });
 
+test('eye button: follows a page that shows or hides the box itself, and Enter on the eye stays with the eye', async () => {
+  const p = page('<div id="d"><input id="a" type="password"></div>');
+  await ready();
+  const a = p.$('#a'), eye = p.eyes()[0];
+  a.type = 'text'; await ready(); assert.equal(eye.getAttribute('aria-label'), 'Hide password');
+  eye.click(); assert.equal(a.type, 'password'); assert.equal(eye.getAttribute('aria-label'), 'Show password');
+  eye.click(); a.type = 'password'; await ready(); assert.equal(eye.getAttribute('aria-pressed'), 'false');
+  let main = 0; p.w.document.addEventListener('keydown', () => main++);
+  eye.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); assert.equal(main, 0);
+  p.close();
+});
+
 test('eye button: loaded once even if a page includes it twice', async () => {
   const p = page('<input type="password">'); p.w.eval(code); await ready(); assert.equal(p.eyes().length, 1); p.close();
 });

@@ -143,6 +143,11 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - **Voice to text on the AI PC (Dec 20 2026, website part LIVE; AI PC part being installed):** see the top Log entry. Needs the new `ledger-desk-ai.js` + `whisper_worker.py` on the AI PC and `ai-train/Get speech AI.cmd` run once.
 
 ## Log
+
+### 2026-12-22 - Claude (helper) - PdfStudio: eye button on every password box. NOT live, branch `pw-eye-pdf`
+- PdfStudio web, Windows program and its sign-in / invite / admin / signing pages use the shared `cloud/site/pweye.js` (copied by `pdfstudio/build.mjs`). Version 1.3.9. Small shared fix in `pweye.js`: the eye follows a "Show password" tick box, and Enter on the eye no longer presses a dialog's main button.
+- Tested: build, type check, PdfStudio safety checks, website tests (407) and Hotel Desk tests, browser checks at 390 and 1280, Windows program sign-in screen under Electron. Not tried on a real phone or Windows PC.
+- Merging to `main` also starts the Windows update (the version number changed). Details in `pdfstudio/HANDOFF.md`.
 - **Dec 22 (Claude): Ledger Desk direct AI chat is LIVE on main (owner said "Yes make it live" after the sample pictures, 7:30 pm).** "Ask the AI bookkeeper" card on the opening page and the Dashboard; Chat and Bookkeeper are one chat; other tools under More tools. One change after the helper's work: the Bookkeeper's card-payment check no longer runs just because the chat was opened, only once the person starts bookkeeping work there (adds files, Sort waiting). Not checked on a real phone keyboard or with the real AI PC.
 - **2026-12-22, Claude (cloud), Ledger Desk: talk to the AI right away.** Branch `ledger-direct-chat` — **NOT on main, NOT live** (the owner looks at the pictures first).
   New "Ask the AI bookkeeper" card at the top of the opening page (Chart of Accounts) and the Dashboard; the AI page's "Chat" and "Bookkeeper" tabs are now one chat with one box ("+", microphone, send), other tools under **More tools**.
