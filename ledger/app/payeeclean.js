@@ -148,7 +148,7 @@
     [/^(?:STATE OF )?(?:TN|TENNESSEE)\b.*\bTN ?TAP\b|\bTNTAP\b/, u => state('Tennessee Department of Revenue', u)],
     [/\bCDTFA\b|\bCA DEPT (?:OF )?TAX(?: AND| &)? FEE\b/, u => state('California Department of Tax and Fee Administration', u)],
     [/\bFRANCHISE TAX BO(?:A|AR|ARD)?\b/, u => state('California Franchise Tax Board', u)],
-    [/\bEMPLOYMENT DEVEL\w*|^(?:CA )?EDD\b.*\b(?:EFTPMT|TAX|PYMT|PMT)\b|^CA EDD\b/, u => jobless('California Employment Development Department')],
+    [/\bEMPLOYMENT DEVEL\w* (?:.*\b)?(?:EDD|EFTPMT)\b|^(?:CA )?EDD\b.*\b(?:EFTPMT|TAX|PYMT|PMT)\b|^CA EDD\b/, u => jobless('California Employment Development Department')],
     [/\bNYS? DOL UI\b/, u => jobless('New York State Department of Labor')],
     [/\bNYS? DTF\b/, u => state('New York State Department of Taxation and Finance', u)],
     [/\b(?:CT|CONNECTICUT) DRS\b/, u => state('Connecticut Department of Revenue Services', u)],

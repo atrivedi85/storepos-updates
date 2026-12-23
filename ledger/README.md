@@ -99,6 +99,14 @@ Import › **Upload PDF statement** (next to the .QBO button) reads a bank or ca
 shows the same review card as a .QBO file, and checks the transactions against the statement's beginning and ending balance.
 After the import, if the PDF has checks and the AI PC is on, `window.LedgerAfterPdfImport` (aichat.js) reads the check pictures and asks who each check was paid to.
 
+## Government payees, "what is this payee" (Dec 23 2026)
+`app/payeeclean.js` `gov(payee)` knows tax offices and other government payees as banks write them and answers `{ agency, what, kind }`. They are never searched: the card says who it is and asks which tax it was.
+`what` names a kind of tax only when the bank's text does. What was filed before is remembered by the agency (not by the first two words), so changing numbers behind the name do not matter.
+- Every state and DC: the general pattern (state name or code + DOR / Dept of Revenue / Revenue / Taxation / Tax Commission ...). Codes that are ordinary words (IN, OR, ME, OK, HI, OH, LA, PA ...) count only at the start of the line.
+- An exact bank wording was found only for: CT ("STATE OF CT DRS"), NY ("NYS DTF ...", "NYS DOL UI"), WA ("WA DEPT REVENUE"), WI unemployment ("Wisconsin UI Tax"), TX unemployment ("Texas Comptroller of Public Accounts"), IN (the owner's own statement), and TN / CA as given in the owner's request.
+  All other states have only the general pattern; most of their pages publish a company ID number, not the name a statement shows. A wording seen on a real statement can be added to `OWN_WORDS`.
+- `app/payeeabout.js`: `window.LedgerPayeeAbout(names)` (built-in lists, then `S.payeeInfo`, then the internet under the look-up consent, 5 names at most) and "what is <name>" in the chat.
+
 ## Auto-categorize: what "Same as before for this payee" remembers, and the name taken from the memo (Dec 2026)
 `autoCategorize` in `app/app.js` goes in this order: the owner's Bank Rules, then payees categorized before (`memorized()`), then the built-in merchant list.
 `memorized()` gives each payee (first two words, `C.normPayee`) the category of its newest categorized line, with two exceptions that are **never remembered**:
