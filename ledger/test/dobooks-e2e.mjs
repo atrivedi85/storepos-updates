@@ -240,6 +240,8 @@ try {
   ok(Math.abs(ab['Business Checking'] - bb['Business Checking'] - (-300)) < 0.005 && ab['Amex 1001'] === bb['Amex 1001'], 'balances change only by what was accepted: ' + JSON.stringify([bb, ab]));
   await press('Undo everything from this run');
   await saved();
+  await page.waitForTimeout(600);   // the check that runs after an accept must not take the person's own Undo for another device's change
+  ok(/Everything from this run is undone/.test(await title()) && !/another device/.test(await db().innerText()), 'after undo it says so, and blames no other device');
   const back = await books();
   assert(back, before, 'undo everything restores the books exactly');
   await press('Close');

@@ -212,7 +212,8 @@
     const r = run;
     SV.flushed().then(() => setTimeout(() => {
       if (run !== r || !ids.length || stillWaiting(ids).length !== ids.length) return;
-      const i = r.journal.indexOf(entry); if (i >= 0) r.journal.splice(i, 1);
+      const i = r.journal.indexOf(entry); if (i < 0) return;   // the person undid it himself in the meantime: nothing was lost
+      r.journal.splice(i, 1);
       r.msg = 'The books were changed on another device, so that was not saved. Here it is again.'; r.last = null; r.done = false; paint();
     }, 100));
   }
