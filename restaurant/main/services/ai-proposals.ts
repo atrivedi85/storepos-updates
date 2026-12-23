@@ -31,6 +31,8 @@ const TOOL_PERMISSIONS: Readonly<Record<AiToolId, PermissionId>> = {
   'catalog.product.create': 'catalog.manage',
   'catalog.product.update': 'catalog.manage',
   'catalog.product.price': 'catalog.manage',
+  'catalog.addon_group.add': 'catalog.manage',
+  'catalog.addon.save': 'catalog.manage',
   'catalog.category.create': 'catalog.manage',
   'catalog.category.update': 'catalog.manage',
   'customers.create': 'customers.create',
@@ -589,7 +591,9 @@ export function listProposalsAndBatches(userId: string): {
     changes.map((change) => {
       const ids = [change.record?.category_id, change.record?.parent_id];
       if (change.field === 'category_id') ids.push(change.before, change.after);
-      const labels: Record<string, string> = {};
+      const labels: Record<string, string> = {
+        ...proposalAdapterFor(change.entityType)?.labels?.(change),
+      };
       for (const id of ids) {
         if (typeof id !== 'string' || labels[id]) continue;
         const row = categoryName.get(id) as { name?: string } | undefined;

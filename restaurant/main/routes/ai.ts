@@ -58,6 +58,7 @@ import {
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
+import { assistantReadiness } from '../services/ai/readiness';
 import { savedCreditsVoiceTarget, transcribeWithCredits } from '../services/ai/credits/voice';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
@@ -153,7 +154,7 @@ function readAllSettings(): Record<keyof typeof DEFAULT_AI_SETTINGS, string> {
   };
 }
 
-router.get('/status', requirePermission('ai.use'), (_req, res) => {
+router.get('/status', requirePermission('ai.use'), (req, res) => {
   let providerKind = resolveEffectiveProviderKind();
   let baseUrl = setting('ai_base_url', '');
   if (usesSavedProviders()) {
@@ -171,6 +172,7 @@ router.get('/status', requirePermission('ai.use'), (_req, res) => {
     offline: isOfflineMode(),
     provider: providerKind,
     capabilities: provider.capabilities(),
+    ...assistantReadiness(userId(req)),
   });
 });
 
