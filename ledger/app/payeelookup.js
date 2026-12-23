@@ -17,7 +17,7 @@
   const following = () => (followPick == null ? !reduced() : followPick === '1');
 
   // phase: idle (nothing asked) | running | done | stopped | error
-  const LK = { rows: [], phase: 'idle', id: '', next: 0, now: null, error: '', total: 0, done: 0, batchDone: 0, started: 0, timer: 0, fails: 0, seq: 0, undo: null, dirty: false, saved: 0, starting: false };
+  const LK = { rows: [], phase: 'idle', id: '', next: 0, now: null, error: '', note: '', total: 0, done: 0, batchDone: 0, started: 0, timer: 0, fails: 0, seq: 0, undo: null, dirty: false, saved: 0, starting: false };
 
   // ---------------- what there is to look up ----------------
   const waitingTxns = () => L.live().filter(t => L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
@@ -62,7 +62,9 @@
     LK.rows = rows.concat([...old.values()]);
   }
   const liveRows = () => LK.rows.map(r => ({ r, ts: txnsOf(r) })).filter(x => x.ts.length && !x.r.hidden);
-  const toSend = () => liveRows().filter(x => x.r.state === 'wait').map(x => x.r);
+  // not looked up yet, or the search site refused last time
+  const toLook = r => r.state === 'wait' || r.refused;
+  const toSend = () => liveRows().filter(x => toLook(x.r)).map(x => x.r);
 
   // ---------------- the job ----------------
   async function begin() {
@@ -79,7 +81,8 @@
   function run() {
     clearTimeout(LK.timer);
     const list = toSend();
-    LK.error = ''; LK.now = null; LK.done = 0; LK.batchDone = 0; LK.total = list.length;
+    list.forEach(r => { r.refused = false; r.state = 'wait'; r.why = ''; });
+    LK.error = ''; LK.note = ''; LK.refused = 0; LK.now = null; LK.done = 0; LK.batchDone = 0; LK.total = list.length;
     if (!list.length) { LK.phase = 'done'; draw(); return; }
     LK.phase = 'running'; LK.started = Date.now();
     draw(); sendBatch();
@@ -87,7 +90,8 @@
   async function sendBatch() {
     const list = toSend().slice(0, MAX), mine = (LK.run = (LK.run || 0) + 1);
     if (!list.length) return finish('done');
-    LK.id = ''; LK.next = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
+    LK.id = ''; LK.next = 0; LK.got = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
+    // Only the cleaned names go: no amounts, dates, account names or the company's name.
     const body = { file: SV.current().file, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name) };
     const notes = String(S().aiNotes || '').trim();
     if (notes) body.notes = notes.slice(0, 2000);
@@ -104,20 +108,23 @@
     try { r = await SV.api(URL_API + '?id=' + encodeURIComponent(id) + '&from=' + LK.next); }
     catch (e) {
       if (mine !== LK.run || LK.phase !== 'running') return;
-      if ((!e.status || e.status >= 500) && ++LK.fails < 8) { LK.timer = setTimeout(poll, POLL * LK.fails); return; }
-      return finish('error', e.status === 404 ? 'That look-up is no longer there. What was already found is below; press "Look up the rest" to go on.' : e.status ? e.message : 'Could not reach the website. Check your internet connection.');
+      // a dropped connection, or the Mac slow to answer: a few more tries before saying so
+      if ((!e.status || e.status >= 500) && ++LK.fails < 5) { LK.timer = setTimeout(poll, POLL * LK.fails); return; }
+      return finish('error', e.status ? e.message : 'Could not reach the website. Check your internet connection.');
     }
     if (mine !== LK.run || LK.phase !== 'running') return;
     LK.fails = 0;
     take(r.items || []);
     LK.next = typeof r.next === 'number' ? r.next : LK.next + (r.items || []).length;
-    LK.done = LK.batchDone + (r.done || 0);
-    LK.now = r.now || null;
-    if (r.error) return finish('error', r.error);
-    if (r.done >= r.total) {
-      LK.batchDone += r.total; LK.done = LK.batchDone; LK.now = null;
+    LK.done = LK.batchDone + (r.count || 0);
+    LK.now = r.now || null; LK.note = String(r.note || '');
+    if (r.error) return finish('error', String(r.error));
+    if (r.stopped) return finish('stopped');
+    if (r.done && LK.next >= (r.count || 0)) {
+      LK.batchDone += LK.batch.size; LK.done = LK.batchDone; LK.now = null;
       LK.batch.forEach(x => { if (x.state === 'wait') x.state = 'none'; });
-      if (toSend().length) { paint(); return sendBatch(); }
+      // refused by the search site: stop there instead of sending it the next lot
+      if (!LK.refused && liveRows().some(x => x.r.state === 'wait')) { paint(); return sendBatch(); }
       return finish('done');
     }
     paint();
@@ -127,6 +134,9 @@
     items.forEach(it => {
       const r = LK.batch && LK.batch.get(it.k); if (!r) return;
       const ts = txnsOf(r), a = catByName(it.category), id = a && fits(ts, a.id) ? a.id : '';
+      r.fresh = true;
+      if (it.skip === 'refused') { r.refused = true; LK.refused++; }
+      else if (it.skip) { r.state = 'skipped'; r.skip = String(it.why || 'Not searched.'); r.kind = it.skip; return; }
       r.state = it.state === 'found' || it.state === 'unsure' ? it.state : 'none';
       r.what = String(it.what || ''); r.why = String(it.why || ''); r.conf = ['high', 'medium', 'low'].includes(it.conf) ? it.conf : 'low';
       if (r.trimmed && r.conf === 'high') r.conf = 'medium';
@@ -135,7 +145,6 @@
       r.sugg = r.state === 'none' ? '' : id;
       if (!r.touched) { r.cat = r.sugg; r.tick = !!r.sugg && r.state === 'found' && r.conf === 'high'; }
       if (r.state !== 'none') remember(r, r.sugg);
-      r.fresh = true;
     });
   }
   // Kept in the books (not a change to any transaction), so the same payee is not searched again.
@@ -206,7 +215,7 @@
   function lists() {
     const all = liveRows(), found = all.filter(x => !isNeeds(x.r) && (LK.phase === 'running' || x.r.state !== 'wait')), needs = all.filter(x => isNeeds(x.r));
     if (LK.phase !== 'running') found.sort((a, b) => rank(a.r) - rank(b.r) || b.ts.length - a.ts.length);
-    return { found, needs, left: all.filter(x => x.r.state === 'wait').length };
+    return { found, needs, left: all.filter(x => toLook(x.r)).length };
   }
   const total = ts => Math.round(ts.reduce((a, t) => a + t.amount, 0) * 100) / 100;
   // the same list as "Category for all of them": deposits never become income
@@ -244,9 +253,11 @@
     if (running) top = `<div class="pl-progress"><div class="pl-line"><b id="plCount" role="status">${esc(progressText())}</b><span class="small muted" id="plEta">${eta()}</span></div>
         <progress id="plBar" max="${LK.total}" value="${LK.done}" aria-label="Payees looked up"></progress>
         <div class="pl-line"><label class="pl-follow"><input type="checkbox" class="check" data-pl="follow"${following() ? ' checked' : ''}> Follow along</label><button type="button" class="btn pl-btn" data-act="plStop">Stop</button></div>
+        <p class="small pl-jobnote" id="plNote">${esc(LK.note)}</p>
         <p class="small muted">You can use the other pages of Ledger Desk while this runs. Keep this window open.</p></div>`;
     else {
       const msg = LK.phase === 'error' ? `<div class="notice pl-error" role="alert">${esc(LK.error)}</div>`
+        : LK.phase === 'done' && LK.refused && left ? '<div class="notice pl-error" role="alert">The search site refused more searches for now. The payees it refused were not looked up. Try again later.</div>'
         : LK.phase === 'stopped' ? `<p class="pl-status">Stopped. ${left ? plural(left, 'payee') + (left === 1 ? ' was' : ' were') + ' not looked up.' : ''}</p>` : '';
       top = msg + (left && available() ? `<p><button type="button" class="btn primary pl-btn" data-act="plGo">${LK.phase === 'done' ? 'Look up ' + left + ' more' : 'Look up the rest (' + left + ')'}</button></p>` : '');
     }
@@ -282,7 +293,7 @@
     keep(false);
     if (L.view !== 'lookup') { refreshButton(); return; }
     const c = $('#plCount'); if (!c) { draw(); return; }
-    c.textContent = progressText(); $('#plEta').textContent = eta();
+    c.textContent = progressText(); $('#plEta').textContent = eta(); $('#plNote').textContent = LK.note;
     const bar = $('#plBar'); bar.max = LK.total; bar.value = LK.done;
     LK.rows.filter(r => r.fresh).forEach(r => {
       const li = document.querySelector('.pl-row[data-k="' + r.key + '"]'); if (!li) return;
@@ -386,7 +397,7 @@
   .pl a.pl-btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
   .pl-progress{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:14px}
   .pl-progress progress{width:100%;height:10px;accent-color:var(--accent);margin:8px 0}
-  .pl-progress p{margin:8px 0 0}
+  .pl-progress p{margin:8px 0 0}.pl-jobnote:empty{display:none}
   .pl-line{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
   .pl-follow,.pl-all{display:inline-flex;gap:10px;align-items:center;min-height:44px}
   .pl .check{width:22px;height:22px}
