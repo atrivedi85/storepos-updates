@@ -207,6 +207,17 @@ try {
     return { ids: ids.sort().join(), sub: sub.sort().join() };
   });
   ok(db.ids && db.ids === db.sub, 'the Do my books card is what "those" means while it is open');
+
+  // ---------- the column says what each side of a card payment is waiting for ----------
+  await fresh();
+  await page.evaluate(() => {
+    const L = window.ledgerDeskApp, S = L.S, chk = S.accounts.find(a => a.name === 'Business Checking').id, unOut = S.accounts.find(a => a.sys === 'uncatOut').id;
+    S.accounts.push({ id: 'card2', name: 'Amex Sample Gold •2222', type: 'liability', detail: 'credit', sys: '' });
+    S.txns.push({ id: 'bk1', date: '2026-10-15', payee: 'AMEX EPAYMENT ACH PMT', amount: -333, accountId: chk, categoryId: unOut, source: 'qbo', memo: '' }); L.save();
+  });
+  const column = async q => { await say(q); await page.waitForTimeout(200); return (await lastTable().locator('tbody td.cl-c').allInnerTexts()).join('|'); };
+  ok(await column('show me the 333 payment') === 'Card payment: which card?', 'the bank line to a card asks which card');
+  ok(await column('show me the 520 payment') === 'Card payment: which bank?', 'the card\'s own line still asks which bank');
   ok(errors.length === 0, 'no errors on the page: ' + errors.join(' | '));
 } catch (e) { console.log('FAIL ' + e.message); fails++; if (OUT) await page.screenshot({ path: path.join(OUT, 'failed.png') }); }
 await browser.close(); ai.close(); h.close();

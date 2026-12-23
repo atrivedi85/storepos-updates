@@ -43,7 +43,8 @@
     const waits = window.LedgerCardPay ? window.LedgerCardPay.waiter(S()) : () => '';
     const checks = [], cardpays = [], other = [];
     H().candidates().forEach(t => (ST.isCheckLine && ST.isCheckLine(t) ? checks : waits(t) ? cardpays : other).push(t.id));
-    const bal = depositBalance(), deps = bal >= 1 ? depositLines() : [], dates = deps.map(t => t.date).sort();
+    const open = ST.depositsWaiting && ST.depositsWaiting();   // yearincome.js: null until income was recorded from deposits there
+    const bal = open ? open.total : depositBalance(), deps = bal >= 1 ? depositLines().filter(t => !open || open.ids.has(t.id)) : [], dates = deps.map(t => t.date).sort();
     const now = new Date(), since = new Date(); since.setDate(since.getDate() - 90);
     const dups = H().findDuplicates(L.live().filter(t => t.date >= since.toISOString().slice(0, 10)));   // as on the Problems tab
     const unsplit = unsplitIn('', '9999');
@@ -70,7 +71,7 @@
       else if (x.k === 'stale') button = stale++ ? null : ['Add statements', 'bkFiles'];   // one button does for all of them
       else if (x.k === 'deposits') button = ['Show them', 'lfDeps'];
       else if (x.k === 'dups') button = ['Look at them', 'meProbs'];
-      return { now: x.now, title: x.title, note: x.note, button };
+      return { now: x.now, title: x.title, note: x.note, button, more: x.k === 'deposits' ? ['Record as income', 'yiStart'] : null };
     });
     const last = lines.reduce((m, t) => (t.date > m ? t.date : m), '');
     const ids = ['other', 'cardpays', 'checks', 'deposits', 'dups'].flatMap(k => c.ids[k]);
@@ -90,13 +91,14 @@
     if (!lines.length && !(stale.length && L.live().some(t => t.date < r.from))) return { head: `There is nothing in the books of ${co} for ${name}.`, items: [], ids: [] };
     const items = [], ids = [], by = {};
     r.items.forEach(x => { if (x.act && !x.ok) by[x.act[1]] = x; });
-    const add = (x, button, list) => { items.push({ now: true, title: x.title, note: x.detail, button }); ids.push(...(list || [])); };
+    const add = (x, button, list, more) => { items.push({ now: true, title: x.title, note: x.detail, button, more }); ids.push(...(list || [])); };
     if (by.meUncat) add(by.meUncat, ['Show them', 'meUncat'], lines.filter(t => L.isUncat(t) && t.source !== 'income').map(t => t.id));
     // the month-end check also lists card payments paid with the owner's own money, and ones already counted above: only those filed wrongly are left
     const wrong = window.LedgerCardPay ? lines.filter(t => { const a = acc(t.accountId), c = acc(t.categoryId); return a && c && !t.transferWith && !t.matchOf && (c.type === 'expense' || c.type === 'income') && window.LedgerCardPay.isCard(a) && window.LedgerCardPay.isCardPay(t, a); }) : [];
     if (wrong.length) add({ title: plural(wrong.length, 'card payment') + ' filed as income or an expense', detail: 'A card payment only moves your own money.' }, ['Show them', 'lfShow', wrong.map(t => t.id)], wrong.map(t => t.id));
-    const deps = depositBalance() >= 1 ? depositLines().filter(inM) : [];
-    if (deps.length && by.meDeps) add(by.meDeps, ['Show them', 'lfDeps'], deps.map(t => t.id));
+    const open = ST.depositsWaiting && ST.depositsWaiting();
+    const deps = depositBalance() >= 1 ? depositLines().filter(t => inM(t) && (!open || open.ids.has(t.id))) : [];
+    if (deps.length && by.meDeps) add(by.meDeps, ['Show them', 'lfDeps'], deps.map(t => t.id), ['Record as income', 'yiStart']);
     if (by.meProbs) add(by.meProbs, ['Look at them', 'meProbs'], H().findDuplicates(lines).flatMap(d => [d.other.id, d.t.id]));
     stale.forEach((a, i) => items.push({ now: true, title: 'Statements for ' + a.name, note: 'The last transaction is from ' + usDate(a.last) + '.', button: i ? null : ['Add statements', 'bkFiles'] }));
     unsplitIn(r.from, r.to).forEach(a => { items.push({ now: false, title: `Interest to split on ${plural(a.n, 'loan payment')} (${money(a.total)})`, note: 'This can wait for the lender’s yearly interest letter in January.', button: null }); ids.push(...a.ids); });
@@ -116,7 +118,7 @@
     return `<div><button type="button" class="btn sm" data-act="${b[1]}" data-k="${key}">${esc(b[0])}</button></div>`;
   }
   function html(a) {
-    const row = (x, month) => `<li><div class="lf-t">${esc(x.title)}</div>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ''}${button(x.button, month)}</li>`;
+    const row = (x, month) => `<li><div class="lf-t">${esc(x.title)}</div>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ''}${button(x.button, month)}${button(x.more, month)}</li>`;
     const list = now => { const l = a.items.filter(x => x.now === now); return l.length ? `<ol class="lf-list">${l.map(x => row(x, a.month)).join('')}</ol>` : ''; };
     return `<div class="lf"><p class="lf-head">${esc(a.head)}</p>${list(true)}${a.items.some(x => !x.now) ? '<p class="lf-wait">Can wait</p>' + list(false) : ''}${a.after ? `<p class="small muted">${esc(a.after)}</p>` : ''}${button(a.button)}</div>`;
   }

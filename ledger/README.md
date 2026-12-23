@@ -305,3 +305,24 @@ and "is October done?", are now answered in the chat from the books by code. No 
   "All Home Depot is repairs" lists the lines with the Move button. "Why is Best Buy travel" gives the reason.
 - While a payee, receipt, card or check question is open, questions, "undo", "go back", yes, no and skip are never taken as
   what it was for (one test: `short` and `isQuestion` in `checkchat-rules.js`).
+
+## Record the income for the year from the deposits (Dec 23, 2026)
+`app/yearincome-rules.js` (pure rules; `test/yearincome.test.mjs`, also run before publishing) and `app/yearincome.js` (screen;
+`test/yearincome-e2e.mjs`). No AI; it works with the AI off. The chat sees these words first, also while a question is open.
+- Words: "record the income for the whole year", "record income for 2026 / through November / for October", "put the deposits as income up to September",
+  "record this year's income". With no months said it asks. A question ("how much income this year") is not this. Also a **Record as income** button on the
+  deposits row of "what is left" and on the deposits account.
+- The table: one row per kind of deposit (card or booking company, or the name; per store), count, total, "Show the transactions", and totals by month.
+  **Looks like sales** (ticked): card and booking payouts, a name that comes in regularly (3 or more, in 2 or more months), a kind recorded as income before.
+  **I'm not sure** (not ticked): no name, checks, transfers, once or twice, much bigger than usual, bank interest. **Not income** (folded, not ticked):
+  reversed and returned payments, refunds, loan money, money put in, moves between own accounts, test deposits under $1, lines already typed as income into the bank.
+  It never just records the account's balance.
+- Recording keeps the house model: the bank lines stay, one `source: 'income'` line per kind per month (per store) on the deposits account, dated the month's last day
+  (the running month: its last deposit). The line carries `yearInc` = which deposit lines it covers and which hand-typed income was taken off.
+- Never twice: covered lines are left out; line-by-line income (Do my books) is matched by date, amount and name; hand-typed income cannot be tied to lines, so it is
+  listed and taken off month by month (can be unticked); never more than the deposits account holds, in all and by the end of the period.
+- Undo: the button under the answer, "undo" right after, "undo the income for 2026" any time. Deleting one such line by hand frees its deposits.
+- Once income was recorded this way, "what is left", the month-end check and the profit note no longer count covered lines or lines that are not income.
+- Not done: no split of sales tax, occupancy tax or processor fees (the table says it is what reached the bank). QuickBooks history that already has income
+  is left as it is (those deposits are not under Bank Deposits).
+- Browser test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/yearincome-e2e.mjs [picture-folder]`.

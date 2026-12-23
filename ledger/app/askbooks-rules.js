@@ -161,7 +161,9 @@
   // deposits not yet recorded as income make income and profit too low
   function depositNote(books, x) {
     const dep = books.accounts.find(a => a.sys === 'deposits'); if (!dep) return '';
-    const bal = C().natural(dep, C().debits(rows(books))[dep.id]);
+    // after income was recorded from deposits (yearincome.js): without the ones that are not income
+    const open = books.waiting && books.waiting();
+    const bal = open ? open.total : C().natural(dep, C().debits(rows(books))[dep.id]);
     if (bal < 1 || !books.txns.some(t => !t.ignored && t.categoryId === dep.id && t.amount > 0 && within(t, x))) return '';
     return money(bal) + ' of bank deposits (all dates) is not recorded as income yet, so income and profit can be too low.';
   }

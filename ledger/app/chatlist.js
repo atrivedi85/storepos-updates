@@ -44,7 +44,9 @@
   });
 
   // ---------------- drawing ----------------
-  const catName = t => !L.isUncat(t) ? (acc(t.categoryId) || {}).name || '' : isCardPay(t) ? 'Card payment: which bank?' : 'Uncategorized';
+  // the card's own line waits for its bank; the bank's line waits for its card
+  const waitsFor = t => (CP.isCard(acc(t.accountId)) ? 'bank' : 'card');
+  const catName = t => !L.isUncat(t) ? (acc(t.categoryId) || {}).name || '' : isCardPay(t) ? 'Card payment: which ' + waitsFor(t) + '?' : 'Uncategorized';
   function totals(ts) {
     const out = -ts.filter(t => t.amount < 0).reduce((a, t) => a + t.amount, 0), inn = ts.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
     if (ts.length && ts.every(t => isCardPay(t))) return `<b>${money(out + inn)}</b> in card payments`;
@@ -186,7 +188,7 @@
   // why a line is where it is, from what the books kept
   function reason(t) {
     const cat = acc(t.categoryId) || {};
-    if (L.isUncat(t)) return isCardPay(t) ? 'It is a card payment. I don\'t know yet which bank account paid it.' : 'It has no category yet.';
+    if (L.isUncat(t)) return isCardPay(t) ? 'It is a card payment. I don\'t know yet which ' + (waitsFor(t) === 'bank' ? 'bank account paid it.' : 'card it paid.') : 'It has no category yet.';
     if (t.why) return t.why + '.';
     if (t.transferWith) return 'It is matched with the other side of a transfer between your own accounts.';
     if (t.cardAuto) return 'It was recognized as a card payment.';

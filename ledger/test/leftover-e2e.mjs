@@ -135,7 +135,7 @@ try {
   ok(/Newer statements for Business Checking/.test(first) && /Newer statements for Amex 1001/.test(first), 'both old statements are named');
   ok(/of bank deposits not recorded as income \/ 487 deposits,/.test(first), '487 deposits');
   ok(/Can wait.*Interest to split on 9 loan payments \(\$13,500\.00\)/i.test(first), '9 loan payments can wait');
-  ok((await buttons()).join('|') === 'Add statements|Show them', 'buttons: ' + (await buttons()).join('|'));
+  ok((await buttons()).join('|') === 'Add statements|Show them|Record as income', 'buttons: ' + (await buttons()).join('|'));
   await type('what is still needs to be done'); const second = await text();
   ok(await answers() === 2 && second === first, 'second question, the same answer');
   ok(AI.jobs.length === jobs, 'the AI was not asked');
@@ -175,7 +175,7 @@ try {
   await make('many'); await type('what is left');
   let t = await text(); ok(/^Not yet\. 6 things are left/.test(t) && /3 transactions without a category/.test(t) && /1 credit card payment to match/.test(t) && /2 checks without a category/.test(t) && /Newer statements for Old <img/.test(t) && /\$812\.00 of bank deposits/.test(t) && /1 possible double charge/.test(t), 'many: ' + t);
   ok(!(await page.evaluate(() => window.__bad)) && await answer().locator('img').count() === 0, 'a name with code in it is only shown');
-  ok((await buttons()).join('|') === 'Sort them|Match them|Go through the checks|Add statements|Show them|Look at them', 'buttons: ' + (await buttons()).join('|'));
+  ok((await buttons()).join('|') === 'Sort them|Match them|Go through the checks|Add statements|Show them|Record as income|Look at them', 'buttons: ' + (await buttons()).join('|'));
   before = await now();
   await press('Look at them'); ok(await page.evaluate(() => window.ledgerDeskApp.viewState.ai.tab) === 'problems' && /Possible double charge/.test(await page.locator('#main').innerText()), 'Look at them: the Problems tab');
   ok(await now() === before, 'looking changes nothing');

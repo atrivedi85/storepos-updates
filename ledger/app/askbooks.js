@@ -9,7 +9,7 @@
   const ST = L.viewState.ai, BK = ST.bk, S = () => L.S, CL = ST.cl, CP = window.LedgerCardPay;
   const canEdit = () => SV.current().role !== 'view';
   const books = () => ({ accounts: S().accounts, txns: S().txns, journals: L.journals ? L.journals() : [], isUncat: L.isUncat,
-    isCardPay: t => !!CP && CP.isCardPay(t, acc(t.accountId) || {}), dups: list => ST.h.findDuplicates(list) });
+    isCardPay: t => !!CP && CP.isCardPay(t, acc(t.accountId) || {}), dups: list => ST.h.findDuplicates(list), waiting: () => ST.depositsWaiting && ST.depositsWaiting() });
   const PICKS = {};
   let serial = 0;
 
@@ -36,6 +36,7 @@
     const list = [];
     const c = BK.checkUndo;
     if (c && c.book === S()) list.push(`<button type="button" class="btn sm" data-act="ckUndo" data-id="${esc(c.x.tid)}">Undo the last check</button>`);
+    if (ST.yearUndoButtons) { const y = ST.yearUndoButtons(); if (y) list.push(y); }   // income recorded from deposits
     const D = window.LedgerDoBooks;
     if (D && D.hasDone && D.hasDone()) list.push('<button type="button" class="btn sm" data-act="dbDid">See what was done</button>');
     if ((BK.auto || []).some(a => S().txns.some(t => t.id === a.id && t.aiCat && t.categoryId === t.aiCat))) list.push('<button type="button" class="btn sm" data-act="bkShowAuto">See what the AI sorted</button>');
