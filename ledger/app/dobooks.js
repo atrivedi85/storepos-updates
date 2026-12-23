@@ -31,6 +31,9 @@
   }
   const count = () => { const q = queue(); return q.pays.length + new Set(q.items.map(i => i.gk)).size; };
   const linesOf = item => { const set = new Set(item.ids); return S().txns.filter(t => set.has(t.id)); };
+  // the card's own transactions, on every question (cardpayui.js)
+  const TL = () => window.ledgerTxnList;
+  const linesBox = (item, o) => (TL() ? TL()(linesOf(item), Object.assign({ key: item.g ? item.g.key : item.id }, o)) : '');
   const stillWaiting = ids => { const set = new Set(ids); return waitingTxns().filter(t => set.has(t.id)); };
 
   // ---------------- what is known about a payee, and the suggestion ----------------
@@ -265,14 +268,18 @@
     run.last = filed.length ? { text: item.payee + ' → income, ' + acc(catId).name } : null;
     verify(filed, entry); paint();
   }
+  const cardIds = item => (TL() ? TL().ticked(item.g.key, item.ids) : item.ids);
   function cardAnswer(item, to) {
+    const ids = cardIds(item), leftOut = item.ids.filter(id => ids.indexOf(id) < 0);
+    if (!ids.length) return;
     let n = 0, name = '';
     record(() => {
       const id = to === 'new' ? makeAccount("Owner's Equity", 'equity') : to;
-      name = (acc(id) || {}).name || '';
       delete S().cardPayLast;
-      n = CP.answer(S(), item.ids, id).n;
+      const r = CP.answer(S(), ids, id, { leftOut });
+      n = r.n; name = r.name;
     }, { item: item.id });
+    if (TL()) TL().clear(item.g.key);
     run.sub = null;
     run.msg = n ? '' : 'That one was already done somewhere else.';
     run.last = n ? { text: n_(n, 'card payment') + ' → ' + name } : null;
@@ -427,8 +434,9 @@
   // the choices the AI may answer with for this card
   function choices(item) {
     if (item.kind === 'cardq') {
-      const g = item.g, list = g.kind === 'bank' ? S().accounts.filter(x => CP.isBank(x) && !x.archived).concat(ownerAccs()) : S().accounts.filter(x => CP.isCard(x) && !x.archived).concat(drawAcc() || []);
-      return list.map(a => ({ id: a.id, name: a.name, type: a.type }));
+      const g = item.g;
+      if (g.kind === 'bank') return S().accounts.filter(x => CP.isBank(x) && !x.archived).concat(ownerAccs()).map(a => ({ id: a.id, name: a.name, type: a.type }));
+      return CP.choices(S(), g).list.map(x => ({ id: x.id, name: x.label, type: (acc(x.id) || {}).type || { newcard: 'liability', draw: 'equity', company: 'asset' }[x.id] }));
     }
     const have = H().categoryList().filter(c => usable(item)(c.id));
     return have.concat(R.missing(S().accounts, item.dir === 'out' ? ['expense', 'equity', 'asset'] : ['income', 'equity']));
@@ -465,7 +473,7 @@
   function gotScreen(item) {
     const g = run.got[item.id], them = item.n === 1 || (item.g && item.g.ids.length === 1) ? 'it' : 'them';
     const acct = g.catId && acc(g.catId), sales_ = item.kind === 'deposit' && acct && acct.type === 'income';
-    const q = g.skip ? 'Skip this one for now?' : g.leave ? 'Leave ' + them + ' out (not counted)?' : item.kind === 'cardq' ? `Was it ${item.g.kind === 'bank' ? 'paid from' : 'for'} <b>${esc(g.name)}</b>?`
+    const q = g.skip ? 'Skip this one for now?' : g.leave ? 'Leave ' + them + ' out (not counted)?' : item.kind === 'cardq' ? `Was it ${item.g.kind === 'bank' ? 'paid from ' : acc(g.catId) ? 'for ' : ''}<b>${esc(g.name)}</b>?`
       : sales_ ? `Record ${them} as income, <b>${esc(g.name)}</b>?` : g.catId ? `Put ${them} under <b>${esc(g.name)}</b>?` : `Make a new category <b>“${esc(g.name)}”</b> and put ${them} under it?`;
     const done = () => { delete run.got[item.id]; run.own = ''; };
     const yes = () => {
@@ -474,13 +482,15 @@
       else if (sales_) sales(item, g.catId); else choose(item, g.catId ? { id: g.catId } : { name: g.name, type: g.type });
     };
     const no = () => { delete run.got[item.id]; run.sub = item.kind === 'cardq' ? null : { type: 'choose' }; paint(); };
-    return { title: item.kind === 'cardq' ? 'Card payment' : item.payee, body: (item.n ? `<p class="db-facts">${facts(item)}</p>` : '') + (g.skip || g.leave ? '' : storeChips(item)) + `<p class="db-q" role="status">Got it. ${q}</p>` + ownBox(item),
-      foot: b('Accept', yes, { primary: true, k: 'a' }) + b('Decline', no, { k: 'd' }) + skipB(item) + undoB() };
+    return { title: item.kind === 'cardq' ? 'Card payment' : item.payee, body: (item.n ? `<p class="db-facts">${facts(item)}</p>` : '') + linesBox(item, { ticks: item.kind === 'cardq' }) + (g.skip || g.leave ? '' : storeChips(item)) + `<p class="db-q" role="status">Got it. ${q}</p>` + ownBox(item),
+      foot: b('Accept', yes, { primary: true, k: 'a', attrs: item.kind === 'cardq' && !g.skip ? needs(item) : '' }) + b('Decline', no, { k: 'd' }) + skipB(item) + undoB() };
   }
 
   // ---- the parts of one screen: { title, body, foot } ----
+  // an answer button of a card payment question: off while nothing is ticked
+  const needs = item => ` data-tlneed="${esc(item.g.key)}"${cardIds(item).length ? '' : ' disabled'}`;
   function subScreen(item) {
-    const s = run.sub, head = `<p class="db-facts"><b>${esc(item.payee)}</b> · ${item.n ? facts(item) : ''}</p>`;
+    const s = run.sub, head = (item.n ? `<p class="db-facts"><b>${esc(item.payee)}</b> · ${facts(item)}</p>` : '') + linesBox(item, { ticks: item.kind === 'cardq' });
     if (s.type === 'choose') return { title: 'Where should it go?', body: head + storeChips(item) + chooser(item, s.not) + ownBox(item), foot: ownB(item) + skipB(item) + backB() };
     if (s.type === 'more') {
       const ok = usable(item);
@@ -501,26 +511,29 @@
       const incs = L.sortAccs(S().accounts.filter(a => a.type === 'income' && !a.archived && !a.sys));
       return { title: 'What kind of sales?', body: head + `<div class="db-grid">${incs.map(a => b(esc(a.name), () => sales(item, a.id), { cls: 'cat' })).join('')}</div>`, foot: backB() };
     }
-    if (s.type === 'owner') return { title: 'Which account is the money you put in?', body: `<div class="db-grid">${ownerAccs().map(o => b(esc(o.name), () => cardAnswer(item, o.id), { cls: 'cat' })).join('')}</div>`, foot: skipB(item) + backB() };
+    if (s.type === 'owner') return { title: 'Which account is the money you put in?', body: head + `<div class="db-grid">${ownerAccs().map(o => b(esc(o.name), () => cardAnswer(item, o.id), { cls: 'cat', attrs: needs(item) })).join('')}</div>`, foot: skipB(item) + backB() };
     run.sub = null; return cardScreen(item);
   }
 
   function payScreen(item) {
     const g = item.g, a = acc(g.acct) || {}, dates = g.dates[0] === g.dates[g.dates.length - 1] ? usDate(g.dates[0]) : usDate(g.dates[0]) + ' – ' + usDate(g.dates[g.dates.length - 1]);
-    const facts_ = `<p class="db-facts">${n_(g.ids.length, 'payment')} · <b>${money(g.total)}</b> · ${dates}</p><p class="db-note">Paying a card moves your own money. It is not income or an expense.</p>`;
-    let buttons, title;
+    const note = 'Paying a card moves your own money. It is not income or an expense.';
+    const top = why => `<p class="db-facts">${g.kind === 'bank' ? n_(g.ids.length, 'payment') + ' · ' : ''}<b>${money(g.total)}</b> · ${dates}</p>${why}${linesBox(item, { ticks: true })}`;
+    const answerB = (label, to, primary) => b(label, () => cardAnswer(item, to), { cls: 'cat', primary, attrs: needs(item) });
+    let buttons, title, body;
     if (g.kind === 'bank') {
       const banks = S().accounts.filter(x => CP.isBank(x) && !x.archived), own = ownerAccs();
       title = 'Which bank account did you pay ' + a.name + ' from?';
-      buttons = banks.map(x => b(esc(x.name), () => cardAnswer(item, x.id), { cls: 'cat' })).join('') +
-        b('Another company’s bank account or my own money', () => { if (own.length > 1) { run.sub = { type: 'owner' }; paint(); } else cardAnswer(item, own.length ? own[0].id : 'new'); }, { cls: 'cat' });
+      buttons = banks.map(x => answerB(esc(x.name), x.id)).join('') +
+        b('Another company’s bank account or my own money', () => { if (own.length > 1) { run.sub = { type: 'owner' }; paint(); } else cardAnswer(item, own.length ? own[0].id : 'new'); }, { cls: 'cat', attrs: needs(item) });
+      body = top(`<p class="db-note">${note}</p>`) + `<div class="db-grid">${buttons}</div>`;
     } else {
-      const draw = drawAcc();
-      title = 'Which credit card was paid from ' + a.name + '?';
-      buttons = S().accounts.filter(x => CP.isCard(x) && !x.archived).map(x => b(esc(x.name), () => cardAnswer(item, x.id), { cls: 'cat' })).join('') +
-        (draw ? b('A personal card (owner’s draw)', () => cardAnswer(item, draw.id), { cls: 'cat' }) : '');
+      const c = CP.choices(S(), g);
+      title = CP.title(S(), g);
+      buttons = c.list.map((x, i) => answerB(esc(x.label), x.id, !i)).join('');
+      body = top(`<p class="db-why">${esc(CP.why(S(), g))}</p>`) + `<div class="db-grid one">${buttons}</div>${c.warn ? `<p class="db-note db-warnline">${esc(c.warn)}</p>` : ''}<p class="db-note">${note}</p>`;
     }
-    return { title, body: facts_ + `<div class="db-grid">${buttons}</div>`, foot: skipB(item) + undoB() };
+    return { title, body, foot: skipB(item) + undoB() };
   }
 
   function cardScreen(item) {
@@ -531,7 +544,7 @@
     return x;
   }
   function plainCard(item) {
-    const head = `<p class="db-facts">${facts(item)}</p>${about(item)}`;
+    const head = `<p class="db-facts">${facts(item)}</p>${about(item)}${linesBox(item)}`;
     if (run.looking === item.id) return { title: item.payee, body: head + spin('Looking up this payee on the internet…'), foot: b('Stop', () => { run.looking = ''; ST.lookup.stop(); paint(); }) };
     const s = suggest(item), chips = storeChips(item);
     const accept = label => (s ? b(label || 'Accept', () => choose(item, s.catId ? { id: s.catId } : { name: s.name, type: s.isNew }), { primary: true, k: 'a' }) : '');
@@ -601,7 +614,7 @@
     const list = rows.map(item => {
       const s = suggest(item), on = !run.unticked.has(item.id);
       return `<li>${b('<span aria-hidden="true">✓</span>', () => { if (on) run.unticked.add(item.id); else run.unticked.delete(item.id); paint(); }, { cls: 'tick', attrs: ` role="checkbox" aria-checked="${on}" aria-label="${esc(item.payee)}, ${esc(s.name)}"` })}
-        <div><p class="db-row"><b>${esc(item.payee)}</b> <span class="db-cat">${esc(s.name)}</span></p><p class="db-note">${n_(item.n, 'transaction')} · ${money(Math.abs(item.total))} · ${esc(s.why)}</p>${about(item)}${storeChips(item)}</div></li>`;
+        <div><p class="db-row"><b>${esc(item.payee)}</b> <span class="db-cat">${esc(s.name)}</span></p><p class="db-note">${n_(item.n, 'transaction')} · ${money(Math.abs(item.total))} · ${esc(s.why)}</p>${about(item)}${linesBox(item, { key: 'sure:' + item.id, closed: true })}${storeChips(item)}</div></li>`;
     }).join('');
     return { title: autoMode() ? n_(rows.length, 'likely one') : 'I’m sure about ' + n_(rows.length, 'payee'),
       body: `<p class="db-facts">${n_(ts.length, 'transaction')} · <b>${money(ts.reduce((a, t) => a + Math.abs(t.amount), 0))}</b>. Take the tick off any you want to look at yourself.</p><ul class="db-list">${list}</ul>`,
@@ -764,7 +777,7 @@
       return;
     }
     let k = e.key.toLowerCase();
-    if (k === 'enter') { if (e.target.closest('button, a')) return; k = 'a'; }
+    if (k === 'enter') { if (e.target.closest('button, a, summary, input')) return; k = 'a'; }
     if ('adlsu'.indexOf(k) < 0 || k.length !== 1) return;
     e.preventDefault();
     const el = !e.repeat && dlg.querySelector(`[data-k="${k}"]:not([disabled])`); if (el) el.click();
@@ -885,6 +898,10 @@
   .db-b.chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
   .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:0 0 8px}
   .db-grid.other{margin-top:14px}
+  .db-grid.one{grid-template-columns:1fr}
+  .db-why{font-size:17px}
+  .db-warnline{color:var(--warn)}
+  .db-body:has(.tl input)+.db-foot .db-b.words{flex:2 1 200px}
   .db-grid .db-b{overflow-wrap:anywhere}
   .db-stores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
   .db-list{list-style:none;margin:12px 0 0;padding:0}
@@ -917,6 +934,8 @@
     .db-body{padding:14px 16px}
     .db-foot{padding:10px 16px max(10px,env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px))}
     .db-grid{grid-template-columns:1fr 1fr}
+    .db-grid.one{grid-template-columns:1fr}
+    .db-why{font-size:15px}
   }
   @media (prefers-reduced-motion:reduce){dialog#db .spin{animation:none}}`;
   document.head.appendChild(css);

@@ -343,7 +343,7 @@
   // Credit card payments (cardpay.js). Which bank or card one goes with is decided there, so it is not remembered by payee.
   const CP = window.LedgerCardPay;
   const canEdit = () => !window.ledgerServer || !window.ledgerServer.current || window.ledgerServer.current().role !== 'view';
-  const isFiledCardPay = t => { if (!CP) return false; const a = acc(t.accountId), c = acc(t.categoryId); return !!c && (CP.isCard(c) || CP.isBank(c)) && CP.isCardPay(t, a); };
+  const isFiledCardPay = t => { if (!CP) return false; const a = acc(t.accountId), c = acc(t.categoryId); return !!c && (CP.isCard(c) || CP.isBank(c) || (!!t.cardAuto && t.cardAuto.to === c.id)) && CP.isCardPay(t, a); };
   function cardPay() {
     if (!CP || !canEdit()) return { matched: 0, filed: 0, changed: false, hold: new Set() };
     const r = CP.run(S); if (r.changed) save(); return r;
