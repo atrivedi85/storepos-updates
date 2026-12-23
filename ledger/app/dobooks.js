@@ -52,7 +52,7 @@
   // ---------------- one run ----------------
   let run = null, gen = 0;
   const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
-    working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '' });
+    working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0 });
 
   // Does something to the books, saves, and remembers what changed so it can be put back.
   function record(fn, meta) {
@@ -68,11 +68,11 @@
 
   // ---------------- the work it does by itself ----------------
   const paint = () => { if (dlg.open) draw(); };
-  const step = (name, extra) => { run.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); paint(); };
+  const step = (name, extra) => { run.at = Date.now(); run.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); paint(); };
   const breathe = () => new Promise(r => setTimeout(r, 30));
   async function work() {
     const me = ++gen, r = run, on = () => me === gen && run === r && dlg.open;
-    r.sub = null; r.msg = ''; r.notes = {};
+    r.sub = null; r.msg = ''; r.notes = {}; r.failed = false; r.at = Date.now();
     step('match'); await breathe(); if (!on()) return;
     record(() => { L.matchTransfers(); }, { auto: true });
     step('memory'); await breathe(); if (!on()) return;
@@ -109,6 +109,7 @@
     const r = run, todo = () => queue(r.skipped).items.filter((x, i, all) => ['', 'big', 'person', 'tax'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && all.findIndex(y => y.gk === x.gk) === i);
     const list = todo();
     if (!list.length) return;
+    if (!navigator.onLine) { r.failed = true; r.notes.ai = 'There is no internet connection, so I did not ask the AI.'; return; }
     if (!(st && st.ok && st.hasText)) { r.notes.ai = 'The AI computer is off, so I did not ask the AI.'; return; }
     step('ai');
     if (AI() && !(await AI().ready(AI().use() === false))) { if (on()) r.notes.ai = AI().use() === false ? 'AI is turned off for this company, so I did not ask the AI.' : 'I did not ask the AI.'; return; }
@@ -120,7 +121,7 @@
         const res = await H().categorize(batch.map(x => x.t), extra);
         const by = new Map((res.results || []).map(x => [x.id, x]));
         batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: x.reason } : {}; });
-      } catch (e) { r.notes.ai = 'The AI stopped: ' + e.message; return; }
+      } catch (e) { if (on()) { r.failed = true; r.notes.ai = e.status ? 'The AI stopped: ' + e.message : 'The connection dropped while asking the AI.'; } return; }
     }
   }
   const webUp = st => !!(ST.lookup && st && st.payeeLookup);
@@ -147,7 +148,7 @@
     keys.forEach(takeWeb);
     // what was found is kept in the books (so a payee is not searched twice): part of this run, so Undo takes it back too
     const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
-    if (res.phase === 'error') r.notes.web = res.error; else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
+    if (res.phase === 'error') { r.failed = true; r.notes.web = res.error; } else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
   }
   async function lookOne(item) {
     const r = run, me = gen;
@@ -156,7 +157,8 @@
     if (run !== r || gen !== me) return;
     r.looking = item.id; paint();
     const before = copy();
-    const res = await ST.lookup.run([item.gk], { again: true, extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name) });
+    let res;
+    try { res = await ST.lookup.run([item.gk], { again: true, extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name) }); } catch (e) { res = { phase: 'error', error: 'The connection dropped. Press Look up to try again.' }; }
     takeWeb(item.gk);
     const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
     if (run !== r || r.looking !== item.id) return;
@@ -498,7 +500,7 @@
     let items = q.items;
     if (run.oneByOne) items = items.filter(sure).concat(items.filter(i => !sure(i)));
     const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
-    if (!item) { run.done = true; run.cur = ''; return Object.assign({ name: 'done' }, doneScreen()); }
+    if (!item) { run.done = true; run.cur = ''; mark(false); return Object.assign({ name: 'done' }, doneScreen()); }
     if (run.cur !== item.id) { run.cur = item.id; run.sub = null; }
     return Object.assign({ name: 'card', left: all.length, item: item.id }, cardScreen(item));
   }
@@ -509,12 +511,15 @@
     const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
     const notes = !run.working ? Object.values(run.notes).map(n => `<p class="db-note">${esc(n)}</p>`).join('') : '';
     const turnOn = !run.working && run.notes.ai && AI() && AI().use() === false ? b('Turn the AI on', async () => { if (await AI().ready()) work(); }, { cls: 'chip' }) : '';
+    const net = !navigator.onLine ? 'No internet connection. What you accept is saved when it comes back, so keep this open until then.'
+      : SV.saveOk() ? '' : 'Not saved yet. Trying to reach the server again, so keep this open.';
+    const again = !run.working && !run.looking && run.failed && !run.done ? b('Try again', () => { if (!run.oneByOne) run.sureDone = false; work().catch(failed); paint(); }, { cls: 'chip' }) : '';
     const body = dlg.querySelector('.db-body'), y = body && body.scrollTop;
     const key = x.name + '|' + (x.item || '') + '|' + (run.sub ? run.sub.type : '') + (run.done ? 'd' : '');
     const same = key === shown;
     const focused = same && dlg.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
     dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
-      <div class="db-body">${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}</div>
+      <div class="db-body">${net ? `<p class="db-msg" role="status">${net}</p>` : ''}${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}${again}</div>
       <div class="db-foot">${x.foot}</div>`;
     dlg.dataset.screen = x.name;
     if (!same) drawnAt = Date.now();
@@ -547,6 +552,7 @@
     shown = '';
   }
   function close() {
+    mark(false);
     stopWork();
     if (dlg.open) dlg.close();
     L.updateBadge(); L.render();
@@ -559,16 +565,34 @@
     run.msg = ''; run.last = null;
     dlg.showModal();
     if (!run.start.size) { run.done = true; return draw(); }
-    work().catch(e => { run.working = ''; run.msg = 'Something went wrong: ' + e.message; paint(); });
+    mark(true);
+    work().catch(failed);
   }
-  // another window or device saved while a card was open: show what is true now
-  let seen = '';
+  function failed(e) { if (!run) return; run.working = ''; run.failed = true; run.msg = 'Something went wrong: ' + e.message; paint(); }
+  // A note that a run is open (no books data in it). If the phone closes the page, the pop-up offers to carry on.
+  const runKey = () => 'ld-db-run:' + SV.current().file;
+  const mark = on => { try { if (on) localStorage.setItem(runKey(), L.today()); else localStorage.removeItem(runKey()); } catch (e) { /* the usual pop-up */ } };
+  const interrupted = () => { try { return !!localStorage.getItem(runKey()); } catch (e) { return false; } };
+  // another window or device saved while a card was open, or the connection came or went: show what is true now
+  let seen = '', net = '';
   setInterval(() => {
-    if (!dlg.open || !run || run.working || run.done || run.looking) return;
+    if (!dlg.open || !run) return;
+    const conn = navigator.onLine + '|' + SV.saveOk();
+    const turned = net && conn !== net; net = conn;
+    if (run.working || run.looking) { if (turned) draw(); return; }
     const now = waitingTxns().map(t => t.id).join(',');
-    if (seen && now !== seen) draw();
+    if (turned || (!run.done && seen && now !== seen)) draw();
     seen = now;
   }, 1500);
+  // phones pause a page that is left: when it comes back, carry on. Nothing is filed without a click, so starting the work again is safe.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!dlg.open || !run) return;
+    if (run.working && hiddenAt && Date.now() - hiddenAt > 60000 && Date.now() - run.at > 60000) { stopWork(); work().catch(failed); }
+    paint();
+  });
+  addEventListener('online', () => { if (dlg.open && run && run.failed && !run.working) { run.msg = 'The internet is back. Press Try again.'; paint(); } });
 
   // ---------------- the buttons ----------------
   function button(where) {
@@ -604,16 +628,18 @@
     const quiet = fromImport ? Date.now() - lastInput > 1500 : !lastInput && Date.now() - loaded > 1200;
     if (!quiet || document.hidden) return;
     let laterOn = null; try { laterOn = localStorage.getItem(laterKey()); } catch (e) { /* asked again */ }
-    const waiting = count();
+    const waiting = count(), cut = interrupted();
+    if (cut) laterOn = null;
     if (!R.mayPop({ waiting, canEdit: canEdit(), laterOn, today: L.today(), opened, dialog: blocked(), typing, busy, quiet, view: L.view })) return;
     pop = document.createElement('div');
     pop.id = 'dbPop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Do my books');
-    pop.innerHTML = `<p aria-live="polite"><b>${n_(waiting, 'payee')} ${waiting === 1 ? 'is' : 'are'} waiting.</b> Do ${waiting === 1 ? 'it' : 'them'} now?</p><div><button type="button" class="db-b primary" data-p="yes">Yes, do my books</button><button type="button" class="db-b" data-p="no">Not now</button></div>`;
+    const many = `<b>${n_(waiting, 'payee')} ${waiting === 1 ? 'is' : 'are'} ${cut ? 'still ' : ''}waiting.</b>`;
+    pop.innerHTML = `<p aria-live="polite">${cut ? 'You were doing your books. ' + many + ' What you accepted is saved.' : many + ' Do ' + (waiting === 1 ? 'it' : 'them') + ' now?'}</p><div><button type="button" class="db-b primary" data-p="yes">${cut ? 'Continue' : 'Yes, do my books'}</button><button type="button" class="db-b" data-p="no">Not now</button></div>`;
     pop.addEventListener('click', e => {
       const b2 = e.target.closest('[data-p]'); if (!b2) return;
       if (b2.dataset.p === 'yes') return open();
       try { localStorage.setItem(laterKey(), L.today()); } catch (x) { /* quiet until the page is reloaded */ }
-      opened = true; fromImport = false; hidePop();
+      opened = true; fromImport = false; mark(false); hidePop();
     });
     document.body.appendChild(pop);
   }
@@ -625,7 +651,8 @@
   .db-open span{font-weight:400;font-size:13px;opacity:.85}
   .db-open.card{width:100%;margin:2px 0 10px}
   .db-open.db-reg{width:100%;max-width:420px}
-  dialog#db{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));height:min(760px,calc(100vh - 32px));max-height:none;max-width:none;overflow:hidden}
+  dialog#db{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));height:min(760px,calc(100vh - 32px));height:min(760px,calc(100dvh - 32px));max-height:none;max-width:none;overflow:hidden}
+  dialog#db,#dbPop{touch-action:manipulation}
   dialog#db[open]{display:flex;flex-direction:column}
   dialog#db::backdrop{background:rgba(0,0,0,.6)}
   .db-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px 8px 22px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
@@ -668,7 +695,7 @@
   .db-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 22px;border-top:1px solid var(--line);background:var(--panel)}
   .db-foot .db-b{flex:1 1 120px}
   .db-foot .db-b.primary{flex:2 1 200px}
-  #dbPop{position:fixed;right:20px;bottom:20px;z-index:14;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+  #dbPop{position:fixed;right:20px;bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px)));z-index:14;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
   #dbPop p{margin:0 0 12px;font-size:16px}
   #dbPop div{display:flex;gap:8px;flex-wrap:wrap}
   #dbPop .db-b.primary{flex:1}
