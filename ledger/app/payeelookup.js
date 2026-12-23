@@ -85,15 +85,16 @@
     list.forEach(r => { r.refused = false; r.state = 'wait'; r.why = ''; });
     LK.error = ''; LK.note = ''; LK.refused = 0; LK.now = null; LK.done = 0; LK.batchDone = 0; LK.total = list.length;
     if (!list.length) { LK.phase = 'done'; draw(); return; }
-    LK.phase = 'running'; LK.started = Date.now();
+    LK.phase = 'running'; LK.started = Date.now(); LK.notice = ''; mark(true);
     draw(); sendBatch();
   }
   async function sendBatch() {
     const list = toSend().slice(0, MAX), mine = (LK.run = (LK.run || 0) + 1);
     if (!list.length) return finish('done');
     LK.id = ''; LK.next = 0; LK.got = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
-    // Only the cleaned names go: no amounts, dates, account names or the company's name.
-    const body = { file: SV.current().file, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name).concat(LK.extra || []) };
+    // Only the cleaned names are to be searched: no amounts, dates or account names. The company's name goes to the website on its own
+    // (never into an item's name) so that it can take those words out a second time: the books are locked, it cannot know it otherwise.
+    const body = { file: SV.current().file, company: S().company, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name).concat(LK.extra || []) };
     const notes = String(S().aiNotes || '').trim();
     if (notes) body.notes = notes.slice(0, 2000);
     try {
@@ -104,24 +105,32 @@
   }
   async function poll() {
     const id = LK.id, mine = LK.run;
-    if (!id || LK.phase !== 'running') return;
+    if (!id || LK.phase !== 'running' || LK.polling === mine) return;
+    clearTimeout(LK.timer);
     let r;
-    try { r = await SV.api(URL_API + '?id=' + encodeURIComponent(id) + '&from=' + LK.next); }
+    LK.polling = mine;
+    try { r = await SV.api(URL_API + '?id=' + encodeURIComponent(id) + '&from=' + LK.next, AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}); }
     catch (e) {
+      LK.polling = 0;
       if (mine !== LK.run || LK.phase !== 'running') return;
-      // a dropped connection, or the Mac slow to answer: a few more tries before saying so
-      if ((!e.status || e.status >= 500) && ++LK.fails < 5) { LK.timer = setTimeout(poll, POLL * LK.fails); return; }
-      return finish('error', e.status ? e.message : 'Could not reach the website. Check your internet connection.');
+      // No connection (a phone in the background, a dead spot) or the Mac not answering: the job is still on the website, so keep
+      // asking for it. Anything else (the job is gone, the yes was taken back) ends it.
+      if (e.status && e.status < 500) return finish('error', e.message);
+      LK.note = (e.status ? e.message : 'No connection to the website.') + ' Trying again…'; LK.now = null;
+      paint();
+      LK.timer = setTimeout(poll, Math.min(10000, POLL * ++LK.fails));
+      return;
     }
+    LK.polling = 0;
     if (mine !== LK.run || LK.phase !== 'running') return;
     LK.fails = 0;
     take(r.items || []);
     LK.next = typeof r.next === 'number' ? r.next : LK.next + (r.items || []).length;
-    LK.done = LK.batchDone + (r.count || 0);
+    // `done` is how many of `total` have been handed over. A look-up that was given up on ends with an error.
+    LK.done = LK.batchDone + (r.done || 0);
     LK.now = r.now || null; LK.note = String(r.note || '');
-    if (r.error) return finish('error', String(r.error));
-    if (r.stopped) return finish('stopped');
-    if (r.done && LK.next >= (r.count || 0)) {
+    if (r.error) return LK.refused ? finish('done') : finish('error', String(r.error));
+    if (r.done >= r.total) {
       LK.batchDone += LK.batch.size; LK.done = LK.batchDone; LK.now = null;
       LK.batch.forEach(x => { if (x.state === 'wait') x.state = 'none'; });
       // refused by the search site: stop there instead of sending it the next lot
@@ -158,7 +167,7 @@
     LK.dirty = false; LK.saved = Date.now(); L.save();
   }
   function finish(phase, error) {
-    clearTimeout(LK.timer);
+    clearTimeout(LK.timer); mark(false);
     LK.phase = phase; LK.error = error || ''; LK.now = null; LK.id = '';
     keep(true); draw();
     if (phase === 'done' && !LK.quiet && L.view !== 'lookup') toast('The payee look-up is finished.', 'See the results', () => L.go('lookup'));
@@ -169,10 +178,23 @@
     if (id) SV.post(URL_API + '/stop', { id }).catch(() => {});
     finish('stopped');
   }
+  // ---------------- the page in the background, closed or reloaded ----------------
+  // Phones pause a page that is not in front. Coming back, the answers are collected from the same job at once.
+  function wake() {
+    if (document.hidden) { keep(true); return; }
+    if (LK.phase === 'running' && LK.id) { LK.fails = 0; poll(); }
+  }
+  document.addEventListener('visibilitychange', wake);
+  addEventListener('online', wake);
+  addEventListener('pageshow', wake);
   // closing or reloading the page: tell the website, so the next look-up does not have to wait for this one
-  addEventListener('pagehide', () => {
-    if (LK.phase === 'running' && LK.id) try { fetch(URL_API + '/stop', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'X-LD': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: LK.id }) }); } catch (e) { /* it times out by itself */ }
+  addEventListener('pagehide', e => {
+    if (!e.persisted && LK.phase === 'running' && LK.id) try { fetch(URL_API + '/stop', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'X-LD': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: LK.id }) }); } catch (x) { /* it times out by itself */ }
   });
+  // Remembered while it runs, so that a page that was reloaded can say what happened. (The app has one window, and may restart it.)
+  const stores = () => [() => sessionStorage].concat(document.documentElement.classList.contains('inapp') ? [() => localStorage] : []);
+  function mark(on) { stores().forEach(g => { try { if (on) g().setItem('ld-lookup-run', SV.current().file); else g().removeItem('ld-lookup-run'); } catch (e) { /* no notice then */ } }); }
+  function wasCut() { return stores().some(g => { try { return g().getItem('ld-lookup-run') === SV.current().file; } catch (e) { return false; } }); }
 
   // ---------------- accept ----------------
   const ticked = () => liveRows().filter(x => x.r.tick && x.r.cat && acc(x.r.cat) && fits(x.ts, x.r.cat));
@@ -205,7 +227,8 @@
       t.categoryId = b.categoryId; ids.add(t.id); n++;
       ['why', 'aiCat', 'aiFixed'].forEach(k => { if (b[k] === undefined) delete t[k]; else t[k] = b[k]; });
     });
-    if (s.aiLog || u.log.length) s.aiLog = u.log.filter(e => ids.has(e.id)).concat((s.aiLog || []).filter(e => !ids.has(e.id)), u.log.filter(e => !ids.has(e.id) && !(s.aiLog || []).some(x => x.id === e.id)));
+    // the score log: the lines put back get the entries they had before (none, mostly); everything else stays as it is now
+    if (s.aiLog) s.aiLog = s.aiLog.filter(e => !ids.has(e.id)).concat(u.log.filter(e => ids.has(e.id)));
     Object.keys(u.had).forEach(k => { if (info()[k]) info()[k].catId = u.had[k]; });
     L.save(); L.updateBadge(); draw(); toast('Undone. ' + plural(n, 'transaction') + (n === 1 ? ' is' : ' are') + ' back to review.');
   }
@@ -262,7 +285,7 @@
         : LK.phase === 'stopped' ? `<p class="pl-status">Stopped. ${left ? plural(left, 'payee') + (left === 1 ? ' was' : ' were') + ' not looked up.' : ''}</p>` : '';
       top = msg + (left && available() ? `<p><button type="button" class="btn primary pl-btn" data-act="plGo">${LK.phase === 'done' ? 'Look up ' + left + ' more' : 'Look up the rest (' + left + ')'}</button></p>` : '');
     }
-    return top + (LK.undo ? '<p><button type="button" class="btn pl-btn" data-act="plUndo">Undo the last accept</button></p>' : '');
+    return (LK.notice ? '<div class="notice pl-reload" role="status">' + esc(LK.notice) + '</div>' : '') + top + (LK.undo ? '<p><button type="button" class="btn pl-btn" data-act="plUndo">Undo the last accept</button></p>' : '');
   }
   function barHtml() {
     const t = ticked(), n = t.reduce((a, x) => a + x.ts.length, 0);
@@ -287,7 +310,7 @@
 
   const draw = () => {
     if (L.view === 'lookup') { const m = $('#main'), y = m.scrollTop; L.render(); m.scrollTop = y; }
-    else if (L.view === 'register') refreshButton();
+    else refreshButton();
   };
   // While it runs, only the rows that changed are redrawn, so an open list or the scroll position is not lost.
   function paint() {
@@ -330,8 +353,10 @@
     const n = LK.now, site = String(n.site || '').slice(0, 60);
     p.querySelector('span').textContent = n.step === 'read' ? 'Reading ' + (site || 'a page') : n.step === 'think' ? 'Thinking about ' + r.name : 'Searching ' + r.name;
     p.dataset.k = r.key; p.dataset.step = n.step || '';
-    const a = li.getBoundingClientRect(), b = box.getBoundingClientRect();
-    p.style.transform = 'translate(' + Math.round(a.left - b.left + Math.min(150, a.width * 0.35)) + 'px,' + Math.round(a.top - b.top + Math.min(30, a.height / 2)) + 'px)';
+    // over the empty part of the row's middle column, so it does not hide the payee's name; kept inside the page's width
+    const a = (li.querySelector('.pl-what') || li).getBoundingClientRect(), b = box.getBoundingClientRect();
+    const x = Math.min(a.left - b.left + Math.min(190, a.width * 0.55), b.width - p.offsetWidth - 4);
+    p.style.transform = 'translate(' + Math.round(Math.max(0, x)) + 'px,' + Math.round(a.top - b.top + 10) + 'px)';
     if (shownKey !== r.key && (redrawn || Date.now() - handsOff > 6000)) li.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
     shownKey = r.key;
   }
@@ -447,8 +472,9 @@
   .pl-badge.high{background:var(--accent-soft);color:var(--pos);border-color:transparent}
   .pl-badge.low{background:var(--warn-soft);color:var(--warn);border-color:transparent}
   @media (min-width:901px){.pl-row.needs{grid-template-columns:44px minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.6fr) 0}}
-  .pl-bar{position:sticky;bottom:-48px;z-index:4;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 -6px 20px rgba(0,0,0,.2)}
+  .pl-bar{position:sticky;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px)) - 48px);z-index:4;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 -6px 20px rgba(0,0,0,.2)}
   .pl-bar .btn:disabled{opacity:.5;cursor:default}
+  @media (pointer:coarse){.pl select{font-size:max(16px,1rem)}.pl-link,.workspace main .page-head [data-act=plBack]{display:inline-flex;align-items:center;min-height:44px;height:44px}}
   .pl-pointer{position:absolute;left:0;top:0;z-index:3;pointer-events:none;display:flex;align-items:flex-start;gap:2px;transition:transform .6s cubic-bezier(.3,.7,.2,1)}
   .pl-pointer svg{width:26px;height:26px;fill:#fff;stroke:#111;stroke-width:1.4;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
   .pl-pointer span{margin-top:18px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:12.5px;border-radius:12px;padding:3px 10px;white-space:nowrap;max-width:min(280px,52vw);overflow:hidden;text-overflow:ellipsis}
@@ -460,5 +486,10 @@
   }
   @media (max-width:760px){.pl-bar{bottom:-8px}.pl-bar .btn{width:100%;white-space:normal}.pl-bar span{display:none}.pl-many label,.pl-many select{width:100%}}`;
   document.head.appendChild(css);
+  if (wasCut()) {
+    mark(false);
+    LK.notice = 'Ledger Desk was reloaded while payees were being looked up, so that look-up stopped. Anything you accepted is saved, and payees already saved are not searched again. Press "Look up payees" to go on.';
+    toast('The payee look-up stopped because the page was reloaded.', 'What happened', () => L.go('lookup'));
+  }
   if (L.view === 'register') L.render();
 })();
