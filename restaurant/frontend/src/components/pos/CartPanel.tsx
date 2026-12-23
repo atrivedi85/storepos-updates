@@ -1,5 +1,6 @@
 'use client';
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ShoppingCart,
@@ -853,7 +854,7 @@ export default function CartPanel({
                         {item.quantity}× {item.product_name}
                       </span>
                       <span className="text-sm text-muted-foreground tabular-nums">
-                        {fmt(Number(item.total))}
+                        {fmt(lineAmount(item))}
                       </span>
                     </div>
                   ))}

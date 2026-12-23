@@ -166,7 +166,6 @@ export default function SetupPage() {
   const locale = useLocale();
   const [mounted, setMounted] = useState(false);
 
-
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       setMounted(true);
@@ -490,7 +489,7 @@ export default function SetupPage() {
                   <p className="text-muted-foreground text-sm">{t('chooseLanguageHint')}</p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid max-h-72 gap-3 overflow-y-auto sm:grid-cols-2">
                   {languageOptions.map((option) => {
                     const selected = language === option;
                     const label = LANGUAGES[option].nativeName;

@@ -11,6 +11,8 @@ const UPSTREAM_ONLY_ENTRIES: ReadonlySet<string> = new Set([
   'auto-update-check',
   'beta-channel',
   'more-apps',
+  'qr-menu-publish',
+  'google-drive-backup',
 ]);
 
 export function isHiddenUpstreamSetting(id: string): boolean {

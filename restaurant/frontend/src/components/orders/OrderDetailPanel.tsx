@@ -1,5 +1,6 @@
 'use client';
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
 import {
@@ -675,7 +676,7 @@ function OrderDetailContent({
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <span className="text-muted-foreground font-medium">
-                      {fmt(Number(item.total))}
+                      {fmt(lineAmount(item))}
                     </span>
                     {canEditItems &&
                       onEditItem &&

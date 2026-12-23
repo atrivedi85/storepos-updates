@@ -1,5 +1,6 @@
 'use client';
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pushEscapeLayer } from '@/components/ui/overlay';
 import {
@@ -430,9 +431,7 @@ export default function ScheduledOrdersDrawer({
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-muted-foreground tabular-nums">
-                  {fmt(Number(item.total))}
-                </span>
+                <span className="text-muted-foreground tabular-nums">{fmt(lineAmount(item))}</span>
                 {!paymentRecorded && canEditItems && (
                   <button
                     type="button"

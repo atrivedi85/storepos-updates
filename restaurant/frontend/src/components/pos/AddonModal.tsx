@@ -136,6 +136,11 @@ function addonStockBadges(
   );
 }
 
+/** Tapping anywhere on an add-on's row picks it, like its + button; its own buttons act as before. */
+function tappedRow(event: React.MouseEvent<HTMLElement>, off: boolean): boolean {
+  return !off && !(event.target as HTMLElement).closest('button');
+}
+
 export default function AddonModal({
   product,
   currency,
@@ -436,6 +441,10 @@ export default function AddonModal({
                       return (
                         <div
                           key={addon.id}
+                          onClick={(event) => {
+                            if (tappedRow(event, isSel || plusDisabled))
+                              updateAddonQuantity(group, addon, 1);
+                          }}
                           className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-1 rounded-xl border text-base transition-colors ${addonRowClassName(isSel, soldOut)}`}
                         >
                           <div className="flex items-center gap-2">
@@ -520,6 +529,10 @@ export default function AddonModal({
                     return (
                       <div
                         key={addon.id}
+                        onClick={(event) => {
+                          if (tappedRow(event, isSel || plusDisabled))
+                            toggleAddonCheckbox(group, addon);
+                        }}
                         className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-1 rounded-xl border text-base transition-colors ${addonRowClassName(isSel, soldOut)}`}
                       >
                         <div className="flex items-center gap-2">

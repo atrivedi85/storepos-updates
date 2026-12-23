@@ -1,5 +1,6 @@
 /** Sends bills and reports via connected WhatsApp or wa.me share links. */
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import type { Bill, Tenant, Customer } from '@/lib/types';
 import { getCountryByCode, getCurrencyFractionDigits } from '@/lib/countries';
 import { formatDate } from './printer/format-date';
@@ -385,7 +386,7 @@ function formatItemsList(order: Bill['order'], currencyCode: string, locale: str
   const items = order?.items?.filter((item) => item.status !== 'cancelled') ?? [];
   return items.map(
     (item) =>
-      `${item.quantity}x ${item.product_name} - ${formatAmount(item.total, currencyCode, locale)}`,
+      `${item.quantity}x ${item.product_name} - ${formatAmount(lineAmount(item), currencyCode, locale)}`,
   );
 }
 

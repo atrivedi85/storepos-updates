@@ -271,6 +271,7 @@ export interface OrderItem {
   quantity: number;
   subtotal: number;
   tax_amount: number;
+  tax_type?: string | null;
   total: number;
   refundable_amount?: number;
   refundable_amount_cents?: number;

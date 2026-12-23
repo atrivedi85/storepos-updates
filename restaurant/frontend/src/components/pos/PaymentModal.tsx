@@ -1,5 +1,6 @@
 'use client';
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import { classifyTransportFailure } from '@/lib/transport-failure';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
@@ -127,8 +128,7 @@ type AmountTarget =
   | { kind: 'discount' }
   | null;
 
-// One equal share written into a tender row, and the balance and payer count it
-// was sized from so a later change can withdraw it.
+// One equal share in a tender row, with the balance and payer count it was sized from.
 type AppliedEqualShare = {
   index: number;
   amountMinor: number;
@@ -3055,7 +3055,7 @@ export default function PaymentModal({
                           </span>
                         </div>
                         <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                          {currencyFmt(Number(item.total))}
+                          {currencyFmt(lineAmount(item))}
                         </span>
                       </div>
                       {(Number(item.quantity) > 1 ||

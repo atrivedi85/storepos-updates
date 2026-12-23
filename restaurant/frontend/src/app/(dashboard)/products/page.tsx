@@ -1,5 +1,6 @@
 'use client';
 
+import { driveFeaturesEnabled } from '@shared/our-build';
 import { SearchParamSync } from '@/components/ai/SearchParamSync';
 import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1288,7 +1289,7 @@ export default function ProductsPage() {
             </Button>
             {activeTab === 'products' && (
               <>
-                {isOwnerOrManager && (
+                {driveFeaturesEnabled() && isOwnerOrManager && (
                   <Button variant="outline" onClick={() => router.push('/settings?tab=qr-menu')}>
                     <QrCode size={16} className="me-1" /> {tQr('title')}
                   </Button>

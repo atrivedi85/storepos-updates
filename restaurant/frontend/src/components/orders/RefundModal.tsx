@@ -171,7 +171,7 @@ export default function RefundModal({
   const [itemId, setItemId] = useState<number | ''>('');
   const [amount, setAmount] = useState('');
   const [amountTouched, setAmountTouched] = useState(false);
-  const [method, setMethod] = useState('cash');
+  const [chosenMethod, setMethod] = useState('');
   const [customMethods, setCustomMethods] = useState<CustomPaymentMethod[]>([]);
   const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
   const [reason, setReason] = useState('');
@@ -382,6 +382,12 @@ export default function RefundModal({
     };
   }, [effectiveBill]);
 
+  // Money goes back the way it came: a bill paid only by card starts on Card.
+  const paidWith = Array.isArray(effectiveBill?.payment_details)
+    ? effectiveBill.payment_details
+    : [];
+  const paidByCard = paidWith.length > 0 && paidWith.every((payment) => payment.method === 'card');
+  const method = chosenMethod || (paidByCard ? 'card' : 'cash');
   const paidCents = Math.round(Number(effectiveBill?.paid_amount || 0) * minorFactor);
   const refundableCents = Math.max(0, paidCents - refundedSoFarCents);
   const refundableDisplay = toDisplayUnit(refundableCents / minorFactor);

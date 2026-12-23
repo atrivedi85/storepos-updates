@@ -27,7 +27,7 @@ export function MyReportKpis({ summary }: { summary: MyReportSummary }) {
         <Kpi label={t('collected')} value={money(summary.collected_cents)} />
         <Kpi label={tDashboard('refunds')} value={money(summary.refunded_cents)} />
         <Kpi label={tDashboard('netCollections')} value={money(summary.net_cents)} />
-        <Kpi label={tDashboard('billsCount')} value={String(summary.bill_count)} />
+        <Kpi label={tDashboard('billsCollected')} value={String(summary.bill_count)} />
         <Kpi label={t('ordersTaken')} value={String(summary.orders_taken)} />
         <Kpi label={t('avgTicket')} value={money(summary.avg_ticket_cents)} />
         <Kpi label={t('discountsApplied')} value={String(summary.discounts_applied)} />

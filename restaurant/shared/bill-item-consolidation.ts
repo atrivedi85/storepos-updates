@@ -15,6 +15,8 @@ interface ConsolidatableItem {
   tax_breakdown?: unknown;
   quantity?: unknown;
   total?: unknown;
+  tax_amount?: unknown;
+  tax_type?: unknown;
 }
 
 function plain(value: unknown): string {
@@ -65,14 +67,33 @@ function mergeKey(item: ConsolidatableItem): string {
   ].join('|');
 }
 
-/** Bill lines: drops items excluded from receipts, then merges unless `merge` is false. */
+/**
+ * What one line shows on a screen or a bill. When tax is added at the bottom (as in the United
+ * States) the line is the menu price without tax, so the lines add up to the subtotal; when the
+ * menu price already holds the tax, it is the stored total.
+ */
+export function lineAmount(item: {
+  total?: unknown;
+  tax_amount?: unknown;
+  tax_type?: unknown;
+}): number {
+  const total = Number(item.total) || 0;
+  if (item.tax_type !== 'exclusive') return total;
+  return Math.round((total - (Number(item.tax_amount) || 0)) * 10_000) / 10_000;
+}
+
+/** Bill lines (call once per bill): sets the shown amount, drops items excluded from receipts, then merges unless `merge` is false. */
 export function billLineItems<T extends ConsolidatableItem>(
   items: readonly T[] | null | undefined,
   merge: boolean | undefined,
 ): T[] {
-  const active = (Array.isArray(items) ? items : []).filter(
-    (item) => !isExcludedFromBillReceipt(item?.status),
-  );
+  const active = (Array.isArray(items) ? items : [])
+    .filter((item) => !isExcludedFromBillReceipt(item?.status))
+    .map((item) =>
+      item.tax_type === 'exclusive' && item.tax_amount
+        ? { ...item, total: lineAmount(item) }
+        : item,
+    );
   return merge === false ? active : consolidateBillItems(active);
 }
 

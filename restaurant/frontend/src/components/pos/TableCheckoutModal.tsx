@@ -1,5 +1,6 @@
 'use client';
 
+import { lineAmount } from '@shared/bill-item-consolidation';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, ShoppingCart, Users, Printer, Loader2, ArrowRightLeft, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -516,7 +517,7 @@ export default function TableCheckoutModal({
                       )}
                     </div>
                     <span className="text-xs font-semibold tabular-nums text-foreground ms-2 pt-0.5">
-                      {formatItemTotal(item.total, item.subtotal)}
+                      {formatItemTotal(lineAmount(item), item.subtotal)}
                     </span>
                     <ItemRemovalActions
                       order={order}

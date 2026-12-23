@@ -477,14 +477,12 @@ export function TaxConfigurationPanel({
     };
   }, [loadManualDetail, t]);
 
-  // Best-effort check to disable "Official Tax Pack" when no plugin exists;
-  // offline/failed catalog checks preserve neutral state.
   const officialPackInstalled = useMemo(
     () => packs.some((pack) => pack.country === storeCountry && pack.publisher !== 'local'),
     [packs, storeCountry],
   );
   useEffect(() => {
-    if (!storeCountry || officialPackInstalled) return;
+    if (!storeCountry || officialPackInstalled || !upstreamServicesEnabled()) return;
     let cancelled = false;
     api
       .get('/tax-packs/catalog')
@@ -1049,25 +1047,27 @@ export function TaxConfigurationPanel({
           >
             {t('modeOff')}
           </button>
-          <button
-            type="button"
-            disabled={
-              !canEnableOfficial || enablingTaxes || officialPackAvailableResolved === false
-            }
-            title={
-              officialPackAvailableResolved === false
-                ? t('noOfficialPack', { country: storeCountry })
-                : undefined
-            }
-            onClick={() => {
-              if (!canEnableOfficial) return;
-              setManualBuilderOpen(false);
-              if (taxMode !== 'official') void enableCountryTaxes();
-            }}
-            className={taxModeSegmentClass(activeSegment === 'official')}
-          >
-            {enablingTaxes ? t('enabling') : t('modeOfficial')}
-          </button>
+          {(officialPackInstalled || upstreamServicesEnabled()) && (
+            <button
+              type="button"
+              disabled={
+                !canEnableOfficial || enablingTaxes || officialPackAvailableResolved === false
+              }
+              title={
+                officialPackAvailableResolved === false
+                  ? t('noOfficialPack', { country: storeCountry })
+                  : undefined
+              }
+              onClick={() => {
+                if (!canEnableOfficial) return;
+                setManualBuilderOpen(false);
+                if (taxMode !== 'official') void enableCountryTaxes();
+              }}
+              className={taxModeSegmentClass(activeSegment === 'official')}
+            >
+              {enablingTaxes ? t('enabling') : t('modeOfficial')}
+            </button>
+          )}
           <button
             type="button"
             disabled={!isOwner}

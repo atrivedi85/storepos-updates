@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { getDatabase, now } from '../db';
 import { RegionalNotConfiguredError } from '../countries';
 import { normalizeOptionalPhone } from '../lib/phone';
+import { applyCountryDefaults, insertExpressProducts } from './new-store-defaults';
 
 function dialCodeFor(country: string | undefined): string {
   if (!country) return '+1';
@@ -324,10 +325,7 @@ function seedExpressRestaurant(
                                                                 : 'Snack';
   insertCategory(db, 'cat-express-food', food, '#F97316', '🍽️', 1);
   insertCategory(db, 'cat-express-beverages', beverages, '#0EA5E9', '🥤', 2);
-  insertProduct(db, 'prod-express-meal', 'cat-express-food', meal, 150, 1);
-  insertProduct(db, 'prod-express-snack', 'cat-express-food', snack, 80, 2);
-  insertProduct(db, 'prod-express-tea', 'cat-express-beverages', tea, 25, 1);
-  insertProduct(db, 'prod-express-coffee', 'cat-express-beverages', coffee, 40, 2);
+  insertExpressProducts(db, insertProduct, { meal, snack, tea, coffee });
 
   if (serviceModel === 'finedine') {
     insertTable(db, 'tbl-express-1', 'T1', 4);
@@ -2425,6 +2423,7 @@ export function seedSetupProfile(
   language?: string,
   country?: string,
 ): void {
+  applyCountryDefaults(country);
   if (profile === 'express') {
     seedExpressRestaurant(db, serviceModel, language);
   } else if (profile === 'demo') {

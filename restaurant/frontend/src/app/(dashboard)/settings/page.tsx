@@ -232,7 +232,7 @@ const GOOGLE_DRIVE_JOB_POLL_INTERVAL_MS = 500;
 const GOOGLE_DRIVE_JOB_STATUS_RETRY_WINDOW_MS = 30_000;
 // Must match RESTORE_CONFIRMATION in main/routes/database.ts.
 const RESTORE_CONFIRMATION = 'RESTORE BACKUP';
-const UPSTREAM_ONLY_TABS = new Set(['updates', 'mobile-access', 'cloud']);
+const UPSTREAM_ONLY_TABS = new Set(['updates', 'mobile-access', 'cloud', 'qr-menu']);
 
 function isRequestCancelled(error: unknown): boolean {
   return axios.isCancel(error);
@@ -4323,7 +4323,7 @@ export default function SettingsPage() {
               active={activeTab}
               onClick={handleSettingsTabChange}
             />
-            {canManageQrMenu && (
+            {upstream && canManageQrMenu && (
               <SettingsNavItem
                 label={t('tabQrMenu')}
                 value="qr-menu"

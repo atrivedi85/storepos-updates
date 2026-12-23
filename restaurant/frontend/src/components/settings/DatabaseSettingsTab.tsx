@@ -1,5 +1,6 @@
 'use client';
 
+import { driveFeaturesEnabled } from '@shared/our-build';
 import { useState } from 'react';
 import {
   FileText,
@@ -332,7 +333,7 @@ export function DatabaseSettingsTab({
 
   return (
     <SettingsTabShell title={t('tabBackupData')}>
-      <CloudBackupCard canManageDropbox={canManageDropbox} />
+      {driveFeaturesEnabled() && <CloudBackupCard canManageDropbox={canManageDropbox} />}
       <LocalBackupCard />
 
       {/* Database Export */}
@@ -495,8 +496,7 @@ export function DatabaseSettingsTab({
         )}
       </SettingsSectionCard>
 
-      {/* Google Drive - automated off-device backups */}
-      {isOwner && canManageGoogleDrive && (
+      {driveFeaturesEnabled() && isOwner && canManageGoogleDrive && (
         <SettingsSectionCard data-setting-section="google-drive-backup" className="space-y-6">
           <SettingsSectionHeader
             icon={<GoogleDriveIcon className="w-6 h-6 shrink-0" />}

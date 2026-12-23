@@ -78,6 +78,14 @@ export function upstreamServicesEnabled(): boolean {
   return true;
 }
 
+/**
+ * Google Drive and Dropbox (backups there, and the QR menu that is published through Google Drive)
+ * need app keys of our own, which we do not have yet. Until then their screens are hidden.
+ */
+export function driveFeaturesEnabled(): boolean {
+  return upstreamServicesEnabled();
+}
+
 /** The opposite of `upstreamServicesEnabled`, for readability at call sites. */
 export function upstreamServicesOff(): boolean {
   return !upstreamServicesEnabled();

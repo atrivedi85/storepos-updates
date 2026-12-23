@@ -178,6 +178,16 @@ export function buildServicesList(d: StoreDoctorProbeDeps): StoreDoctorServiceSt
   ];
 }
 
+function hasOrderOlderThanADay(d: StoreDoctorProbeDeps): boolean {
+  const cutoff = new Date(d.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
+  return Boolean(
+    d
+      .getDb()
+      .prepare("SELECT 1 FROM orders WHERE replace(created_at, 'T', ' ') <= ? LIMIT 1")
+      .get(cutoff.replace('T', ' ')),
+  );
+}
+
 export function evaluateBackupState(
   d: StoreDoctorProbeDeps,
   settings: Record<string, string>,
@@ -188,7 +198,11 @@ export function evaluateBackupState(
   const newestTime = backups[0] ? parseLocalBackupTime(backups[0]) : null;
   const lastLocalAt =
     newestTime !== null ? new Date(newestTime).toISOString() : (d.getLastLocalBackupAt?.() ?? null);
-  const overdue = localEnabled && isLocalBackupDue(backups[0], d.now());
+  // A new restaurant has nothing to back up yet, so no warning until its first order is a day old.
+  const overdue =
+    localEnabled &&
+    isLocalBackupDue(backups[0], d.now()) &&
+    (backups.length > 0 || hasOrderOlderThanADay(d));
 
   const driveCancelled = settings.google_drive_last_error_code === 'cancelled';
   const driveLastError =

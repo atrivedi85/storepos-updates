@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from 'use-intl';
+import { useFormatDate } from '@/hooks/useFormatDate';
 import { useVariancePolicy } from '@/hooks/useVariancePolicy';
 import { Ltr } from '@/components/layout/Ltr';
 import {
@@ -104,6 +105,15 @@ export function CashCloseModal({
   } = model;
   const tPos = useTranslations('pos');
   const tVariance = useTranslations('cashVariance');
+  const { formatDateTime } = useFormatDate();
+  const methodLabel = (method: string | null) =>
+    method === 'cash'
+      ? tPos('methodCash')
+      : method === 'card'
+        ? tPos('methodCard')
+        : method === 'wallet'
+          ? tPos('methodWallet')
+          : String(method || '');
   const { previewFlag } = useVariancePolicy(closeOpen);
   const blockingOpenShift = xReport?.blockingOpenShift ?? null;
   const dailySalesDate =
@@ -265,7 +275,10 @@ export function CashCloseModal({
                   />
                   {xReport?.periodStart && xReport?.periodEnd && (
                     <p className="text-xs text-muted-foreground mt-1">
-                      {t('periodWindow', { start: xReport.periodStart, end: xReport.periodEnd })}
+                      {t('periodWindow', {
+                        start: formatDateTime(xReport.periodStart),
+                        end: formatDateTime(xReport.periodEnd),
+                      })}
                     </p>
                   )}
                 </div>
@@ -420,7 +433,7 @@ export function CashCloseModal({
                               key={pm.method}
                               className="flex items-center justify-between px-3 py-2 text-sm"
                             >
-                              <span className="text-foreground">{pm.method}</span>
+                              <span className="text-foreground">{methodLabel(pm.method)}</span>
                               <span className="text-muted-foreground">
                                 {/* paymentMethods[].total is display MAJOR units — do NOT divide. */}
                                 <Ltr>{fmt(pm.total)}</Ltr>
@@ -587,7 +600,10 @@ export function CashCloseModal({
                 <ReportStamp kind="z" zNumber={closedZ.z_number} />
                 {closedZ.period_start && closedZ.period_end && (
                   <p className="text-xs text-muted-foreground">
-                    {t('periodWindow', { start: closedZ.period_start, end: closedZ.period_end })}
+                    {t('periodWindow', {
+                      start: formatDateTime(closedZ.period_start),
+                      end: formatDateTime(closedZ.period_end),
+                    })}
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -638,6 +654,12 @@ export function CashCloseModal({
                 <CashCloseTicketPreview
                   z={{
                     ...closedZ,
+                    period_start: formatDateTime(closedZ.period_start),
+                    period_end: formatDateTime(closedZ.period_end),
+                    payment_methods: closedZ.payment_methods.map((row) => ({
+                      ...row,
+                      method: methodLabel(row.method),
+                    })),
                     tax_components:
                       closedZ.tax_components as CashCloseTicketPreviewProps['z']['tax_components'],
                   }}
