@@ -100,6 +100,8 @@ test('all restaurants: totals, side by side, picker; one restaurant shows only i
   assert.equal(d.querySelectorAll('.cmp tbody tr').length, 3); assert.equal(d.querySelector('.cmp tfoot .s').textContent, usd(r2(all)));
   const rows = [...d.querySelectorAll('.cmp tbody .s')].map(x => Number(x.textContent.replace(/[$,]/g, ''))); assert.deepEqual(rows, [...rows].sort((x, y) => y - x)); assert.equal(r2(rows.reduce((x, y) => x + y, 0)), r2(all));
   assert.equal(d.querySelectorAll('#c1 .slot').length, 7); assert.equal(d.querySelectorAll('.tile').length, 6);
+  assert.deepEqual([...d.querySelectorAll('.types tbody th')].map(x => x.textContent), ['Dine in', 'Takeaway', 'Delivery']); assert.equal(d.querySelectorAll('.was').length, 7);
+  await go(w, 'lastmonth'); assert.equal(d.querySelectorAll('.was').length, 0, 'a month is not marked day by day: its weekdays do not line up'); await go(w, 'lastweek');
   const calls = w.calls.length; d.querySelector('[data-place="b2"]').click(); await wait();
   assert.equal(w.calls.length, calls, 'no new question to the server'); assert.equal(d.querySelector('.big').textContent, usd(sum(W, 'b2', a, b))); assert.equal(d.querySelector('.cmp'), null); assert.equal(d.getElementById('place').value, 'b2');
   assert.equal(d.querySelectorAll('.tile .v')[1].textContent, usd(r2(Math.round(sum(W, 'b2', a, b) * 100 / sum(W, 'b2', a, b, x => x.orders)) / 100)));
@@ -122,8 +124,8 @@ test('a restaurant with nothing in the days before is left out of the arrows, an
 });
 
 test('a PC that went quiet is named with its own local time', async () => {
-  const W = world(); W.me.places[2].seen = NOW - 3 * 36e5; let w = await page(W); assert.match(text(w), /Harbor Pizza hasn't sent numbers since 1:10 PM/); assert.match(text(w), /Sunset Corner hasn't sent numbers since 8:20 AM/); assert.ok(!/Main St Grill hasn't/.test(text(w)));
-  W.me.places[1].seen = new Date(NOW - 26 * 36e5).toISOString(); w = await page(W); assert.match(text(w), /Harbor Pizza hasn't sent numbers since yesterday 12:20 PM/);
+  const W = world(); W.me.places[2].seen = NOW - 3 * 36e5; let w = await page(W); assert.match(text(w), /Harbor Pizza hasn't sent numbers since 1:10 PM ET/); assert.match(text(w), /Sunset Corner hasn't sent numbers since 8:20 AM PT/); assert.ok(!/Main St Grill hasn't/.test(text(w)));
+  W.me.places[1].seen = new Date(NOW - 26 * 36e5).toISOString(); w = await page(W); assert.match(text(w), /Harbor Pizza hasn't sent numbers since yesterday 12:20 PM ET/);
 });
 
 test('names are shown as text, never as page code', async () => {
@@ -149,7 +151,7 @@ test('own dates: checks in plain words, then the numbers; long ranges by week', 
   await go(w, 'custom'); assert.ok(d.getElementById('dF')); const n = w.calls.length;
   await set('2026-12-10', '2026-12-01'); assert.match(d.getElementById('dE').textContent, /before the last/); await set('', '2026-12-01'); assert.match(d.getElementById('dE').textContent, /both dates/); await set('2024-01-01', '2026-12-01'); assert.match(d.getElementById('dE').textContent, /kept for 400 days/); assert.equal(w.calls.length, n);
   await set('2026-10-30', '2026-11-03'); assert.equal(d.querySelector('.big').textContent, usd(r2(['a1', 'b2', 'c3'].reduce((s, i) => s + sum(W, i, '2026-10-30', '2026-11-03'), 0)))); assert.equal(d.querySelectorAll('#c1 .slot').length, 5);
-  await set('2025-12-01', '2026-12-20'); assert.match(text(w), /Sales by week.*|Nothing is compared/); assert.equal(d.querySelector('.big').textContent, usd(r2(['a1', 'b2', 'c3'].reduce((s, i) => s + sum(W, i, '2025-12-01', '2026-12-20'), 0)))); assert.equal(d.querySelector('.hero .chg'), null);
+  await set('2025-12-01', '2026-12-20'); assert.match(d.querySelector('.when').textContent, /Dec 1, 2025 to Dec 20, 2026/); assert.match(text(w), /Nothing is compared/); assert.match(d.querySelector('.ht').textContent, /By week/); assert.equal(d.querySelector('.big').textContent, usd(r2(['a1', 'b2', 'c3'].reduce((s, i) => s + sum(W, i, '2025-12-01', '2026-12-20'), 0)))); assert.equal(d.querySelector('.hero .chg'), null);
 });
 
 test('CSV: the same totals, and a name can never become a formula', async () => {

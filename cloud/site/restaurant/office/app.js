@@ -24,6 +24,8 @@ const fmtD = (d, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o 
 const short = d => fmtD(d, { month: 'short', day: 'numeric' }), long = d => fmtD(d, { weekday: 'short', month: 'short', day: 'numeric' });
 const span = (a, b) => a === b ? long(a) : short(a) + ' to ' + (a.slice(0, 7) === b.slice(0, 7) ? Number(b.slice(8)) : short(b));
 
+const spanY = (a, b, today) => a.slice(0, 4) !== b.slice(0, 4) ? short(a) + ', ' + a.slice(0, 4) + ' to ' + short(b) + ', ' + b.slice(0, 4) : span(a, b) + (a.slice(0, 4) !== today.slice(0, 4) ? ', ' + a.slice(0, 4) : '');
+
 const PERIODS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['custom', 'Pick dates']];
 const BEFORE = { today: 'Yesterday', yesterday: 'Day before', week: 'Last week', lastweek: 'Week before', month: 'Last month', lastmonth: 'Month before', custom: 'Days before' };
 /* from..to = days shown (never after today); end = last day of the whole period (for the chart); pf..pe = the period before.
@@ -89,8 +91,8 @@ const cnt = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const many = (n, one, more) => cnt(n) + ' ' + (n === 1 ? one : more || one + 's');
 const hour = h => (h % 12 || 12) + (h % 24 < 12 ? ' AM' : ' PM'), hours2 = h => { const a = hour(h), b = hour(h + 1); return (a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a) + ' to ' + b; };
 const when = s => { if (s == null || s === '') return 0; const n = typeof s === 'number' ? s : /^\d+$/.test(s) ? Number(s) : Date.parse(s); return Number.isFinite(n) ? n : 0; };
-function clock(t, tz, now) {   // "2:10 PM", "yesterday 2:10 PM", "Dec 19, 2:10 PM", in the restaurant's own time
-  const time = new Intl.DateTimeFormat('en-US', { timeZone: zone(tz), hour: 'numeric', minute: '2-digit' }).format(t).replace(/\u202f/g, ' '), d = todayIn(tz, t), today = todayIn(tz, now);
+function clock(t, tz, now, zoned) {   // "2:10 PM", "yesterday 2:10 PM", "Dec 19, 2:10 PM", in the restaurant's own time
+  const time = new Intl.DateTimeFormat('en-US', { timeZone: zone(tz), hour: 'numeric', minute: '2-digit', ...(zoned ? { timeZoneName: 'shortGeneric' } : {}) }).format(t).replace(/\u202f/g, ' '), d = todayIn(tz, t), today = todayIn(tz, now);
   return d === today ? time : d === add(today, -1) ? 'yesterday ' + time : short(d) + ', ' + time;
 }
 const ago = m => m < 90e3 ? 'just now' : m < 36e5 ? Math.round(m / 6e4) + ' min ago' : '';
@@ -125,7 +127,7 @@ function columns(slots, w, h, peak) {
     }
     if (s.p) { const e = Math.min(5, (sw - bw) / 2 - .5); g += '<line class="was" x1="' + (x - e).toFixed(1) + '" x2="' + (x + bw + e).toFixed(1) + '" y1="' + y(s.p).toFixed(1) + '" y2="' + y(s.p).toFixed(1) + '"/>'; }
     g += '</g>';
-    if (i % every === 0) g += '<text class="ax" x="' + cx.toFixed(1) + '" y="' + (h - 9) + '" text-anchor="middle">' + esc(s.label) + '</text>';
+    if (i % every === 0 && cx + s.label.length * 3.6 <= w) g += '<text class="ax" x="' + cx.toFixed(1) + '" y="' + (h - 9) + '" text-anchor="middle">' + esc(s.label) + '</text>';
   });
   if (peak >= 0 && slots[peak].v > 0) { const s = slots[peak], cx = Math.max(L + 26, Math.min(w - R - 26, L + sw * (peak + .5))); g += '<text class="peak" x="' + cx.toFixed(1) + '" y="' + (y(Math.max(s.v, s.p && Math.abs(y(s.p) - y(s.v)) < 14 ? s.p : 0)) - 7).toFixed(1) + '" text-anchor="middle">' + usd0(s.v) + '</text>'; }
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true" focusable="false">' + g + '</svg>';
@@ -237,10 +239,10 @@ function view(places, data, now) {
   const dayAt = (off, prev) => { const t = blank(); let any = false; for (const x of list) { const d = add(prev ? x.r.pf : x.r.from, off); if (prev ? d > x.r.pe : d > x.r.to) continue; any = true; sumDays(x.days, d, d, t); } return { t, any }; };
   let day = null;
   if (!oneDay) {
-    const size = len > 62 ? 7 : 1; day = [];
+    const size = len > 62 ? 7 : 1, marks = was && (size === 7 || gap(r.pf, r.from) % 7 === 0); day = [];   // a Friday is only set against a Friday
     for (let i = 0; i < len; i += size) {
       const a = blank(), b = blank(); let future = true, pn = false; const z = Math.min(len, i + size);
-      for (let k = i; k < z; k++) { const q = dayAt(k), p = was ? dayAt(k, true) : null; if (q.any) future = false; merge(a, q.t); if (p) { merge(b, p.t); if (p.t.n) pn = true; } }
+      for (let k = i; k < z; k++) { const q = dayAt(k), p = marks ? dayAt(k, true) : null; if (q.any) future = false; merge(a, q.t); if (p) { merge(b, p.t); if (p.t.n) pn = true; } }
       const d = add(r.from, i), e = add(r.from, z - 1);
       day.push({ label: len <= 7 ? fmtD(d, { weekday: 'short' }) : len <= 31 && d.slice(0, 7) === r.end.slice(0, 7) && r.from.slice(8) === '01' ? String(Number(d.slice(8))) : short(d), full: size === 1 ? long(d) : span(d, e), v: a.n ? a.sales : null, p: pn ? b.sales : null, note: a.n ? many(a.orders, 'order') : '', future, pfull: 'on ' + (size === 1 ? long(add(r.pf, i)) : span(add(r.pf, i), add(r.pf, z - 1))) });
     }
@@ -248,22 +250,22 @@ function view(places, data, now) {
   const before = blank(); if (oneDay && was) for (const x of list) sumDays(x.days, x.r.pf, x.r.pe, before);
   let a = 24, z = -1; for (let i = 0; i < 24; i++) if (total.hours[i] || before.hours[i]) { a = Math.min(a, i); z = i; }
   const hrs = []; for (let i = a; i <= z; i++) hrs.push({ i, label: hour(i).replace(' ', '').replace('M', '').toLowerCase(), full: hours2(i), v: total.hours[i], p: before.hours[i] || null, pfull: BEFORE[period].toLowerCase() });
-  return { list, total, r, oneDay, c, day, hrs, now, split: new Set(list.map(x => x.r.to)).size > 1 };
+  return { list, total, r, oneDay, c, day, hrs, now, zoned: new Set(list.map(x => x.tz)).size > 1, split: new Set(list.map(x => x.r.to)).size > 1 };
 }
 function merge(a, b) { a.n += b.n; a.sales += b.sales; a.orders += b.orders; }
 
 /* how fresh is each restaurant */
-function fresh(x, now) {
+function fresh(x, now, zoned) {
   if (!x.linked && !x.seen) return { s: 'none', text: 'No counter PC connected yet' };
-  if (!x.linked) return { s: 'late', text: 'PC no longer connected. Last numbers ' + clock(x.seen, x.tz, now) };
+  if (!x.linked) return { s: 'late', text: 'PC no longer connected. Last numbers ' + clock(x.seen, x.tz, now, zoned) };
   if (!x.seen) return { s: 'none', text: 'Connected, waiting for the first numbers' };
-  const m = now - x.seen; return m > STALE ? { s: 'late', text: 'Nothing since ' + clock(x.seen, x.tz, now) } : { s: 'ok', text: ago(Math.max(0, m)) || clock(x.seen, x.tz, now) };
+  const m = now - x.seen; return m > STALE ? { s: 'late', text: 'Nothing since ' + clock(x.seen, x.tz, now, zoned) } : { s: 'ok', text: ago(Math.max(0, m)) || clock(x.seen, x.tz, now, zoned) };
 }
 function notes(V) {
-  const now = V.now, out = [], late = V.list.filter(x => x.linked && x.seen && now - x.seen > STALE), gone = V.list.filter(x => !x.linked && x.seen), none = V.list.filter(x => !x.linked && !x.seen);
+  const now = V.now, zoned = V.zoned, out = [], late = V.list.filter(x => x.linked && x.seen && now - x.seen > STALE), gone = V.list.filter(x => !x.linked && x.seen), none = V.list.filter(x => !x.linked && !x.seen);
   if (problem) out.push('<p class="warn"><b>' + esc(problem) + '</b> You are looking at the numbers from ' + esc(clock(loadedAt, undefined, now)) + '. <button class="link" type="button" id="again">Try again</button></p>');
-  for (const x of late) out.push('<p class="warn"><b>' + esc(x.name) + '</b> hasn\'t sent numbers since ' + esc(clock(x.seen, x.tz, now)) + '. That is normal when its counter PC is switched off for the night.</p>');
-  for (const x of gone) out.push('<p class="warn"><b>' + esc(x.name) + '</b> no longer has a counter PC connected. Its last numbers came ' + esc(clock(x.seen, x.tz, now)) + '. <a href="' + MANAGE + '">Connect it again</a></p>');
+  for (const x of late) out.push('<p class="warn"><b>' + esc(x.name) + '</b> hasn\'t sent numbers since ' + esc(clock(x.seen, x.tz, now, zoned)) + '. That is normal when its counter PC is switched off for the night.</p>');
+  for (const x of gone) out.push('<p class="warn"><b>' + esc(x.name) + '</b> no longer has a counter PC connected. Its last numbers came ' + esc(clock(x.seen, x.tz, now, zoned)) + '. <a href="' + MANAGE + '">Connect it again</a></p>');
   if (V.list.length > 1) for (const x of none) out.push('<p><b>' + esc(x.name) + '</b> has no counter PC connected yet. <a href="' + MANAGE + '">See how to connect it</a></p>');
   for (const p of ME.places || []) if (p.status === 'pending' && pick === 'all') out.push('<p><b>' + esc(p.name) + '</b> is waiting for approval.</p>');
   return out.length ? '<div class="notes">' + out.join('') + '</div>' : '';
@@ -283,7 +285,7 @@ function delta(V, get, good, money) {
   const c = V.c; if (c.mode === 'none' || !c.prev.n) return '<span class="d mut">&nbsp;</span>';
   const f = money ? usd : cnt;
   if (c.mode === 'started') return '<span class="d mut">' + esc(period === 'today' ? 'Yesterday' : long(V.r.cpf)) + ' ' + f(get(c.prev)) + '</span>';
-  return '<span class="d">' + arrow(get(c.cur), get(c.prev), good) + ' <span class="mut">was ' + f(get(c.prev)) + '</span></span>';
+  return '<span class="d">' + arrow(get(c.cur), get(c.prev), good) + ' <span class="mut">' + (c.mode === 'finished' ? 'on finished days' : 'was ' + f(get(c.prev))) + '</span></span>';
 }
 const METRICS = [
   ['Orders', t => t.orders, 1, false, t => t.guests ? many(t.guests, 'guest') : ''], ['Average check', avg, 1, true, t => t.guests ? usd(Math.round(t.sales / t.guests)) + ' a guest' : ''],
@@ -297,18 +299,18 @@ const bars = (rows, id, limit, none) => {
     (rows.length > limit ? '<button type="button" class="more" data-more="' + id + '" aria-expanded="' + !!all + '">' + (all ? 'Show fewer' : 'Show all ' + rows.length) + '</button>' : '');
 };
 function typesBlock(t) {
-  const rows = TYPES.map(([k, n]) => ({ k, n, ...t.types[k] })), sum = rows.reduce((s, r) => s + Math.max(0, r.sales), 0);
+  const rows = TYPES.map(([k, name]) => ({ k, name, ...t.types[k] })), sum = rows.reduce((s, r) => s + Math.max(0, r.sales), 0);
   if (!rows.some(r => r.n || r.sales)) return '<p class="mut none">No orders in these days.</p>';
   return '<div class="split" aria-hidden="true">' + rows.filter(r => r.sales > 0).map(r => '<i class="t-' + r.k + '" style="flex-grow:' + (r.sales / sum).toFixed(4) + '"></i>').join('') + '</div><table class="types"><thead><tr><th scope="col">Kind</th><th scope="col" class="n">Orders</th><th scope="col" class="n">Sales</th><th scope="col" class="n">Share</th></tr></thead><tbody>' +
-    rows.map(r => '<tr><th scope="row"><i class="dot t-' + r.k + '" aria-hidden="true"></i>' + r.n + '</th><td class="n">' + cnt(r.n) + '</td><td class="n">' + usd(r.sales) + '</td><td class="n">' + (sum ? Math.round(Math.max(0, r.sales) / sum * 100) : 0) + '%</td></tr>').join('') + '</tbody></table>';
+    rows.map(r => '<tr><th scope="row"><i class="dot t-' + r.k + '" aria-hidden="true"></i>' + r.name + '</th><td class="n">' + cnt(r.n) + '</td><td class="n">' + usd(r.sales) + '</td><td class="n">' + (sum ? Math.round(Math.max(0, r.sales) / sum * 100) : 0) + '%</td></tr>').join('') + '</tbody></table>';
 }
 function table(V) {
-  const T = V.total, best = [...V.list].sort((a, b) => b.t.sales - a.t.sales || (a.name < b.name ? -1 : 1)), many2 = new Set(V.list.map(x => x.tz)).size > 1;
+  const T = V.total, best = [...V.list].sort((a, b) => b.t.sales - a.t.sales || (a.name < b.name ? -1 : 1));
   const cells = t => '<td class="n">' + cnt(t.orders) + '</td><td class="n">' + usd(avg(t)) + '</td><td class="n">' + usd(t.tips) + '</td><td class="n">' + usd(t.tax) + '</td><td class="n">' + usd(t.discounts) + '</td><td class="n">' + usd(t.refunds) + '</td>';
   const chg = c => c.mode === 'none' || !c.prev.n ? '<span class="mut">none before</span>' : c.mode === 'started' ? '<span class="mut">' + usd(c.prev.sales) + '</span>' : arrow(c.cur.sales, c.prev.sales, 1);
   return '<section class="card wide" aria-labelledby="hCmp"><div class="ch"><h2 id="hCmp">Restaurants side by side</h2><p class="mut">Choose a name to see only that restaurant.</p></div><div class="scroll" tabindex="0" role="region" aria-label="Restaurants side by side, scrolls sideways on small screens"><table class="cmp"><thead><tr><th scope="col">Restaurant</th><th scope="col" class="n">Sales</th><th scope="col" class="n">' + (V.c.mode === 'started' ? (period === 'today' ? 'Yesterday' : 'Before') : 'Change') + '</th><th scope="col">Share</th><th scope="col" class="n">Orders</th><th scope="col" class="n">Avg check</th><th scope="col" class="n">Tips</th><th scope="col" class="n">Tax</th><th scope="col" class="n">Discounts</th><th scope="col" class="n">Refunds</th><th scope="col">Last numbers</th></tr></thead><tbody>' +
-    best.map(x => { const f = fresh(x, V.now), s = T.sales > 0 ? Math.max(0, x.t.sales) / T.sales * 100 : 0;
-      return '<tr><th scope="row"><button type="button" class="link" data-place="' + esc(x.id) + '">' + esc(x.name) + '</button></th>' + (x.t.n ? '<td class="n s">' + usd(x.t.sales) + '</td><td class="n">' + chg(x.c) + '</td><td class="sh"><span class="tr" aria-hidden="true"><i style="width:' + s.toFixed(1) + '%"></i></span>' + Math.round(s) + '%</td>' + cells(x.t) : '<td colspan="9" class="mut">No numbers for these days</td>') + '<td class="fr ' + f.s + '"><i aria-hidden="true"></i>' + esc(f.text) + (many2 && x.seen && f.s !== 'ok' ? ' <span class="mut">(its local time)</span>' : '') + '</td></tr>'; }).join('') +
+    best.map(x => { const f = fresh(x, V.now, V.zoned), s = T.sales > 0 ? Math.max(0, x.t.sales) / T.sales * 100 : 0;
+      return '<tr><th scope="row"><button type="button" class="link" data-place="' + esc(x.id) + '">' + esc(x.name) + '</button></th>' + (x.t.n ? '<td class="n s">' + usd(x.t.sales) + '</td><td class="n">' + chg(x.c) + '</td><td class="sh"><span class="tr" aria-hidden="true"><i style="width:' + s.toFixed(1) + '%"></i></span>' + Math.round(s) + '%</td>' + cells(x.t) : '<td colspan="9" class="mut">No numbers for these days</td>') + '<td class="fr ' + f.s + '"><i aria-hidden="true"></i>' + esc(f.text) + '</td></tr>'; }).join('') +
     '</tbody><tfoot><tr><th scope="row">All ' + V.list.length + '</th><td class="n s">' + usd(T.sales) + '</td><td class="n">' + chg(V.c) + '</td><td></td>' + cells(T) + '<td></td></tr></tfoot></table></div></section>';
 }
 
@@ -316,10 +318,10 @@ function render() {
   const now = Date.now(), act = activeOf(ME), one = pick !== 'all', V = view(chosen(), DATA, now), T = V.total, r = V.r, x0 = V.list[0];
   open.V = V; for (const k of Object.keys(CH)) delete CH[k];
   const focus = document.activeElement && document.activeElement.id, label = PERIODS.find(p => p[0] === period)[1];
-  const dates = period === 'custom' ? '' : span(r.from, r.to), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.seen));
+  const dates = period === 'custom' ? '' : spanY(r.from, r.to, todayIn(x0.tz, now)), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.seen));
   document.title = (one ? x0.name : 'All restaurants') + ' · Restaurant back office';
-  let h = '<div class="head"><div class="who">' + (act.length > 1 ? '<label class="pick"><span class="sr">Restaurant</span><select id="place"><option value="all">All restaurants</option>' + act.map(p => '<option value="' + esc(p.id) + '"' + (p.id === pick ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></label><h1 class="sr">' + esc(one ? x0.name : 'All restaurants') + '</h1>' : '<h1>' + esc(x0.name) + '</h1>') +
-    '<p class="when"><b>' + (period === 'custom' ? span(r.from, r.to) : label) + '</b>' + (dates ? ' <span>' + dates + '</span>' : '') + (newest ? '<span class="live ' + (okList.every(f => f.s === 'ok') ? 'ok' : '') + '">' + (one ? 'Last numbers ' : 'Newest numbers ') + esc(ago(now - newest) || clock(newest, x0.tz, now)) + '</span>' : '') + '</p></div>' +
+  let h = '<div class="head"><div class="who">' + (act.length > 1 ? '<div class="pick"><h1>' + esc(one ? x0.name : 'All restaurants') + '</h1><select id="place" aria-label="Restaurant"><option value="all">All restaurants</option>' + act.map(p => '<option value="' + esc(p.id) + '"' + (p.id === pick ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>' : '<h1>' + esc(x0.name) + '</h1>') +
+    '<p class="when"><b>' + (period === 'custom' ? spanY(r.from, r.to, todayIn(x0.tz, now)) : label) + '</b>' + (dates ? ' <span>' + dates + '</span>' : '') + (newest ? '<span class="live ' + (okList.some(f => f.s === 'ok') ? 'ok' : '') + '">' + (one ? 'Last numbers ' : 'Newest numbers ') + esc(ago(now - newest) || clock(newest, x0.tz, now)) + '</span>' : '') + '</p></div>' +
     '<div class="acts"><button type="button" class="btn" id="refresh">Refresh</button><button type="button" class="btn" id="print"' + (T.n ? '' : ' disabled') + '>Print</button><button type="button" class="btn" id="csv"' + (T.n ? '' : ' disabled') + '>Save as CSV</button></div></div>' +
     '<div class="periods"><div class="seg" role="group" aria-label="Period">' + PERIODS.map(p => '<button type="button" data-p="' + p[0] + '" aria-pressed="' + (p[0] === period) + '">' + p[1] + '</button>').join('') + '</div><label class="segm"><span class="sr">Period</span><select id="period">' + PERIODS.map(p => '<option value="' + p[0] + '"' + (p[0] === period ? ' selected' : '') + '>' + p[1] + '</option>').join('') + '</select></label>' + dateForm(todayIn(x0.tz, now)) + '</div>' + notes(V);
   if (one && !x0.linked && !x0.seen && !T.n) h += '<section class="empty in"><h2>No counter PC is connected yet</h2><p>Sales show here once the Restaurant Desk program on the counter PC is connected to ' + esc(x0.name) + '.</p><ol><li>Open Restaurant Desk on the counter PC.</li><li>Choose Connect your Trivedi account.</li><li>Sign in on the page it opens and pick ' + esc(x0.name) + '.</li></ol><a class="btn pri" href="' + MANAGE + '">Open my restaurants</a></section>';
@@ -327,13 +329,13 @@ function render() {
   else {
     const hero = V.oneDay ? V.hrs : V.day, pk = peakOf(V.hrs);
     const heroTitle = V.oneDay ? 'Sales by hour' : V.day.length && gap(r.from, r.end) + 1 > 62 ? 'Sales by week' : 'Sales by day';
-    h += '<p class="cmpline">' + esc(compareLine(V)) + '</p><div class="lead"><section class="card hero" aria-labelledby="hS"><div class="ht"><div><h2 id="hS">Sales</h2><p class="big">' + usd(T.sales) + '</p>' + delta(V, t => t.sales, 1, true) + '</div><p class="mut">' + heroTitle + '<br>Before tax and tips</p></div>' + (hero.length ? chart('c1', heroTitle, hero, 250, period === 'custom' ? 'These days' : label, BEFORE[period]) : '<p class="mut none">No sales by hour.</p>') + '</section>' +
+    h += '<p class="cmpline">' + esc(compareLine(V)) + '</p><div class="lead"><section class="card hero" aria-labelledby="hS"><div class="ht"><div><h2 id="hS">Sales <span class="mut">before tax and tips</span></h2><p class="big">' + usd(T.sales) + '</p>' + delta(V, t => t.sales, 1, true) + '</div><p class="mut">' + heroTitle.slice(6).replace(/^b/, 'B') + '</p></div>' + (hero.length ? chart('c1', heroTitle, hero, 250, period === 'custom' ? 'These days' : label, BEFORE[period]) : '<p class="mut none">No sales by hour.</p>') + '</section>' +
       '<div class="tiles">' + METRICS.map(m => '<section class="card tile"><h2>' + m[0] + '</h2><p class="v">' + (m[3] ? usd : cnt)(m[1](T)) + '</p>' + delta(V, m[1], m[2], m[3]) + '<span class="x">' + (m[4](T) || '&nbsp;') + '</span></section>').join('') + '</div></div>';
     if (!one) h += table(V);
     const tp = '<section class="card"><div class="ch"><h2>Dine in, takeaway, delivery</h2></div>' + typesBlock(T) + '</section>', pay = '<section class="card"><div class="ch"><h2>How guests paid</h2><p class="mut">Money taken in, so tax and tips can be part of it.</p></div>' + bars(ranked(T.pay), 'pay', 6, 'No payments in these days.') + '</section>';
     const items = '<section class="card"><div class="ch"><h2>Top items</h2><p class="mut">' + (V.oneDay && one ? 'By sales.' : 'By sales, added up from each day\'s 20 best sellers.') + '</p></div>' + bars(ranked(T.top).map(x => ({ ...x, sub: cnt(x.qty) + ' sold' })), 'top', 8, 'No items sold in these days.') + '</section>', cats = '<section class="card"><div class="ch"><h2>Categories</h2><p class="mut">Sales by menu category.</p></div>' + bars(ranked(T.cats).map(x => ({ ...x, sub: cnt(x.qty) + ' sold' })), 'cats', 8, 'No categories in these days.') + '</section>';
     if (V.oneDay) h += '<div class="g3">' + items + cats + '<div class="stack">' + tp + pay + '</div></div>';
-    else h += '<div class="g3"><section class="card two" aria-labelledby="hH"><div class="ch"><h2 id="hH">Busiest hours</h2><p class="mut">' + (pk >= 0 ? 'Most sales from ' + V.hrs[pk].full + ', all days added together.' : 'No sales by hour.') + '</p></div>' + (V.hrs.length ? chart('c2', 'Sales by hour of the day', V.hrs, 210, 'Sales', '') : '') + '</section>' + tp + items + cats + pay + '</div>';
+    else h += '<div class="g3"><div class="left"><section class="card two" aria-labelledby="hH"><div class="ch"><h2 id="hH">Busiest hours</h2><p class="mut">' + (pk >= 0 ? 'Most sales from ' + V.hrs[pk].full + ', all days added together.' : 'No sales by hour.') + '</p></div>' + (V.hrs.length ? chart('c2', 'Sales by hour of the day', V.hrs, 210, 'Sales', '') : '') + '</section>' + items + cats + '</div><div class="stack">' + tp + pay + '</div></div>';
   }
   main.innerHTML = h; $('#about').hidden = false;
   wire(); draw(); wireCharts();
