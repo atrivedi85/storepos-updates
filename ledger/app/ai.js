@@ -181,7 +181,7 @@
     return true;
   }
   // shared with the PDF check reader (checks.js)
-  ST.h = { notesFor: () => { const n = S().aiNotes || '', t = ST.taxHint ? ST.taxHint() : ''; return t ? (n + '\n\n' + t).slice(0, 2990) : n; }, categoryList, examples, logResult, candidates, docMatches: d => docMatches(d), expenseNames: () => expenseNames(), shrink: f => shrink(f), rulesForAI: () => S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category), aiReady: () => aiReady(), visionReady: () => visionReady(), categorize, status: () => refreshStatus().then(() => ST.status), monthCheck: k => monthEndCheck(k) };
+  ST.h = { notesFor: () => { const n = S().aiNotes || '', t = ST.taxHint ? ST.taxHint() : ''; return t ? (n + '\n\n' + t).slice(0, 2990) : n; }, categoryList, examples, logResult, candidates, docMatches: d => docMatches(d), expenseNames: () => expenseNames(), shrink: f => shrink(f), rulesForAI: () => S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category), aiReady: () => aiReady(), visionReady: () => visionReady(), categorize, status: () => refreshStatus().then(() => ST.status), monthCheck: k => monthEndCheck(k), findDuplicates: list => findDuplicates(list) };
   acts.aiSuggest = () => { if (!ST.busy) suggest(); };
   acts.aiApprove = b => {
     const x = ST.sugg.find(y => y.id === b.closest('tr').dataset.id), sel = b.closest('tr').querySelector('select');
@@ -324,7 +324,7 @@
     const from = k + '-01', to = monthEnd(k), inM = t => t.date >= from && t.date <= to;
     const live = L.live(), out = [];
     const unc = live.filter(t => inM(t) && L.isUncat(t) && t.source !== 'income');
-    out.push({ ok: !unc.length, title: unc.length ? unc.length + ' transaction' + (unc.length === 1 ? '' : 's') + ' still need a category' : 'Everything is categorized', detail: unc.length ? money(unc.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0)) + ' money out, ' + money(unc.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0)) + ' money in' : '', act: unc.length ? ['Show them', 'meUncat'] : null, fix: unc.length ? ['Ask AI to sort', 'meSort'] : null });
+    out.push({ ok: !unc.length, title: unc.length ? unc.length + (unc.length === 1 ? ' transaction still needs a category' : ' transactions still need a category') : 'Everything is categorized', detail: unc.length ? money(unc.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0)) + ' money out, ' + money(unc.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0)) + ' money in' : '', act: unc.length ? ['Show them', 'meUncat'] : null, fix: unc.length ? ['Ask AI to sort', 'meSort'] : null });
     const dep = L.sysAcc('deposits'), deps = dep ? live.filter(t => inM(t) && t.categoryId === dep.id) : [];
     out.push({ ok: !deps.length, info: true, title: deps.length ? deps.length + ' bank deposit' + (deps.length === 1 ? '' : 's') + ' (' + money(deps.reduce((a, t) => a + t.amount, 0)) + ') not recorded as income yet' : 'No deposits waiting to be recorded as income', detail: deps.length ? 'Deposits are never counted as income automatically. Record the income yourself (Record income › "Already in a bank deposit").' : '', act: deps.length ? ['Show deposits', 'meDeps'] : null });
     const unm = live.filter(t => { const a = acc(t.accountId), c = acc(t.categoryId); return inM(t) && a && a.type === 'liability' && a.detail !== 'loan' && t.amount > 0 && !t.transferWith && !t.matchOf && !(c && c.type === 'asset'); });
