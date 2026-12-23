@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const clean = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
-  const tokens = s => clean(s).toLowerCase().replace(/&|\band\b/g, ' ').split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
+  const tokens = s => clean(s).toLowerCase().replace(/&|\band\b/g, ' ').split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/ies$/, 'y').replace(/^taxes$/, 'tax').replace(/([^s])s$/, '$1'));
   const bare = s => clean(s).toLowerCase().replace(/[.!,]+$/, '').replace(/^(?:ok|okay|um|well)[, ]+(?=.)/, '').replace(/[, ]+(?:please|thanks|thank you)$/, '');
   // the whole answer is one of the short ones
   function short(q) {
@@ -51,6 +51,21 @@
     if (same.length) return same[0];
     return null;
   }
+  // What the words rule out ("not taxes", "it isn't travel") is not offered. Never leaves nothing.
+  function allowed(text, cats) {
+    const s = clean(text).toLowerCase().replace(/n't\b/g, ' not').replace(/\b(is|was|does|did)nt\b/g, '$1 not'), out = new Set();
+    s.replace(/\b(?:not|never)\s+(?:(?:a|an|the|for|under|in|any|my|our|really)\s+)*([a-z]+)/g, (m, w) => { tokens(w).forEach(x => out.add(x)); return m; });
+    if (!out.size) return cats;
+    const left = cats.filter(c => !tokens(c.name).some(x => out.has(x))); return left.length ? left : cats;
+  }
+  const FILL = new Set('it its is was be this that thi these those a an the just only no not yes ok please put make under in into to for as my our we i want should go goe goes category expense them all one ha really actually sorry said say tell told you'.split(' '));
+  // The words are one category and nothing more, in a sentence or not: "no its not taxes it is just a payroll" -> Payroll
+  function named(text, cats) {
+    const s = clean(text).toLowerCase().replace(/\bpay roll\b/g, 'payroll').replace(/n't\b/g, ' not').replace(/\b(is|was|does|did)nt\b/g, '$1 not')
+      .replace(/\b(?:not|never)\s+(?:(?:a|an|the|for|under|in|any|my|our|really)\s+)*[a-z]+(?:\s+(?:tax|taxes))?/g, ' ');
+    const w = tokens(s).filter(x => !FILL.has(x)); if (!w.length) return null;
+    return category(w.join(' '), cats);
+  }
   // the check number: what the bank gave, or in its words ("On-Us Check CK # 1176")
   function numberOf(t) {
     if (t.checkNum && Number(t.checkNum)) return String(Number(t.checkNum));
@@ -62,7 +77,7 @@
     const s = clean(t.memo).replace(/\b(?:on-?\s?us|paid|check|chk|ck|number|no)\b\.?|[#:·]/gi, ' ').replace(/\b0*\d{2,8}\b/g, ' ').replace(/\s+/g, ' ').trim();
     return /[a-z]{3}/i.test(s) ? clean(t.memo).slice(0, 90) : '';
   }
-  const api = { short, isStart, isQuestion, aboutThis, read, category, numberOf, leftover, tokens };
+  const api = { short, isStart, isQuestion, aboutThis, read, category, allowed, named, numberOf, leftover, tokens };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LedgerCheckWords = api;
   root.LedgerCheckWords = api;
 })(typeof window !== 'undefined' ? window : globalThis);

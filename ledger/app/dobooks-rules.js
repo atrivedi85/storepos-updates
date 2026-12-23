@@ -30,7 +30,7 @@
   const standard = name => STANDARD.find(s => key(s[0]) === key(name));
   // standard names the books don't have yet (offered to the AI and the look-up as extra choices)
   // (not offered when the books have something close: "Hotel Supplies" already covers "Supplies")
-  const close = (accounts, name) => { const w = key(name).split(' '); return accounts.some(a => { const have = key(a.name).split(' '); return w.every(x => have.indexOf(x) >= 0); }); };
+  const close = (accounts, name) => { const w = key(name).split(' '); return accounts.some(a => { const have = key(a.name).split(' '); return w.every(x => have.indexOf(x) >= 0) && !(have.some(x => /^taxe?$/.test(x)) && !w.some(x => /^taxe?$/.test(x))); }); };   // "Payroll Taxes" is not payroll
   const missing = (accounts, types) => STANDARD.filter(s => (types || ['expense']).indexOf(s[1]) >= 0 && !close(accounts, s[0])).map(s => ({ name: s[0], type: s[1] }));
 
   // ---------------- what kind of card ----------------

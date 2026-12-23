@@ -188,6 +188,7 @@
 
   // ---------------- filing ----------------
   function makeAccount(name, type) {
+    if (['asset', 'liability', 'equity', 'income', 'expense'].indexOf(type) < 0) throw new Error('No such kind of category: ' + type);   // reports would leave it out
     const have = R.sameName(S().accounts.filter(a => !a.archived), name); if (have) return have.id;
     const id = L.uid(); S().accounts.push({ id, name, type, detail: 'other', sys: '' }); return id;
   }
@@ -372,7 +373,7 @@
   // a category the books may already have; if not, "Make a new category …?" first
   const wanted = (item, re, type, name) => () => {
     const a = S().accounts.find(x => x.type === type && !x.archived && !x.sys && re.test(x.name));
-    if (a) choose(item, { id: a.id }); else pick('propose', { name, type });
+    if (a) choose(item, { id: a.id }); else pick('propose', { name, kind: type });
   };
   function usable(item) { const ts = linesOf(item); return id => ts.every(t => L.allowedCat(t, id)); }
   const catB = (item, a) => { const p = recallOf(item), n = p && (p.level === 'split' || govOf(item)) && p.counts.find(c => c[0] === a.id); return b(esc(a.name) + (n ? ` <small>${n_(n[1], 'time')} before</small>` : ''), () => choose(item, { id: a.id }), { cls: 'cat' }); };
@@ -385,7 +386,7 @@
     const out = item.dir === 'out';
     const personal = () => {
       if (out) return wanted(item, /draw|distribution/i, 'equity', "Owner's Draw")();
-      const own = ownerAccs(); if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", type: 'equity' });
+      const own = ownerAccs(); if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", kind: 'equity' });
     };
     return b('More…', sub('more'), { cls: 'cat' }) + b('It’s personal', personal, { cls: 'cat' }) +
       b('Money moved between my accounts', sub('accounts', { title: 'Which of your accounts?' }), { cls: 'cat' }) +
@@ -441,16 +442,20 @@
     if (item.kind !== 'cardq' && /\b(leave (it|this|them) out|skip( (it|this|them|that))?( for now)?)\b/i.test(text)) {
       r.got[item.id] = /leave/i.test(text) ? { leave: true } : { skip: true }; r.sub = null; return paint();
     }
+    // the words name a category ("payroll", "not taxes, just payroll"): that one, without asking the AI. What was ruled out is not offered to it.
+    const W = window.LedgerCheckWords, all = choices(item), cats = W ? W.allowed(text, all) : all, c0 = W && W.named(text, cats);
     r.asking = item.id; paint();
     try {
+      if (!c0) {
       const st = await H().status();
       if (!navigator.onLine) return say('There is no internet connection. Your words are kept here. The buttons still work.');
       if (!(st && st.ok && st.hasText)) return say('The AI computer is off. Your words are kept here. The buttons still work.');
       if (AI() && !(await AI().ready())) return say('AI is turned off for this company. Your words are kept here. The buttons still work.');
+      }
       const id = item.kind === 'cardq' ? item.ids[0] : (stillWaiting(item.ids)[0] || {}).id, t = S().txns.find(x => x.id === id);
       if (!t) return say('That one was already done somewhere else.');
-      const cats = choices(item), res = await ST.sayToAI(t, text, cats);
-      const x = (res.results || [])[0], c = x && cats.find(c => c.name === x.category);
+      const res = c0 ? null : await ST.sayToAI(t, text, cats);
+      const x = res && (res.results || [])[0], c = c0 || (x && cats.find(c => c.name === x.category));
       if (!c) return say('I didn’t understand that. Pick a button, or say it another way.');
       r.got[item.id] = { catId: c.id || '', name: c.name, type: c.type };
       r.asking = ''; if (run === r) { if (r.cur === item.id) r.sub = null; paint(); }
@@ -488,7 +493,7 @@
       return { title: s.title || 'Which of your accounts?', body: head + (list.length ? `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` : '<p>There is no other account for this in these books.</p>'), foot: skipB(item) + backB() };
     }
     if (s.type === 'propose') {
-      const { name, type } = s;
+      const name = s.name, type = s.kind;   // not s.type: that is the kind of screen
       return { title: 'Make a new category “' + name + '”?', body: head + '<p>These books don’t have one like it yet.</p>' + storeChips(item),
         foot: b('Yes', () => choose(item, { name, type }), { primary: true, k: 'a' }) + b('No', () => { run.sub = { type: 'choose' }; paint(); }, { k: 'd' }) + skipB(item) };
     }
@@ -539,7 +544,7 @@
       return { title: 'Money came in: ' + item.payee, body: head + '<p class="db-q">Is this sales money?</p>' + chips +
         `<div class="db-grid">${incs.length ? cat('Yes, record it as income', () => { if (incs.length === 1) sales(item, incs[0].id); else { run.sub = { type: 'sales' }; paint(); } }) : ''}
         ${cat('Money moved from my other account', sub('accounts', { title: 'Which account did it come from?' }))}
-        ${cat('Money I put in myself', () => { if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", type: 'equity' }); })}
+        ${cat('Money I put in myself', () => { if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", kind: 'equity' }); })}
         ${cat('Something else', sub('more'))}</div>
         <p class="db-note">Say “record it as income” only if you have not already recorded this money as income.</p>`,
         foot: b('Just a deposit (not income)', () => choose(item, { id: dep.id }), { primary: true, k: 'a' }) + tail };
@@ -562,7 +567,7 @@
       return { title: 'Which tax was this?', body: `<p class="db-facts"><b>${esc(item.payee)}</b></p>` + head + chips +
         (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') +
         `<div class="db-grid">${have.filter(a => usable(item)(a.id)).map(a => catB(item, a)).join('')}
-        ${news.map(n => cat(esc(n) + ' <small>new</small>', () => pick('propose', { name: n, type: 'expense' }))).join('')}
+        ${news.map(n => cat(esc(n) + ' <small>new</small>', () => pick('propose', { name: n, kind: 'expense' }))).join('')}
         ${cat('My own income tax', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
         ${cat('Something else', sub('choose'))}</div>`, foot: accept(s && !s.catId ? 'Yes, make it' : '') + (s ? decline : '') + tail };
     }
@@ -579,7 +584,7 @@
       const rep = sa && sa.type === 'expense' ? sa : S().accounts.find(a => a.type === 'expense' && !a.archived && !a.sys && /repair|maintenance|suppl/i.test(a.name));
       return { title: 'A big purchase: ' + item.payee, body: head + '<p class="db-q">Is it a repair or supplies, or something that lasts for years?</p>' + why + chips,
         foot: (rep ? b('Repair or supplies <small>' + esc(rep.name) + '</small>', () => choose(item, { id: rep.id }), { primary: true, k: 'a' }) : '') +
-          b('It lasts for years <small>furniture, TVs, a roof</small>', () => (asset ? choose(item, { id: asset.id }) : pick('propose', { name: 'Furniture & Equipment', type: 'asset' }))) + decline + tail };
+          b('It lasts for years <small>furniture, TVs, a roof</small>', () => (asset ? choose(item, { id: asset.id }) : pick('propose', { name: 'Furniture & Equipment', kind: 'asset' }))) + decline + tail };
     }
     const p = recallOf(item);
     if (!s) return { title: item.payee, body: head + (p && p.level === 'split' ? `<p class="db-q">Where should it go this time?</p><p class="db-note">Before: ${esc(p.why)}.</p>` : '<p class="db-q">I’m not sure what this is. Where should it go?</p>') + chips + chooser(item), foot: tail };

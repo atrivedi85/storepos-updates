@@ -152,6 +152,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: two bugs from Do my books
+- A category made from a question ("Which tax was this?", "A worker") was saved with the kind "propose", so it was missing on the profit and loss. Fixed; books with such a category are repaired when they open (`migrate` in `app.js`).
+- "Payroll" was never offered when the books had "Payroll Taxes", so the AI answered Payroll Taxes. Fixed (`missing` in `dobooks-rules.js`). Words that name a category are taken as that category without the AI, and what is ruled out ("not taxes") is not offered (`named`, `allowed` in `checkchat-rules.js`), in Do my books and in the chat.
+
 - **2026-12-23, Claude (cloud)**: new workflow `testflight-link.yml` ("TestFlight public link"): shows an app's TestFlight groups and builds (beta review state) and, with enable ticked, turns on the external group's public link (anyone with the link installs via TestFlight, no e-mail invite). Owner asked for a public Hotel Desk iPhone link.
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: the checks are answered in the AI chat (live, owner approved the pictures)
 - "Go through the checks": one check at a time with its picture; the person types what it was for, the AI picks the category, nothing is filed before Yes. Pictures come from a bank PDF or a photo dropped in the chat and stay with the line. The old name box + category list for checks is gone.

@@ -292,7 +292,7 @@
     }
     if (x.type === 'group') {
       const t = S().txns.find(y => y.id === x.ids[0]); if (!t) return '';
-      const c = acc(x.cat), many = x.ids.length > 1, span = x.dates[0] === x.dates[x.dates.length - 1] ? usDate(x.dates[0]) : usDate(x.dates[0]) + ' – ' + usDate(x.dates[x.dates.length - 1]);
+      const c = acc(x.cat) || (x.said && x.newCat ? { name: x.newCat.name + ' (a new category)' } : null), many = x.ids.length > 1, span = x.dates[0] === x.dates[x.dates.length - 1] ? usDate(x.dates[0]) : usDate(x.dates[0]) + ' – ' + usDate(x.dates[x.dates.length - 1]);
       const what = `<b>${esc(t.payee)}</b>${t.memo ? ' <span class="muted">(' + esc(t.memo.slice(0, 60)) + ')</span>' : ''} · ${many ? x.ids.length + ' ' + (x.sign === 'o' ? 'charges' : 'deposits') + ', ' + money(Math.abs(x.total)) + ' total' : money(x.total)} · ${span} · ${esc(x.accts.join(', '))}`;
       const q = x.said ? `Got it. That goes under <b>${c ? esc(c.name) : '?'}</b>. Right?` : c ? `My guess is <b>${esc(c.name)}</b>${x.reason ? ': ' + esc(x.reason) : ''}. Is that right?` : `What ${many ? 'are these' : 'is this'}?`;
       const big = x.sign === 'o' && Math.abs(x.total) / x.ids.length >= 2500 ? `<div class="small" style="margin-top:6px;background:var(--warn-soft);padding:6px 8px;border-radius:6px">💡 Tax tip: if this was one item over $2,500 (furniture, TVs, appliances, HVAC, a roof), it's usually a fixed asset, not a repair or supply. It can often still be written off this year with bonus depreciation. Tell me in your words ("new TVs for the rooms") and I'll put it in the right place, or flag it for your accountant.</div>` : '';
@@ -331,7 +331,7 @@
     L.save(); L.updateBadge(); BK.stats.asked++;
     return n;
   }
-  acts.bkYes = () => { const g = BK.cur; me('Yes, ' + acc(g.cat).name); const n = applyGroup(g, g.cat, g.said ? 'You told the AI Bookkeeper' : 'You confirmed the AI\'s guess'); say(`Done: ${plural(n, 'transaction')} under ${esc(acc(g.cat).name)}.`); next(); };
+  acts.bkYes = () => { const g = BK.cur; if (!g.cat && g.newCat) { g.cat = L.uid(); S().accounts.push({ id: g.cat, name: g.newCat.name, type: g.newCat.type, detail: 'other', sys: '' }); } me('Yes, ' + acc(g.cat).name); const n = applyGroup(g, g.cat, g.said ? 'You told the AI Bookkeeper' : 'You confirmed the AI\'s guess'); say(`Done: ${plural(n, 'transaction')} under ${esc(acc(g.cat).name)}.`); next(); };
   acts.bkPick = () => {
     const g = BK.cur, cat = curSel(); if (!cat) { toast('Choose a category first'); return; }
     if (g.type !== 'group') return;
@@ -379,13 +379,14 @@
   ST.sayToAI = sayToAI;
   acts.bkSay = async (b, said) => {
     const g = BK.cur, text = String(said || '').trim().slice(0, 300); if (!g || !text || BK.busy) return;
-    if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = document.querySelector('#askQ'); if (el) el.value = text; ST.draft = text; return; }
+    const W = window.LedgerCheckWords, t = S().txns.find(y => y.id === g.ids[0]), all = H().categoryList().filter(a => L.allowedCat(t, a.id)).concat(window.LedgerDoBooksRules.missing(S().accounts, t.amount < 0 ? ['expense', 'equity', 'asset'] : ['equity']));
+    // the words name a category ("payroll"): that one, without asking the AI. What was ruled out ("not taxes") is not offered to it.
+    const cats = W.allowed(text, all), c0 = W.named(text, cats);
+    if (!c0 && window.LedgerAI && !(await window.LedgerAI.ready())) { const el = document.querySelector('#askQ'); if (el) el.value = text; ST.draft = text; return; }
     me(text); busy('Thinking…');
-    const t = S().txns.find(y => y.id === g.ids[0]), cats = H().categoryList();
     try {
-      const r = await sayToAI(t, text, cats);
-      const x = r.results[0], c = x && cats.find(c => c.name === x.category);
-      if (c && L.allowedCat(t, c.id)) { g.cat = c.id; g.said = true; g.reason = ''; BK.curN = ST.stamp(); }
+      const x = c0 ? null : (await sayToAI(t, text, cats)).results[0], c = c0 || (x && cats.find(c => c.name === x.category));
+      if (c) { g.cat = c.id || ''; g.newCat = c.id ? null : { name: c.name, type: c.type }; g.said = true; g.reason = ''; BK.curN = ST.stamp(); }
       else say('I couldn\'t match that to a category. Pick one from the list.', 'err');
     } catch (e) { say('The AI stopped: ' + esc(e.message), 'err'); }
     busy('');

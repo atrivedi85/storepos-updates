@@ -196,3 +196,8 @@ test('a packed change is small and puts back exactly', () => {
   assert.equal(R.revert(S, change).kept, 0);
   assert.deepEqual(S, before);
 });
+
+test('Payroll is still offered when the books only have Payroll Taxes', () => {
+  const R = globalThis.LedgerDoBooksRules, n = R.missing([{ name: 'Payroll Taxes' }, { name: 'Hotel Supplies' }]).map(c => c.name);
+  assert.ok(n.includes('Payroll')); assert.ok(!n.includes('Payroll Taxes')); assert.ok(!n.includes('Supplies'));
+});
