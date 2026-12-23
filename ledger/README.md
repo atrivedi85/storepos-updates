@@ -194,3 +194,13 @@ Many banks send statements that are scans: every page is a picture, so `pdfstmt.
 Swipe a row left for three likely categories (with Undo); tap still opens the full picker. "Your companies" shows when each was last saved and last opened on this device, without opening its books.
 
 Browser test for these: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/followups-e2e.mjs [screenshot-folder]`.
+
+## Credit card payments (recognized by themselves, Dec 22, 2026)
+Paying a card from the bank moves the person's own money: never income, never an expense. Rules only (no AI, nothing sent).
+- Rules: `app/cardpay.js` (no DOM). Screen: `app/cardpayui.js`. The AI chat uses the same rules.
+- Runs inside `matchTransfers()` (after every import), when the books open and when Transactions is drawn. Not for view-only people.
+- Order: the bank line in any bank account (exact amount, 7 days; 12 only for clearly worded lines with one candidate) → the bank remembered for the card,
+  only while that bank's statement does not cover the date → ask once per card on Transactions. Bank lines like "AMEX EPAYMENT" go to the only card of that company, else ask.
+- Books: `S.cardPayFrom` (card → bank or owner's money account; changeable in Chart of Accounts › Rename on the card), `S.cardPayNo` (unmatched or undone: never again by itself),
+  `S.cardPaySkip` ("Not sure yet"), `S.cardPayLast` (message and Undo), `t.cardAuto` (if the person changes the category after, the line is left alone).
+- Tests: `node --test ledger/test/cardpay.test.mjs` (GitHub runs it through `cloud/test/ledger-cardpay.test.mjs`), browser: `ledger/test/cardpay-e2e.mjs`.

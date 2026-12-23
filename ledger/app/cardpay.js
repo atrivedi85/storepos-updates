@@ -178,7 +178,7 @@
       rec.touch(b, b.id, 'matched', bank.id); rec.touch(c, b.id, 'matched', bank.id);
       b.categoryId = card.id; b.transferWith = c.id; delete b.aiCat;
       b.cardAuto = { to: card.id, how: 'matched', with: c.id };
-      b.why = 'Card payment matched: the money that left ' + bank.name + ' on ' + usDate(b.date) + ' paid ' + card.name + ' on ' + usDate(c.date) + '. It is your own money moving to your card, so it is not income or an expense.' + (was ? ' It was under ' + was.name + '.' : '');
+      b.why = 'Paid from ' + bank.name + ' on ' + usDate(b.date) + ', matched with the card’s ' + usDate(c.date) + '. It is your own money moving to your card, so it is not income or an expense.' + (was ? ' It was under ' + was.name + '.' : '');
       c.categoryId = K.emptyCat(c); delete c.cardAuto; delete c.why; delete c.aiCat;
       c.ignored = true; c.matchOf = b.id;
       used.add(c.id); used.add(b.id); out.matched++;
@@ -220,7 +220,7 @@
       if (kind === 'bank') {
         const to = K.acc.get((S.cardPayFrom || {})[t.accountId]);
         if (!to || to.archived || !(isBank(to) || to.type === 'equity') || K.doubt(to.id, t)) return;
-        file(S, K, rec, t, to.id, isBank(to) ? 'Paid from ' + to.name + ', the account you told me before. Its statement for this date is not in yet; the two will be matched when it is.'
+        file(S, K, rec, t, to.id, isBank(to) ? 'Paid from ' + to.name + ', as you told me before. It will be matched when that bank statement is in.'
           : 'Paid with money from another company or your own money, as you said before. It is recorded as money you put in, not income.', 'remembered');
       } else {
         const hit = cardsFor(t, K.cards);
@@ -273,7 +273,7 @@
       delete no[t.id]; delete skip[t.id];
       if (onCard && (isBank(to) || to.type === 'equity')) {
         const sure = !isBank(to) || K.doubt(to.id, t);
-        file(S, K, rec, t, toId, isBank(to) ? 'Paid from ' + to.name + ', as you said. It is your own money moving to your card, not income or an expense.'
+        file(S, K, rec, t, toId, isBank(to) ? 'Paid from ' + to.name + ', as you said. Your own money moving to your card: not income or an expense.'
           : 'Paid with money from another company or your own money, as you said. It is recorded as money you put in, not income.', 'answered', sure);
         if (!(t.accountId in memo)) memo[t.accountId] = (S.cardPayFrom || {})[t.accountId] || null;
         (S.cardPayFrom || (S.cardPayFrom = {}))[t.accountId] = toId;
@@ -295,7 +295,8 @@
   // ---------------- what it did by itself ----------------
   function message(S) {
     const last = S.cardPayLast; if (!last) return '';
-    const live = new Set(S.txns.map(t => t.id)), name = id => (S.accounts.find(a => a.id === id) || {}).name || 'your own money';
+    const live = new Set(S.txns.map(t => t.id));
+    const name = id => { const a = S.accounts.find(x => x.id === id); return a && a.type !== 'equity' ? a.name : 'your own or another company’s money'; };
     const part = kind => {
       const list = Object.entries(last.items).filter(([id, x]) => x.k === kind && live.has(id)).map(x => x[1]);
       const banks = Array.from(new Set(list.map(x => x.bank)));

@@ -78,7 +78,7 @@
       if (!sel && viewed === t.categoryId && CP.isCard(acc(viewed))) cell.querySelector('span.small').textContent = 'Paid from ' + from;
       cell.querySelectorAll('.why').forEach(w => { if (/^Auto/.test(w.textContent)) w.remove(); });
       const why = document.createElement('div'); why.className = 'why cp-why';
-      why.textContent = 'Paid from ' + from + (t.why ? ' · ' + t.why : '');
+      why.textContent = !t.why ? 'Paid from ' + from : t.why.startsWith('Paid ') ? t.why : 'Paid from ' + from + ' · ' + t.why;
       cell.appendChild(why);
     });
     main.querySelectorAll('.ph-txn[data-id]').forEach(row => {
@@ -88,6 +88,7 @@
       if (kind && asked.has(t.id) && L.viewState.register.uncat) (row.closest('.ph-swipe') || row).remove();
     });
     main.querySelectorAll('.ph-rows h3').forEach(h => { if (!h.nextElementSibling || h.nextElementSibling.tagName === 'H3') h.remove(); });
+    if (asked.size) main.querySelectorAll('.ph-rows').forEach(box => { if (!box.children.length) box.remove(); });
   }
   const baseAfter = afterRender.register;
   afterRender.register = () => { if (baseAfter) baseAfter(); words(); };
