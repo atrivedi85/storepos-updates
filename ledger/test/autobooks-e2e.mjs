@@ -89,7 +89,7 @@ async function reset(mode, p = page) {
   }, [SEED, mode === undefined ? null : mode].map(x => (x === null ? undefined : x)));
   await p.reload(); await ready(p);
 }
-const consent = (on, web) => page.evaluate(async ([on, web]) => { await window.ledgerServer.post('/api/me/ai-use', { file: window.ledgerServer.current().file, on, web }); }, [on, web]);
+const consent = (on, web) => page.evaluate(async ([on, web]) => { await window.ledgerServer.post('/api/me/ai-use', { file: window.ledgerServer.current().file, on, lookup: web }); }, [on, web]);
 const aiJobs = () => AI.jobs.filter(p => /categorize/.test(p)).length;
 
 try {
