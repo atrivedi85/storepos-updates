@@ -811,7 +811,12 @@
 
   // ---------------- for the run that starts by itself (autobooks.js) ----------------
   // the lines of the card on screen, for "show me those" in the chat (chatlist.js)
-  const current = () => { if (!run || !run.cur) return []; const q = queue(run.skipped), i = q.pays.concat(q.items).find(x => x.id === run.cur); return i ? (i.ids || (i.g && i.g.ids) || []).slice() : []; };
+  const current = () => {
+    if (!run) return [];
+    const q = queue(run.skipped), of = i => (i ? i.ids || (i.g && i.g.ids) || [] : []);
+    if (dlg.dataset.screen === 'sure') return q.items.filter(listed).flatMap(of);
+    return of(q.pays.concat(q.items).find(x => x.id === run.cur)).slice();
+  };
   const api = window.LedgerDoBooks = { dlg, current, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
 
   const css = document.createElement('style');

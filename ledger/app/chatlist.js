@@ -54,17 +54,17 @@
   function table(k) {
     const ts = linesOf(k.ids);
     if (!ts.length) return `<p class="cl-say">${k.say}</p><p class="small muted">Those lines are not in the books any more.</p>`;
-    const shown = k.all ? ts : ts.slice(0, PAGE);
+    const shown = k.all ? ts : ts.slice(0, PAGE), memos = ts.some(t => t.memo && t.memo !== t.payee);
     const row = t => `<tr data-act="clRow" data-id="${esc(t.id)}"${t.ignored ? ' class="ignored"' : ''}>
       <td class="cl-d">${usDate(t.date)}</td>
       <td class="cl-p"><button type="button" class="cl-open" data-act="clRow" data-id="${esc(t.id)}">${esc(t.payee || '(no name)')}</button></td>
-      <td class="cl-m">${t.memo && t.memo !== t.payee ? esc(t.memo.slice(0, 90)) : ''}</td>
+      ${memos ? `<td class="cl-m">${t.memo && t.memo !== t.payee ? esc(t.memo.slice(0, 90)) : ''}</td>` : ''}
       <td class="cl-a">${esc((acc(t.accountId) || {}).name || '')}</td>
       <td class="cl-c">${esc(catName(t))}</td>
       <td class="cl-n num${t.amount > 0 ? ' pos' : ''}">${money(t.amount)}</td></tr>`;
     return `<p class="cl-say">${k.say}</p>
       <div class="cl-sum"><span>${plural(ts.length, 'transaction')}</span><span>${totals(ts)}</span></div>
-      <div class="cl-scroll"><table class="cl-t"><thead><tr><th>Date</th><th>Payee</th><th>Memo</th><th>Account</th><th>Category</th><th class="num">Amount</th></tr></thead>
+      <div class="cl-scroll"><table class="cl-t"><thead><tr><th>Date</th><th>Payee</th>${memos ? '<th>Memo</th>' : ''}<th>Account</th><th>Category</th><th class="num">Amount</th></tr></thead>
       <tbody>${shown.map(row).join('')}</tbody></table></div>
       <div class="bk-btns">${ts.length > shown.length ? `<button type="button" class="btn sm" data-act="clAll" data-k="${k.key}">Show all ${ts.length}</button>` : ''}<button type="button" class="btn sm" data-act="clGo" data-k="${k.key}">Open in Transactions</button></div>`;
   }
@@ -75,7 +75,8 @@
   }
   function reply(html, text) { const m = { n: ST.stamp(), role: 'assistant', html, text: text || html.replace(/<[^>]+>/g, ' ') }; ST.chat.push(m); return m; }
   // the table is drawn from the books every time, so an edit shows at once
-  function showTable(ids, say, label) {
+  function showTable(ids, say, label, sorted) {
+    if (!sorted) ids = linesOf(ids).sort((a, b) => b.date.localeCompare(a.date) || (b.seq || 0) - (a.seq || 0)).map(t => t.id);   // newest first
     const key = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const k = LISTS[key] = { key, ids: ids.slice(), all: false, say: esc(say), label };
     const m = { n: ST.stamp(), role: 'assistant', text: 'The app showed a table of ' + plural(ids.length, 'transaction') + (label ? ' (' + label + ')' : '') + '.' };
@@ -152,7 +153,7 @@
           setSubject(n.ids, n.filter, n.base);
           pushUser(q);
           const d = n.filter ? R.describe(n.filter, v) : R.empty(u.filter) ? '' : R.describe(u.filter, v);
-          showTable(n.ids, d ? 'Here is what I found: ' + d + '.' : n.ids.length === 1 ? 'Here it is.' : 'Here they are.', d);
+          showTable(n.ids, d ? 'Here is what I found: ' + d + '.' : n.ids.length === 1 ? 'Here it is.' : 'Here they are.', d, !!(n.filter && n.filter.sort));
           return redraw();
         }
         // "those Home Depot ones" when they are not among them: look in all the books
@@ -162,7 +163,7 @@
     const r = find(u.filter);
     pushUser(q);
     if (!r.hits.length) reply(`<p>I found no transactions for ${esc(R.describe(u.filter, v) || 'that')}.</p><p class="small muted">Check the spelling, or try a month or an amount.</p>`);
-    else { setSubject(r.hits.map(t => t.id), u.filter); showTable(subject.ids, sayFound(u.filter, v, r.loose), R.describe(u.filter, v)); }
+    else { setSubject(r.hits.map(t => t.id), u.filter); showTable(subject.ids, sayFound(u.filter, v, r.loose), R.describe(u.filter, v), !!u.filter.sort); }
     redraw();
   }
 
@@ -324,6 +325,7 @@
   table.cl-t{width:100%;border-collapse:collapse;font-size:13px}
   .cl-t th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:12px;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
   .cl-t th.num{text-align:right}
+  .cl-t th{white-space:nowrap}
   .cl-t td{padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word;text-align:left}
   .cl-t tr:last-child td{border-bottom:0}
   .cl-t tbody tr{cursor:pointer}
@@ -338,7 +340,7 @@
   .cl-md p{margin:0 0 6px}.cl-md ul,.cl-md ol{margin:4px 0 6px;padding-left:20px}.cl-md li{margin:2px 0}.cl-md>:last-child{margin-bottom:0}
   .cl-only{margin:0 0 10px}
   .cl-only .link{min-height:36px}
-  @container (max-width:560px){
+  @container (max-width:500px){
     .cl-scroll{border:0;max-height:min(440px,50vh)}
     table.cl-t,.cl-t tbody{display:block}
     .cl-t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
