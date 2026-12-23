@@ -291,7 +291,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
     }
   });
 
-  test('an unsupported country shows the missing-pack notice with a working manual-tax setup action', async ({
+  test('a country without a tax pack is offered only what works: off or manual rates', async ({
     page,
   }) => {
     // Route-mock the tax-pack and taxes_enabled endpoints for this unsupported-country UI test
@@ -412,15 +412,12 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
     try {
       await openTaxTab(page);
 
+      // Tax packs cannot be downloaded in our build, so there is no button that leads nowhere.
       await expect(
         page.getByRole('button', { name: 'Official Tax Pack', exact: true }),
-      ).toBeDisabled();
-
-      const notice = page.getByRole('status').filter({
-        hasText: 'No official tax pack found for IS',
-      });
-      await expect(notice).toBeVisible();
-      await expect(notice).toContainText('In the meantime, you can enter your own tax rates:');
+      ).toHaveCount(0);
+      await expect(page.getByText('choose Manual Tax Rates and type your rate')).toBeVisible();
+      const manualSegment = page.getByRole('button', { name: 'Manual Tax Rates', exact: true });
 
       const manualBuilderHeading = page.getByRole('heading', {
         name: 'Manual tax builder',
@@ -428,27 +425,18 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
       });
       await expect(manualBuilderHeading).toBeHidden();
 
-      await notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }).click();
+      await manualSegment.click();
       await expect(manualBuilderHeading).toBeVisible();
 
-      // Activate manual taxes and verify the notice keeps noOfficialPack without repeating
-      // the manual-setup prompt or action button once taxMode === 'manual'.
       const saveManualButton = page.getByRole('button', {
         name: /^(Create|Save) manual tax configuration$/,
       });
       await expect(saveManualButton).toBeVisible();
       await saveManualButton.click();
 
-      await expect(
-        notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }),
-      ).toHaveCount(0, { timeout: 20_000 });
+      await expect.poll(() => savedManualPayloads.length, { timeout: 20_000 }).toBe(1);
       expect(savedManualPayloads[0]?.categories?.length).toBeGreaterThan(0);
-      await expect(notice).toBeVisible();
-      await expect(notice).toContainText('No official tax pack found for IS');
-      await expect(notice).not.toContainText('In the meantime, you can enter your own tax rates:');
-      await expect(page.getByRole('button', { name: 'Manual Tax Rates', exact: true })).toHaveClass(
-        /shadow-sm/,
-      );
+      await expect(manualSegment).toHaveClass(/shadow-sm/);
     } finally {
       await page.unroute('**/api/tax-packs**');
       await page.unroute('**/api/settings/taxes_enabled');
