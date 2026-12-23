@@ -8,9 +8,12 @@
   function one(title, text, f, href, label) {
     return '<div class="card rcard rdl"><h2>' + title + '</h2><p>' + text + '</p>' + (f ? '<a class="btn pri" href="' + href + '">' + label + '</a><p class="big">' + facts(f) + '</p>' : '<p class="big" style="margin-top:14px"><span class="pill w">Coming in a moment</span> This file is not ready yet. Look again later.</p>') + '</div>';
   }
+  // the server sends people back here with ?err= when a download cannot start. Only its own sentences are shown, never any text someone puts in a link.
+  var SAID = ['The account server did not answer. Try again in a minute.', 'Sign in with your Trivedi account first, then press Download again.', 'The download is being updated. Try again in a few minutes.', 'You started this download many times. Wait an hour and try again.'];
+  function problem() { var e = new URLSearchParams(location.search).get('err'); return e === null ? '' : '<div class="rnarrow rcard" style="margin-bottom:16px">' + R.note({ text: SAID.indexOf(e) >= 0 ? e : 'The download did not start. Try again.' }) + '</div>'; }
   function ready(info) {
     var f = info && typeof info === 'object' ? info : {}, got = function (x) { return x && typeof x === 'object' && (x.version || x.bytes || x.size) ? x : null; };
-    box.innerHTML = '<div class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 24px">' +
+    box.innerHTML = problem() + '<div class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 24px">' +
       one('For the counter PC', 'Windows 10 or 11, 64-bit.', got(f.windows), '/restaurant/dl/windows', 'Download for Windows') +
       one('For the tablets', 'Android 7 or newer. The same app is the server tablet and the kitchen screen.', got(f.tablet), '/restaurant/dl/tablet', 'Download the tablet app') + '</div>';
     steps.hidden = false;

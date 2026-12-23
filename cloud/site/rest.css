@@ -18,7 +18,7 @@
 .rnarrow{max-width:640px}
 .rcode{font:700 clamp(24px,7vw,32px)/1.2 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:var(--ink)}
 .rbox{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0}
-.rbox p{margin:0}.rbox p+p{margin-top:4px}
+.rbox p{margin:0}.card p.rcode{color:var(--ink)}.rbox p+p{margin-top:4px}
 .rwarn{border-left:4px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:12px 14px;margin:14px 0;color:var(--ink)}
 .card .rwarn p{color:var(--ink);margin:0}.card .rwarn p+p{margin-top:6px}
 .rpick{border:0;padding:0;margin:14px 0 0;min-width:0}.rpick legend{font-weight:700;padding:0;margin-bottom:6px}
@@ -33,3 +33,7 @@
 body.acct .card .f{max-width:100%}
 @media(max-width:700px),(pointer:coarse){body.acct .rcard .f{min-height:44px;font-size:16px}}
 @media(max-width:700px){.rplace .row .btn,.rmem .btn{flex:1 1 auto}}
+.rcard p.err{color:var(--bad)}.rcard p.ok{color:var(--ok)}.card p.rwarn{color:var(--ink)}
+.rcard h2,.rcard [data-note]{scroll-margin-top:130px}   /* below the header that stays on top */
+#steps .two{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 24px}
+@media(max-width:700px),(pointer:coarse){.rtext p a,#steps .sub a,.rcard p a{padding:14px 0}.rcard p a{min-height:44px}}

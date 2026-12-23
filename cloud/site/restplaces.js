@@ -15,8 +15,7 @@
     if (p.status === 'off') return '<p>The owner of trivedipos.com turned this restaurant off. Nothing was deleted: orders and sales are still on the restaurant\'s PC.</p>';
     if (p.role === 'reports') return '<p>You can see its sales in the back office.</p>';   // PC status is for the owner and managers
     if (!p.linked) return '<p><span class="dot"></span>No PC connected yet.' + (p.role === 'owner' ? ' Install Restaurant Desk on the counter PC and press Connect in it.' : '') + '</p>';
-    var fresh = p.seen && Date.now() - new Date(p.seen).getTime() < 45 * 60000;   // the PC says hello every 15 minutes
-    return '<p><span class="dot ' + (fresh ? 'g' : 'w') + '"></span>PC connected' + (p.devName ? ': <b style="color:var(--ink)">' + esc(p.devName) + '</b>' : '') + ' · last seen ' + esc(R.ago(p.seen)) + (p.ver ? ' · version ' + esc(p.ver) : '') + '</p>';
+    return '<p>' + R.dot(p) + 'PC connected' + (p.devName ? ': <b style="color:var(--ink)">' + esc(p.devName) + '</b>' : '') + ' · last seen ' + esc(R.ago(p.seen)) + (p.ver ? ' · version ' + esc(p.ver) : '') + '</p>';
   }
   function memberBox(p) {
     var list = members[p.id];
@@ -42,7 +41,7 @@
   function addBox() {
     if (!me.on) return '';
     var waiting = me.places.filter(function (p) { return p.role === 'owner' && p.status === 'pending'; }).length;
-    if (me.canAdd === 'yes') return '<form class="radd rform" id="rpAdd"><h3>Add my restaurant</h3><p>Your first restaurant is ready to use right away.</p><label class="lbl" for="rpName">Name of the restaurant</label><input class="f" id="rpName" maxlength="60" autocomplete="organization" placeholder="Main Street Grill" value="' + esc(draft.name || '') + '"><div class="row"><button class="btn pri" type="submit">Add my restaurant</button></div></form>';
+    if (me.canAdd === 'yes') return '<form class="radd rform" id="rpAdd"><h3>Add my restaurant</h3><p>It is ready to use right away.</p><label class="lbl" for="rpName">Name of the restaurant</label><input class="f" id="rpName" maxlength="60" autocomplete="organization" placeholder="Main Street Grill" value="' + esc(draft.name || '') + '"><div class="row"><button class="btn pri" type="submit">Add my restaurant</button></div></form>';
     if (me.canAdd === 'ask') return '<form class="radd rform" id="rpAdd"><h3>Ask for another restaurant</h3><p>The owner of trivedipos.com approves each further restaurant. You get an e-mail when it is decided.</p><label class="lbl" for="rpName">Name of the restaurant</label><input class="f" id="rpName" maxlength="60" autocomplete="off" placeholder="Second location" value="' + esc(draft.name || '') + '">' +
       '<label class="lbl" for="rpNote">Short note for the owner (you can leave this empty)</label><input class="f" id="rpNote" maxlength="200" autocomplete="off" placeholder="Where it is and when it opens" value="' + esc(draft.note || '') + '"><div class="row"><button class="btn pri" type="submit">Ask for this restaurant</button></div></form>';
     return '<div class="radd"><p>' + (waiting ? 'You have ' + waiting + ' restaurant' + (waiting === 1 ? '' : 's') + ' waiting for approval. You can ask for another one after that.' : 'You cannot add another restaurant right now.') + '</p></div>';

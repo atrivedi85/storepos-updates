@@ -15,7 +15,8 @@
     if (m < 2) return 'just now'; if (m < 60) return n(m, 'minute'); if (m < 1440) return n(Math.round(m / 60), 'hour'); if (m < 43200) return n(Math.round(m / 1440), 'day');
     return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
-  R.date = function (t) { return t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+  // the little light: green when the PC was heard from in the last 45 minutes (it says hello every 15), amber when it was not, grey when there is no PC
+  R.dot = function (p) { return '<span class="dot ' + (!p.linked ? '' : p.seen && Date.now() - new Date(p.seen).getTime() < 45 * 60000 ? 'g' : 'w') + '"></span>'; };
   R.pill = function (status) { return { active: '<span class="pill g">On</span>', pending: '<span class="pill w">Waiting for approval</span>', denied: '<span class="pill b">Not approved</span>', off: '<span class="pill b">Turned off</span>' }[status] || ''; };
   // the message line of a card; it takes the keyboard focus after an action, so it is read out and the person is not thrown to the top of the page
   R.note = function (n) { return n && n.text ? '<p class="' + (n.ok ? 'ok' : 'err') + '" role="status" tabindex="-1" data-note>' + esc(n.text) + '</p>' : ''; };

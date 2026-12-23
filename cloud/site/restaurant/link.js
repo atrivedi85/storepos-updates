@@ -58,7 +58,7 @@
     else {
       if (list.length === 1) pick = list[0].id;
       h += '<fieldset class="rpick"><legend>' + (list.length === 1 ? 'Connect it to your restaurant' : 'Which restaurant is this PC in?') + '</legend>' + list.map(function (p) { return '<label><input type="radio" name="pl" value="' + esc(p.id) + '"' + (pick === p.id ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b><small>' + (p.linked ? 'Has a PC now' + (p.devName ? ': ' + esc(p.devName) : '') : 'No PC connected yet') + '</small></span></label>'; }).join('') + '</fieldset>' +
-        '<p style="font-size:14.5px">Is this a different restaurant? <a href="/account?tab=restaurant" style="display:inline-block;padding:8px 0">Ask for another restaurant</a> first.</p>';
+        '<p style="font-size:14.5px">Is this PC in a different restaurant? Add it under <a href="/account?tab=restaurant">My restaurants</a> first.</p>';
     }
     show(h + err(msg) + '<div class="row"><button class="btn pri" type="submit" id="go">Connect</button><a class="btn line" href="/account?tab=restaurant">Cancel</a></div></form>', !!msg);
     if (msg) R.focusNote(box);
@@ -86,10 +86,10 @@
     R.each(box, 'button', function (b) { b.disabled = true; });
     var body = { c: code, place: p.id }; if (rep) body.replace = true;
     api('POST', '/api/rest/link', body).then(function (d) {
-      clearTimeout(timer); info = null; code = ''; here();
-      show('<h2><span class="dot g"></span>Connected</h2><p style="color:var(--ink);font-size:17px"><b>' + esc((d.place || p).name) + '</b> is connected to this PC. You can go back to Restaurant Desk.</p><p>Restaurant Desk notices it by itself in a few seconds. You can close this page.</p><div class="row"><a class="btn line" href="/account?tab=restaurant">My restaurants</a><a class="btn line" href="/restaurant/download">Get the tablet app</a></div>');
+      var pcName = info.devName || 'your PC'; clearTimeout(timer); info = null; code = ''; here();
+      show('<h2><span class="dot g"></span>Connected</h2><p style="color:var(--ink);font-size:17px"><b>' + esc((d.place || p).name) + '</b> is connected to ' + esc(pcName) + '. You can go back to Restaurant Desk.</p><p>Restaurant Desk notices it by itself in a few seconds. You can close this page.</p><div class="row"><a class="btn line" href="/account?tab=restaurant">My restaurants</a><a class="btn line" href="/restaurant/download">Get the tablet app</a></div>');
     }, function (e) {
-      if (e.status === 409 && !rep) { p.linked = true; return replace(p); }   // another PC was connected meanwhile
+      if (e.code === 'replace' && !rep) { p.linked = true; return replace(p); }   // another PC was connected meanwhile
       if (e.status === 409 || e.status === 403 || e.status === 429) return rep ? replace(p, e.message) : form(e.message);
       if (!e.status || e.status >= 500) return rep ? replace(p, e.message) : form(e.message);
       failed(e);
