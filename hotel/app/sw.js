@@ -23,7 +23,7 @@ self.addEventListener('notificationclick', e => {
    The start page itself asks the internet first (so a new release is picked up) and falls back to the kept copy after 4 seconds or when offline.
    Hotel data (/hotel/api/...) is NEVER kept here: the page keeps its own small copy (offline.js). Nothing is changed for push messages above. */
 const SHELL = 'hd-shell-1', FILE = /\.(js|css|png|html)$/;
-const mine = u => u.origin === self.location.origin && (u.pathname.startsWith('/hotel/') || u.pathname === '/books/vault.js') && !u.pathname.startsWith('/hotel/api/') && !u.pathname.startsWith('/hotel/book/') && !u.pathname.startsWith('/hotel/ical/') && u.pathname !== '/hotel/app' && !u.pathname.startsWith('/hotel/app/') && !u.pathname.startsWith('/hotel/cardhelper') && !u.pathname.startsWith('/hotel/wifi');
+const mine = u => u.origin === self.location.origin && (u.pathname.startsWith('/hotel/') || u.pathname === '/books/vault.js' || u.pathname === '/pweye.js') && !u.pathname.startsWith('/hotel/api/') && !u.pathname.startsWith('/hotel/book/') && !u.pathname.startsWith('/hotel/ical/') && u.pathname !== '/hotel/app' && !u.pathname.startsWith('/hotel/app/') && !u.pathname.startsWith('/hotel/cardhelper') && !u.pathname.startsWith('/hotel/wifi');
 async function keepFilesOf(html) {   // after the start page was loaded: keep every file it lists, and forget older versions of them
   const c = await caches.open(SHELL), want = new Set(); const re = /(?:src|href)="([^"]+\.(?:js|css|png)(?:\?[^"]*)?)"/g; let m;
   while ((m = re.exec(html))) { const u = new URL(m[1], self.location.origin + '/hotel/'); if (mine(u)) want.add(u.href); }

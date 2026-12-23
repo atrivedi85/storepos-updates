@@ -6,71 +6,121 @@
   'use strict';
   if (window.__pwEye) return; window.__pwEye = true;
   var EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
-  var OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.200 4.200"/></svg>';
+  var OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
   var items = [];   // {box, btn, timer}
+  // The rules are doubled and !important so a page's own button styles (dialogs, tables, phone layouts) cannot resize, move or paint the eye.
   var css = document.createElement('style');
-  css.textContent = '.pw-eye{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.62;cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:none;min-width:0;min-height:0}' +
-    '.pw-eye:hover,.pw-eye:focus-visible{opacity:1}.pw-eye:focus-visible{outline:2px solid currentColor;outline-offset:-4px}.pw-eye[aria-pressed="true"]{opacity:.95}input[data-pw-eye]::-ms-reveal{display:none}';
+  css.textContent = 'button.pw-eye.pw-eye{position:absolute!important;z-index:2;display:flex;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;flex:none!important;transform:none!important;float:none!important;line-height:1!important;opacity:.62;cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    'button.pw-eye.pw-eye:hover,button.pw-eye.pw-eye:focus-visible{opacity:1}button.pw-eye.pw-eye:focus-visible{outline:2px solid currentColor!important;outline-offset:-4px!important}button.pw-eye.pw-eye[aria-pressed="true"]{opacity:.95}' +
+    'button.pw-eye svg{display:block;width:20px;height:20px;flex:none;pointer-events:none}button.pw-eye[aria-pressed="false"] svg+svg,button.pw-eye[aria-pressed="true"] svg:first-child{display:none}input[data-pw-eye]::-ms-reveal{display:none}';
   (document.head || document.documentElement).appendChild(css);
 
-  function hide(it) { if (it.box.type !== 'password') { try { it.box.type = 'password'; } catch (e) { /* none */ } } clearTimeout(it.timer); draw(it); }
-  function draw(it) {
-    var on = it.box.type !== 'password';
-    it.btn.innerHTML = on ? OFF : EYE; it.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    it.btn.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); it.btn.title = on ? 'Hide' : 'Show';
+  // A page may style password boxes by their type (input[type=password] / input[type=text]); while shown, the box keeps the look it had with dots.
+  var LOOK = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius', 'background-color', 'color', 'font-size', 'font-weight', 'text-align', 'width', 'height'];
+  function look(box) { var c = getComputedStyle(box); return LOOK.map(function (p) { return c.getPropertyValue(p); }); }
+  function keepLook(it, before) {
+    var after = look(it.box); it.kept = [];
+    LOOK.forEach(function (p, i) { if (after[i] !== before[i]) { it.kept.push([p, it.box.style.getPropertyValue(p), it.box.style.getPropertyPriority(p)]); it.box.style.setProperty(p, before[i], 'important'); } });
   }
+  function hide(it) {
+    clearTimeout(it.timer);
+    if (!it.shown) return;
+    it.shown = false;
+    if (it.box.type !== 'password') { try { it.box.type = 'password'; } catch (e) { /* none */ } }
+    (it.kept || []).forEach(function (k) { if (k[1]) it.box.style.setProperty(k[0], k[1], k[2]); else it.box.style.removeProperty(k[0]); }); it.kept = [];
+    // a page may have changed autocomplete while the box was plain text: put back what it said, so password managers see no difference
+    if (it.ac === null) it.box.removeAttribute('autocomplete'); else it.box.setAttribute('autocomplete', it.ac);
+    draw(it);
+  }
+  function show(it) {
+    var before = look(it.box), ac = it.box.getAttribute('autocomplete');
+    try { it.box.type = 'text'; } catch (e) { return; }
+    it.ac = ac; it.shown = true; keepLook(it, before);
+    it.box.setAttribute('autocapitalize', 'off'); it.box.setAttribute('autocorrect', 'off'); it.box.setAttribute('spellcheck', 'false');
+    clearTimeout(it.timer); it.timer = setTimeout(function () { hide(it); }, 30000);
+    draw(it);
+  }
+  function hideAll(test) { items.forEach(function (x) { if (!test || test(x)) hide(x); }); }
+  function draw(it) {   // only attributes change: the page's own watchers of new or removed parts see nothing
+    var on = !!it.shown;
+    it.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    it.btn.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); it.btn.title = on ? 'Hide password' : 'Show password';
+  }
+  // A button inside a <label> would join the box's spoken name ("Password Show password"): name the box from the label's own words.
+  function name(it) {
+    var b = it.box, l = it.btn.parentNode;
+    while (l && l.tagName !== 'LABEL') l = l.parentNode;
+    if (!l || b.hasAttribute('aria-labelledby') || (b.hasAttribute('aria-label') && b.getAttribute('aria-label') !== it.named)) return;
+    var words = l.textContent.replace(/\s+/g, ' ').trim();
+    if (words && words !== it.named) { it.named = words; b.setAttribute('aria-label', words); }
+  }
+  function set(st, p, v) { if (st[p] !== v) st[p] = v; }
   function place(it) {
-    var b = it.box, p = b.offsetParent;
-    if (!p || !b.offsetWidth) { it.btn.style.display = 'none'; return; }
-    if (it.btn.offsetParent !== p && it.btn.parentNode !== b.parentNode) return;
-    var h = b.offsetHeight, size = Math.max(28, Math.min(44, h)), bp = it.btn.offsetParent || p, dx, dy;
-    // the box's place measured from the button's own positioned parent
-    var br = b.getBoundingClientRect(), pr = bp.getBoundingClientRect();
-    dx = br.left - pr.left - bp.clientLeft + bp.scrollLeft; dy = br.top - pr.top - bp.clientTop + bp.scrollTop;
-    var rtl = getComputedStyle(b).direction === 'rtl';
-    it.btn.style.display = 'flex'; it.btn.style.width = size + 'px'; it.btn.style.height = size + 'px';
-    it.btn.style.top = Math.round(dy + (h - size) / 2) + 'px';
-    it.btn.style.left = Math.round(rtl ? dx + 2 : dx + b.offsetWidth - size - 2) + 'px';
-    it.btn.style.color = getComputedStyle(b).color;
-    var pad = size + 6 + 'px'; if (rtl) { if (b.style.paddingLeft !== pad) b.style.paddingLeft = pad; } else if (b.style.paddingRight !== pad) b.style.paddingRight = pad;
+    var b = it.box, btn = it.btn;
+    if (!b.offsetWidth || !b.offsetHeight) { set(btn.style, 'display', 'none'); return; }
+    if (btn.parentNode !== b.parentNode) b.parentNode.insertBefore(btn, b.nextSibling);   // the page moved its box
+    var par = b.parentNode; if (par.nodeType === 1 && getComputedStyle(par).position === 'static') par.style.position = 'relative';
+    var cs = getComputedStyle(b), rtl = cs.direction === 'rtl';
+    var h = b.offsetHeight, size = Math.max(28, Math.min(44, h));
+    set(btn.style, 'display', 'flex'); set(btn.style, 'width', size + 'px'); set(btn.style, 'height', size + 'px');
+    set(btn.style, 'color', cs.color);
+    if (!btn.style.left) { btn.style.left = '0px'; btn.style.top = '0px'; }
+    // measured correction: right wherever the containing block is (labels, table cells, flex rows, dialogs, scrolled sheets)
+    var br = b.getBoundingClientRect(), now = btn.getBoundingClientRect();
+    var k = b.offsetWidth ? br.width / b.offsetWidth : 1; if (!(k > 0.2)) k = 1;   // a dialog that is still growing in
+    var dx = ((rtl ? br.left + 2 * k : br.right - (size + 2) * k) - now.left) / k;
+    var dy = (br.top + br.height / 2 - (now.top + now.height / 2)) / k;
+    if (Math.abs(dx) > 0.6) btn.style.left = Math.round(parseFloat(btn.style.left) + dx) + 'px';
+    if (Math.abs(dy) > 0.6) btn.style.top = Math.round(parseFloat(btn.style.top) + dy) + 'px';
+    var side = rtl ? 'padding-left' : 'padding-right', want = size + 6;   // typed text never runs under the eye
+    if (parseFloat(cs.getPropertyValue(side)) < want - 0.5) {
+      var w = b.offsetWidth; b.style.setProperty(side, want + 'px', 'important');
+      if (b.offsetWidth > w && cs.boxSizing !== 'border-box') { b.style.boxSizing = 'border-box'; }   // the box must not grow wider than the page made it
+    }
+    name(it);
   }
   function add(box) {
-    if (box.hasAttribute('data-pw-eye') || box.hasAttribute('data-no-eye') || box.type !== 'password') return;
+    if (box.__pwEye || box.hasAttribute('data-no-eye') || box.type !== 'password') return;
     var par = box.parentNode; if (!par) return;
     box.setAttribute('data-pw-eye', '1');
-    if (getComputedStyle(par).position === 'static') par.style.position = 'relative';
-    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pw-eye'; btn.setAttribute('data-pw-eye-btn', '1');
-    var it = { box: box, btn: btn, timer: 0 };
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pw-eye'; btn.setAttribute('data-pw-eye-btn', '1'); btn.innerHTML = EYE + OFF;
+    var it = { box: box, btn: btn, timer: 0, shown: false }; box.__pwEye = it;
     btn.addEventListener('mousedown', function (e) { e.preventDefault(); });   // the box keeps the cursor
     btn.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
-      var show = box.type === 'password', s = box.selectionStart, en = box.selectionEnd;
-      try { box.type = show ? 'text' : 'password'; } catch (x) { return; }
-      if (show) { box.setAttribute('autocapitalize', 'off'); box.setAttribute('autocorrect', 'off'); box.setAttribute('spellcheck', 'false'); }
-      clearTimeout(it.timer); if (show) it.timer = setTimeout(function () { hide(it); }, 30000);
-      draw(it); try { if (document.activeElement === box && s != null) box.setSelectionRange(s, en); } catch (x) { /* none */ }
+      var s = box.selectionStart, en = box.selectionEnd, had = document.activeElement === box;
+      if (it.shown) hide(it); else show(it);
+      try { if (had && s != null) box.setSelectionRange(s, en); } catch (x) { /* none */ }
     });
-    if (box.nextSibling) par.insertBefore(btn, box.nextSibling); else par.appendChild(btn);
+    par.insertBefore(btn, box.nextSibling);
     items.push(it); draw(it); place(it);
-    if (box.form && !box.form.__pwEye) { box.form.__pwEye = true; box.form.addEventListener('submit', function () { items.forEach(function (x) { if (x.box.form === box.form) hide(x); }); }, true); }
-    if (window.ResizeObserver) { try { new ResizeObserver(function () { place(it); }).observe(box); } catch (e) { /* none */ } }
+    box.addEventListener('focus', function () { name(it); });
+    if (box.form && !box.form.__pwEyeForm) { box.form.__pwEyeForm = true; box.form.addEventListener('submit', function (e) { var f = e.currentTarget; hideAll(function (x) { return x.box.form === f; }); }, true); }
+    if (window.ResizeObserver) { try { var ro = new ResizeObserver(later); ro.observe(box); ro.observe(par); it.ro = ro; } catch (e) { /* none */ } }
   }
+  function drop(i) { var it = items[i]; clearTimeout(it.timer); hide(it); if (it.ro) it.ro.disconnect(); if (it.btn.parentNode) it.btn.parentNode.removeChild(it.btn); it.box.__pwEye = null; it.box.removeAttribute('data-pw-eye'); items.splice(i, 1); }
   var queued = false;
   function scan() {
     queued = false;
-    for (var i = items.length - 1; i >= 0; i--) { var it = items[i]; if (!it.box.isConnected) { clearTimeout(it.timer); if (it.btn.parentNode) it.btn.parentNode.removeChild(it.btn); items.splice(i, 1); } else if (!it.btn.isConnected) { it.box.removeAttribute('data-pw-eye'); items.splice(i, 1); } }
-    var all = document.querySelectorAll('input[type="password"]:not([data-pw-eye])'); for (var j = 0; j < all.length; j++) add(all[j]);
+    for (var i = items.length - 1; i >= 0; i--) { if (!items[i].box.isConnected || !items[i].btn.isConnected) drop(i); }
+    var all = document.querySelectorAll('input[type="password"]'); for (var j = 0; j < all.length; j++) add(all[j]);
     document.querySelectorAll('[data-pw-eye-btn]').forEach(function (b) { if (!items.some(function (x) { return x.btn === b; })) b.remove(); });   // a page that copied its own HTML
     items.forEach(place);
   }
   function later() { if (!queued) { queued = true; (window.requestAnimationFrame || setTimeout)(scan, 16); } }
+  function ours(n) { return n && n.nodeType === 1 && n.hasAttribute('data-pw-eye-btn'); }
   function start() {
     scan();
-    new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (!(t.nodeType === 1 && t.hasAttribute && t.hasAttribute('data-pw-eye-btn')) && !(t.parentNode && t.parentNode.hasAttribute && t.parentNode.hasAttribute('data-pw-eye-btn'))) { later(); return; } } })
+    new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { if (!ours(ms[i].target)) { later(); return; } } })
       .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'hidden', 'class', 'style', 'open'] });
     addEventListener('resize', later); addEventListener('load', later); document.addEventListener('toggle', later, true);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) items.forEach(hide); });
-    addEventListener('pagehide', function () { items.forEach(hide); });
+    document.addEventListener('animationend', later, true); document.addEventListener('transitionend', later, true);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    // Boxes that are not in a <form> are "sent" by a button or the Enter key: back to dots before the page reads them.
+    document.addEventListener('click', function (e) { var t = e.target && e.target.closest && e.target.closest('button, [data-act], input[type="submit"], input[type="button"]'); if (t && !ours(t)) hideAll(function (x) { return !x.box.form; }); }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.__pwEye && !e.target.form) hide(e.target.__pwEye); }, true);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) hideAll(); });
+    addEventListener('pagehide', function () { hideAll(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
