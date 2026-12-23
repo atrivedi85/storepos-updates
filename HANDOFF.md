@@ -152,6 +152,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: what can be looked up is filed by itself, and "Done by the AI"
+- With the person's yes to "sort by myself", a payee the internet look-up explains goes straight to its category; only what cannot be worked out is asked. One answer files the other waiting lines of the same payee (message with Undo). Large purchases are filed and flagged. Payments the bank returned cancel their payment. Lines already waiting are looked at once more.
+- Still asked although looked up: a payee that mostly pays the company, "Insurance" when nothing found is about insurance, and names that look like a person's. Brand names that are ordinary words (Delta, Pilot) no longer count when another name stands beside them.
+- "Done by the AI" page (`aihistory.js`): everything filed by itself with the reason, filters, Worth a look, Looks right / Change / Put back.
+- `books-safety-e2e.mjs`: waits for a running look-up and presses Back before it undoes. Check unchanged.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: government payees and businesses that were taken for people
 - "KYGOV KYEMPLOYMT" (Kentucky unemployment tax) and other state unemployment or withholding payments go to Payroll Taxes by themselves; KYGOV and DORIS are known. Item fees for a bounced payment are bank fees. Several businesses (Sysco, Indeed, Mediacom, ...) are no longer taken for a person, so they can be looked up. Purchases on a credit card count as a business (payment apps and own names excepted), and a "Pay to ..." question has "It's a business: look it up" (kept in `S.notPerson`; sent to the server as `biz`). `payeeclean.js`, `payeelookup.js`, `cloud/src/payee-lookup.js`, `core.js` matchRule, `app.js` autoCategorize, `dobooks.js`, `dobooks-rules.js`.
 

@@ -127,7 +127,8 @@ function check(S0, S, label) {
   ok(!bad.length, label + (bad.length ? ': ' + bad.length + ' problems, e.g. ' + bad.slice(0, 4).join(' | ') : ''));
 }
 const flat = v => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, flat(v[k])])) : v);
-const data = S => JSON.stringify(flat(Object.assign({}, S, { auto: undefined, payeeInfo: undefined, aiLog: undefined })));
+// notPerson ("It's a business: look it up") is a note about a name, like payeeInfo: it files nothing and stays
+const data = S => JSON.stringify(flat(Object.assign({}, S, { auto: undefined, payeeInfo: undefined, notPerson: undefined, aiLog: undefined })));
 const differ = (a, b) => { const m = new Map(b.txns.map(t => [t.id, t])), out = a.txns.filter(t => JSON.stringify(flat(t)) !== JSON.stringify(flat(m.get(t.id) || null))).slice(0, 3).map(t => JSON.stringify(t).slice(0, 220) + ' was ' + JSON.stringify(m.get(t.id)).slice(0, 220));
   if (a.txns.length !== b.txns.length) out.push('lines ' + a.txns.length + ' was ' + b.txns.length);
   if (JSON.stringify(flat(a.accounts)) !== JSON.stringify(flat(b.accounts))) out.push('accounts differ'); return out.join(' | '); };
@@ -257,6 +258,10 @@ try {
     }
     await saved(); whole(await books());
     ok(!problems.size, 'round ' + round + ': random presses keep every line whole' + (problems.size ? ': ' + [...problems].join(', ') : '') + ' (' + Object.keys(pressed).length + ' different buttons)');
+    // The last press can end in a look-up (only Stop until it is over) or on "Where should it go?", which has Back where the cards have Undo.
+    await page.waitForFunction(() => { const all = [...document.querySelectorAll('#db .db-b')].filter(b => !b.disabled), is = w => all.find(b => w.test(b.textContent.trim()));
+      if (is(/^(Undo everything from this run|Undo)$/) || document.getElementById('db').dataset.screen === 'sure') return true;   // 'sure': nothing was answered yet
+      const b = is(/^Back$/); if (b) b.click(); return false; }, null, { timeout: 60000, polling: 250 });
     for (let i = 0; i < 200; i++) if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('#db .db-b')].find(x => /^(Undo everything from this run|Undo)$/.test(x.textContent.trim())); if (b) b.click(); return !!b; }))) break;
     await saved();
     same(await books(), A2, 'round ' + round + ': undoing every click gives the books back');

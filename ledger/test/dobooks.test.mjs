@@ -290,3 +290,18 @@ test('a bounced payment: same account, same amount, within 5 days, the payee’s
   assert.equal(run([Object.assign({}, paid, { categoryId: 'bank' }), back('r', 'REVERSAL SAMPLE POWER', '2026-05-12')]).length, 0);
   assert.equal(run([paid, back('r', 'REVERSAL SAMPLE POWER', '2026-05-12'), back('s', 'REVERSAL SAMPLE POWER', '2026-05-13')]).length, 1);
 });
+
+test('found on the internet, but asked: a customer of the company, and insurance that is not insurance', () => {
+  const R = globalThis.LedgerDoBooksRules, it = p => ({ payee: p, kind: '', dir: 'out' }), w = (name, what, conf) => ({ state: 'found', name, what, conf: conf || 'high' });
+  const lodge = w('Travel', 'Sample Lodging Card is a corporate lodging service');
+  assert.equal(R.own(it('SAMPLE LODGING CARD'), { web: lodge }, 'SAMPLE LODGING CARD').name, 'Travel');
+  assert.equal(R.own(it('SAMPLE LODGING CARD'), { web: lodge, payer: true }, 'SAMPLE LODGING CARD'), null);
+  assert.equal(R.own(it('SAMPLE PAY'), { web: w('Bank & Card Fees', 'Sample Pay is a card processor'), payer: true }, 'SAMPLE PAY').name, 'Bank & Card Fees');
+  assert.equal(R.own(it('SAMPLE SECURITY'), { web: w('Insurance', 'Sample Security provides alarm monitoring and protection', 'medium') }, 'SAMPLE SECURITY'), null);
+  assert.equal(R.own(it('SAMPLE MUTUAL'), { web: w('Insurance', 'Sample Mutual is an insurance company') }, 'SAMPLE MUTUAL').name, 'Insurance');
+});
+test('brand names that are ordinary words', async () => {
+  await import('../app/merchants.js'); const M = globalThis.LedgerMerchants, c = p => (M.lookup(p, '') || {}).category;
+  for (const p of ['DELTA AIR LINES', 'DELTA 0062341', 'SHELL OIL 57441', 'MARATHON 1234 SAMPLETOWN KY', 'TARGET 00014811']) assert.ok(c(p), p);
+  for (const p of ['MARLIN DELTA FOODS', 'PILOT ROCK LANDSCAPING', 'LIBERTY LOCKSMITHS', 'UNITED PEST CONTROL']) assert.ok(!/Travel|Auto|Insurance/.test(c(p) || ''), p + ' ' + c(p));
+});

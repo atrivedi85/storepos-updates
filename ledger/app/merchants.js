@@ -81,9 +81,23 @@
   const titleCase = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 
   // Returns { category, why } or null. Payee is trusted most, then the bank's business-type words, then codes, then the memo.
+  // Names that are ordinary words too: "DELTA AIR" is the airline, "MARLIN DELTA FOODS" is not. With other words of its own in the name it is
+  // not decided here (it can be looked up). A town and state behind the name do not count.
+  const ORDINARY = new Set(('DELTA PILOT FRONTIER UNITED FORD MIDAS MARATHON SPIRIT APPLE SUMMIT BUDGET NATIONAL NATIONWIDE PRUDENTIAL PEACOCK INFINITI NOTION OUTBACK CAVIAR CHECKERS OPTIMUM LUMEN RALPHS PARAMOUNT TARGET ' +
+    'ENTERPRISE SHELL SUBWAY DODGE NORTON SEAMLESS MICHAELS MARSHALLS GAP SPRINT CRICKET SQUARE STAPLES PROGRESSIVE TRAVELERS LIBERTY VISIBLE CLOVER TOAST ALASKA PHOENIX SPARK HOMEGOODS BURLINGTON RAM JEEP').split(' '));
+  const ALONG = new Set(('OIL GAS AIR AIRLINE AIRLINES LINES STORE STORES ONLINE COM INC LLC CO CORP THE USA PAYMENT PAYMENTS PMT PYMT PURCHASE POS DEBIT CREDIT CARD TRAVEL CENTER CENTERS FUEL STATION MOTOR AUTO FINANCIAL ' +
+    'STEAKHOUSE COMMUNICATIONS WIRELESS MOBILE CABLE INTERNET SERVICE SERVICES INSURANCE INS RENTAL RENT CAR WEB PAY AUTOPAY BILL BILLPAY ACH EPAY RECURRING CHECKCARD VISA PPD CCD AND OF').split(' '));
+  const US = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+  function maybeOther(p, word) {
+    if (!ORDINARY.has(word)) return false;
+    let w = p.split(/[^A-Z]+/).filter(Boolean);
+    if (w.length > 2 && US.has(w[w.length - 1])) w = w.slice(0, -2);
+    return w.some(x => x.length >= 3 && x !== word && !ALONG.has(x));
+  }
   function lookup(payee, memo, sic) {
     const p = norm(payee), m = norm(memo);
     let hit = inDirectory(p);
+    if (hit && maybeOther(p, hit.word)) hit = null;
     if (hit) return { category: hit.category, why: 'Recognized ' + titleCase(hit.word) };
     hit = inDescriptors(p + m);
     if (hit) return { category: hit.category, why: 'Bank describes it as "' + titleCase(hit.word) + '"' };

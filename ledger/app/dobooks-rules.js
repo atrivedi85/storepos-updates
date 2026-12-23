@@ -225,6 +225,11 @@
     return !!first && squash(web.what + ' ' + ((web.link || {}).title || '') + ' ' + host).indexOf(first) >= 0;
   }
   const webKnows = (web, name) => !!web && web.state === 'found' && (web.conf === 'high' || web.conf === 'medium') && !!web.name && !!String(web.what || '').trim() && about(name, web);
+  /* What was found on the internet can be right about the business and wrong about the category. Asked instead, when
+     - it says Insurance, and nothing in it is about insurance (an alarm company "protecting" homes);
+     - this payee mostly PAYS the company (`know.payer`: a card processor, a booking company): what it takes back is a fee or a refund of
+       theirs, not what the business sells. Only a bank and card fee is believed then. */
+  const fits = (web, payer) => !(/insur/i.test(web.name) && !/insur|assuranc|underwrit|policy|policies|coverage/i.test([web.what, web.why, (web.link || {}).title].join(' '))) && !(payer && !/\bfees?\b|commission/i.test(web.name));
   function own(item, know, name) {
     const k = know || {}, past = k.past, list = k.list && k.list.name ? k.list : null;
     if (item.kind === 'deposit' || item.kind === 'transfer') return null;
@@ -234,7 +239,7 @@
       if (past) return past.level === 'high' ? mine() : null;
       return item.kind === 'tax' && list ? { name: list.name, src: 'list', why: list.why || '' } : null;
     }
-    const web = webKnows(k.web, name) ? k.web : null;
+    const web = webKnows(k.web, name) && fits(k.web, k.payer) ? k.web : null;
     const other = list ? { name: list.name, src: 'list', why: list.why || 'A business I recognize' }
       : web ? { name: web.name, src: 'web', why: 'Looked up: ' + String(web.what).slice(0, 180), conf: web.conf } : null;
     if (!past) return other;

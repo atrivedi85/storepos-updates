@@ -49,11 +49,17 @@
   }
   /* For a person who said "sort by myself": where one line of this card goes without a question, or null (dobooks-rules.js `own`).
      -> { name, src, why, catId } or { name, src, why, isNew: 'expense' } for a standard category the books don't have yet */
+  // payees that mostly pay this company: three deposits or more under the same first words
+  function payers(r) {
+    if (r.payers) return r.payers;
+    const n = new Map(); S().txns.forEach(t => { if (t.amount > 0 && !t.ignored && L.isBankDeposit(t)) { const k = C.normPayee(t.payee); if (k) n.set(k, (n.get(k) || 0) + 1); } });
+    return (r.payers = new Set(Array.from(n).filter(x => x[1] >= 3).map(x => x[0])));
+  }
   function decide(item, t, r) {
     const know = r.know[item.gk] || {}, p = (PAST || pastNow()).recall(t), past = p && acc(p.catId) ? { name: acc(p.catId).name, level: p.level, why: p.why, told: p.told } : null;
     // a bank's own fee is a bank fee, whatever was filed under these first words before
     const fee = R.isFee(t);
-    const d = R.own(item, fee ? { list: know.list || { name: 'Bank & Card Fees', why: 'A bank fee' }, past: past && /fee|charge|bank/i.test(past.name) ? past : null } : Object.assign({}, know, { past }), classify(t).name);
+    const d = R.own(item, fee ? { list: know.list || { name: 'Bank & Card Fees', why: 'A bank fee' }, past: past && /fee|charge|bank/i.test(past.name) ? past : null } : Object.assign({}, know, { past, payer: t.amount < 0 && payers(r).has(C.normPayee(t.payee)) }), classify(t).name);
     if (!d) return null;
     const a = accountNamed(d.name);
     if (a) return R.ownOk(item, d, a, t.amount) && L.allowedCat(t, a.id) ? Object.assign(d, { catId: a.id, name: a.name }) : null;
