@@ -100,7 +100,7 @@ try {
   ok(await active() === 'register' && await page.locator('#uncatBadge').innerText() === '3', 'moved menu still navigates; the badge shows 3');
   await page.locator('#nav [data-view="accounts"]').click();
   if (OUT) {   // reloaded so the company list shows the made-up name; tall enough to show the Edit menu button
-    await page.setViewportSize({ width: 1280, height: 1100 }); await reload(page); await settle(page);
+    await page.setViewportSize({ width: 1280, height: 1220 }); await reload(page); await settle(page);
     await shot(page, 'menu-real-2-done.png'); await page.setViewportSize({ width: 1280, height: 860 });
   }
 
