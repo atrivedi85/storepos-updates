@@ -171,7 +171,7 @@ try {
     await importQbo('bank.qbo', qbo('bank', '55001111', [['2026-06-03', 'AMEX EPAYMENT ACH PMT', -600]]), 'Business Checking');
     await openBank();
     const which = page.locator('.cp-ask[data-cp=card]');
-    ok(await which.count() === 1 && /Which card was paid\?/.test(await which.innerText()) && !/Uncategorized Expense/.test(await page.evaluate(() => [...document.querySelectorAll('#main select.cat')].map(s => s.options[s.selectedIndex]?.textContent).join())), W + 'two cards: it asks which card');
+    ok(await which.count() === 1 && /1 payment to Amex from Business Checking/.test(await which.innerText()) && /more than one card it could be/.test(await which.innerText()) && !/Uncategorized Expense/.test(await page.evaluate(() => [...document.querySelectorAll('#main select.cat')].map(s => s.options[s.selectedIndex]?.textContent).join())), W + 'two cards: it asks which card');
     await which.getByRole('button', { name: 'Amex Sample Second •2222' }).click();
     t = await totals();
     ok(t.chk === 8400 && t.expense === 1500 && t.income === 0 && t.balanced, W + 'answered: not an expense ' + JSON.stringify(t));
@@ -226,7 +226,133 @@ try {
     t = await totals();
     ok(t.chk === 8750 && t.expense === 1500 && t.income === 0 && (await books()).cardPayFrom.card1 !== undefined, W + 'answered in the chat');
   }
-  ok(sent.length === 0, 'nothing was sent to an AI computer or outside' + (sent.length ? ': ' + sent.join(' ') : ''));
+
+  // ---------- the question names the company, shows the transactions, and takes "another card" (Dec 23 2026) ----------
+  const day = (m, d) => '2026-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  const citiBooks = () => page.evaluate(async () => {
+    const L = window.ledgerDeskApp, S = L.S, id = n => S.accounts.find(a => a.name === n).id;
+    const day = (m, d) => '2026-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    S.company = 'Sample Travel Co'; S.txns = []; S.rules = []; delete S.auto;
+    ['cardPayFrom', 'cardPayNo', 'cardPaySkip', 'cardPayLast', 'cardPayOther', 'cardPayAsk'].forEach(k => delete S[k]);
+    S.accounts = S.accounts.filter(a => a.type !== 'liability' && !a.otherCo || a.sys);
+    S.accounts.push({ id: 'citi', name: 'Citi Sample Card •7070', type: 'liability', detail: 'credit', sys: '' }, { id: 'chase', name: 'Chase Sample Card •2222', type: 'liability', detail: 'credit', sys: '' });
+    let n = 0; const add = (account, date, payee, amount, cat, more) => S.txns.push(Object.assign({ id: 'x' + (++n), date, payee, memo: '', amount, accountId: account, categoryId: cat, source: 'qbo' }, more));
+    const chk = id('Business Checking'), out = id('Uncategorized Expense');
+    add(chk, day(1, 1), 'Opening balance', 90000, id('Opening Balance Equity'), { source: 'opening' });
+    for (let m = 1; m <= 10; m++) { add('citi', day(m, 2), 'SAMPLE AIRWAYS', -40, id('Travel')); add('citi', day(m, 17), 'SAMPLE HOTEL', -60, id('Travel')); }
+    for (let i = 0; i < 25; i++) add(chk, day(1 + Math.floor(i / 3), 5 + (i % 3) * 8), i % 2 ? 'PAYMENT CITI CARD ONLINE WEB' : 'PAYMENT CITI AUTOPAY WEB', -(210 + i * 7), out, i === 1 ? { memo: 'ID 0000000000 SAMPLE TRAVEL CO' } : {});
+    for (let i = 0; i < 4; i++) add(chk, day(2 + i, 9), 'ACH PMT AMEX EPAYMENT', -(120 + i), out);
+    add(chk, day(3, 11), 'E-PAYMENT DISCOVER WEB', -88, out);
+    L.save(); L.render(); await window.ledgerServer.flushed();
+  });
+  const PICS = { 1280: 'cardask-1-books', 390: 'cardask-3-phone' };
+  const pic = async name => { if (OUT) { await quiet(); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, name + '.png') }); } };
+  // nothing wider than the box it is in
+  const fits = sel => page.evaluate(sel => [...document.querySelectorAll(sel + ', ' + sel + ' *')].every(e => { const r = e.getBoundingClientRect(); return !r.width || (r.right <= innerWidth + 0.5 && r.left >= -0.5); }), sel);
+  for (const width of [1280, 390]) {
+    const phone = width === 390, W = width + ': ';
+    await page.setViewportSize({ width, height: phone ? 844 : 900 });
+    await citiBooks(); await page.reload(); await ready();
+
+    // Do my books
+    await page.evaluate(() => window.ledgerDeskApp.go('register', { acct: 'all', uncat: true, q: '', range: 'all', from: '', to: '', full: false, dir: '' }));
+    await page.locator('[data-act=dbOpen]').first().click();
+    const db = page.locator('#db');
+    await page.locator('#dbTitle:has-text("to Citi")').waitFor({ timeout: 30000 });
+    ok(await text('#dbTitle') === '25 payments to Citi from Business Checking', W + 'the title names the company the bank wrote: ' + await text('#dbTitle'));
+    ok(/The bank says Citi, but these are not on your Citi Sample Card •7070 statement\. Did you pay another Citi card\?/.test(await db.innerText()), W + 'it says why it asks');
+    const names = await db.locator('.db-grid .db-b').allInnerTexts();
+    ok(same(names, ['Another Citi card for this business (not in these books yet)', 'A personal card (owner’s draw)', 'Another company’s card', 'Citi Sample Card •7070 anyway']) && !/Chase/.test(await db.innerText()), W + 'buttons, most fitting first, no other company’s card: ' + names.join(' | '));
+    const rows = db.locator('.tl-line');
+    ok(await rows.count() === 25 && await rows.filter({ visible: true }).count() === 5 && /PAYMENT CITI CARD ONLINE WEB · ID 0000000000/.test(await db.innerText()), W + 'the first 5 are shown, with the bank’s words and memo');
+    ok(await fits('#db') && await noSideways(), W + 'nothing hangs over the edge');
+    ok(await db.evaluate(d => { const f = d.querySelector('.db-foot').getBoundingClientRect(), b = d.querySelector('.db-body'); return f.bottom <= innerHeight + 1 && b.scrollHeight >= b.clientHeight; }), W + 'the buttons at the bottom stay on screen');
+    await pic(PICS[width]);
+    await db.locator('[data-tlmore]').click();
+    ok(await rows.filter({ visible: true }).count() === 25 && await db.locator('.tl-rows').evaluate(e => e.scrollHeight > e.clientHeight && e.clientHeight <= innerHeight * 0.4), W + '"Show all 25" opens them in a box that scrolls');
+    await db.locator('[data-tlmore]').click();
+    // one tick off
+    await rows.first().locator('input').uncheck();
+    ok(/24 of 25 ticked/.test(await db.locator('.tl-count').innerText()), W + 'the count follows the ticks');
+    const before = await totals();
+    await db.locator('.db-b', { hasText: 'Another Citi card' }).click();
+    let S = await books(), t = await totals();
+    const other = S.accounts.find(a => a.name === 'Citi card (statement not added yet)');
+    ok(other && S.txns.filter(x => x.categoryId === other.id).length === 24 && t.chk === before.chk && t.expense - before.expense < 0.005 && t.income === before.income, W + '24 filed to the other Citi card: bank balance unchanged, not income or expense');
+    ok(await text('#dbTitle') === '1 payment to Citi from Business Checking', W + 'the unticked one stays a question: ' + await text('#dbTitle'));
+    await db.locator('.db-b', { hasText: 'Undo' }).last().click();
+    S = await books();
+    ok(!S.accounts.some(a => a.name === 'Citi card (statement not added yet)') && !S.cardPayOther?.[Object.keys(S.cardPayOther || {})[0]] && !Object.keys(S.cardPayAsk || {}).length && S.txns.filter(x => x.categoryId === 'citi').length === 0, W + 'Undo takes it all back, the made account too');
+    await db.locator('[data-top]').click();
+
+    // Transactions asks the same way
+    await openBank();
+    const citiAsk = page.locator('.cp-ask', { hasText: 'to Citi' });
+    await citiAsk.waitFor();
+    ok(await citiAsk.locator('.tl-line').count() === 25 && await page.locator('.cp-ask').count() === 3 && await fits('.cp-ask') && await noSideways(), W + 'Transactions: one question for each company, with its transactions');
+    ok(await page.locator('.cp-ask', { hasText: 'to Amex' }).getByRole('button', { name: 'An Amex card for this business (not in these books yet)' }).count() === 1, W + 'no Amex card: it offers to add one');
+
+    // the chat
+    const toChat = () => page.evaluate(() => { const L = window.ledgerDeskApp, ST = L.viewState.ai; ST.bk.q = []; ST.bk.cur = null; ST.bk.msgs.length = 0; ST.bk.started = true; ST.bk.cardChecked = false; ST.tab = 'chat'; L.go('ai'); });
+    await toChat();
+    const chat = page.locator('#bkCard');
+    await chat.waitFor();
+    ok(/25 payments to Citi from Business Checking/.test(await chat.innerText()) && await chat.locator('.tl-line').filter({ visible: true }).count() === 5 && await fits('#bkCard') && await noSideways(), W + 'the chat asks the same, with the transactions');
+    await chat.evaluate((e, phone) => e.scrollIntoView({ block: phone ? 'start' : 'end' }), phone); await pic(phone ? 'cardask-8-chat-phone' : 'cardask-2-chat');
+    const say = async q => { await page.locator('#askQ').fill(q); await page.locator('#askQ').press('Enter'); };
+    await say('another citi card');
+    await page.locator('#bkCard:has-text("to Amex")').waitFor();
+    S = await books();
+    ok(S.accounts.some(a => a.name === 'Citi card (statement not added yet)') && Object.keys(S.cardPayOther).length === 1, W + 'typing "another citi card" answers it');
+    await say('personal');
+    await page.locator('#bkCard:has-text("to Discover")').waitFor();
+    S = await books();
+    ok(S.txns.filter(x => x.personalCard).length === 4, W + 'typing "personal" answers it');
+    await chat.getByRole('button', { name: 'Another company’s card' }).click();
+    S = await books(); t = await totals();
+    ok(S.accounts.some(a => a.name === 'Paid for another company' && a.type === 'asset') && t.chk === before.chk && t.income === before.income && t.balanced, W + 'another company’s card: owed back, bank balance unchanged');
+
+    // a later Citi payment follows by itself; the card's window can stop it
+    await importQbo('later.qbo', qbo('bank', '55001111', [['2026-09-28', 'PAYMENT CITI AUTOPAY WEB', -75]]), 'Business Checking');
+    S = await books();
+    ok(S.txns.some(x => x.amount === -75 && S.accounts.find(a => a.id === x.categoryId).standIn === 'citi'), W + 'the next Citi payment goes there by itself');
+    await go('accounts');
+    await page.locator('tr[data-acct="' + S.accounts.find(a => a.standIn === 'citi').id + '"] [data-act=renameAcct]').click();
+    await page.locator('.cp-goes input').uncheck(); await page.locator('#aSave').click();
+    ok(Object.keys((await books()).cardPayOther).length === 0, W + 'stopped in the card’s window');
+
+    // a card with no company in its name, and a plain payee question shows its transactions too
+    await page.evaluate(async () => {
+      const L = window.ledgerDeskApp, S = L.S, id = n => S.accounts.find(a => a.name === n).id, chk = id('Business Checking');
+      S.txns = S.txns.filter(t => t.source === 'opening'); delete S.cardPayLast; delete S.cardPayOther; delete S.auto;
+      S.accounts = S.accounts.filter(a => !['citi', 'chase'].includes(a.id) && !a.standIn);
+      S.accounts.push({ id: 'cc', name: 'Credit Card •5151', type: 'liability', detail: 'credit', sys: '' });
+      [1200, 2600, 4100].forEach((n, i) => S.txns.push({ id: 'n' + i, date: '2026-0' + (6 + i) + '-09', payee: 'CITI CARD ONLINE PAYMENT', memo: '', amount: -n, accountId: chk, categoryId: id('Uncategorized Expense'), source: 'qbo' }));
+      for (let i = 0; i < 7; i++) S.txns.push({ id: 'h' + i, date: '2026-05-1' + i, payee: 'ZQX SAMPLE HARDWARE', memo: 'order ' + (100 + i), amount: -(20 + i), accountId: chk, categoryId: id('Uncategorized Expense'), source: 'qbo' });
+      L.save(); await window.ledgerServer.flushed();
+    });
+    await page.reload(); await ready();
+    await page.evaluate(() => window.ledgerDeskApp.go('register', { acct: 'all', uncat: true, q: '', range: 'all', from: '', to: '', full: false, dir: '' }));
+    await page.locator('[data-act=dbOpen]').first().click();
+    // the hardware shop is known: it comes first, in the list of sure ones, its transactions folded away
+    await page.locator('#dbTitle:has-text("sure about")').waitFor({ timeout: 30000 });
+    ok(await db.locator('.tl-line').count() === 7 && await db.locator('.tl-line').filter({ visible: true }).count() === 0, W + 'sure list: the transactions are folded away');
+    await db.locator('.tl summary').click();
+    ok(await db.locator('.tl-line').filter({ visible: true }).count() === 5 && await db.locator('.db-b.tick').count() === 1 && await fits('#db'), W + '"Show the transactions" opens them');
+    await db.locator('.db-b', { hasText: 'Look one by one' }).click();
+    await page.locator('#dbTitle:has-text("to Citi")').waitFor({ timeout: 30000 });
+    ok(/The bank says Citi\. Your card •5151 has no company in its name\./.test(await db.innerText()) && await db.locator('.db-grid .db-b', { hasText: 'Credit Card •5151' }).count() === 1, W + 'a card with no company in its name is said so, and still offered');
+    await pic(phone ? 'cardask-5-noname-phone' : 'cardask-4-noname');
+    await db.locator('.db-foot .db-b', { hasText: 'Skip' }).click();
+    await page.locator('#dbTitle:has-text("ZQX")').waitFor();
+    ok(await db.locator('.tl-line').count() === 7 && await db.locator('.tl-line').filter({ visible: true }).count() === 5 && await db.locator('.tl input').count() === 0 && /order 100/.test(await db.innerText()) && await fits('#db'), W + 'a payee question lists its transactions, without ticks');
+    await pic(phone ? 'cardask-7-payee-phone' : 'cardask-6-payee');
+    await db.locator('.db-b', { hasText: 'Decline' }).count() ? await db.locator('.db-b', { hasText: 'Decline' }).click() : await db.locator('.db-b', { hasText: 'More' }).click();
+    ok(await db.locator('.tl-line').count() === 7, W + 'and so do the screens behind its buttons');
+    await db.locator('[data-top]').click();
+    await toChat(); await page.locator('#bkCard').waitFor();
+  }
+  ok(sent.filter(x => !/\/api\/ai\/(categorize|transcribe)/.test(x)).length === 0, 'nothing was sent to an AI computer or outside' + (sent.length ? ': ' + sent.join(' ') : ''));
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) { console.log('FAIL ' + e.stack); fails++; if (OUT) await page.screenshot({ path: path.join(OUT, 'cardpay-failure.png') }); }
 finally { await browser.close(); await h.stop?.(); }

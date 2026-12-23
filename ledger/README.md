@@ -219,14 +219,30 @@ Swipe a row left for three likely categories (with Undo); tap still opens the fu
 
 Browser test for these: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/followups-e2e.mjs [screenshot-folder]`.
 
-## Credit card payments (recognized by themselves, Dec 22, 2026)
+## Credit card payments (recognized by themselves, Dec 22, 2026; which card company, Dec 23)
 Paying a card from the bank moves the person's own money: never income, never an expense. Rules only (no AI, nothing sent).
-- Rules: `app/cardpay.js` (no DOM). Screen: `app/cardpayui.js`. The AI chat uses the same rules.
+- Rules: `app/cardpay.js` (no DOM). Screen: `app/cardpayui.js`. The AI chat and Do my books use the same rules, question, reason and buttons (`title`, `why`, `choices`).
 - Runs inside `matchTransfers()` (after every import), when the books open and when Transactions is drawn. Not for view-only people.
+- **A card's company** (Chase, Citi ...): from its name, else from the bank name in a PDF statement's `ofxId`, else learned from its own matched bank lines
+  (3 or more that name a company, 80% or more the same one). A bank line naming another company is never matched with that card. If the company is not
+  known and the possible bank lines name different ones, nothing is guessed. OFX/QBO files leave no bank name on the account.
+- A match **the program made** with another company's line, when a line of the right company is also there, is swapped (balances and line count unchanged,
+  the wrong line becomes a question; in the message and Undo). Pairs the person made or changed and unmatched lines are left alone. Without a right line nothing is touched.
 - Order: the bank line in any bank account (exact amount, 7 days; 12 only for clearly worded lines with one candidate) → the bank remembered for the card,
-  only while that bank's statement does not cover the date → ask once per card on Transactions. Bank lines like "AMEX EPAYMENT" go to the only card of that company, else ask.
-- Books: `S.cardPayFrom` (card → bank or owner's money account; changeable in Chart of Accounts › Rename on the card), `S.cardPayNo` (unmatched or undone: never again by itself),
-  `S.cardPaySkip` ("Not sure yet"), `S.cardPayLast` (message and Undo), `t.cardAuto` (if the person changes the category after, the line is left alone).
+  only while that bank's statement does not cover the date → ask. Bank lines like "AMEX EPAYMENT" go to the only card of that company, else ask.
+- **The question for bank lines** is one for each bank and card company ("25 payments to Citi from Business Checking"), offers only that company's cards
+  (and cards whose company nobody knows), and says why. When those statements cover the dates without the payment, the first button is
+  "Another Citi card for this business (not in these books yet)" and the known card is last ("anyway", with a warning); otherwise the known card is first.
+  Also "A personal card (owner's draw)" and "Another company's card" (asset account "Paid for another company").
+- "Another card" makes a credit card account "Citi card (statement not added yet)" (`account.standIn`). Its statement can later be imported into it or into a new
+  account; either is matched. Later payments to that company from that bank that are not on the other statements go there by themselves (`S.cardPayOther`;
+  stopped in that card's Rename window).
+- **Every question card lists its transactions** (date, the bank's words and memo, amount; account if more than one; first 5, "Show all N"): one function,
+  `window.ledgerTxnList` in `cardpayui.js`, used on Transactions, Do my books (the sure list folds them away) and the chat. Card payment questions have a tick
+  per line: the answer is for the ticked ones, the rest stay a question and are never filed by themselves (`S.cardPayAsk`).
+- Books: `S.cardPayFrom` (card → bank or owner's money account; changeable in Chart of Accounts › Rename on the card), `S.cardPayOther`, `S.cardPayAsk`,
+  `S.cardPayNo` (unmatched or undone: never again by itself), `S.cardPaySkip` ("Not sure yet"), `S.cardPayLast` (message and Undo, also removes an account
+  an answer made), `t.cardAuto` (if the person changes the category after, the line is left alone; `by: 'you'` = never swapped).
 - Tests: `node --test ledger/test/cardpay.test.mjs` (GitHub runs it through `cloud/test/ledger-cardpay.test.mjs`), browser: `ledger/test/cardpay-e2e.mjs`.
 
 ## Do my books, and sorting by itself (Dec 22, 2026)
@@ -247,7 +263,7 @@ Paying a card from the bank moves the person's own money: never income, never an
 - "Go through the checks" (or the chip): one check at a time, those with a picture first, then the biggest. Typed answers: what it was for, "paid to X for Y", a category name, yes, no, skip, skip all, undo.
 - The AI (`/api/ai/categorize` with the words, `ST.sayToAI`) only picks a category; nothing is filed before Yes. The name of a category needs no AI. A low guess is not shown.
 - Pictures: from a bank PDF (`checks.js`) or a photo of a check dropped in the chat; matched by number and amount. Kept with the line like receipts (`t.att`, locked) with what the AI read (`t.checkRead`, dropped once filed).
-- "Sort what's waiting" never groups or guesses checks; they come one by one at the end. Card payment questions can also be answered by typing the account's name.
+- "Sort what's waiting" never groups or guesses checks; they come one by one at the end. Card payment questions can also be answered by typing the account's name or the button's words ("another citi card", "personal").
 
 ## "Show me those" — tables and follow-ups in the AI chat (Dec 23, 2026)
 `app/chatlist-rules.js` (pure rules, tested by `test/chatlist.test.mjs`) and `app/chatlist.js` (screen, `test/chatlist-e2e.mjs`).

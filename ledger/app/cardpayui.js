@@ -1,5 +1,6 @@
 /* Ledger Desk credit card payments on screen: the one question per card on Transactions, the "Matched …" message with
-   Undo, "Paid from <bank>" on the lines, and the card's account window. The rules are in cardpay.js. */
+   Undo, "Paid from <bank>" on the lines, and the card's account window. The rules are in cardpay.js.
+   Also the list of a question's own transactions, used by every question card (here, Do my books and the AI chat). */
 (function () {
   'use strict';
   const L = window.ledgerDeskApp, CP = window.LedgerCardPay;
@@ -10,6 +11,54 @@
   const n_ = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   let asked = new Set(), ownerFor = '';   // lines the panel is asking about; the group choosing an owner's money account
 
+  // ---------------- the transactions inside a question ----------------
+  // Date, the bank's own words (memo too) and the amount; the account when there is more than one. The first 5, then "Show all".
+  // What was opened or unticked is kept here, so a redraw changes nothing. One list per key; card payment questions have ticks.
+  const FIRST = 5, listAll = new Set(), listOpen = new Set(), unticked = new Map(), sums = new Map();
+  const offOf = key => unticked.get(key) || new Set();
+  const bankWords = t => { const name = t.origPayee || t.payee || '', memo = t.memo || ''; return memo && name.toLowerCase().indexOf(memo.toLowerCase()) < 0 ? name + ' · ' + memo : name; };
+  const tickedText = key => {
+    const lines = sums.get(key) || [], on = lines.filter(x => !offOf(key).has(x.id));
+    return on.length ? on.length + ' of ' + lines.length + ' ticked · ' + money(on.reduce((n, x) => n + x.amount, 0)) : 'Nothing is ticked. Tick at least one to answer.';
+  };
+  function list(txns, o) {
+    const lines = (txns || []).filter(Boolean).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (!lines.length) return '';
+    const key = o.key, off = offOf(key), ticks = o.ticks && lines.length > 1, several = new Set(lines.map(t => t.accountId)).size > 1, all = listAll.has(key);
+    sums.set(key, lines.map(t => ({ id: t.id, amount: Math.abs(t.amount) })));
+    if (!ticks) unticked.delete(key);
+    const rows = lines.map((t, i) => `<div class="tl-line${i >= FIRST ? ' tl-more' : ''}" role="listitem"><${ticks ? 'label' : 'div'} class="tl-row">${ticks ? `<input type="checkbox" data-tltick="${esc(t.id)}"${off.has(t.id) ? '' : ' checked'} aria-label="Include ${esc(usDate(t.date))} ${esc(money(Math.abs(t.amount)))}">` : ''}<span class="tl-main"><span class="tl-words">${esc(bankWords(t))}</span><span class="tl-sub">${usDate(t.date)}${several ? ' · ' + esc((acc(t.accountId) || {}).name || '') : ''}</span></span><span class="tl-amt">${money(Math.abs(t.amount))}</span></${ticks ? 'label' : 'div'}></div>`).join('');
+    const more = lines.length > FIRST ? `<button type="button" class="tl-btn" data-tlmore aria-expanded="${all}" data-n="${lines.length}">${all ? 'Show only the first ' + FIRST : 'Show all ' + lines.length}</button>` : '';
+    const inner = `<div class="tl-rows" role="list" aria-label="The transactions">${rows}</div>${more}${ticks ? `<p class="tl-count" role="status">${esc(tickedText(key))}</p>` : ''}`;
+    return `<div class="tl${all ? ' tl-all' : ''}" data-tl="${esc(key)}">${o.closed ? `<details${listOpen.has(key) ? ' open' : ''}><summary>Show the transaction${lines.length === 1 ? '' : 's'}</summary>${inner}</details>` : inner}</div>`;
+  }
+  window.ledgerTxnList = Object.assign(list, {
+    ticked: (key, ids) => ids.filter(id => !offOf(key).has(id)),
+    left: (key, ids) => ids.filter(id => offOf(key).has(id)),
+    clear: key => { unticked.delete(key); listAll.delete(key); }
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-tlmore]'); if (!b) return;
+    const box = b.closest('.tl'), key = box.dataset.tl, all = !listAll.has(key);
+    if (all) listAll.add(key); else listAll.delete(key);
+    box.classList.toggle('tl-all', all); b.setAttribute('aria-expanded', all);
+    b.textContent = all ? 'Show only the first ' + FIRST : 'Show all ' + b.dataset.n;
+    if (!all) box.querySelector('.tl-rows').scrollTop = 0;
+  }, true);
+  document.addEventListener('toggle', e => {
+    const box = e.target.closest && e.target.closest('.tl'); if (!box) return;
+    if (e.target.open) listOpen.add(box.dataset.tl); else listOpen.delete(box.dataset.tl);
+  }, true);
+  document.addEventListener('change', e => {
+    const c = e.target.closest && e.target.closest('[data-tltick]'); if (!c) return;
+    const box = c.closest('.tl'), key = box.dataset.tl, off = unticked.get(key) || new Set();
+    if (c.checked) off.delete(c.dataset.tltick); else off.add(c.dataset.tltick);
+    unticked.set(key, off);
+    box.querySelector('.tl-count').textContent = tickedText(key);
+    const none = (sums.get(key) || []).every(x => off.has(x.id));
+    document.querySelectorAll('[data-tlneed]').forEach(b => { if (b.dataset.tlneed === key) b.disabled = none; });
+  });
+
   const banks = () => S().accounts.filter(a => CP.isBank(a) && !a.archived);
   const cards = () => S().accounts.filter(a => CP.isCard(a) && !a.archived);
   const drawAcc = () => S().accounts.find(a => a.type === 'equity' && /draw|distribution/i.test(a.name) && !a.archived);
@@ -19,11 +68,13 @@
     const id = L.viewState.register.acct, a = id !== 'all' && acc(id);
     return CP.groups(S()).filter(g => !a || g.acct === id);
   }
-  const btn = (g, to, label, primary) => `<button type="button" class="btn${primary ? ' primary' : ''}" data-act="cpAnswer" data-key="${esc(g.key)}" data-to="${esc(to)}">${esc(label)}</button>`;
+  const linesOf = g => { const ids = new Set(g.ids); return S().txns.filter(t => ids.has(t.id)); };
+  const btn = (g, to, label, primary) => `<button type="button" class="btn${primary ? ' primary' : ''}" data-act="cpAnswer" data-key="${esc(g.key)}" data-to="${esc(to)}" data-tlneed="${esc(g.key)}"${g.ids.some(id => !offOf(g.key).has(id)) ? '' : ' disabled'}>${esc(label)}</button>`;
   function question(g) {
     const a = acc(g.acct) || {}, span = usDate(g.dates[0]) + (g.ids.length > 1 ? ' – ' + usDate(g.dates[g.dates.length - 1]) : '');
     const skip = `<button type="button" class="btn" data-act="cpSkip" data-key="${esc(g.key)}">Not sure yet</button>`;
-    let head, sub, buttons;
+    const lines = list(linesOf(g), { key: g.key, ticks: true });
+    let head, sub, buttons, after = '';
     if (g.kind === 'bank') {
       const owners = CP.ownerAccounts(S()), covered = g.covered.map(id => acc(id).name);
       head = `${n_(g.ids.length, 'payment')} to ${esc(a.name)}, ${money(g.total)} total. Which bank account did you pay from?`;
@@ -34,13 +85,13 @@
         (owners.length === 1 ? btn(g, owners[0].id, other) : `<button type="button" class="btn" data-act="cpOwner" data-key="${esc(g.key)}" aria-expanded="${ownerFor === g.key}">${other}</button>`) + skip;
       if (ownerFor === g.key && owners.length !== 1) buttons += `<div class="cp-owner"><span>Which account is the money you put in?</span>${owners.map(o => btn(g, o.id, o.name)).join('') || btn(g, 'new', "Make an Owner's Equity account")}</div>`;
     } else {
-      const draw = drawAcc();
-      head = `${n_(g.ids.length, 'payment')} from ${esc(a.name)} to a credit card, ${money(g.total)} total. Which card was paid?`;
-      const t = S().txns.find(x => x.id === g.ids[0]);
-      sub = `${esc(t.payee)} · ${span}. It is not an expense: the purchases on the card already are.`;
-      buttons = cards().map(c => btn(g, c.id, c.name, true)).join('') + (draw ? btn(g, draw.id, "A personal card (owner's draw)") : '') + skip;
+      const c = CP.choices(S(), g);
+      head = `${esc(CP.title(S(), g))}, ${money(g.total)} total`;
+      sub = `${esc(CP.why(S(), g))} <span class="cp-note">${span}. It is not an expense: the purchases on the card already are.</span>`;
+      buttons = c.list.map((x, i) => btn(g, x.id, x.label, !i)).join('') + skip;
+      if (c.warn) after = `<p class="small cp-warn">${esc(c.warn)}</p>`;
     }
-    return `<section class="panel cp-ask" data-cp="${esc(g.kind)}" aria-label="Card payment question"><h2>${head}</h2><p class="small muted">${sub}</p><div class="cp-btns">${buttons}</div></section>`;
+    return `<section class="panel cp-ask" data-cp="${esc(g.kind)}" aria-label="Card payment question"><h2>${head}</h2><p class="small muted">${sub}</p>${lines}<div class="cp-btns">${buttons}</div>${after}</section>`;
   }
   function panel() {
     const msg = canEdit() ? CP.message(S()) : '', groups = groupsHere();
@@ -107,7 +158,8 @@
     if (to === 'new') { to = L.uid(); S().accounts.push({ id: to, name: "Owner's Equity", type: 'equity', detail: 'other', sys: '' }); }
     ownerFor = '';
     delete S().cardPayLast;   // the message and Undo are about this answer
-    const r = CP.answer(S(), g.ids, to);
+    const r = CP.answer(S(), list.ticked(g.key, g.ids), to, { leftOut: offOf(g.key).size ? g.ids.filter(id => offOf(g.key).has(id)) : [] });
+    window.ledgerTxnList.clear(g.key);
     redraw();
     if (!r.n) toast('Nothing to change.');
   };
@@ -131,6 +183,18 @@
     baseRename(b);
     const save = document.getElementById('aSave');
     if (!CP.isCard(a) || !save) return;
+    // "it was another Citi card", remembered: can be stopped here
+    const goes = Object.entries(S().cardPayOther || {}).filter(x => x[1] === a.id).map(x => {
+      const bank = x[0].split('|')[0], f = document.createElement('label'); f.className = 'field cp-goes';
+      f.innerHTML = `<span><input type="checkbox" checked> Payments from ${esc((acc(bank) || {}).name || 'that bank')} like the ones you put here go here by themselves</span><span class="small muted">Only ones that are not on your other cards’ statements. Take the tick off to be asked again.</span>`;
+      document.querySelector('#modalCard .grid').appendChild(f);
+      return [x[0], f.querySelector('input')];
+    });
+    save.addEventListener('click', () => {
+      const stop = goes.filter(x => !x[1].checked);
+      if (!document.getElementById('modal').hidden || !stop.length) return;
+      stop.forEach(x => { delete S().cardPayOther[x[0]]; }); redraw();
+    });
     const now = (S().cardPayFrom || {})[a.id] || '';
     const opts = banks().concat(CP.ownerAccounts(S()));
     if (now && acc(now) && !opts.some(o => o.id === now)) opts.push(acc(now));
