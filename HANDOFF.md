@@ -152,6 +152,11 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: the checks are answered in the AI chat (live, owner approved the pictures)
+- "Go through the checks": one check at a time with its picture; the person types what it was for, the AI picks the category, nothing is filed before Yes. Pictures come from a bank PDF or a photo dropped in the chat and stay with the line. The old name box + category list for checks is gone.
+- New: `ledger/app/checkchat.js`, `checkchat-rules.js`, tests `ledger/test/checkchat*.mjs` (also run before publishing). Changed: `aichat.js`, `checks.js`, `scan.js`, `chatlist.js`, `chatlist-rules.js` ("show me the checks" now finds "On-Us Check"), `bridge.js`. Details in `ledger/README.md`.
+- Left: not tried with a real bank PDF, real handwriting, or on a real iPhone.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: many nameless checks (live, owner said yes Dec 23)
 - In "Do my books", checks now come last, "On-Us Check" counts as a check (never looked up), and a check card has "Skip all N checks for now" (3 or more left). Skipping changes nothing in the books.
 - Files: `ledger/app/dobooks.js`, `dobooks-rules.js`, `payeeclean.js`. Tested: dobooks e2e 108, cloud tests 500, payee look-up python 16.

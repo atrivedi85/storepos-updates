@@ -270,7 +270,7 @@
   function handle(q) {
     const u = R.understand(q, vocab(), today()); if (!u) return false;
     const BK = ST.bk, card = BK && BK.cur, x = current();
-    const takesWords = card && ['group', 'check', 'doc'].includes(card.type);
+    const takesWords = card && ['group', 'doc'].includes(card.type);
     if (u.bare && takesWords) return false;   // half a sentence while a question is open is its answer
     if (card && card.type === 'pdfstmt' && u.type === 'list' && u.ref && R.empty(u.filter) && (!x || x.n < (BK.curN || 0))) {
       pushUser(q); reply('<p>These are on the statement and not in the books yet.</p>'); redraw(); if (acts.bkStShow) acts.bkStShow(); return true;

@@ -23,13 +23,18 @@
     return best ? best[0] : '';
   }
   ST.storeGuess = storeGuess;
+  // what checkchat.js needs of this chat
+  ST.kit = { say, me, draw, busy, plural, ready: () => ready(), next: () => next() };
+  // a PDF being read for check pictures shows how far it is
+  const pdfProgress = () => ({ set progress(v) { if (v) BK.busy = v; }, get progress() { return ''; } });
+  const askChecks = list => (ST.addChecks ? ST.addChecks(list) : 0);
   const queuedIds = () => new Set(BK.q.concat(BK.cur ? [BK.cur] : []).flatMap(x => x.ids || (x.tid ? [x.tid] : [])));
 
   // ---------------- files in ----------------
   async function handleFiles(files) {
     files = Array.from(files || []); if (!files.length) return;
     if (BK.busy) { toast('One moment, still working on the last files.'); return; }
-    BK.started = true;
+    BK.started = true; BK.onlyChecks = true;
     if (BK.cur) { BK.q.unshift(BK.cur); BK.cur = null; } // keep the open question for after these files
     me('📎 ' + files.map(f => f.name).join(', '));
     const kind = f => /\.(qbo|qfx|ofx)$/i.test(f.name) ? 'stmt' : /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf'
@@ -52,9 +57,10 @@
     try {
       if (by.stmt) { const goOn = await statements(by.stmt); if (!goOn) { BK.later = { pdf: by.pdf || [], img: by.img || [] }; busy(''); next(); return; } }
       for (const f of by.pdf || []) await pdfFile(f);
-      for (const f of by.img || []) await picture(f, await H().shrink(f), f.name);
+      for (const f of by.img || []) await picture(f, await H().shrink(f), f.name, files.length === 1);
     } catch (e) { say('Something went wrong: ' + esc(e.message), 'err'); }
     busy('');
+    if (BK.onlyChecks && !by.stmt && (by.pdf || by.img)) { next(); await csvLast(); return; }   // pictures of checks: go on with the checks
     if (by.stmt || L.live().some(L.isUncat)) { await sortWaiting(true); busy(''); }
     next();
     await csvLast();
@@ -117,17 +123,18 @@
 
   async function pdfFile(f) {
     busy('Reading ' + f.name + '…');
-    if (await pdfStatement(f)) return;
-    const P = {}; await H2().readPdf(f, P);
+    if (await pdfStatement(f)) { BK.onlyChecks = false; return; }
+    const P = pdfProgress(); await H2().readPdf(f, P);
     if (P.items && P.items.length) {
       const inBooks = P.items.filter(x => x.tid && !x.done), missing = P.items.filter(x => !x.tid);
-      say(`${esc(f.name)}: I found ${plural(P.items.length, 'check')} you wrote.${inBooks.length ? ' I\'ll show you each one so you can confirm who it was paid to.' : ''}`);
+      const asked = askChecks(inBooks), had = inBooks.length - asked;
+      say(`${esc(f.name)}: I found ${plural(P.items.length, 'check')} you wrote.${had ? ` ${plural(had, 'check')} already ${had === 1 ? 'has' : 'have'} a category, so I only kept the picture with ${had === 1 ? 'it' : 'them'}.` : ''}${asked ? ' I\'ll show you each one. Tell me what it was for.' : ''}`);
       if (missing.length) say(`${missing.length === 1 ? 'Check' : 'Checks'} ${missing.map(x => '#' + esc(x.n || '?')).join(', ')} ${missing.length === 1 ? 'isn\'t' : 'aren\'t'} in your books yet. Drop the bank's .QBO file for that month first, then this PDF again.`);
-      inBooks.forEach(x => BK.q.push({ type: 'check', x, tid: x.tid }));
       return;
     }
     if (P.deposits) { say(`${esc(f.name)}: this statement only has deposit slips and deposited checks, no checks you wrote. Nothing to do. For the transactions themselves, use the bank's .QBO file.`); return; }
     if (/couldn't read/i.test(P.note || '')) { say(esc(f.name) + ': ' + esc(P.note), 'err'); return; }
+    BK.onlyChecks = false;
     // no check pictures: treat it as a bill, invoice or receipt
     busy('Reading ' + f.name + ' as a bill or receipt…');
     const pg = await H2().pdfPageImage(f);
@@ -138,7 +145,9 @@
   }
 
   // receipts, bills, invoices (a picture, or the first page of a PDF)
-  async function picture(file, img, name) {
+  async function picture(file, img, name, only) {
+    if (file && ST.checkPicture && await ST.checkPicture(img, name, only)) return;
+    BK.onlyChecks = false;
     busy('Reading ' + name + '…');
     let d;
     try { d = await SV.post('/api/ai/document', { image: img, categories: H().expenseNames() }); }
@@ -176,7 +185,7 @@
     const queued = new Set(BK.q.filter(x => x.type === 'cardpay').flatMap(x => x.ids));
     const g = {};
     left.filter(t => !queued.has(t.id)).forEach(t => { const k = t.accountId; (g[k] = g[k] || { type: 'cardpay', acct: t.accountId, ids: [], total: 0, dates: [] }); g[k].ids.push(t.id); g[k].total += Math.abs(t.amount); g[k].dates.push(t.date); });
-    const qs = Object.values(g); qs.forEach(x => x.dates.sort()); { let at = 0; BK.q.forEach((y, i) => { if (y.type === 'route' || y.type === 'pdfstmt') at = i + 1; }); BK.q.splice(at, 0, ...qs); }
+    const qs = Object.values(g); qs.forEach(x => x.dates.sort()); { let at = 0; const checks = BK.cur && BK.cur.type === 'check'; BK.q.forEach((y, i) => { if (y.type === 'route' || y.type === 'pdfstmt' || (checks && y.type === 'check')) at = i + 1; }); BK.q.splice(at, 0, ...qs); }   // not in the middle of the checks
     if (moved) say(`I found ${plural(moved, 'credit card payment')} filed as income, an expense or Owner's Draw. Paying a card from your bank just moves money between your own accounts, so it isn't income or a draw. I took ${moved === 1 ? 'it' : 'them'} out of there${matched ? ' and matched ' + plural(matched, 'payment') + ' with the bank side' : ''}.`);
     else if (matched) say(`I matched ${plural(matched, 'credit card payment')} with the bank side.`);
     if (remembered) say(`${plural(remembered, 'card payment')} filed under the bank account you told me before.`);
@@ -192,7 +201,11 @@
     if (own === true && fromFiles) { say('I\'m sorting these by myself now, and will only ask when I\'m not sure.'); return; }
     fixCardPayments();
     const rulesN = L.applyRulesToUncat ? L.applyRulesToUncat() : 0; if (rulesN) { L.save(); BK.stats.rules += rulesN; }
-    const skip = queuedIds(), list = h.candidates().filter(t => !skip.has(t.id)).slice(0, 300);
+    const skip = queuedIds(), all = h.candidates().filter(t => !skip.has(t.id));
+    // the bank gives no name on a check: never one question for all of them, and never the AI's guess. One at a time, after the rest.
+    const checks = ST.checksWaiting ? new Set(ST.checksWaiting().map(t => t.id)) : new Set(), list = all.filter(t => !checks.has(t.id)).slice(0, 300);
+    const askTheChecks = () => { const c = all.filter(t => checks.has(t.id)); c.sort((a, b) => a.amount - b.amount).forEach(t => BK.q.push(ST.checkItem(t))); return c.length; };
+    if (!list.length && checks.size && askTheChecks()) { say(`${rulesN ? 'Sorted ' + plural(rulesN, 'transaction') + ' with your Bank Rules. ' : ''}Only checks are left. Tell me what each one was for.`); return; }
     if (!list.length) { if (rulesN) say(`Sorted ${plural(rulesN, 'transaction')} with your Bank Rules.`); else if (!fromFiles) say('Nothing is waiting for a category. 👍'); return; }
     const cats = h.categoryList(), byName = {}; cats.forEach(c => { if (!byName[c.name]) byName[c.name] = c.id; });
     const res = {};
@@ -222,11 +235,12 @@
     const gl = Object.values(groups).map(g => { const best = Object.values(g.votes).sort((a, b) => b.n - a.n)[0]; g.ai = best ? best.r.id : ''; g.cat = g.ai; g.reason = best ? best.r.reason : ''; g.conf = best ? best.r.conf : ''; g.accts = Array.from(g.accts).filter(Boolean); g.dates.sort(); return g; })
       .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
     gl.forEach(g => BK.q.push(g));
+    const nChecks = askTheChecks();
     L.save(); L.updateBadge();
     const parts = [];
     if (rulesN) parts.push(plural(rulesN, 'transaction') + ' by your Bank Rules');
     if (autoN) parts.push(plural(autoN, 'transaction') + ' I was sure about');
-    say((parts.length ? 'I sorted ' + parts.join(' and ') + '. ' : '') + (gl.length ? `I have ${plural(gl.length, 'question')} about the rest${gl.length > 1 ? ', biggest first' : ''}.` : 'That\'s everything.') + (autoN ? ' <button class="link" data-act="bkShowAuto">See what I sorted</button>' : ''));
+    say((parts.length ? 'I sorted ' + parts.join(' and ') + '. ' : '') + (gl.length ? `I have ${plural(gl.length, 'question')} about the rest${gl.length > 1 ? ', biggest first' : ''}.` : nChecks ? '' : 'That\'s everything.') + (nChecks ? ` ${gl.length ? 'After that' : 'Now'}, ${plural(nChecks, 'check')}, one at a time.` : '') + (autoN ? ' <button class="link" data-act="bkShowAuto">See what I sorted</button>' : ''));
     BK.stats.auto += autoN;
   }
 
@@ -234,13 +248,13 @@
   function next() {
     const waits = CP.waiter(S());
     do BK.cur = BK.q.shift() || null;
-    while (BK.cur && BK.cur.type === 'cardpay' && !BK.cur.ids.some(id => { const t = S().txns.find(y => y.id === id); return t && waits(t); }));
+    while (BK.cur && BK.cur.type === 'cardpay' && !BK.cur.ids.some(id => { const t = S().txns.find(y => y.id === id); return t && waits(t); }) || BK.cur && BK.cur.type === 'check' && !S().txns.some(t => t.id === BK.cur.tid && L.isUncat(t)));
     if (BK.cur) BK.curN = ST.stamp();
     if (!BK.cur && BK.started) finish();
     draw();
   }
   // the lines of the open question were filed another way (chatlist.js): go on to the next one
-  ST.bkDropDone = () => { const x = BK.cur; if (x && x.type === 'group' && !x.ids.some(id => S().txns.some(t => t.id === id && L.isUncat(t)))) next(); };
+  ST.bkDropDone = () => { const x = BK.cur; if (x && (x.type === 'group' || x.type === 'check') && !(x.ids || [x.tid]).some(id => S().txns.some(t => t.id === id && L.isUncat(t)))) next(); };
   function finish() {
     BK.started = false;
     const left = L.live().filter(L.isUncat).length;
@@ -292,14 +306,7 @@
         <div class="small muted" style="margin-top:6px">Or tell me in your words in the box below, e.g. "towels for the rooms".</div>
         ${/^(check|chk|deposit|withdrawal|atm|transfer|online transfer|mobile deposit|pos|debit|ach)\b/i.test(t.payee) ? '' : `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="bkRule"${many ? ' checked' : ''}> Do this every time for ${esc(L.suggestMatch(t.payee))} (make a Bank Rule)</label>`}`;
     }
-    if (x.type === 'check') {
-      const c = x.x, t = S().txns.find(y => y.id === c.tid); if (!t) return '';
-      return `<div class="bk-pic"><img src="${c.thumb}" alt="Check ${esc(c.n)}"></div>
-        Check <b>#${esc(c.n || '?')}</b> for <b>${money(c.amount)}</b>${c.date ? ' (' + usDate(c.date) + ')' : ''} matches <b>${esc(t.payee)}</b> on ${esc((acc(t.accountId) || {}).name || '')}.${c.warn ? ` <span class="neg">⚠️ ${esc(c.warn)}</span>` : ''}
-        <div style="margin-top:6px">${c.payee ? 'It looks like it was paid to:' : 'I couldn\'t read who it was paid to. Please type it:'}</div>
-        <div class="bk-btns"><input type="text" id="bkPayee" value="${esc(x.typed != null ? x.typed : c.payee)}" aria-label="Paid to" placeholder="Paid to" style="width:220px">${catSel(c.cat, t)}<button class="btn sm primary" data-act="bkCheck">Yes, save it</button><button class="btn sm" data-act="bkSkip">Skip</button></div>
-        ${c.why ? `<div class="ai-reason">${esc(c.why)}</div>` : ''}`;
-    }
+    if (x.type === 'check') return ST.checkCard ? ST.checkCard(x) : '';   // checkchat.js
     if (x.type === 'doc') {
       const d = x.d, ts = x.matches.map(id => S().txns.find(y => y.id === id)).filter(Boolean); if (!ts.length) return '';
       return `<div class="bk-pic"><img src="${x.img}" alt="${esc(x.name)}"></div>
@@ -348,9 +355,9 @@
       // the same PDF's check pictures: who each check was paid to
       if (x.r.txns.some(t => t.checkNum) && ready()) {
         busy('Reading the check pictures in ' + x.f.name + '…');
-        const P = {}; await H2().readPdf(x.f, P);
+        const P = pdfProgress(); await H2().readPdf(x.f, P);
         const inBooks = (P.items || []).filter(c => c.tid && !c.done);
-        if (inBooks.length) { say(`I found ${plural(inBooks.length, 'check picture')} in the same PDF. I'll show you each one so you can confirm who it was paid to.`); inBooks.forEach(c => BK.q.unshift({ type: 'check', x: c, tid: c.tid })); }
+        if (inBooks.length) { const asked = askChecks(inBooks); say(`I found ${plural(inBooks.length, 'check picture')} in the same PDF.${asked ? ' I\'ll show you each one. Tell me what it was for.' : ' I kept them with your books.'}`); }
       }
     } catch (e) { say('Something went wrong: ' + esc(e.message), 'err'); }
     busy(''); BK.started = true;
@@ -382,13 +389,6 @@
       else say('I couldn\'t match that to a category. Pick one from the list.', 'err');
     } catch (e) { say('The AI stopped: ' + esc(e.message), 'err'); }
     busy('');
-  };
-  acts.bkCheck = () => {
-    const x = BK.cur.x, pay = (document.querySelector('#bkPayee') || {}).value.trim(), cat = curSel();
-    if (!pay) { toast('Type who the check was paid to'); return; }
-    me(pay + (cat ? ', ' + acc(cat).name : ''));
-    H2().applyCheck(x, null, pay, cat); L.save(); L.updateBadge(); BK.stats.asked++;
-    say(`Saved check #${esc(x.n || '')}: ${esc(pay)}${cat ? ' under ' + esc(acc(cat).name) : ''}.`); next();
   };
   acts.bkDoc = () => {
     const x = BK.cur, d = x.d, t = S().txns.find(y => y.id === (document.querySelector('#bkMatch') || {}).value); if (!t) return;
@@ -448,13 +448,13 @@
   const looksAsked = q => /\?\s*$/.test(q) || /^(how|what|when|why|which|who|where|show|run|open|list|tell me|is|are|did|do|does|can you|could you)\b/i.test(q);
   ST.routeAnswer = q => {
     const x = BK.cur;
-    if (!x || BK.busy || !['group', 'check', 'doc'].includes(x.type) || looksAsked(q) || (ST.isCommand && ST.isCommand(q))) return false;
+    if (!x || BK.busy || !['group', 'doc'].includes(x.type) || looksAsked(q) || (ST.isCommand && ST.isCommand(q))) return false;
     const el = document.querySelector('#askQ'); if (el) el.value = ''; ST.draft = '';
     if (x.type === 'group') { acts.bkSay(null, q); return true; }
-    // a check or a receipt: the words go in the name box; "Yes, save it" still has to be pressed
-    const cat = curSel(); if (cat) { if (x.type === 'check') x.x.cat = cat; else x.cat = cat; }
+    // a receipt: the words go in the name box; "Yes, save it" still has to be pressed
+    const cat = curSel(); if (cat) x.cat = cat;
     x.typed = q.slice(0, 120);
-    me(q); say(`I put <b>${esc(x.typed)}</b> in "${x.type === 'check' ? 'Paid to' : 'Vendor'}". Check it, then press <b>Yes, save it</b>.`);
+    me(q); say(`I put <b>${esc(x.typed)}</b> in "Vendor". Check it, then press <b>Yes, save it</b>.`);
     BK.curN = ST.stamp(); draw();
     return true;
   };
@@ -465,7 +465,7 @@
   function thread() {
     const items = ST.chat.map(m => ({ n: m.n || 0, html: `<div class="msg ${m.role === 'user' ? 'q' : m.err ? 'a err' : 'a'}${m.html ? ' bk' : ''}">${m.html ? m.html : esc(m.text)}</div>` }))
       .concat(BK.msgs.map(m => ({ n: m.n || 0, html: `<div class="msg bk ${m.who === 'q' ? 'q' : m.who === 'err' ? 'a err' : 'a'}">${m.html}</div>` })));
-    if (BK.cur && !BK.busy) items.push({ n: BK.curN || 0, html: `<div class="msg bk a bk-card" id="bkCard">${card(BK.cur)}${BK.q.length ? `<div class="small muted" style="margin-top:6px">${plural(BK.q.length, 'more question')} after this.</div>` : ''}</div>` });
+    if (BK.cur && !BK.busy) items.push({ n: BK.curN || 0, html: `<div class="msg bk a bk-card" id="bkCard">${card(BK.cur)}${BK.q.length && BK.cur.type !== 'check' ? `<div class="small muted" style="margin-top:6px">${plural(BK.q.length, 'more question')} after this.</div>` : ''}</div>` });
     return items.sort((a, b) => a.n - b.n).map(x => x.html).join('');
   }
   ST.tabViews = ST.tabViews || {};
@@ -478,7 +478,7 @@
     was = oldThread ? { top: oldThread.scrollTop, bottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 40, key: oldThread.dataset.key, typing: document.activeElement === oldBox } : null;
     const moreOpen = !!(oldMore && oldMore.open);
     const waiting = H().candidates ? H().candidates().length : 0, started = ST.chat.length || BK.msgs.length || BK.cur || BK.busy || ST.asking;
-    const intro = `Hi! Drop your files here and I'll do the bookkeeping for <b>${esc(S().company)}</b>. I only ask about what I can't figure out.<br>I can read:<br>• bank and card statements (.QBO, .QFX, .OFX), for any of your companies<br>• PDF bank statements with check pictures (I fill in who each check was paid to)<br>• receipts, bills and invoices (photos, screenshots or PDFs)`;
+    const intro = `Hi! Drop your files here and I'll do the bookkeeping for <b>${esc(S().company)}</b>. I only ask about what I can't figure out.<br>I can read:<br>• bank and card statements (.QBO, .QFX, .OFX), for any of your companies<br>• PDF bank statements with check pictures, or photos of checks (you tell me what each check was for)<br>• receipts, bills and invoices (photos, screenshots or PDFs)`;
     const welcome = `<div class="msg bk a">${intro}</div><div class="msg bk a">You can also ask about this company's books, or tell me to delete, ignore, move, rename or set the store of transactions. I always show you the list first, and nothing changes until you click. Answers to my questions are saved right away. Anything I sort on my own can be undone, and I learn from your answers. For exact figures you'll file or send, check them in Reports.</div>
       <div class="examples">${EXAMPLES.map(q => `<button class="btn" data-act="aiEx">${esc(q)}</button>`).join('')}</div>`;
     const more = `<details class="ac-more"${moreOpen ? ' open' : ''}><summary class="link ac-link">More tools</summary><div class="ac-menu">
@@ -488,7 +488,7 @@
     return `<div class="ac" id="bkDrop">${ST.headRow(more)}<p class="ac-status">${o.statusLine}</p>
       <div class="chat" id="chat" data-key="${esc(key)}" role="log" aria-label="Chat with the AI bookkeeper">${started ? '' : welcome}${thread()}
       ${ST.asking ? '<div class="msg a"><span class="spin"></span>Thinking…</div>' : ''}${BK.busy ? `<div class="msg bk a"><span class="spin"></span>${esc(BK.busy)}</div>` : ''}</div>
-      <div class="ac-foot">${waiting && !BK.cur && !BK.busy ? `<div class="ac-chips"><button class="ac-chip" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button>${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}</div>` : ''}
+      <div class="ac-foot">${waiting && !BK.cur && !BK.busy ? `<div class="ac-chips"><button class="ac-chip" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button>${ST.checksChip ? ST.checksChip() : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}</div>` : ''}
       <div class="ac-box"><button type="button" class="ac-plus" data-act="bkFiles" aria-label="Add files" title="Add statements, PDFs or receipt photos"${BK.busy ? ' disabled' : ''}>+</button><input type="file" id="bkIn" multiple hidden accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX,.pdf,image/*,.heic,.csv,.xlsx,.xls,.iif"><textarea id="askQ" rows="1" placeholder="Ask, or tell me what to do…" maxlength="1000" aria-label="Your question or instruction">${esc(ST.draft || '')}</textarea><button type="button" class="ac-send" data-act="aiAsk" aria-label="Send"${ST.asking ? ' disabled' : ''}>↑</button></div>
       <p class="ac-note">The AI can be wrong. Check the numbers in Reports.</p></div></div>`;
   };
@@ -576,9 +576,9 @@
     ST.tab = 'chat'; L.go('ai'); BK.started = true;
     busy('Reading the check pictures in ' + f.name + '…');
     try {
-      const P = {}; await H2().readPdf(f, P);
+      const P = pdfProgress(); await H2().readPdf(f, P);
       const inBooks = (P.items || []).filter(c => c.tid && !c.done);
-      if (inBooks.length) { say(`<b>${esc(f.name)}</b> is imported. I found ${plural(inBooks.length, 'check picture')} in it. I'll show you each one so you can confirm who it was paid to.`); inBooks.forEach(c => BK.q.unshift({ type: 'check', x: c, tid: c.tid })); }
+      if (inBooks.length) { const asked = askChecks(inBooks); say(`<b>${esc(f.name)}</b> is imported. I found ${plural(inBooks.length, 'check picture')} in it.${asked ? ' I\'ll show you each one. Tell me what it was for.' : ' I kept them with your books.'}`); }
       else say(`<b>${esc(f.name)}</b> is imported. I didn't find check pictures I could match to its checks.`);
     } catch (e) { say('I couldn\'t read the check pictures: ' + esc(e.message), 'err'); }
     busy(''); next(); return true;

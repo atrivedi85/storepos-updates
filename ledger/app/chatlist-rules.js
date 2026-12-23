@@ -272,7 +272,7 @@
       if (f.category && t.categoryId !== f.category) return false;
       if (f.uncat && !ctx.isUncat(t)) return false;
       if (f.cardPay && !ctx.isCardPay(t) && !isCardMove(t, ctx)) return false;
-      if (f.checks && !(t.checkNum || /^(check|chk|ck)\b/i.test(t.payee || ''))) return false;
+      if (f.checks && !(t.checkNum || /^(check|chk|ck|on-?\s?us check)\b/i.test(t.payee || ''))) return false;
       if (f.checkNum && String(t.checkNum || '') !== f.checkNum && !new RegExp('\\b' + f.checkNum + '\\b').test(t.payee || '')) return false;
       if (f.expense && (ctx.acc.get(t.categoryId) || {}).type !== 'expense') return false;
       return true;

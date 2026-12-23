@@ -1,0 +1,46 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+await import('../app/checkchat-rules.js'); const W = globalThis.LedgerCheckWords;
+test('short answers', () => {
+  for (const q of ['yes', 'Yes.', 'yep', 'ok', 'yes, save it', 'correct']) assert.equal(W.short(q), 'yes', q);
+  for (const q of ['no', 'Nope', 'wrong', "that's wrong"]) assert.equal(W.short(q), 'no', q);
+  for (const q of ['skip', 'next', 'I don’t know', 'not sure', 'skip this one']) assert.equal(W.short(q), 'skip', q);
+  for (const q of ['skip all', 'skip all checks for now', 'skip the rest']) assert.equal(W.short(q), 'skipall', q);
+  for (const q of ['undo', 'undo that']) assert.equal(W.short(q), 'undo', q);
+  for (const q of ['no it was plumbing', 'yes plumbing', 'next month rent', 'skip hire dumpster', 'ok tire repair']) assert.equal(W.short(q), '', q);
+});
+test('starting', () => {
+  for (const q of ['Go through the checks', 'go thru my checks', 'can you go through all the checks', 'sort the checks', "let's go over the checks", 'go through the checks one by one']) assert.ok(W.isStart(q), q);
+  for (const q of ['show me the checks', 'check the month', 'how many checks are there', 'delete all checks', 'go through the deposits']) assert.ok(!W.isStart(q), q);
+});
+test('who and what for', () => {
+  const r = (q, payee, purpose) => assert.deepEqual(W.read(q), { payee, purpose }, q);
+  r('he fixed the AC in room 12', '', 'he fixed the AC in room 12');
+  r('paid to Mike for AC repair', 'Mike', 'AC repair');
+  r('paid to mike johnson for ac repair', 'Mike Johnson', 'ac repair');
+  r('it was to Dave, plumbing', 'Dave', 'plumbing');
+  r('we paid Garcia Roofing for the roof', 'Garcia Roofing', 'the roof');
+  r('paid to mike johnson, he fixed the AC in room 12', 'Mike Johnson', 'he fixed the AC in room 12');
+  r('paid to Dave', 'Dave', '');
+  r('the name is dave smith', 'Dave Smith', '');
+  r('towels for the rooms', '', 'towels for the rooms');
+  r('towels, soap', '', 'towels, soap');
+  r('no, it was plumbing', '', 'plumbing');
+  r('put it under Utilities', '', 'Utilities');
+  r('Utilities', '', 'Utilities');
+  r('to fix the sink', '', 'fix the sink');
+  r('paid him for lawn work', '', 'paid him for lawn work');
+  r('rent', '', 'rent');
+});
+test('a category by its name', () => {
+  const cats = [{ name: 'Repairs & Maintenance' }, { name: 'Utilities' }];
+  assert.equal(W.category('repair and maintenance', cats), cats[0]); assert.equal(W.category('utility', cats), cats[1]);
+  assert.equal(W.category('repairs to the roof', cats), null);
+});
+test('the number and what else the bank wrote', () => {
+  assert.equal(W.numberOf({ payee: 'On-Us Check', memo: 'On-Us Check CK # 1176' }), '1176');
+  assert.equal(W.numberOf({ payee: 'CHECK 01042' }), '1042'); assert.equal(W.numberOf({ payee: 'x', checkNum: '0007' }), '7'); assert.equal(W.numberOf({ payee: 'On-Us Check' }), '');
+  assert.equal(W.leftover({ memo: 'On-Us Check CK # 1176' }), ''); assert.match(W.leftover({ memo: 'On-Us Check TRANSFER TO LOANS 99999' }), /TRANSFER TO LOANS/);
+});
+test('questions and commands are not answers', () => {
+  assert.ok(W.isQuestion('how much did we pay Mike?')); assert.ok(!W.isQuestion('did the roof')); assert.ok(W.aboutThis('put this under Utilities')); assert.ok(!W.aboutThis('move all SPECTRUM to Utilities'));
+});

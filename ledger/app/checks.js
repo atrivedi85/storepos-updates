@@ -101,7 +101,7 @@
         const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
         await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
         const text = (await page.getTextContent()).items;
-        checks.sort((a, b) => Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x).forEach(b => { const raw = nearText(text, vp, b), t = parseText(raw); if (t.deposit) { deposits++; return; } found.push({ p, img: crop(cv, b, 1500), thumb: crop(cv, b, 640), t }); });
+        checks.sort((a, b) => Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x).forEach(b => { const raw = nearText(text, vp, b), t = parseText(raw); if (t.deposit) { deposits++; return; } found.push({ p, img: crop(cv, b, 1500), thumb: crop(cv, b, 640), big: crop(cv, b, 1200), t }); });
       }
       if (!found.length) {
         P.deposits = deposits; P.scanned = !!scanned.length; P.none = true;
@@ -115,7 +115,7 @@
         const f = found[i]; let r = {};
         try { r = await SV.post('/api/ai/check', { image: f.img }); } catch (e) { r = { err: e.message }; }
         const tdate = f.t.md ? (f.t.md[2] || year) + '-' + String(f.t.md[0]).padStart(2, '0') + '-' + String(f.t.md[1]).padStart(2, '0') : '';
-        const item = { p: f.p, thumb: f.thumb, n: f.t.n || r.checkNumber || '', amount: f.t.amount || r.amount || 0, date: tdate || r.date, payee: r.payee || '', memo: r.memo || '', err: r.err || '', aiAmount: r.amount || 0, printed: !!(f.t.n || f.t.amount) };
+        const item = { p: f.p, thumb: f.thumb, big: f.big, n: f.t.n || r.checkNumber || '', amount: f.t.amount || r.amount || 0, date: tdate || r.date, payee: r.payee || '', memo: r.memo || '', err: r.err || '', aiAmount: r.amount || 0, printed: !!(f.t.n || f.t.amount) };
         if (!item.payee && !item.aiAmount && !f.t.n) continue; // back of a check, or an unreadable picture with nothing printed next to it
         const dup = P.items.find(x => x.n && x.n === item.n && Math.abs(x.amount - item.amount) < 0.005);
         if (dup) { if (!dup.payee && item.payee) Object.assign(dup, item); continue; }
@@ -194,7 +194,7 @@
     }
     return out;
   }
-  ST.h2 = { readPdf, pdfPageImage, applyCheck: apply, readScannedChecks };
+  ST.h2 = { findMatch, readPdf, pdfPageImage, applyCheck: apply, readScannedChecks };
   ST.checksPanel = () => {
     const P = ST.pc, ok = H().visionReady && H().visionReady();
     const left = P ? P.items.filter(x => x.tid && !x.done && !x.warn).length : 0;

@@ -1,0 +1,68 @@
+/* Ledger Desk: reading what a person types about a check ("paid to Mike for AC repair", "yes", "put it under Utilities"). No screen, no AI.
+   Tested by ledger/test/checkchat.test.mjs. */
+(function (root) {
+  'use strict';
+  const clean = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  const tokens = s => clean(s).toLowerCase().replace(/&|\band\b/g, ' ').split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
+  const bare = s => clean(s).toLowerCase().replace(/[.!,]+$/, '').replace(/^(?:ok|okay|um|well)[, ]+(?=.)/, '').replace(/[, ]+(?:please|thanks|thank you)$/, '');
+  // the whole answer is one of the short ones
+  function short(q) {
+    const s = bare(q);
+    if (/^(?:y|yes|yep|yeah|yup|ya|ok|okay|sure|right|correct|perfect|good|save|save it|that'?s right|that is right|that'?s correct|yes[, ]+(?:save it|save|that'?s right|correct|right|it is|do it))$/.test(s)) return 'yes';
+    if (/^(?:n|no|nope|nah|wrong|not right|incorrect|that'?s wrong|that'?s not right|no[, ]+(?:wrong|that'?s wrong|it'?s not|it isn'?t))$/.test(s)) return 'no';
+    if (/^(?:skip|leave)(?: all)?(?: (?:of )?(?:the|these|those))?(?: (?:checks|rest|all))(?: for (?:now|later))?$|^skip all(?: for now)?$/.test(s)) return 'skipall';
+    if (/^(?:skip(?: (?:it|this|that|this one|that one|this check))?(?: for now)?|next(?: one)?|later|pass|not sure(?: yet)?|i'?m not sure|(?:i )?don'?t (?:know|remember)|(?:i )?dont (?:know|remember)|no idea|idk)$/.test(s)) return 'skip';
+    if (/^undo(?: (?:it|that|this|the last(?: one| check)?|last))?$/.test(s)) return 'undo';
+    return '';
+  }
+  const isStart = q => {
+    const s = bare(q).replace(/^(?:please|can you|could you|can we|let'?s|lets|i want to|help me) /, '').replace(/\?$/, '');
+    return /^(?:go|walk|run|look)(?: me)? (?:through|thru|over)(?: all)?(?: of)?(?: (?:the|my|our|these|those))?(?: (?:unsorted|uncategorized|waiting|nameless|bank|paper|on-us))? checks\b.{0,25}$/.test(s)
+      || /^(?:sort|do|start|review|answer|ask me about|continue|continue with)(?: all)?(?: (?:the|my|our))? checks(?: (?:one by one|one at a time|now|again|with me|in the chat))?$/.test(s);
+  };
+  // a real question about the books, not an answer
+  const isQuestion = q => /\?\s*$/.test(q) || /^(?:how|what|when|why|which|who|where|show|list|tell me|open)\b/i.test(clean(q));
+  // "put it under Utilities": about the check on the screen
+  const aboutThis = q => /^(?:please )?(?:put|move|file|make|change|set|record|mark|categorize)\s+(?:it|this|that|this one|that one|this check|that check)\b/i.test(clean(q));
+
+  const person = s => { s = clean(s).replace(/^(?:mr|mrs|ms)\.? /i, '').replace(/[.,;:]+$/, ''); return s && s === s.toLowerCase() ? s.replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : s; };
+  const PRON = /^(?:him|her|them|it|this|that|me|myself|us|the|a|an|my|our|for|pay|get|buy|fix|do|rent|payroll)\b/i;
+  const okName = s => s && s.length <= 60 && s.split(' ').length <= 6 && !PRON.test(s) && /[a-z]/i.test(s);
+  /* -> { payee, purpose }. A name is taken only when the words say so ("paid to X for Y", "it was to X", "X, plumbing work" is NOT enough:
+     "towels, soap" is not a person). Everything else is the purpose. */
+  function read(q) {
+    let s = clean(q).replace(/^(?:no|nope|yes|ok|okay|actually|sorry)[,. ]+(?=\S)/i, '');
+    const v = s.replace(/^(?:(?:please )?(?:put|move|file|change|set|record|mark|categorize)\s+(?:it|this|that|this one|that one|this check|that check)|it(?:'s| is| was)|this (?:is|was)|that(?:'s| is| was)|that goes|it goes|goes)\s+(?=\S)/i, '');
+    let m = /^(?:i |we )?(?:(?:it |this |that )?(?:was |is )?(?:paid|written|made(?: out)?|given|payable|sent)\s+(?:out )?to|to|(?:i |we )?paid|(?:i |we )?gave(?: it to)?)\s+(.+)$/i.exec(v);
+    if (m && !PRON.test(m[1])) {
+      const p = /^(.+?)(?:\s*,\s*|\s+)(?:it was |that was |this was )?(?:for|because of|because|who|he|she|they)\s+(.+)$/i.exec(m[1]) || /^(.+?)\s*(?:,|\s-\s|:)\s*(.+)$/.exec(m[1]);
+      const name = p ? p[1] : m[1], lead = p && /\b(who|he|she|they)\s/i.exec(m[1].slice(p[1].length));
+      if (okName(name)) return { payee: person(name), purpose: p ? clean((lead ? lead[1].toLowerCase() + ' ' : '') + p[2]) : '' };
+    }
+    m = /^(?:the )?name (?:is|was|on it is)\s+(.+)$/i.exec(s);
+    if (m && okName(m[1])) return { payee: person(m[1]), purpose: '' };
+    const under = /^(?:to|under|in|into|as|for)\s+(?:the\s+)?(.+)$/i.exec(v);
+    return { payee: '', purpose: clean(under ? under[1] : v) || s };
+  }
+  // the words are the name of a category, nothing more: no AI needed
+  function category(text, cats) {
+    const w = tokens(text).filter(x => x !== 'category'); if (!w.length) return null;
+    const key = w.join(' '), same = cats.filter(c => tokens(c.name).join(' ') === key);
+    if (same.length) return same[0];
+    return null;
+  }
+  // the check number: what the bank gave, or in its words ("On-Us Check CK # 1176")
+  function numberOf(t) {
+    if (t.checkNum && Number(t.checkNum)) return String(Number(t.checkNum));
+    const m = /\b(?:check|chk|ck)\s*(?:number|no\.?)?\s*#?\s*0*(\d{2,8})\b/i.exec((t.payee || '') + ' ' + (t.memo || ''));
+    return m ? m[1] : '';
+  }
+  // what the bank wrote besides "check" and the number, when it says something ("TRANSFER TO LOANS 78580")
+  function leftover(t) {
+    const s = clean(t.memo).replace(/\b(?:on-?\s?us|paid|check|chk|ck|number|no)\b\.?|[#:·]/gi, ' ').replace(/\b0*\d{2,8}\b/g, ' ').replace(/\s+/g, ' ').trim();
+    return /[a-z]{3}/i.test(s) ? clean(t.memo).slice(0, 90) : '';
+  }
+  const api = { short, isStart, isQuestion, aboutThis, read, category, numberOf, leftover, tokens };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LedgerCheckWords = api;
+  root.LedgerCheckWords = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -242,6 +242,13 @@ Paying a card from the bank moves the person's own money: never income, never an
 - Do my books holds only the questions: Accept, Decline, Look up, Skip, category buttons, and "Answer in my own words" (one box, closed until pressed; the AI's reading of it is again Accept or Decline).
 - Tests: `node --test ledger/test/dobooks.test.mjs`; browser: `ledger/test/dobooks-e2e.mjs` and `ledger/test/autobooks-e2e.mjs` (run like the other browser tests).
 
+## Going through the checks in the chat (Dec 23, 2026)
+`app/checkchat-rules.js` (reads the typed words, no AI, `test/checkchat.test.mjs`) and `app/checkchat.js` (`test/checkchat-e2e.mjs`). The owner's wish: everything in the chat box, no category lists.
+- "Go through the checks" (or the chip): one check at a time, those with a picture first, then the biggest. Typed answers: what it was for, "paid to X for Y", a category name, yes, no, skip, skip all, undo.
+- The AI (`/api/ai/categorize` with the words, `ST.sayToAI`) only picks a category; nothing is filed before Yes. The name of a category needs no AI. A low guess is not shown.
+- Pictures: from a bank PDF (`checks.js`) or a photo of a check dropped in the chat; matched by number and amount. Kept with the line like receipts (`t.att`, locked) with what the AI read (`t.checkRead`, dropped once filed).
+- "Sort what's waiting" never groups or guesses checks; they come one by one at the end. Card payment questions can also be answered by typing the account's name.
+
 ## "Show me those" — tables and follow-ups in the AI chat (Dec 23, 2026)
 `app/chatlist-rules.js` (pure rules, tested by `test/chatlist.test.mjs`) and `app/chatlist.js` (screen, `test/chatlist-e2e.mjs`).
 - Asking to see transactions is understood without the AI: payee words, category, account (also last 4 digits), dates, amounts, money in / out, uncategorized, card payments, checks. The table is always drawn by code from the books.
