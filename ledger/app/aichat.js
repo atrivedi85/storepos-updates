@@ -22,6 +22,7 @@
     const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
     return best ? best[0] : '';
   }
+  ST.storeGuess = storeGuess;
   const queuedIds = () => new Set(BK.q.concat(BK.cur ? [BK.cur] : []).flatMap(x => x.ids || (x.tid ? [x.tid] : [])));
 
   // ---------------- files in ----------------

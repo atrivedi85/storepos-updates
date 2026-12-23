@@ -1,0 +1,686 @@
+/* "Do my books" (Dec 22 2026): everything waiting in the books, done by clicks only. There is not one box to type in here, on any
+   path. It runs the app's own steps in order (card payments and transfers, Bank Rules and remembered payees, the built-in list,
+   the AI, the internet look-up), then shows what it is sure of on one screen and the rest one card at a time.
+   Nothing is filed without a click (rules, remembered payees and card matching work by themselves, as they always have), and
+   every step can be undone. The parts without a screen are in dobooks-rules.js. Loaded by bridge.js after payeelookup.js. */
+(function () {
+  'use strict';
+  const L = window.ledgerDeskApp, SV = window.ledgerServer, R = window.LedgerDoBooksRules, CP = window.LedgerCardPay;
+  if (!L || !SV || !R || !CP || !L.viewState.ai) return;
+  const { C, M, views, acts, viewState, esc, money, usDate, acc } = L;
+  const ST = viewState.ai, S = () => L.S, H = () => ST.h || {};
+  const canEdit = () => SV.current().role !== 'view';
+  const n_ = (n, w) => n.toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's');
+  const copy = () => JSON.parse(JSON.stringify(S()));
+
+  // ---------------- what is waiting ----------------
+  const waitingTxns = () => L.live().filter(t => L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const classify = t => {
+    if (ST.lookup) return ST.lookup.classify(t);
+    const c = window.LedgerPayee.clean(t.payee, { own: [S().company] }); return { name: c.q, skip: c.why, kind: c.skip };
+  };
+  // the card payment questions, and every other payee still waiting
+  function queue(skipped) {
+    const waits = CP.waiter(S()), rest = waitingTxns().filter(t => !waits(t) && !(skipped && skipped.has(t.id)));
+    const pays = CP.groups(S()).filter(g => !(skipped && g.ids.every(id => skipped.has(id))))
+      .map(g => ({ id: 'cp:' + g.key, kind: 'cardq', ids: g.ids, g }));
+    const groups = L.similarGroups(rest).map(g => ({ gk: L.similarKey(g.ts[0]), ts: g.ts }));
+    const items = R.items(groups, t => ({ skip: (k => (k === 'card' ? 'cardpay' : k))(classify(t).kind), bankIn: L.isBankDeposit(t) }));
+    return { pays, items };
+  }
+  const count = () => { const q = queue(); return q.pays.length + new Set(q.items.map(i => i.gk)).size; };
+  const linesOf = item => { const set = new Set(item.ids); return S().txns.filter(t => set.has(t.id)); };
+  const stillWaiting = ids => { const set = new Set(ids); return waitingTxns().filter(t => set.has(t.id)); };
+
+  // ---------------- what is known about a payee, and the suggestion ----------------
+  const accountNamed = name => { const a = R.sameName(S().accounts.filter(x => !x.archived), name); return a && !a.sys ? a : null; };
+  function suggest(item) {
+    if (!run) return null;
+    const s = R.suggestion(run.know[item.gk]); if (!s) return null;
+    if (item.kind === 'person' && !(s.conf === 'high')) return null;
+    if (['deposit', 'check', 'tax', 'transfer'].indexOf(item.kind) >= 0) return null;
+    const ts = linesOf(item), a = accountNamed(s.name);
+    if (a) return ts.every(t => L.allowedCat(t, a.id)) ? Object.assign(s, { catId: a.id, name: a.name }) : null;
+    const std = R.standard(s.name);
+    // never a second category with a name the books already have (a hidden one too)
+    if (!std || R.sameName(S().accounts, std[0])) return null;
+    return Object.assign(s, { name: std[0], isNew: std[1] });
+  }
+  const sure = item => { const s = suggest(item); return !!s && R.isSure(item, s, s.catId && acc(s.catId)); };
+
+  // ---------------- one run ----------------
+  let run = null, gen = 0;
+  const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
+    working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '' });
+
+  // Does something to the books, saves, and remembers what changed so it can be put back.
+  function record(fn, meta) {
+    const before = copy();
+    fn();
+    const change = R.diff(before, copy());
+    if (!change && !(meta && meta.skip)) return null;
+    const entry = Object.assign({ change }, meta || {});
+    run.journal.push(entry);
+    if (change) { L.save(); L.updateBadge(); }
+    return entry;
+  }
+
+  // ---------------- the work it does by itself ----------------
+  const paint = () => { if (dlg.open) draw(); };
+  const step = (name, extra) => { run.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); paint(); };
+  const breathe = () => new Promise(r => setTimeout(r, 30));
+  async function work() {
+    const me = ++gen, r = run, on = () => me === gen && run === r && dlg.open;
+    r.sub = null; r.msg = ''; r.notes = {};
+    step('match'); await breathe(); if (!on()) return;
+    record(() => { L.matchTransfers(); }, { auto: true });
+    step('memory'); await breathe(); if (!on()) return;
+    record(() => {
+      const memo = L.memorized(), waits = CP.waiter(S());
+      waitingTxns().forEach(t => {
+        if (waits(t)) return;
+        const trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
+        if (how !== 'rule' && how !== 'memo') return;
+        Object.keys(t).forEach(k => { if (!(k in trial)) delete t[k]; }); Object.assign(t, trial);
+      });
+    }, { auto: true });
+    step('list'); await breathe(); if (!on()) return;
+    const memo = L.memorized();
+    queue(r.skipped).items.forEach(item => {
+      if (item.kind && item.kind !== 'big') return;
+      const t = linesOf(item)[0], trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
+      const k = r.know[item.gk] || (r.know[item.gk] = {});
+      if (how === 'smart') k.list = { name: acc(trial.categoryId).name, why: trial.why };
+      else if (S().smartCats !== false && t.amount < 0) { const hit = M.lookup(t.payee, t.memo, t.sic); if (hit && !accountNamed(hit.category)) k.list = { name: hit.category, why: hit.why }; }
+    });
+
+    let st = null; try { st = await H().status(); } catch (e) { /* treated as off */ }
+    if (!on()) return;
+    await askAI(st, on);
+    if (!on()) return;
+    await searchWeb(st, on);
+    if (!on()) return;
+    r.working = ''; paint();
+  }
+
+  const AI = () => window.LedgerAI;
+  async function askAI(st, on) {
+    const r = run, todo = () => queue(r.skipped).items.filter((x, i, all) => ['', 'big', 'person', 'tax'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && all.findIndex(y => y.gk === x.gk) === i);
+    const list = todo();
+    if (!list.length) return;
+    if (!(st && st.ok && st.hasText)) { r.notes.ai = 'The AI computer is off, so I did not ask the AI.'; return; }
+    step('ai');
+    if (AI() && !(await AI().ready(AI().use() === false))) { if (on()) r.notes.ai = AI().use() === false ? 'AI is turned off for this company, so I did not ask the AI.' : 'I did not ask the AI.'; return; }
+    const extra = R.missing(S().accounts, ['expense', 'equity']);
+    for (let i = 0; i < list.length && on(); i += 20) {
+      const batch = list.slice(i, i + 20).map(item => ({ item, t: linesOf(item)[0] })).filter(x => x.t);
+      step('ai', (i + batch.length) + ' of ' + list.length + ' payees');
+      try {
+        const res = await H().categorize(batch.map(x => x.t), extra);
+        const by = new Map((res.results || []).map(x => [x.id, x]));
+        batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: x.reason } : {}; });
+      } catch (e) { r.notes.ai = 'The AI stopped: ' + e.message; return; }
+    }
+  }
+  const webUp = st => !!(ST.lookup && st && st.payeeLookup);
+  // what the look-up found, from its own rows
+  function takeWeb(gk) {
+    const x = ST.lookup.row(gk); if (!x || x.state === 'wait') return;
+    const k = run.know[gk] || (run.know[gk] = {});
+    k.web = { name: x.cname || ((x.sugg && acc(x.sugg)) || {}).name || '', conf: x.conf, state: x.state, why: x.why, what: x.what, link: x.link };
+  }
+  async function searchWeb(st, on) {
+    const r = run;
+    const keys = queue(r.skipped).items.filter(item => {
+      const k = r.know[item.gk] || {}, t = linesOf(item)[0];
+      return (item.kind === '' || item.kind === 'big') && !k.list && !(k.ai && k.ai.conf === 'high' && k.ai.name) && !k.web && !classify(t).skip;
+    }).map(i => i.gk).filter((k, i, all) => all.indexOf(k) === i);
+    if (!keys.length) return;
+    if (!webUp(st)) { r.notes.web = 'The computer that searches the internet is off, so I did not look anything up.'; return; }
+    if (r.webNo) return;
+    step('web');
+    if (AI() && !(await AI().ready(AI().use() === false) && on() && await AI().lookupReady())) { if (on()) { r.webNo = true; r.notes.web = 'I did not look anything up on the internet.'; } return; }
+    if (!on()) return;
+    const before = copy();
+    const res = await ST.lookup.run(keys, { extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name), tick: (d, total) => { if (on()) step('web', Math.min(total, d + 1) + ' of ' + total); } });
+    keys.forEach(takeWeb);
+    // what was found is kept in the books (so a payee is not searched twice): part of this run, so Undo takes it back too
+    const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
+    if (res.phase === 'error') r.notes.web = res.error; else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
+  }
+  async function lookOne(item) {
+    const r = run, me = gen;
+    if (AI() && !(await AI().ready())) return;
+    if (AI() && !(await AI().lookupReady())) return;
+    if (run !== r || gen !== me) return;
+    r.looking = item.id; paint();
+    const before = copy();
+    const res = await ST.lookup.run([item.gk], { again: true, extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name) });
+    takeWeb(item.gk);
+    const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
+    if (run !== r || r.looking !== item.id) return;
+    r.looking = '';
+    r.msg = res.phase === 'error' ? res.error : res.refused ? 'The search site refused for now. Try again later.' : '';
+    paint();
+  }
+
+  // ---------------- filing ----------------
+  function makeAccount(name, type) {
+    const have = R.sameName(S().accounts.filter(a => !a.archived), name); if (have) return have.id;
+    const id = L.uid(); S().accounts.push({ id, name, type, detail: 'other', sys: '' }); return id;
+  }
+  // the same way as "Category for all of them" on Transactions. -> the lines that were filed
+  function file(item, catId, storeId) {
+    const ts = stillWaiting(item.ids); if (!ts.length) return [];
+    if (storeId) ts.forEach(t => { if (!L.storeOf(t)) t.store = storeId; });
+    L.applyToGroup(ts.map(t => t.id), catId);
+    const done = ts.filter(t => t.categoryId === catId);
+    const ai = (run.know[item.gk] || {}).ai, aiAcc = ai && ai.name && accountNamed(ai.name);
+    if (aiAcc && H().logResult) done.forEach(t => H().logResult(t, aiAcc.id, catId));
+    const info = (S().payeeInfo || {})[C.normPayee(item.payee)]; if (info && done.length) info.catId = catId;
+    const to = acc(catId);
+    if (to && (to.type === 'asset' || to.type === 'liability') && !to.sys) L.matchTransfers();
+    return done.map(t => t.id);
+  }
+  const needsStore = item => !!(L.stores() || []).length && item.kind !== 'cardq' && linesOf(item).some(t => !L.storeOf(t));
+  function storeFor(item) {
+    if (!needsStore(item)) return '';
+    if (run.store[item.id] === undefined) run.store[item.id] = (ST.storeGuess && ST.storeGuess(linesOf(item)[0])) || '';
+    return run.store[item.id];
+  }
+  // Another window or device saved first: the app takes its copy and our change is not in it. Say so and show the payee again.
+  function verify(ids, entry) {
+    const r = run;
+    SV.flushed().then(() => setTimeout(() => {
+      if (run !== r || !ids.length || stillWaiting(ids).length !== ids.length) return;
+      const i = r.journal.indexOf(entry); if (i >= 0) r.journal.splice(i, 1);
+      r.msg = 'The books were changed on another device, so that was not saved. Here it is again.'; r.last = null; r.done = false; paint();
+    }, 100));
+  }
+  // one click that files one card
+  function choose(item, target) {
+    const store = storeFor(item);
+    let filed = [], name = '', catId = '';
+    const entry = record(() => {
+      const id = catId = target.id || (stillWaiting(item.ids).length ? makeAccount(target.name, target.type) : '');
+      if (!id) return;
+      name = acc(id).name;
+      filed = file(item, id, store);
+    }, { item: item.id });
+    run.sub = null;
+    if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
+    run.msg = '';
+    const ordinary = ['income', 'expense'].indexOf(acc(catId).type) >= 0;   // a Bank Rule is only offered for those
+    run.last = { text: item.payee + ' → ' + name, payee: item.payee, catId: ordinary ? catId : '', out: item.dir === 'out' };
+    verify(filed, entry);
+    paint();
+  }
+  // "Is this sales money?": the deposit stays a deposit, and the income is recorded the way Record income does it
+  function sales(item, catId) {
+    let filed = [];
+    const entry = record(() => {
+      const dep = L.sysAcc('deposits'), ts = stillWaiting(item.ids);
+      ts.forEach(t => {
+        t.categoryId = dep.id; delete t.why;
+        const income = { id: L.uid(), seq: Date.now(), source: 'income', date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, accountId: dep.id, categoryId: catId };
+        const store = storeFor(item) || L.storeOf(t); if (store) income.store = store;
+        S().txns.push(income);
+      });
+      filed = ts.map(t => t.id);
+    }, { item: item.id });
+    run.sub = null; run.msg = '';
+    run.last = filed.length ? { text: item.payee + ' → income, ' + acc(catId).name } : null;
+    verify(filed, entry); paint();
+  }
+  function cardAnswer(item, to) {
+    let n = 0, name = '';
+    record(() => {
+      const id = to === 'new' ? makeAccount("Owner's Equity", 'equity') : to;
+      name = (acc(id) || {}).name || '';
+      delete S().cardPayLast;
+      n = CP.answer(S(), item.ids, id).n;
+    }, { item: item.id });
+    run.sub = null;
+    run.msg = n ? '' : 'That one was already done somewhere else.';
+    run.last = n ? { text: n_(n, 'card payment') + ' → ' + name } : null;
+    paint();
+  }
+  function skip(item) {
+    item.ids.forEach(id => run.skipped.add(id));
+    run.journal.push({ skip: item.ids.slice() });
+    run.sub = null; run.msg = ''; run.last = null; paint();
+  }
+  function leaveOut(item) {
+    record(() => { L.ignoreTxns(stillWaiting(item.ids).map(t => t.id), true); const t = document.getElementById('toast'); if (t) t.hidden = true; }, { item: item.id });
+    run.sub = null; run.msg = ''; run.last = { text: item.payee + ' left out (not counted)' }; paint();
+  }
+  function acceptAll() {
+    const rows = sureItems().filter(i => !run.unticked.has(i.id));
+    let filed = [];
+    const entry = record(() => { rows.forEach(item => { const s = suggest(item); if (s) filed = filed.concat(file(item, s.catId, storeFor(item))); }); }, { sure: true });
+    run.sureDone = true; run.msg = '';
+    run.last = filed.length ? { text: n_(filed.length, 'transaction') + ' accepted' } : null;
+    if (entry) verify(filed, entry);
+    paint();
+  }
+
+  // ---------------- undo ----------------
+  const clickSteps = () => run.journal.filter(e => !e.auto);
+  function undoOne() {
+    let i = run.journal.length - 1; while (i >= 0 && run.journal[i].auto) i--;
+    if (i < 0) return;
+    const e = run.journal.splice(i, 1)[0];
+    let kept = 0;
+    if (e.skip) e.skip.forEach(id => run.skipped.delete(id));
+    if (e.change) { kept = R.revert(S(), e.change).kept; L.save(); L.updateBadge(); L.render(); }
+    if (e.sure) run.sureDone = false;
+    run.sub = null; run.done = false; run.last = null;
+    run.msg = kept ? 'Undone, except what was changed since.' : 'Undone.';
+    paint();
+  }
+  function undoRun() {
+    let kept = 0;
+    run.journal.slice().reverse().forEach(e => { if (e.change) kept += R.revert(S(), e.change).kept; });
+    run.journal = []; run.skipped.clear(); run.done = true; run.undone = true; run.last = null;
+    run.msg = kept ? 'Lines changed since then were left as they are.' : '';
+    L.save(); L.updateBadge(); L.render(); paint();
+  }
+  // "Always do this": the same Bank Rule the Transactions page offers
+  function always() {
+    const x = run.last; if (!x || !x.catId) return;
+    const match = L.suggestMatch(x.payee);
+    record(() => { S().rules.push({ id: L.uid(), match, sign: x.out ? 'out' : 'in', categoryId: x.catId, rename: '' }); L.applyRulesToUncat(); }, {});
+    run.last = null; run.msg = 'Bank Rule made for ' + match + '.'; paint();
+  }
+
+  // ---------------- the screens ----------------
+  const dlg = document.createElement('dialog');
+  dlg.id = 'db'; dlg.setAttribute('aria-labelledby', 'dbTitle');
+  document.body.appendChild(dlg);
+  let btns = [], shown = '', drawnAt = 0;
+  // every button is made here: what it does is kept beside it
+  const b = (label, fn, o = {}) => `<button type="button" class="db-b${o.primary ? ' primary' : ''}${o.cls ? ' ' + o.cls : ''}" data-i="${btns.push(fn) - 1}"${o.k ? ` data-k="${o.k}" aria-keyshortcuts="${o.k === 'a' ? 'Enter A' : o.k.toUpperCase()}"` : ''}${o.attrs || ''}>${label}</button>`;
+  const spin = text => `<p class="db-working" role="status"><span class="spin" aria-hidden="true"></span><span>${esc(text)}</span></p>`;
+  const span = i => (i.first === i.last ? usDate(i.first) : usDate(i.first) + ' – ' + usDate(i.last));
+  const accountNames = ids => ids.map(id => (acc(id) || {}).name).filter(Boolean).join(', ');
+  const facts = i => `${n_(i.n, 'transaction')} · <b>${money(Math.abs(i.total))}</b> ${i.dir === 'out' ? 'out' : 'in'} · ${span(i)} · ${esc(accountNames(i.accounts))}`;
+  const safeUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  function about(item) {
+    const web = (run.know[item.gk] || {}).web, kept = (S().payeeInfo || {})[C.normPayee(item.payee)];
+    const what = (web && web.what) || (kept && kept.what) || '';
+    const url = safeUrl((web && web.link && web.link.url) || (kept && kept.url));
+    const title = (web && web.link && web.link.title) || (kept && kept.site) || url;
+    return what || url ? `<p class="db-about">${esc(what)}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>` : ''}</p>` : '';
+  }
+  const storeChips = item => {
+    if (!needsStore(item)) return '';
+    const now = storeFor(item);
+    const chip = (id, label) => b(esc(label), () => { run.store[item.id] = id; paint(); }, { cls: 'chip', attrs: ` aria-pressed="${now === id}"` });
+    return `<div class="db-stores" role="group" aria-label="Which store"><span>Which store?</span>${L.stores().map(s => chip(s.id, s.name)).join('')}${chip('', 'No store')}</div>`;
+  };
+  const skipB = item => b('Skip', () => skip(item), { k: 's', cls: 'quiet' });
+  const undoB = () => (clickSteps().length ? b('Undo', undoOne, { k: 'u', cls: 'quiet' }) : '');
+  const backB = () => b('Back', () => { run.sub = null; paint(); }, { cls: 'quiet' });
+  const lookB = item => (webUp(ST.status) && !classify(linesOf(item)[0]).skip ? b('Look up', () => lookOne(item), { k: 'l' }) : '');
+  const pick = (type, extra) => { run.sub = Object.assign({}, extra, { type }); paint(); };
+  const sub = (type, extra) => () => pick(type, extra);
+
+  // ---- choosing a category, only ever by pressing it ----
+  const ownerAccs = () => CP.ownerAccounts(S());
+  const drawAcc = () => S().accounts.find(a => a.type === 'equity' && !a.archived && /draw|distribution/i.test(a.name));
+  // a category the books may already have; if not, "Make a new category …?" first
+  const wanted = (item, re, type, name) => () => {
+    const a = S().accounts.find(x => x.type === type && !x.archived && !x.sys && re.test(x.name));
+    if (a) choose(item, { id: a.id }); else pick('propose', { name, type });
+  };
+  function usable(item) { const ts = linesOf(item); return id => ts.every(t => L.allowedCat(t, id)); }
+  const catB = (item, a) => b(esc(a.name), () => choose(item, { id: a.id }), { cls: 'cat' });
+  function likelyButtons(item, not) {
+    const k = run.know[item.gk] || {}, first = [k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id);
+    const hit = M.lookup(item.payee, ''); if (hit) first.push((accountNamed(hit.category) || {}).id);
+    return R.likely({ item, accounts: S().accounts, txns: L.live(), first, ok: id => id !== not && usable(item)(id) }).map(id => catB(item, acc(id))).join('');
+  }
+  function otherButtons(item) {
+    const out = item.dir === 'out';
+    const personal = () => {
+      if (out) return wanted(item, /draw|distribution/i, 'equity', "Owner's Draw")();
+      const own = ownerAccs(); if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", type: 'equity' });
+    };
+    return b('More…', sub('more'), { cls: 'cat' }) + b('It’s personal', personal, { cls: 'cat' }) +
+      b('Money moved between my accounts', sub('accounts', { title: 'Which of your accounts?' }), { cls: 'cat' }) +
+      b('Leave it out', () => leaveOut(item), { cls: 'cat' });
+  }
+  const chooser = (item, not) => `<div class="db-grid">${likelyButtons(item, not)}</div><div class="db-grid other">${otherButtons(item)}</div>`;
+
+  // ---- the parts of one screen: { title, body, foot } ----
+  function subScreen(item) {
+    const s = run.sub, head = `<p class="db-facts"><b>${esc(item.payee)}</b> · ${item.n ? facts(item) : ''}</p>`;
+    if (s.type === 'choose') return { title: 'Where should it go?', body: head + storeChips(item) + chooser(item, s.not), foot: skipB(item) + backB() };
+    if (s.type === 'more') {
+      const ok = usable(item);
+      const groups = [['expense', 'Expenses'], ['income', 'Income'], ['liability', 'Cards and loans'], ['asset', 'Bank and assets'], ['equity', 'Owner’s money']]
+        .map(([type, label]) => { const list = L.sortAccs(S().accounts.filter(a => a.type === type && !a.archived && !a.sys && ok(a.id))); return list.length ? `<h3>${label}</h3><div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` : ''; }).join('');
+      return { title: 'All categories', body: head + storeChips(item) + groups, foot: skipB(item) + backB() };
+    }
+    if (s.type === 'accounts') {
+      const list = (s.ids ? s.ids.map(acc) : L.sortAccs(L.registers())).filter(a => a && usable(item)(a.id));
+      return { title: s.title || 'Which of your accounts?', body: head + (list.length ? `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` : '<p>There is no other account for this in these books.</p>'), foot: skipB(item) + backB() };
+    }
+    if (s.type === 'propose') {
+      const { name, type } = s;
+      return { title: 'Make a new category “' + name + '”?', body: head + '<p>These books don’t have one like it yet.</p>' + storeChips(item),
+        foot: b('Yes', () => choose(item, { name, type }), { primary: true, k: 'a' }) + b('No', () => { run.sub = { type: 'choose' }; paint(); }, { k: 'd' }) + skipB(item) };
+    }
+    if (s.type === 'sales') {
+      const incs = L.sortAccs(S().accounts.filter(a => a.type === 'income' && !a.archived && !a.sys));
+      return { title: 'What kind of sales?', body: head + `<div class="db-grid">${incs.map(a => b(esc(a.name), () => sales(item, a.id), { cls: 'cat' })).join('')}</div>`, foot: backB() };
+    }
+    if (s.type === 'owner') return { title: 'Which account is the money you put in?', body: `<div class="db-grid">${ownerAccs().map(o => b(esc(o.name), () => cardAnswer(item, o.id), { cls: 'cat' })).join('')}</div>`, foot: skipB(item) + backB() };
+    run.sub = null; return cardScreen(item);
+  }
+
+  function payScreen(item) {
+    const g = item.g, a = acc(g.acct) || {}, dates = g.dates[0] === g.dates[g.dates.length - 1] ? usDate(g.dates[0]) : usDate(g.dates[0]) + ' – ' + usDate(g.dates[g.dates.length - 1]);
+    const facts_ = `<p class="db-facts">${n_(g.ids.length, 'payment')} · <b>${money(g.total)}</b> · ${dates}</p><p class="db-note">Paying a card moves your own money. It is not income or an expense.</p>`;
+    let buttons, title;
+    if (g.kind === 'bank') {
+      const banks = S().accounts.filter(x => CP.isBank(x) && !x.archived), own = ownerAccs();
+      title = 'Which bank account did you pay ' + a.name + ' from?';
+      buttons = banks.map(x => b(esc(x.name), () => cardAnswer(item, x.id), { cls: 'cat' })).join('') +
+        b('Another company’s bank account or my own money', () => { if (own.length > 1) { run.sub = { type: 'owner' }; paint(); } else cardAnswer(item, own.length ? own[0].id : 'new'); }, { cls: 'cat' });
+    } else {
+      const draw = drawAcc();
+      title = 'Which credit card was paid from ' + a.name + '?';
+      buttons = S().accounts.filter(x => CP.isCard(x) && !x.archived).map(x => b(esc(x.name), () => cardAnswer(item, x.id), { cls: 'cat' })).join('') +
+        (draw ? b('A personal card (owner’s draw)', () => cardAnswer(item, draw.id), { cls: 'cat' }) : '');
+    }
+    return { title, body: facts_ + `<div class="db-grid">${buttons}</div>`, foot: skipB(item) + undoB() };
+  }
+
+  function cardScreen(item) {
+    if (item.kind === 'cardq') return run.sub ? subScreen(item) : payScreen(item);
+    if (run.sub) return subScreen(item);
+    const head = `<p class="db-facts">${facts(item)}</p>${about(item)}`;
+    if (run.looking === item.id) return { title: item.payee, body: head + spin('Looking up this payee on the internet…'), foot: b('Stop', () => { run.looking = ''; ST.lookup.stop(); paint(); }) };
+    const s = suggest(item), chips = storeChips(item);
+    const accept = label => (s ? b(label || 'Accept', () => choose(item, s.catId ? { id: s.catId } : { name: s.name, type: s.isNew }), { primary: true, k: 'a' }) : '');
+    const decline = b('Decline', sub('choose', { not: s && s.catId }), { k: 'd' });
+    const why = s && s.why ? `<p class="db-note">${esc(s.why)}${s.conf !== 'high' ? ' (I’m not sure)' : ''}</p>` : s && s.conf !== 'high' ? '<p class="db-note">I’m not sure.</p>' : '';
+    const tail = lookB(item) + skipB(item) + undoB();
+    const cat = (label, fn) => b(label, fn, { cls: 'cat' });
+    if (item.kind === 'deposit') {
+      const incs = S().accounts.filter(a => a.type === 'income' && !a.archived && !a.sys), dep = L.sysAcc('deposits'), own = ownerAccs();
+      return { title: 'Money came in: ' + item.payee, body: head + '<p class="db-q">Is this sales money?</p>' + chips +
+        `<div class="db-grid">${incs.length ? cat('Yes, record it as income', () => { if (incs.length === 1) sales(item, incs[0].id); else { run.sub = { type: 'sales' }; paint(); } }) : ''}
+        ${cat('Money moved from my other account', sub('accounts', { title: 'Which account did it come from?' }))}
+        ${cat('Money I put in myself', () => { if (own.length === 1) choose(item, { id: own[0].id }); else if (own.length) pick('accounts', { ids: own.map(a => a.id), title: 'Which account is the money you put in?' }); else pick('propose', { name: "Owner's Equity", type: 'equity' }); })}
+        ${cat('Something else', sub('more'))}</div>
+        <p class="db-note">Say “record it as income” only if you have not already recorded this money as income.</p>`,
+        foot: b('Just a deposit (not income)', () => choose(item, { id: dep.id }), { primary: true, k: 'a' }) + tail };
+    }
+    if (item.kind === 'person') {
+      const loans = S().accounts.filter(a => a.type === 'liability' && a.detail === 'loan' && !a.archived);
+      return { title: 'Pay to ' + item.payee + ': what was it?', body: head + chips + (s ? `<p class="db-q">Put it under <b>${esc(s.name)}</b>?</p>${why}` : '') +
+        `<div class="db-grid">${cat('A worker', wanted(item, /payroll|wages|salar|\blabou?r\b/i, 'expense', 'Payroll'))}
+        ${cat('A contractor', wanted(item, /contract/i, 'expense', 'Contract Labor'))}
+        ${cat('To me', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
+        ${cat('A loan', sub('accounts', { title: 'Which loan?', ids: loans.map(a => a.id) }))}
+        ${cat('Something else', sub('choose'))}</div>`, foot: accept() + (s ? decline : '') + tail };
+    }
+    if (item.kind === 'tax') {
+      const have = S().accounts.filter(a => (a.type === 'expense' || a.type === 'liability') && !a.archived && !a.sys && /\btax(es)?\b/i.test(a.name));
+      const news = ['Payroll Taxes', 'Sales & Occupancy Tax Paid', 'Property Taxes'].filter(n => !R.sameName(S().accounts, n));
+      return { title: 'Which tax is this?', body: `<p class="db-facts"><b>${esc(item.payee)}</b></p>` + head + chips +
+        `<div class="db-grid">${have.filter(a => usable(item)(a.id)).map(a => catB(item, a)).join('')}
+        ${news.map(n => cat(esc(n) + ' <small>new</small>', () => pick('propose', { name: n, type: 'expense' }))).join('')}
+        ${cat('My own income tax', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
+        ${cat('Something else', sub('choose'))}</div>`, foot: tail };
+    }
+    if (item.kind === 'check') return { title: (item.checkNum ? 'Check ' + item.checkNum : item.payee) + ': what was it for?', body: head + chips + chooser(item), foot: tail };
+    if (item.kind === 'transfer') {
+      const list = L.sortAccs(L.registers()).filter(a => usable(item)(a.id));
+      return { title: 'Money moved: ' + item.payee, body: head + '<p class="db-q">Which of your accounts was on the other side?</p>' + chips + `<div class="db-grid">${list.map(a => catB(item, a)).join('')}</div>` +
+        `<div class="db-grid other">${cat('It was something else', sub('choose'))}</div>`, foot: tail };
+    }
+    if (item.kind === 'big') {
+      const asset = S().accounts.find(a => a.type === 'asset' && a.detail !== 'bank' && !a.sys && !a.archived && /furnitur|equipment|fixed asset|improvement/i.test(a.name));
+      const sa = s && s.catId ? acc(s.catId) : null;
+      const rep = sa && sa.type === 'expense' ? sa : S().accounts.find(a => a.type === 'expense' && !a.archived && !a.sys && /repair|maintenance|suppl/i.test(a.name));
+      return { title: 'A big purchase: ' + item.payee, body: head + '<p class="db-q">Is it a repair or supplies, or something that lasts for years?</p>' + why + chips,
+        foot: (rep ? b('Repair or supplies <small>' + esc(rep.name) + '</small>', () => choose(item, { id: rep.id }), { primary: true, k: 'a' }) : '') +
+          b('It lasts for years <small>furniture, TVs, a roof</small>', () => (asset ? choose(item, { id: asset.id }) : pick('propose', { name: 'Furniture & Equipment', type: 'asset' }))) + decline + tail };
+    }
+    if (!s) return { title: item.payee, body: head + '<p class="db-q">I’m not sure what this is. Where should it go?</p>' + chips + chooser(item), foot: tail };
+    return { title: item.payee, body: head + chips + `<p class="db-q">${s.isNew ? 'Make a new category <b>“' + esc(s.name) + '”</b> and put ' + (item.n === 1 ? 'it' : 'them') + ' under it?' : 'Put ' + (item.n === 1 ? 'it' : 'them') + ' under <b>' + esc(s.name) + '</b>?'}</p>${why}`,
+      foot: accept(s.isNew ? 'Yes, make it' : '') + (s.isNew ? b('No', () => { run.sub = { type: 'choose' }; paint(); }, { k: 'd' }) : decline) + tail };
+  }
+
+  const sureItems = () => queue(run.skipped).items.filter(sure);
+  function sureScreen(rows) {
+    const ts = rows.flatMap(linesOf), ticked = rows.filter(i => !run.unticked.has(i.id)).length;
+    const list = rows.map(item => {
+      const s = suggest(item), on = !run.unticked.has(item.id);
+      return `<li>${b('<span aria-hidden="true">✓</span>', () => { if (on) run.unticked.add(item.id); else run.unticked.delete(item.id); paint(); }, { cls: 'tick', attrs: ` role="checkbox" aria-checked="${on}" aria-label="${esc(item.payee)}, ${esc(s.name)}"` })}
+        <div><p class="db-row"><b>${esc(item.payee)}</b> <span class="db-cat">${esc(s.name)}</span></p><p class="db-note">${n_(item.n, 'transaction')} · ${money(Math.abs(item.total))} · ${esc(s.why)}</p>${about(item)}${storeChips(item)}</div></li>`;
+    }).join('');
+    return { title: 'I’m sure about ' + n_(rows.length, 'payee'),
+      body: `<p class="db-facts">${n_(ts.length, 'transaction')} · <b>${money(ts.reduce((a, t) => a + Math.abs(t.amount), 0))}</b>. Take the tick off any you want to look at yourself.</p><ul class="db-list">${list}</ul>`,
+      foot: b(ticked === rows.length ? 'Accept all' : 'Accept ' + ticked + ' ticked', acceptAll, { primary: true, k: 'a', attrs: ticked ? '' : ' disabled' }) + b('Look one by one', () => { run.sureDone = true; run.oneByOne = true; paint(); }) + undoB() };
+  }
+
+  // the one month-end problem worth a line, from the month-end check
+  function monthLine() {
+    let r; try { r = H().monthCheck(ST.month); } catch (e) { return ''; }
+    const x = r && r.items.slice(1).find(i => !i.ok && !i.info);
+    return x ? `<div class="db-warn"><span>Month-end check: ${esc(x.title)}.</span>${b('Look', () => { close(); ST.tab = 'month'; L.go('ai'); })}</div>` : '';
+  }
+  function doneScreen() {
+    const start = S().txns.filter(t => run.start.has(t.id)), open = new Set(waitingTxns().map(t => t.id));
+    const left = start.filter(t => t.ignored && !t.matchOf).length, waiting = start.filter(t => open.has(t.id)).length;
+    const sorted = start.length - left - waiting;
+    if (run.undone) return { title: 'Everything from this run is undone', body: '<p>Your books are as they were before.</p>', foot: b('Close', close, { primary: true, k: 'a' }) };
+    if (!run.start.size) return { title: 'Nothing is waiting', body: '<p>Every transaction has a category.</p>' + monthLine(), foot: b('Close', close, { primary: true, k: 'a' }) };
+    return { title: 'Done. ' + sorted.toLocaleString('en-US') + ' sorted, ' + waiting.toLocaleString('en-US') + ' skipped.',
+      body: `<p class="db-facts">${n_(sorted, 'transaction')} ${sorted === 1 ? 'has' : 'have'} a category now${left ? ', ' + left + ' left out' : ''}.${waiting ? ' The skipped ones are on Transactions, and here next time.' : ''}</p>` + monthLine(),
+      foot: b('See my profit and loss', () => { close(); L.go('reports', { tab: 'pl' }); }, { primary: true, k: 'a' }) +
+        (run.journal.some(e => e.change) ? b('Undo everything from this run', undoRun) : '') + undoB() + b('Close', close, { cls: 'quiet' }) };
+  }
+
+  function screen() {
+    if (run.working) return { name: 'work', title: 'Working on your books', body: spin(run.working) + '<p class="db-note">You can stop any time. What you accept is saved.</p>', foot: b('Stop', close) };
+    if (run.done) return Object.assign({ name: 'done' }, doneScreen());
+    const q = queue(run.skipped);
+    if (!run.sureDone && !run.sub) {
+      const rows = q.items.filter(sure);
+      if (rows.length) return Object.assign({ name: 'sure' }, sureScreen(rows));
+    }
+    let items = q.items;
+    if (run.oneByOne) items = items.filter(sure).concat(items.filter(i => !sure(i)));
+    const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
+    if (!item) { run.done = true; run.cur = ''; return Object.assign({ name: 'done' }, doneScreen()); }
+    if (run.cur !== item.id) { run.cur = item.id; run.sub = null; }
+    return Object.assign({ name: 'card', left: all.length, item: item.id }, cardScreen(item));
+  }
+
+  function draw() {
+    btns = [];
+    const x = screen();
+    const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
+    const notes = !run.working ? Object.values(run.notes).map(n => `<p class="db-note">${esc(n)}</p>`).join('') : '';
+    const turnOn = !run.working && run.notes.ai && AI() && AI().use() === false ? b('Turn the AI on', async () => { if (await AI().ready()) work(); }, { cls: 'chip' }) : '';
+    const body = dlg.querySelector('.db-body'), y = body && body.scrollTop;
+    const key = x.name + '|' + (x.item || '') + '|' + (run.sub ? run.sub.type : '') + (run.done ? 'd' : '');
+    const same = key === shown;
+    const focused = same && dlg.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
+    dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
+      <div class="db-body">${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}</div>
+      <div class="db-foot">${x.foot}</div>`;
+    dlg.dataset.screen = x.name;
+    if (!same) drawnAt = Date.now();
+    shown = key;
+    if (same) { dlg.querySelector('.db-body').scrollTop = y; const el = focused !== undefined && dlg.querySelector(`[data-i="${focused}"]`); (el || dlg.querySelector('#dbTitle')).focus({ preventScroll: true }); }
+    else dlg.querySelector('#dbTitle').focus();
+  }
+
+  dlg.addEventListener('click', e => {
+    const el = e.target.closest('[data-i]'); if (!el || el.disabled) return;
+    if (e.detail > 1 && Date.now() - drawnAt < 350) return;   // the second click of a double click would land on the next card
+    btns[el.dataset.i]();
+  });
+  dlg.addEventListener('keydown', e => {
+    e.stopPropagation();   // the pages behind have shortcuts of their own
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') return;
+    let k = e.key.toLowerCase();
+    if (k === 'enter') { if (e.target.closest('button, a')) return; k = 'a'; }
+    if ('adlsu'.indexOf(k) < 0 || k.length !== 1) return;
+    e.preventDefault();
+    const el = !e.repeat && dlg.querySelector(`[data-k="${k}"]:not([disabled])`); if (el) el.click();
+  });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); if (run && run.sub) { run.sub = null; draw(); } else close(); });
+  dlg.addEventListener('close', () => { if (!dlg.open) stopWork(); });
+
+  function stopWork() {
+    gen++;
+    if (run && (run.working || run.looking) && ST.lookup) ST.lookup.stop();
+    if (run) { run.working = ''; run.looking = ''; run.sub = null; }
+    shown = '';
+  }
+  function close() {
+    stopWork();
+    if (dlg.open) dlg.close();
+    L.updateBadge(); L.render();
+  }
+  function open() {
+    if (!canEdit() || dlg.open) return;
+    hidePop(); opened = true; fromImport = false;
+    if (!run || run.done) run = newRun();
+    waitingTxns().forEach(t => run.start.add(t.id));
+    run.msg = ''; run.last = null;
+    dlg.showModal();
+    if (!run.start.size) { run.done = true; return draw(); }
+    work().catch(e => { run.working = ''; run.msg = 'Something went wrong: ' + e.message; paint(); });
+  }
+  // another window or device saved while a card was open: show what is true now
+  let seen = '';
+  setInterval(() => {
+    if (!dlg.open || !run || run.working || run.done || run.looking) return;
+    const now = waitingTxns().map(t => t.id).join(',');
+    if (seen && now !== seen) draw();
+    seen = now;
+  }, 1500);
+
+  // ---------------- the buttons ----------------
+  function button(where) {
+    if (!canEdit()) return '';
+    const n = count(); if (!n) return '';
+    return `<button type="button" class="btn primary db-open ${where || ''}" data-act="dbOpen">Do my books <span>${n_(n, 'payee')} waiting</span></button>`;
+  }
+  ST.doBooksButton = button;
+  acts.dbOpen = () => open();
+  const baseReg = views.register;
+  views.register = () => {
+    const html = baseReg(), mine = button('db-reg'); if (!mine) return html;
+    const i = html.indexOf(html.indexOf('<div class="ph-list">') >= 0 ? '<input type="search" id="fQ"' : '<div class="toolbar">\n');
+    return i >= 0 ? html.slice(0, i) + mine + html.slice(i) : mine + html;
+  };
+
+  // ---------------- the pop-up ----------------
+  const laterKey = () => 'ld-db-later:' + SV.current().file;
+  const loaded = Date.now();
+  let pop = null, opened = false, lastInput = 0, fromImport = false, lines = -1;
+  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, e => { if (!pop || !pop.contains(e.target)) lastInput = Date.now(); }, true));
+  const hidePop = () => { if (pop) { pop.remove(); pop = null; } };
+  const blocked = () => !!document.querySelector('dialog[open], #ncBox, .shell.nav-open') || !document.getElementById('modal').hidden;
+  function watch() {
+    const n = S().txns.reduce((a, t) => a + (/^(qbo|pdf|csv)$/.test(t.source || '') ? 1 : 0), 0);
+    if (lines >= 0 && n > lines) { fromImport = true; opened = false; }
+    lines = n;
+    const busy = !!(ST.busy || ST.asking || (ST.bk && (ST.bk.busy || ST.bk.cur)) || viewState.import.pending || viewState.register.sel.size);
+    const typing = !!document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'file';
+    const home = ['accounts', 'dashboard', 'register', 'import'].indexOf(L.view) >= 0;
+    if (pop) { if (blocked() || busy || typing || !home || !canEdit() || !count()) hidePop(); return; }
+    // as the books open (nothing touched yet), or after statements were brought in and things are still again
+    const quiet = fromImport ? Date.now() - lastInput > 1500 : !lastInput && Date.now() - loaded > 1200;
+    if (!quiet || document.hidden) return;
+    let laterOn = null; try { laterOn = localStorage.getItem(laterKey()); } catch (e) { /* asked again */ }
+    const waiting = count();
+    if (!R.mayPop({ waiting, canEdit: canEdit(), laterOn, today: L.today(), opened, dialog: blocked(), typing, busy, quiet, view: L.view })) return;
+    pop = document.createElement('div');
+    pop.id = 'dbPop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Do my books');
+    pop.innerHTML = `<p aria-live="polite"><b>${n_(waiting, 'payee')} ${waiting === 1 ? 'is' : 'are'} waiting.</b> Do ${waiting === 1 ? 'it' : 'them'} now?</p><div><button type="button" class="db-b primary" data-p="yes">Yes, do my books</button><button type="button" class="db-b" data-p="no">Not now</button></div>`;
+    pop.addEventListener('click', e => {
+      const b2 = e.target.closest('[data-p]'); if (!b2) return;
+      if (b2.dataset.p === 'yes') return open();
+      try { localStorage.setItem(laterKey(), L.today()); } catch (x) { /* quiet until the page is reloaded */ }
+      opened = true; fromImport = false; hidePop();
+    });
+    document.body.appendChild(pop);
+  }
+  setInterval(watch, 500);
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .db-open{display:inline-flex;gap:12px;align-items:center;justify-content:center;min-height:52px;padding:10px 22px;font-size:16px;margin:0 0 12px}
+  .db-open span{font-weight:400;font-size:13px;opacity:.85}
+  .db-open.card{width:100%;margin:2px 0 10px}
+  .db-open.db-reg{width:100%;max-width:420px}
+  dialog#db{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));height:min(760px,calc(100vh - 32px));max-height:none;max-width:none;overflow:hidden}
+  dialog#db[open]{display:flex;flex-direction:column}
+  dialog#db::backdrop{background:rgba(0,0,0,.6)}
+  .db-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px 8px 22px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
+  .db-body{flex:1;min-height:0;overflow:auto;padding:18px 22px;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+  .db-body h2{font-size:22px;margin:0 0 6px;text-wrap:balance}
+  .db-body h2:focus{outline:none}
+  .db-body h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 6px}
+  .db-body p{margin:0 0 10px}
+  .db-facts{color:var(--muted)}.db-facts b{color:var(--ink)}
+  .db-about a{color:var(--accent)}
+  .db-q{font-size:18px;margin:16px 0 8px!important}
+  .db-note{font-size:13px;color:var(--muted)}
+  .db-msg{background:var(--warn-soft);border-radius:8px;padding:8px 12px}
+  .db-last{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--accent-soft);border-radius:8px;padding:4px 6px 4px 12px;margin-bottom:14px;font-size:13px}
+  .db-last span{padding:8px 0}
+  .db-warn{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--warn-soft);border-radius:8px;padding:8px 12px;margin-top:12px}
+  .db-working{display:flex;gap:12px;align-items:center;font-size:17px;margin:28px 0!important}
+  .db-b{min-height:48px;padding:10px 18px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);font-size:15px;cursor:pointer}
+  .db-b:hover{border-color:var(--muted)}
+  .db-b:focus-visible,#dbPop .db-b:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .db-b.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .db-b.quiet{background:none}
+  .db-b:disabled{opacity:.5;cursor:default}
+  .db-b small{display:block;font-size:12px;font-weight:400;opacity:.8}
+  .db-b.chip{border-radius:24px;padding:8px 14px;font-size:13px;flex:none}
+  .db-b.chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+  .db-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:0 0 8px}
+  .db-grid.other{margin-top:14px}
+  .db-grid .db-b{overflow-wrap:anywhere}
+  .db-stores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+  .db-list{list-style:none;margin:12px 0 0;padding:0}
+  .db-list li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+  .db-list li>div{min-width:0;flex:1}
+  .db-list p{margin:0 0 2px}
+  .db-row{display:flex;gap:4px 12px;justify-content:space-between;flex-wrap:wrap}
+  .db-cat{color:var(--accent);font-weight:600}
+  .db-b.tick{width:48px;padding:0;flex:none;font-size:20px}
+  .db-b.tick[aria-checked=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .db-b.tick[aria-checked=false] span{visibility:hidden}
+  .db-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 22px;border-top:1px solid var(--line);background:var(--panel)}
+  .db-foot .db-b{flex:1 1 120px}
+  .db-foot .db-b.primary{flex:2 1 200px}
+  #dbPop{position:fixed;right:20px;bottom:20px;z-index:14;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+  #dbPop p{margin:0 0 12px;font-size:16px}
+  #dbPop div{display:flex;gap:8px;flex-wrap:wrap}
+  #dbPop .db-b.primary{flex:1}
+  @media (max-width:760px){
+    #dbPop{right:12px;bottom:calc(var(--nav-h,70px) + 10px)}
+    dialog#db{width:100vw;height:100vh;height:100dvh;margin:0;border:0;border-radius:0}
+    .db-top{padding-top:max(8px,env(safe-area-inset-top,0px));padding-left:16px}
+    .db-body{padding:14px 16px}
+    .db-foot{padding:10px 16px max(10px,env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px))}
+    .db-grid{grid-template-columns:1fr 1fr}
+  }
+  @media (prefers-reduced-motion:reduce){dialog#db .spin{animation:none}}`;
+  document.head.appendChild(css);
+  if (['register', 'accounts', 'dashboard'].indexOf(L.view) >= 0) L.render();
+})();

@@ -64,7 +64,7 @@
   const liveRows = () => LK.rows.map(r => ({ r, ts: txnsOf(r) })).filter(x => x.ts.length && !x.r.hidden);
   // not looked up yet, or the search site refused last time
   const toLook = r => r.state === 'wait' || r.refused;
-  const toSend = () => liveRows().filter(x => toLook(x.r)).map(x => x.r);
+  const toSend = () => liveRows().filter(x => toLook(x.r) && (!LK.only || LK.only.has(x.r.gk))).map(x => x.r);
 
   // ---------------- the job ----------------
   async function begin() {
@@ -73,6 +73,7 @@
     LK.starting = true;
     try {
       if (!window.LedgerAI || !(await window.LedgerAI.ready()) || !(await window.LedgerAI.lookupReady())) return;
+      LK.only = null; LK.extra = null; LK.quiet = false;
       gather();
       L.go('lookup');
       if (LK.phase !== 'running') run();
@@ -92,7 +93,7 @@
     if (!list.length) return finish('done');
     LK.id = ''; LK.next = 0; LK.got = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
     // Only the cleaned names go: no amounts, dates, account names or the company's name.
-    const body = { file: SV.current().file, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name) };
+    const body = { file: SV.current().file, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name).concat(LK.extra || []) };
     const notes = String(S().aiNotes || '').trim();
     if (notes) body.notes = notes.slice(0, 2000);
     try {
@@ -134,7 +135,7 @@
     items.forEach(it => {
       const r = LK.batch && LK.batch.get(it.k); if (!r) return;
       const ts = txnsOf(r), a = catByName(it.category), id = a && fits(ts, a.id) ? a.id : '';
-      r.fresh = true;
+      r.fresh = true; r.cname = String(it.category || '');
       if (it.skip === 'refused') { r.refused = true; LK.refused++; }
       else if (it.skip) { r.state = 'skipped'; r.skip = String(it.why || 'Not searched.'); r.kind = it.skip; return; }
       r.state = it.state === 'found' || it.state === 'unsure' ? it.state : 'none';
@@ -160,7 +161,7 @@
     clearTimeout(LK.timer);
     LK.phase = phase; LK.error = error || ''; LK.now = null; LK.id = '';
     keep(true); draw();
-    if (phase === 'done' && L.view !== 'lookup') toast('The payee look-up is finished.', 'See the results', () => L.go('lookup'));
+    if (phase === 'done' && !LK.quiet && L.view !== 'lookup') toast('The payee look-up is finished.', 'See the results', () => L.go('lookup'));
   }
   function stop() {
     const id = LK.id;
@@ -368,6 +369,26 @@
     plTickAll: () => { lists().needs.forEach(x => { if (x.r.cat) x.r.tick = true; else x.r.wantMany = true; }); draw(); },
     plPick: b => { const r = rowOf(b); if (r) { r.cat = b.dataset.cat; r.tick = true; r.touched = true; draw(); } },
   });
+
+  // ---------------- for "Do my books" (dobooks.js): the same look-up, for the payees it names, without this screen ----------------
+  ST.lookup = {
+    available, classify,
+    running: () => LK.phase === 'running',
+    row: gk => LK.rows.find(r => r.gk === gk),
+    stop: () => { if (LK.phase === 'running') stop(); },
+    // keys = payee group keys. again = search them even if looked up before. extra = category names offered besides the books' own.
+    async run(keys, { again, extra, tick } = {}) {
+      const wait = async () => { while (LK.phase === 'running') { if (tick) tick(LK.done, LK.total); await new Promise(r => setTimeout(r, 200)); } };
+      const busy = LK.phase === 'running';
+      await wait();   // one that was started from the other screen finishes first
+      LK.only = new Set(keys); LK.extra = extra || null; LK.quiet = true;
+      gather();
+      LK.rows.forEach(r => { if (again && LK.only.has(r.gk) && !r.skip) { r.state = 'wait'; r.memory = false; r.touched = false; } });
+      run(); await wait();
+      LK.only = null; LK.extra = null;
+      return { phase: LK.phase, error: LK.error, refused: !!LK.refused, busy };
+    }
+  };
 
   // ---------------- the buttons: Transactions, the AI card, the chat, More tools ----------------
   function label() {

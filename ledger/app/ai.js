@@ -128,13 +128,20 @@
     });
     return out;
   }
+  // The one request for category suggestions (this screen and "Do my books"). extra = names offered besides the books' own.
+  function categorize(batch, extra, ex) {
+    return SV.post('/api/ai/categorize', {
+      business: S().company, notes: ST.h.notesFor(), categories: categoryList().map(c => ({ name: c.name, type: c.type })).concat(extra || []),
+      rules: ST.h.rulesForAI(), examples: ex || examples(),
+      txns: batch.map(t => { const a = acc(t.accountId) || {}; return { id: t.id, date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: L.isBankDeposit(t) }; })
+    });
+  }
   async function suggest() {
     if (scanFixes()) L.save();
     const list = candidates().slice(0, 100);
     if (!list.length) { toast('Nothing is waiting for a category.'); return; }
     if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     const cats = categoryList(), byName = {}; cats.forEach(c => { if (!byName[c.name]) byName[c.name] = c.id; });
-    const rules = S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category);
     const ex = examples();
     ST.sugg = ST.sugg.filter(x => x.state === 'new' && list.some(t => t.id === x.id));
     const todo = list.filter(t => !ST.sugg.some(x => x.id === t.id));
@@ -143,10 +150,7 @@
       const batch = todo.slice(i, i + 20);
       ST.progress = 'Working on ' + (i + 1) + '–' + (i + batch.length) + ' of ' + todo.length + '…'; if (L.view === 'ai') L.render();
       try {
-        const r = await SV.post('/api/ai/categorize', {
-          business: S().company, notes: ST.h.notesFor(), categories: cats.map(c => ({ name: c.name, type: c.type })), rules, examples: ex,
-          txns: batch.map(t => { const a = acc(t.accountId) || {}; return { id: t.id, date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: L.isBankDeposit(t) }; })
-        });
+        const r = await categorize(batch, [], ex);
         r.results.forEach(x => {
           const t = S().txns.find(y => y.id === x.id), id = byName[x.category];
           if (!t || !id) return;
@@ -174,7 +178,7 @@
     return true;
   }
   // shared with the PDF check reader (checks.js)
-  ST.h = { notesFor: () => { const n = S().aiNotes || '', t = ST.taxHint ? ST.taxHint() : ''; return t ? (n + '\n\n' + t).slice(0, 2990) : n; }, categoryList, examples, logResult, candidates, docMatches: d => docMatches(d), expenseNames: () => expenseNames(), shrink: f => shrink(f), rulesForAI: () => S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category), aiReady: () => aiReady(), visionReady: () => visionReady() };
+  ST.h = { notesFor: () => { const n = S().aiNotes || '', t = ST.taxHint ? ST.taxHint() : ''; return t ? (n + '\n\n' + t).slice(0, 2990) : n; }, categoryList, examples, logResult, candidates, docMatches: d => docMatches(d), expenseNames: () => expenseNames(), shrink: f => shrink(f), rulesForAI: () => S().rules.map(r => ({ match: r.match, sign: r.sign, category: (acc(r.categoryId) || {}).name })).filter(r => r.category), aiReady: () => aiReady(), visionReady: () => visionReady(), categorize, status: () => refreshStatus().then(() => ST.status), monthCheck: k => monthEndCheck(k) };
   acts.aiSuggest = () => { if (!ST.busy) suggest(); };
   acts.aiApprove = b => {
     const x = ST.sugg.find(y => y.id === b.closest('tr').dataset.id), sel = b.closest('tr').querySelector('select');
@@ -524,7 +528,7 @@
       ? `<p class="ac-off">${use === false ? 'AI is turned off for this company.' : 'AI is not turned on for this company yet.'} <button class="link ac-link" data-act="aiTurnOn">Turn it on</button></p>`
       : `<div class="ac-ask"><input type="text" id="aiCardQ" placeholder="Ask, or tell me what to do…" aria-label="Ask the AI bookkeeper" maxlength="1000" enterkeyhint="send" autocomplete="off" value="${esc(ST.cardDraft || '')}"><button type="button" class="ac-send" data-act="aiCardSend" aria-label="Send">↑</button></div>
         <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
-    return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${body}</section>`;
+    return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${ST.doBooksButton ? ST.doBooksButton('card') : ''}${body}</section>`;
   };
   const openChat = () => { ST.tab = 'ask'; L.go('ai'); };
   function sendFromCard(q) {
