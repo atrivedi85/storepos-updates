@@ -188,6 +188,8 @@
     const h = H(); if (!h.candidates) return;
     if (!ready()) { say('The AI isn\'t ready right now, so I can\'t sort. Try again when the AI computer is on.', 'err'); return; }
     if (window.LedgerAI && !(await window.LedgerAI.ready(fromFiles))) { if (!fromFiles) say(window.LedgerAI.OFF, 'err'); return; }
+    const own = window.LedgerDoBooks && window.LedgerDoBooks.autoMode();   // "sort new transactions by myself" (autobooks.js)
+    if (own === true && fromFiles) { say('I\'m sorting these by myself now, and will only ask when I\'m not sure.'); return; }
     fixCardPayments();
     const rulesN = L.applyRulesToUncat ? L.applyRulesToUncat() : 0; if (rulesN) { L.save(); BK.stats.rules += rulesN; }
     const skip = queuedIds(), list = h.candidates().filter(t => !skip.has(t.id)).slice(0, 300);
@@ -206,7 +208,7 @@
     // sure → done now (can be undone); not sure → one question per payee
     const run = Date.now(); let autoN = 0;
     list.forEach(t => {
-      const r = res[t.id]; if (!r || r.conf !== 'high' || BK.noAuto) return;
+      const r = res[t.id]; if (!r || r.conf !== 'high' || BK.noAuto || own === false) return;
       BK.auto.push({ id: t.id, prev: t.categoryId, run });
       t.categoryId = r.id; t.why = 'Sorted by the AI Bookkeeper: ' + r.reason; h.logResult(t, r.id, r.id); autoN++;
       if (storeOn() && !L.storeOf(t)) { const sg = storeGuess(t); if (sg) { t.store = sg; t.why += ' · store ' + L.storeName(sg) + ', same as before'; } }
@@ -531,7 +533,7 @@
   const baseImport = acts.doImport;
   if (baseImport) acts.doImport = b => {
     baseImport(b);
-    if (!L.viewState.import.pending && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); }
+    if (!window.LedgerDoBooks && !L.viewState.import.pending && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); }
   };
   // Bank and card registers: upload statements straight into that account; then the Bookkeeper sorts them
   const baseReg = L.views.register;
@@ -561,7 +563,7 @@
     L.save(); L.updateBadge();
     toast(`${plural(added, 'new transaction')} added to ${a.name}${dup ? ' · ' + dup + ' already there' : ''}${skipped.length ? ' · skipped: ' + skipped.join('; ') : ''}`);
     if (pdfs.length) { BK.forceAcct = a.id; ST.tab = 'chat'; L.go('ai'); await handleFiles(pdfs); BK.forceAcct = null; return; }
-    if (added && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); } else L.render();
+    if (!window.LedgerDoBooks && added && ready() && !(window.LedgerAI && window.LedgerAI.isOff()) && H().candidates && H().candidates().length) { ST.tab = 'chat'; ST.bkAutoStart = true; L.go('ai'); } else L.render();
   });
   // after Import › PDF statement: read the check pictures in the same PDF (needs the AI) and ask who each was paid to
   window.LedgerAfterPdfImport = async f => {

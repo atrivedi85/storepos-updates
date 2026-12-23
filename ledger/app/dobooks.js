@@ -661,7 +661,7 @@
       <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>
       <div class="db-acts">${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div></div></li>`).join('');
     return { title: 'What the AI did', body: `<p class="db-facts">${n ? n_(n, 'transaction') + ' sorted by itself, newest first.' : 'Nothing from the last run is left filed.'}${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p>${oddLine()}<ul class="db-list">${list}</ul>`,
-      foot: (rows.length ? b('Undo this whole run', undoAuto, { cls: 'wide' }) : '') + b('Done', () => { run.did = false; if (count()) { run.sureDone = true; paint(); } else close(); }, { primary: true }) };
+      foot: (rows.length ? b('Undo this whole run', undoAuto, { cls: 'wide' }) : '') + b('Done', close, { primary: true }) };
   }
 
   function screen() {

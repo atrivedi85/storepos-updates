@@ -28,7 +28,7 @@
   }
   // never under someone's hands: not while a window is open, lines are ticked or a box on the page is in use
   const editing = () => !document.getElementById('modal').hidden || viewState.register.sel.size > 0 ||
-    (!!document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !!document.activeElement.closest('#main') && !document.activeElement.closest('.ac'));
+    (!!document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && !/^(checkbox|radio|file|button)$/.test(document.activeElement.type) && !!document.activeElement.closest('#main') && !document.activeElement.closest('.ac'));
   const redraw = () => { L.updateBadge(); if (!editing() && ['accounts', 'dashboard', 'register'].indexOf(L.view) >= 0 && (!document.activeElement || document.activeElement === document.body)) L.render(); };
   const data = () => JSON.parse(JSON.stringify(Object.assign({}, S(), { auto: undefined })));
 
@@ -238,6 +238,7 @@
   #autoBar p{margin:0;flex:1 1 180px}
   #autoBar div{display:flex;gap:8px;flex-wrap:wrap}
   #autoBar .db-b{min-height:44px;padding:8px 14px;font-size:14px}
-  @media (max-width:760px){#autoBar{left:12px;right:12px;max-width:none;bottom:calc(var(--nav-h,70px) + 8px)}}`;
+  @media (max-width:760px){#autoBar{left:12px;right:12px;max-width:none;bottom:calc(var(--nav-h,70px) + 8px)}
+    body:has(#autoBar:not([hidden])) .toast{bottom:calc(var(--nav-h,70px) + 160px)}}`;
   document.head.appendChild(css);
 })();
