@@ -257,3 +257,17 @@ Paying a card from the bank moves the person's own money: never income, never an
 - Changes ("put them under Utilities") go through `aitasks.js` (`ST.propose`): the list is shown and nothing changes until the button.
 - Harder requests: `/api/ai/ask` (same consent) may return only a filter as JSON from a fixed list, checked in `fromAI`.
 - The AI's answers are escaped, then bold and lists are drawn (`markdown`); the AI also gets the subject's lines and what is known about their payees.
+
+## "Is everything done?" is counted, never asked of the AI (Dec 2026)
+The small AI model guessed: it said "not everything is done" and then "nothing remains" about the same books. Questions like that,
+and "is October done?", are now answered in the chat from the books by code. No AI, no AI permission, and it works with the AI computer off.
+- Which words count: `app/leftover-rules.js` (`asked`). Every word has to be a known plain word, so "how much is left on the loan"
+  still goes to the AI. The list itself: `build`. Screen and counting: `app/leftchat.js` (loaded after `checkchat.js`, so it also answers while a question is open).
+- Counted: lines without a category (checks, card payments, others), the money still in "Bank Deposits (not income)" (skipped under $1),
+  banks and cards whose newest line is more than 6 days before the end of the last full month, possible double charges of the last
+  90 days (same as the Problems tab), and, under "Can wait", accounts named "... interest not split yet".
+- With a month, `monthCheck` is used, except: only banks and cards count as out of date, deposits are dropped once all are recorded,
+  and a card payment counts only when it is filed as income or an expense. A month that isn't over is not called out of date.
+- Buttons start the work (none for view-only people). With the AI off or not allowed, "Sort them" / "Match them" become "Show them".
+- "Show me those" then means the lines in the answer. The AI is given the same facts for questions worded some other way (`ST.ctxExtra`).
+- Tests: `test/leftover.test.mjs` (also run before publishing) and `test/leftover-e2e.mjs` (run like `checkchat-e2e.mjs`).
