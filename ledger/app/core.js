@@ -111,7 +111,8 @@
       const m = r.match.toLowerCase();
       if (r.sign === 'out' && t.amount >= 0) continue;
       if (r.sign === 'in' && t.amount < 0) continue;
-      if (hay.indexOf(m) > -1) return r;
+      // "RETURN ITEM FEE A RAJU ..." is the bank's fee, not a payment to the name in the rule
+      if (hay.indexOf(m) > -1 && !(m.indexOf('fee') < 0 && /^\W*(?:return(?:ed)?|paid|nsf|overdraft|unpaid) item (?:fee|charge)\b/.test(hay))) return r;
     }
     return null;
   }

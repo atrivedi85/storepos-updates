@@ -152,6 +152,9 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: government payees and businesses that were taken for people
+- "KYGOV KYEMPLOYMT" (Kentucky unemployment tax) and other state unemployment or withholding payments go to Payroll Taxes by themselves; KYGOV and DORIS are known. Item fees for a bounced payment are bank fees. Several businesses (Sysco, Indeed, Mediacom, ...) are no longer taken for a person, so they can be looked up. Purchases on a credit card count as a business (payment apps and own names excepted), and a "Pay to ..." question has "It's a business: look it up" (kept in `S.notPerson`; sent to the server as `biz`). `payeeclean.js`, `payeelookup.js`, `cloud/src/payee-lookup.js`, `core.js` matchRule, `app.js` autoCategorize, `dobooks.js`, `dobooks-rules.js`.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: record the income for the year, and the AI gauge
 - Chat: "record the income for the whole year / through november / for october": a table of the deposits by kind (looks like sales, not sure, not income) and by month; recorded only on the button, never twice, exact Undo. `ledger/app/yearincome-rules.js`, `yearincome.js`.
 - Gauge at the top of the AI chat (Free / Busy / waiting / Off) with a panel; other people's work shows only as "another person". `ledger/app/gauge.js`, `cloud/src/ledger-load.js` (`GET /api/ai/load`). AI PC program version 3 adds the graphics numbers; the owner copies it by hand (optional).

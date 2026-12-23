@@ -362,6 +362,8 @@
       // used in more than one way, or much bigger than usual: the person says. Once they let it sort by itself, one line alone is not enough either.
       if (past.level !== 'medium' || Object.values((S.auto || {}).by || {}).some(Boolean)) { t.categoryId = defaultCat(t); return ''; }
     }
+    const g = t.amount < 0 ? govOf(t.payee) : null, gc = g && g.cat && S.smartCats !== false ? catByName(g.cat) : null;
+    if (gc && allowedCat(t, gc.id)) { t.categoryId = gc.id; t.why = g.agency + ': ' + g.what.toLowerCase(); return 'smart'; }
     const m = isBankWording(t.payee) || govOf(t.payee) ? null : memo[C.normPayee(t.payee)];
     if (m && allowedCat(t, m)) { t.categoryId = m; t.why = 'Same as before for this payee'; return 'memo'; }
     const moneyIn = t.amount > 0;

@@ -191,6 +191,8 @@
     const usual = account.type === 'expense' || account.type === 'income';
     // the owner's own clear past also settles a person, a check, a tax or a loan payment (learn() asks for three, all the same)
     if (sug.from === 'past') return (!item.kind && (usual || account.type === 'asset')) || (['', 'person', 'check', 'tax'].indexOf(item.kind) >= 0 && (usual || account.type === 'liability'));
+    // a tax the bank's text names beyond doubt (state unemployment = Payroll Taxes, payeeclean.js `cat`)
+    if (item.kind === 'tax') return sug.from === 'list' && account.type === 'expense';
     return !item.kind && usual && !loanish(item.payee);
   }
 

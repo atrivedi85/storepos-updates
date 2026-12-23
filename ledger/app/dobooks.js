@@ -123,6 +123,8 @@
   function listStep(r) {
     const memo = L.memorized();
     queue(r.skipped).items.forEach(item => {
+      const g = item.kind === 'tax' && item.dir === 'out' ? govOf(item) : null;
+      if (g && g.cat) { const k = r.know[item.gk] || (r.know[item.gk] = {}); k.list = { name: g.cat, why: g.agency + ': ' + g.what.toLowerCase() }; return; }
       if (item.kind && item.kind !== 'big') return;
       const t = linesOf(item)[0], trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
       const k = r.know[item.gk] || (r.know[item.gk] = {});
@@ -389,6 +391,11 @@
   const skipB = item => b('Skip', () => skip(item), { k: 's', cls: 'quiet' });
   const undoB = () => (clickSteps().length ? b('Undo', undoOne, { k: 'u', cls: 'quiet' }) : '');
   const backB = () => b('Back', () => { run.sub = null; paint(); }, { cls: 'quiet' });
+  // A name that looks like a person's is never searched by itself. The person can say it is a business: remembered, and looked up right away.
+  const bizB = item => (webUp(ST.status) && classify(linesOf(item)[0]).kind === 'person' ? b('It’s a business: look it up', () => {
+    const k = C.normPayee(item.payee); if (!k) return;
+    (S().notPerson || (S().notPerson = {}))[k] = 1; L.save(); run.sub = null; lookOne(item);
+  }, { cls: 'cat' }) : '');
   const lookB = item => (webUp(ST.status) && !classify(linesOf(item)[0]).skip ? b('Look up', () => lookOne(item), { k: 'l' }) : '');
   const pick = (type, extra) => { run.sub = Object.assign({}, extra, { type }); paint(); };
   const sub = (type, extra) => () => pick(type, extra);
@@ -588,7 +595,7 @@
         ${cat('A contractor', wanted(item, /contract/i, 'expense', 'Contract Labor'))}
         ${cat('To me', wanted(item, /draw|distribution/i, 'equity', "Owner's Draw"))}
         ${cat('A loan', sub('accounts', { title: 'Which loan?', ids: loans.map(a => a.id) }))}
-        ${cat('Something else', sub('choose'))}</div>`, foot: accept() + (s ? decline : '') + tail };
+        ${cat('Something else', sub('choose'))}${bizB(item)}</div>`, foot: accept() + (s ? decline : '') + tail };
     }
     if (item.kind === 'tax') {
       const have = S().accounts.filter(a => (a.type === 'expense' || a.type === 'liability') && !a.archived && !a.sys && /\btax(es)?\b/i.test(a.name));

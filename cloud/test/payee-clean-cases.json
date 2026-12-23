@@ -267,6 +267,9 @@
     ["SMITH EPMT","","person"]
   ],
   "gov": [
+    ["KYGOV KYEMPLOYMT","Kentucky Office of Unemployment Insurance"],
+    ["KYGOV MSHLCOBDED","A Kentucky state or county office, paid through Kentucky.gov"],
+    ["KENTUCKY DORIS KY TAX PMT","Kentucky Department of Revenue"],
     ["INDORITS DOR ITS PAYMENTS CCD","Indiana Department of Revenue"],
     ["INDORITS DOR ITS PAYMENTS CCD 000482913","Indiana Department of Revenue"],
     ["INDIANA DOR INTIME","Indiana Department of Revenue"],

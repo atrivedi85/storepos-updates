@@ -92,7 +92,7 @@ async function start(L, me, b, H) {
     const k = it && typeof it.k === 'string' ? it.k.slice(0, 120) : '';
     if (!k || seen.has(k)) continue;
     seen.add(k);
-    const c = P().clean(it.name, { own });
+    const c = P().clean(it.name, { own, business: it.biz === true });   // biz: a purchase on a credit card, or the person pressed "It's a business"; own names, taxes, checks and payment apps are still refused
     if (c.skip) { skipped.push({ k, state: 'none', what: '', category: null, conf: 'low', why: c.why, link: null, skip: c.skip }); continue; }
     const i = keys.push(k) - 1;
     if (c.trimmed) trimmed.add(i);

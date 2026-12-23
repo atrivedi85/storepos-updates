@@ -25,7 +25,7 @@
   };
   const words = s => new Set(s.split(/\s+/).filter(Boolean));
   // Words that say "this is a business" (none of them is a common family name).
-  const BIZ = words(`INC LLC LLP LTD CORP CORPORATION CO COMPANY PC PLLC GROUP HOLDINGS ENTERPRISE ENTERPRISES STORE STORES SHOP SHOPPE MARKET MART MARKETPLACE SUPPLY SUPPLIES
+  const BIZ = words(`SYSCO INDEED MEDIACOM SAVER MALTED SWIM TELECOMMUN TELECOMMUNICATIONS LUMBER INTEREST CHARGE CHARGES ELECT INC LLC LLP LTD CORP CORPORATION CO COMPANY PC PLLC GROUP HOLDINGS ENTERPRISE ENTERPRISES STORE STORES SHOP SHOPPE MARKET MART MARKETPLACE SUPPLY SUPPLIES
     SERVICE SERVICES SVC SVCS SOLUTIONS SYSTEMS TECH TECHNOLOGY TECHNOLOGIES SOFTWARE DIGITAL MEDIA NETWORK NETWORKS ONLINE COMMUNICATIONS WIRELESS MOBILE TELECOM INTERNET CABLE
     HOTEL HOTELS INN SUITES MOTEL LODGE RESORT TRAVEL AIR AIRLINES AIRWAYS TAXI RENTAL RENTALS CAFE COFFEE BAKERY PIZZA PIZZERIA GRILL DINER RESTAURANT KITCHEN DELI BBQ SUSHI TAQUERIA
     BAR PUB BREWING BREWERY WINERY LIQUOR LIQUORS WINE BEER TOBACCO VAPE SMOKE FOODS FOOD GROCERY GROCERS FARMS FARM DAIRY MEATS SEAFOOD PRODUCE CANDY ICE CREAM DONUTS BAGELS
@@ -38,7 +38,7 @@
     SCHOOL ACADEMY UNIVERSITY COLLEGE CHURCH MINISTRIES FOUNDATION ASSOCIATION SOCIETY CHAMBER CLUB CITY COUNTY TOWNSHIP VILLAGE DEPARTMENT DEPT TREASURER COURT CLERK POSTOFFICE
     CENTER CENTRE PLAZA MALL OUTLET WAREHOUSE WHOLESALE DISTRIBUTING DISTRIBUTORS DISTRIBUTION MANUFACTURING MFG INDUSTRIES INDUSTRIAL EQUIPMENT TOOL TOOLS MACHINE FURNITURE APPLIANCE APPLIANCES ELECTRONICS COMPUTER COMPUTERS OFFICE DEPOT BUY DOLLAR TRADER TRADING BROTHERS BROS SONS
     THEATRE THEATER CINEMA GOLF BOWLING ARCADE PARKING TOLL TOLLWAY CHECKERS SUPERCENTER COMPANIES WORLDWIDE INTERNATIONAL VCC QBOOKS PAYMENTS PAY PAYROLL FEE FEES SUBSCRIPTION MEMBERSHIP LABS LAB DIRECT PLUS PRO USA AMERICA AMERICAN NATIONAL UNITED GLOBAL`);
-  const BIZ_END = /(MART|SOFT|TECH|WARE|WORKS|DEPOT|MEDIA)$/;
+  const BIZ_END = /(TELECOMMUN|FACILITIES|SUPPLY|MART|SOFT|TECH|WARE|WORKS|DEPOT|MEDIA)$/;
   // Common first names (US, Indian, Hispanic). One of these with no business word = a person.
   const FIRST = words(`JAMES ROBERT JOHN MICHAEL DAVID WILLIAM RICHARD JOSEPH THOMAS CHARLES CHRISTOPHER DANIEL MATTHEW ANTHONY MARK DONALD STEVEN ANDREW PAUL JOSHUA KENNETH KEVIN BRIAN GEORGE TIMOTHY RONALD JASON EDWARD JEFFREY RYAN JACOB GARY NICHOLAS ERIC JONATHAN STEPHEN LARRY JUSTIN SCOTT BRANDON BENJAMIN SAMUEL GREGORY ALEXANDER PATRICK FRANK RAYMOND JACK DENNIS JERRY TYLER AARON JOSE ADAM NATHAN HENRY ZACHARY DOUGLAS PETER KYLE NOAH ETHAN JEREMY CHRISTIAN WALTER KEITH AUSTIN ROGER TERRY SEAN GERALD CARL DYLAN HAROLD JORDAN JESSE BRYAN LAWRENCE ARTHUR GABRIEL BRUCE LOGAN BILLY JOE ALAN JUAN ELIJAH WILLIE ALBERT WAYNE RANDY MASON VINCENT LIAM ROY BOBBY CALEB BRADLEY RUSSELL LUCAS MIKE DAVE STEVE CHRIS MATT DAN TOM BOB JIM JEFF GREG TONY NICK SAM BEN
     MARY PATRICIA JENNIFER LINDA ELIZABETH BARBARA SUSAN JESSICA KAREN SARAH LISA NANCY SANDRA BETTY ASHLEY EMILY KIMBERLY MARGARET DONNA MICHELLE CAROL AMANDA MELISSA DEBORAH STEPHANIE REBECCA SHARON LAURA CYNTHIA DOROTHY AMY KATHLEEN ANGELA SHIRLEY EMMA BRENDA PAMELA NICOLE ANNA SAMANTHA KATHERINE CHRISTINE DEBRA RACHEL CAROLYN JANET MARIA OLIVIA HEATHER HELEN CATHERINE DIANE JULIE VICTORIA JOYCE LAUREN KELLY CHRISTINA JOAN EVELYN JUDITH ANDREA HANNAH MEGAN CHERYL JACQUELINE MARTHA MADISON TERESA GLORIA SARA JANICE ANN KATHRYN ABIGAIL SOPHIA FRANCES JEAN ALICE JUDY ISABELLA JULIA GRACE AMBER DENISE DANIELLE MARILYN BEVERLY CHARLOTTE NATALIE THERESA DIANA BRITTANY DORIS KAYLA ALEXIS LORI MARIE TINA TAMMY CRYSTAL JENNY KATIE
@@ -140,9 +140,16 @@
   }
   const G = (agency, what, kind) => ({ agency, what, kind: kind || 'tax' });
   const state = (agency, u) => G(agency, whichTax(u) || 'State tax payment');
+  // State unemployment insurance is paid by the employer on wages: a payroll tax. `cat` = where it goes without asking. A labor department
+  // can also collect fines, so it only gets one when the text says unemployment.
   const jobless = agency => G(agency, 'State unemployment or labor payment');
+  const PAYROLL_TAX = 'Payroll Taxes', isUI = u => /\bUI\b|\bUNEMPL?\w*|\bEMPLOYM\w*T(?:AX)?\b|\bEDD\b|\bWORKFORCE\b/.test(u);
+  const withCat = (g, u) => { if (g && (/^State unemployment tax/.test(g.what) || (/unemployment/i.test(g.what) && isUI(u)) || /^Withholding tax/.test(g.what))) g.cat = PAYROLL_TAX; return g; };
   // wordings of one agency only
   const OWN_WORDS = [
+    [/^KY ?GOV\b.*\bKY ?(?:EMPLOYM\w*|UI|UNEMP\w*)\b/, () => G('Kentucky Office of Unemployment Insurance', 'State unemployment tax payment')],
+    [/^KY ?GOV\b/, u => G('A Kentucky state or county office, paid through Kentucky.gov', whichTax(u) || 'Payment to a government office')],
+    [/\bDORIS (?:KY )?TAX\b|\bKENTUCKY DORIS\b/, u => state('Kentucky Department of Revenue', u)],
     [/\bUSATAXPYMT\b|\bEFTPS\b|\bINTERNAL REVENUE\b|\bIRS\b/, u => G('IRS (Internal Revenue Service)', 'Federal tax payment')],
     [/\bINDORITS\b|\b(?:IN|INDIANA)\b.*\bINTIME\b/, u => state('Indiana Department of Revenue', u)],
     [/^(?:STATE OF )?(?:TN|TENNESSEE)\b.*\bTN ?TAP\b|\bTNTAP\b/, u => state('Tennessee Department of Revenue', u)],
@@ -175,9 +182,11 @@
   }
   // checks and money sent to a person through an app are what they are, whatever else the line says
   const NEVER_GOV = /\b(ZELLE|VENMO|CASH ?APP|APPLE CASH|SQC|PAYPAL)\b|^\W*(CHECK|CHK|CHEQUE|CK)\b|\bCHECK\s*#/;
-  function gov(name) {
+  const FEE = /^\W*(?:RETURN(?:ED)?|PAID|NSF|OVERDRAFT|UNPAID) ITEM (?:FEE|CHARGE)\b|^\W*(?:NSF|OVERDRAFT) FEE\b/;   // the bank's own fee, whoever the bounced payment was to
+  function gov(name) { const g = govOf(name); return g && withCat(g, String(name).toUpperCase().replace(/[^A-Z0-9&]+/g, ' ')); }
+  function govOf(name) {
     const raw = String(name == null ? '' : name).normalize('NFKC').toUpperCase().slice(0, 200);
-    if (NEVER_GOV.test(raw)) return null;
+    if (NEVER_GOV.test(raw) || FEE.test(raw)) return null;
     // the person's own name that the bank prints behind the payee is never read
     const u = raw.replace(/\s(?:INDN|IND NAME|INDIVIDUAL NAME)\s*:.*$/, '').replace(/^.*\bCO(?:MPANY)? NAME\s*:/, '')
       .replace(/['’.]/g, '').replace(/[^A-Z0-9&]+/g, ' ').trim()
@@ -223,7 +232,7 @@
     for (let i = 0; i < 8; i++) {
       const was = s;
       s = s.replace(/^\W*(?:POS|ACH|DBT|DEBIT|CREDIT|CARD|PURCHASE|CHECKCARD|CHK CARD|VISA|MASTERCARD|RECURRING|PRE-?AUTHORIZED|AUTHORIZED(?: ON)?|ELECTRONIC|EXTERNAL|ONLINE|BILL ?PAY(?:MENT)?|WITHDRAWAL|DDA)\b[\s:*\-]*/i, '').replace(/^\s*\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*|^\s*\d{4}\s+/, '');
-      const p = /^\W*(SQ|TST|SP|PP|PAYPAL|PY|IN|DD|EB|CKE|FS|IC)\s*\*+\s*/i.exec(s);
+      const p = /^\W*(SQ|TST|SP|PP|PAYPAL|PY|IN|DD|EB|CKE|FS|IC|BTS)\s*\*+\s*/i.exec(s);
       if (p) { const k = p[1].toUpperCase(); if (k === 'PP' || k === 'PAYPAL') via = 'paypal'; else if (k === 'SQ' || k === 'IN' || k === 'PY') via = via || 'processor'; s = s.slice(p[0].length); }
       else if (/^\W*PAYPAL\b/i.test(s)) { via = 'paypal'; s = s.replace(/^\W*PAYPAL\b[\s:*\-]*(?:INST\b\s*)?/i, ''); }
       if (s === was) break;
@@ -289,6 +298,7 @@
     const raw = tidy(String(name == null ? '' : name).normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ')).slice(0, 200);
     const no = skip => ({ q: '', skip, why: WHY[skip], trimmed: false });
     const u = raw.toUpperCase();
+    if (FEE.test(u)) return { q: 'ITEM FEE', skip: '', why: '', trimmed: true };
     const g = gov(raw);
     if (g) return { q: '', skip: g.kind, why: govWhy(g), trimmed: false, gov: g };
     let skip = banned(u);
@@ -296,9 +306,11 @@
     const w = unwrap(raw);
     skip = banned(w.s.toUpperCase());
     if (skip) return no(skip);
-    let q = scrub(w.s);
+    let q = scrub(w.s).replace(/\bHDSUPPLY(?=[A-Z])/, 'HD SUPPLY ').replace(/\s+/g, ' ').trim();   // printed as one word
     if ((q.match(/\p{L}/gu) || []).length < 2 || q.split(' ').every(t => ACH_ONLY.has(bare(t)))) return no('empty');   // only bank codes: nothing to search
-    if (looksPerson(q, w.s, w.via)) return no(w.via === 'paypal' ? 'p2p' : 'person');
+    // `business`: the person pressed "It's a business". `card`: a purchase on a credit card is from a business, unless a payment app is in front.
+    const biz = opts && (opts.business || (opts.card && !w.via && !/^\W*(?:MR|MRS|MS|DR)\b/i.test(w.s)));
+    if (!(biz && w.via !== 'paypal') && looksPerson(q, w.s, w.via)) return no(w.via === 'paypal' ? 'p2p' : 'person');
     const o = withoutOwn(q, opts && opts.own);
     q = o.q;
     if (o.taken) {                                        // nothing of its own left to search for

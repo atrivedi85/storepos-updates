@@ -36,11 +36,12 @@
   // payeeclean.js: the only text that may be searched. The website and the Mac clean it again.
   const own = () => [S().company, SV.me.name, SV.me.username, SV.me.email].filter(Boolean);
   function classify(t) {
-    const c = window.LedgerPayee.clean(t.payee, { own: own() });
+    const a = acc(t.accountId) || {};
+    const c = window.LedgerPayee.clean(t.payee, { own: own(), business: !!(S().notPerson || {})[C.normPayee(t.payee)], card: a.type === 'liability' && a.detail === 'credit' && t.amount < 0 });
     if (!c.skip && ST.isCardPay && ST.isCardPay(t)) return { name: c.q, skip: 'This looks like a credit card payment, so it was not searched. A card payment is money moving between your own accounts.', kind: 'card' };
     // "Search myself" for a name that is not searched by us: the numbers are still taken out
     const why = c.gov && t.amount > 0 ? window.LedgerPayee.govWhy(c.gov, true) : c.why;
-    return { name: c.q || window.LedgerPayee.scrub(t.payee), skip: c.skip ? why : '', kind: c.skip, trimmed: c.trimmed };
+    return { name: c.q || window.LedgerPayee.scrub(t.payee), skip: c.skip ? why : '', kind: c.skip, trimmed: c.trimmed, biz: !c.skip && window.LedgerPayee.clean(t.payee, { own: own() }).skip === 'person' };   // biz: only searched because it is a card purchase, or the person said so
   }
   // One row per uncategorized group. Rows already here keep what was found and what the person picked.
   function gather() {
@@ -48,9 +49,10 @@
     const rows = groups().map(g => {
       const t = g.ts[0], gk = L.similarKey(t), ids = g.ts.map(x => x.id), total = g.total, dir = t.amount < 0 ? 'out' : 'in';
       const was = old.get(gk);
+      if (was && was.kind === 'person') { const c = classify(t); if (!c.skip) { Object.assign(was, { name: c.name || '', skip: '', kind: '', biz: c.biz, state: 'wait' }); } }   // the person said it is a business
       if (was) { old.delete(gk); was.ids = ids; was.total = total; return was; }
       const c = classify(t);
-      const r = { key: 'p' + (++LK.seq), gk, ids, total, payee: t.payee, norm: C.normPayee(t.payee), dir, name: c.name || '', skip: c.skip, kind: c.kind, trimmed: !!c.trimmed,
+      const r = { key: 'p' + (++LK.seq), gk, ids, total, payee: t.payee, norm: C.normPayee(t.payee), dir, name: c.name || '', skip: c.skip, kind: c.kind, biz: !!c.biz, trimmed: !!c.trimmed,
         state: c.skip ? 'skipped' : 'wait', what: '', why: '', conf: '', link: null, sugg: '', cat: '', tick: false, touched: false, memory: false, hidden: false };
       const m = !r.skip && info()[r.norm];
       if (m && (m.name === undefined || m.name === r.name) && (!m.dir || m.dir === dir)) {
@@ -95,7 +97,7 @@
     LK.id = ''; LK.next = 0; LK.got = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
     // Only the cleaned names are to be searched: no amounts, dates or account names. The company's name goes to the website on its own
     // (never into an item's name) so that it can take those words out a second time: the books are locked, it cannot know it otherwise.
-    const body = { file: SV.current().file, company: S().company, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name).concat(LK.extra || []) };
+    const body = { file: SV.current().file, company: S().company, items: list.map(r => Object.assign({ k: r.key, name: r.name, dir: r.dir }, r.biz ? { biz: true } : {})), categories: categories().map(a => a.name).concat(LK.extra || []) };
     const notes = String(S().aiNotes || '').trim();
     if (notes) body.notes = notes.slice(0, 2000);
     try {

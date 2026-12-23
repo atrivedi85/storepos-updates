@@ -418,6 +418,34 @@ try {
   assert((await books()).txns.filter(t => /^ou/.test(t.id)), beforeChecks, 'and changes nothing about them in the books');
   await press('Close');
 
+  // ---------- state unemployment tax goes to Payroll Taxes without a question, and by itself at the next import ----------
+  await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp, S = L.S, bank = S.accounts.find(a => a.name === 'Business Checking').id, u = S.accounts.find(a => a.name === 'Uncategorized Expense').id;
+    S.accounts.push({ id: 'ptax2', name: 'Payroll Taxes', type: 'expense', detail: 'other', sys: '' });
+    ['2026-02-02', '2026-05-01', '2026-07-24'].forEach((d, i) => S.txns.push({ id: 'ky' + i, date: d, payee: 'KYGOV KYEMPLOYMT', memo: '', amount: -700 - i, accountId: bank, categoryId: u, source: 'qbo' }));
+    S.txns.push({ id: 'fee1', date: '2026-02-03', payee: 'RETURN ITEM FEE IRS USATAXPYMT', memo: '', amount: -36, accountId: bank, categoryId: u, source: 'qbo' });
+    L.save(); await window.ledgerServer.flushed(); });
+  await openFlow(); await screenIs('sure');
+  const sureTxt = await db().locator('.db-list').innerText();
+  ok(/KYGOV KYEMPLOYMT[\s\S]*Payroll Taxes[\s\S]*Kentucky Office of Unemployment Insurance/.test(sureTxt), 'unemployment tax is on the sure list: ' + sureTxt.replace(/\n+/g, ' | ').slice(0, 300));
+  ok(/RETURN ITEM FEE IRS[\s\S]*Bank & Card Fees/.test(sureTxt), 'the bank fee is a bank fee');
+  await shot('unemployment'); await db().locator('[data-top]').click();
+  const auto1 = await page.evaluate(() => { const L = window.ledgerDeskApp, t = { payee: 'KYGOV KYEMPLOYMT', memo: '', amount: -750, accountId: L.S.accounts.find(a => a.name === 'Business Checking').id, categoryId: '' }; L.autoCategorize(t, L.memorized()); return (L.acc(t.categoryId) || {}).name; });
+  ok(auto1 === 'Payroll Taxes', 'a new one goes there by itself: ' + auto1);
+
+  // ---------- a business that looks like a person's name: one button looks it up (the owner's case: no Look up on the card) ----------
+  await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp, S = L.S, u = S.accounts.find(a => a.name === 'Uncategorized Expense').id;
+    S.txns = S.txns.filter(t => t.categoryId !== u && !/^Uncat/.test((L.acc(t.categoryId) || {}).name || ''));
+    S.txns.push({ id: 'bz1', date: '2026-02-22', payee: 'WALTER GOLDFINCH', memo: '', amount: -240, accountId: S.accounts.find(a => a.name === 'Business Checking').id, categoryId: u, source: 'qbo' },
+      { id: 'bz2', date: '2026-02-23', payee: 'HAROLD PLUMFIELD', memo: '', amount: -90, accountId: 'amex', categoryId: u, source: 'qbo' });
+    L.save(); await window.ledgerServer.flushed(); });
+  const n0 = mac.searched.length; await openFlow();
+  ok(mac.searched.slice(n0).some(q => /HAROLD PLUMFIELD/.test(q)) && !mac.searched.slice(n0).some(q => /WALTER/.test(q)), 'a purchase on a card is looked up, a person-like name from the bank is not: ' + mac.searched.slice(n0).join(' | '));
+  await cardFor(/WALTER/); ok(await btn('Look up').count() === 0 && await btn('It’s a business: look it up').count() === 1, 'the card has the button');
+  await shot('business-button'); await press('It’s a business: look it up'); await sleep(800); await page.waitForFunction(() => !document.querySelector('#db .spin'), null, { timeout: 20000 });
+  ok(mac.searched.slice(n0).some(q => /WALTER GOLDFINCH/.test(q)) && !/what was it\?/.test(await title()), 'pressed: it is searched and no longer asked as a person');
+  ok((await books()).notPerson && Object.keys((await books()).notPerson).length === 1, 'and remembered');
+  await db().locator('[data-top]').click();
+
   // ---------- a category saved with a kind that does not exist is repaired when the books open ----------
   await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.accounts.push({ id: 'broken1', name: 'Payroll Taxes', type: 'propose', detail: 'other', sys: '' }, { id: 'broken2', name: "Owner's Equity", type: 'propose', detail: 'other', sys: '' }, { id: 'broken3', name: 'Furniture & Equipment', type: 'propose', detail: 'other', sys: '' }); L.S.txns.find(t => /IRS/.test(t.payee)).categoryId = 'broken1'; L.save(); await window.ledgerServer.flushed(); });
   await page.reload(); await ready();
