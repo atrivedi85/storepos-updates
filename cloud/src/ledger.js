@@ -21,6 +21,7 @@ import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, canAddHotel, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { myMenu } from './my-menu.js';
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
@@ -763,6 +764,7 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/import/')) return json(404, { error: 'Not available on the website' });
 
     // ----- AI (answered by the owner's AI PC) -----
+    { const r = await myMenu(this, req, p, me, H); if (r) return r; }   // each person's own order of the left-hand menu (my-menu.js)
     { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
     { const r = aiGate(this, req, p, me, H); if (r) return r; }
     if (p === '/api/ai/status') {

@@ -54,6 +54,12 @@ Open a saved company you own and choose **Company & Backup → Delete company**.
 - AI Bookkeeper (`aichat.js`): for transactions with no store (shared cards), the question card has a Store choice, pre-set to the
   store most used before for that payee (`storeGuess`); sure-of sorts fill that store too. A Bank Rule made there keeps the store.
 
+## My menu (Dec 22, 2026, `app/mymenu.js`)
+- **Edit menu** at the bottom of the left menu (and of the phone's More screen): drag by the handle or use Up / Down, move whole groups, hide pages with the eye; Done, Cancel, "Put back the usual order". Company & Backup can't be hidden. Hidden pages are still found by Quick search.
+- Each person has their own menu, the same in every company and on every device: `GET/POST /api/me/menu` (`cloud/src/my-menu.js`, kept in `usettings`, menu ids only). A copy in this browser (`ld-menu:<login>`) keeps the menu from jumping; the server copy wins. With no server the browser copy is all there is.
+- **Adding a new menu item:** add its button to `#nav` as before, from a script loaded before `mymenu.js` in `bridge.js`. People with their own order see it in its usual group. The item id is its `data-view` and a group's id comes from its heading, so renaming either puts it back in its usual place for them.
+- Tests: `cloud/test/my-menu.test.mjs`; browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/my-menu-e2e.mjs [screenshot-folder]`.
+
 ## Direct AI chat (Dec 22, 2026)
 - **The card** "Ask the AI bookkeeper" (`ST.card` in `ai.js`) is at the top of Chart of Accounts (the opening page) and the Dashboard, phone and computer. Before a yes for the company (or when AI is off) it shows only one line and **Turn it on**.
 - **One chat** (`ST.tabViews.chat` in `aichat.js`) replaces the old "Chat" and "Bookkeeper" tabs; the tab keys `ask` and `chat` both open it. Sort, Month-end, Summary, Problems, Receipts, Notes for the AI and Teach my AI PC are under **More tools**.

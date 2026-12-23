@@ -12,6 +12,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // /books/#scan or /books/?do=scan: remembered here so it is still known after signing in (hooks.js acts on it)
   try { if (location.hash === '#scan' || /[?&]do=scan\b/.test(location.search)) sessionStorage.setItem('ld-do-scan', Date.now()); } catch (e) { /* the address alone still works */ }
+  // someone with his own menu order (mymenu.js): the menu waits for it instead of jumping
+  try { if (localStorage.getItem('ld-menu-hold')) { const n = document.getElementById('nav'); n.style.visibility = 'hidden'; setTimeout(() => { n.style.visibility = ''; }, 6000); } } catch (e) { /* shown in the usual order */ }
   async function api(url, opts) {
     opts = opts || {};
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts, { headers: Object.assign({ 'X-LD': '1' }, opts.headers || {}) }));
@@ -281,7 +283,7 @@
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'companies.js', 'aiconsent.js', 'hooks.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'qbimport.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }
