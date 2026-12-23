@@ -289,7 +289,7 @@
     const k = (e.target.closest('[data-a]') || {}).dataset; if (!k) return;
     if (k.a === 'stop') return stop();
     hideBar();
-    if (k.a === 'do') D.open(); else if (k.a === 'did') D.open(true);
+    if (k.a === 'do') D.open(); else if (k.a === 'did') { if (L.acts.ahOpen) L.acts.ahOpen(); else D.open(true); }   // the page "Done by the AI" (aihistory.js)
   });
 
   // ---------------- asked once ----------------

@@ -120,6 +120,33 @@ try {
   await page.evaluate(() => window.ledgerDeskApp.go('register'));
   ok(await page.locator('.why', { hasText: 'Big purchase: check if it is something that lasts for years' }).count() >= 1, 'the big one says so on its line');
 
+  // ---------- "See what was done" opens "Done by the AI": the lines, the reasons, change and put back ----------
+  await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+  await bar().getByRole('button', { name: 'See what was done' }).click();
+  await page.locator('#ahTitle').waitFor();
+  const row = name => page.locator('.ah-row', { has: page.locator('h3', { hasText: name }) });
+  const why = async name => (await row(name).first().locator('.ah-why').innerText()).trim();
+  const texts = [await why('NIMBUS LANTERN LLC'), await why('BIGCO MACHINERY LLC'), await why('REVERSAL TAMARACK WATER'), await why('OAKRIDGE CREW LLC')];
+  ok(/^Looked up: NIMBUS LANTERN LLC sells things/.test(texts[0]) && !/Looked up: Looked up/.test(texts.join()) && /bounced/.test(texts[2]) && /^Same as you did before/.test(texts[3]), 'the right reasons: ' + texts.join(' / '));
+  ok(/A big one: \$3,400\.00/.test(await page.locator('.ah-worth').innerText()) && /not completely sure/.test(await row('NIMBUS LANTERN LLC').innerText()), 'the big one and the medium one are worth a look');
+  // a line of the same payee still waiting: a change here teaches it too
+  await page.evaluate(async () => { const L = window.ledgerDeskApp, id = n => L.S.accounts.find(a => a.name === n).id;
+    L.S.auto.seen.nim2 = 1; L.S.auto.ask = Object.assign(L.S.auto.ask || {}, { [L.similarKey({ payee: 'NIMBUS LANTERN LLC', amount: -1, categoryId: '' })]: 1 });
+    L.S.txns.push({ id: 'nim2', date: L.today(), payee: 'NIMBUS LANTERN LLC', amount: -12, accountId: id('Business Checking'), categoryId: id('Uncategorized Expense') }); L.save(); await window.ledgerServer.flushed(); });
+  const whole = async () => { const x = await books(); return lines(x, x.txns.map(t => t.id)); };
+  let kept = await whole();
+  await row('NIMBUS LANTERN LLC').getByRole('button', { name: /^Change/ }).click();
+  await page.locator('#ahCat').selectOption({ label: 'Payroll' });
+  await page.locator('[data-act="ahApply"]').click(); await saved(); S = await books();
+  ok(catName(S, byId(S, 'nim')) === 'Payroll' && catName(S, byId(S, 'nim2')) === 'Payroll', 'Change moves it, and the waiting line of that payee follows: ' + (await page.locator('#ahMsg').innerText()));
+  await page.locator('[data-act="ahUndo"]').click(); await saved();
+  ok(await whole() === kept, 'and its Undo puts both back exactly');
+  await row('NIMBUS LANTERN LLC').getByRole('button', { name: /^Put back/ }).click(); await saved(); S = await books();
+  ok(lines(S, ['nim']) === lines(start0, ['nim']), 'Put back makes it a question again, exactly as it was');
+  await page.locator('[data-act="ahUndo"]').click(); await saved();
+  ok(await whole() === kept, 'and Undo files it again, exactly');
+  await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.txns = L.S.txns.filter(t => t.id !== 'nim2'); delete L.S.auto.ask; L.go('accounts'); L.save(); await window.ledgerServer.flushed(); });
+
   // ---------- looked at once more under the new rule, without searching again ----------
   const searched = mac.searched.length;
   await page.evaluate(async () => {
@@ -174,25 +201,24 @@ try {
 
   // ---------- one answer in Do my books, one Undo there ----------
   await reset();
-  await add(many.slice(0, 12)); await yes(); await finished();
+  await add(many.slice(0, 12).concat([['bbig', 5, 'BRIARWOOD STAFFING LLC', -4100]])); await yes(); await finished();
   await bar().getByRole('button', { name: 'Close' }).click();
-  const b4 = await books(), twelve = many.slice(0, 12).map(r => r[0]);
+  const b4 = await books(), twelve = many.slice(0, 12).map(r => r[0]).concat('bbig');
   await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
   await page.locator('.db-open').first().click();
   await page.waitForFunction(() => document.getElementById('db').dataset.screen === 'card');
   for (let i = 0; i < 6 && !/BRIARWOOD/.test(await page.locator('#dbTitle').innerText()); i++) await db().locator('.db-b', { hasText: 'Skip' }).click();
   S = await books();
-  ok(twelve.every(id => catName(S, byId(S, id)) === 'Uncategorized Expense'), 'twelve lines wait on one card');
+  ok(twelve.every(id => catName(S, byId(S, id)) === 'Uncategorized Expense'), 'thirteen lines wait, the big one on a card of its own');
   await db().getByRole('button', { name: 'Decline' }).click();   // the AI's guess, then the right one
   const card = await db().innerText();
   if (await db().locator('.db-b', { hasText: 'Payroll' }).count()) { await db().locator('.db-b', { hasText: 'Payroll' }).first().click(); await saved(); }
   else if (await db().locator('select').count()) { await db().locator('select').first().selectOption({ label: 'Payroll' }); await saved(); }
   else console.log(card.replace(/\n/g, ' '));
   S = await books();
-  ok(twelve.every(id => catName(S, byId(S, id)) === 'Payroll'), 'answered on the card: all of them');
-  const was = await books();
+  ok(twelve.every(id => catName(S, byId(S, id)) === 'Payroll'), 'answering one card files the other card too');
   await db().getByRole('button', { name: /^Undo/ }).first().click(); await saved(); S = await books();
-  ok(lines(S, twelve) === lines(b4, twelve), 'one Undo on Do my books puts the answer and all that followed back exactly (' + was.txns.filter(t => twelve.includes(t.id) && t.auto).length + ' had followed)');
+  ok(lines(S, twelve) === lines(b4, twelve), 'one Undo on Do my books puts the answer and what followed back exactly');
   await db().locator('[data-top]').click();
 
   // ---------- 2,000 lines, 400 waiting: the page keeps answering ----------

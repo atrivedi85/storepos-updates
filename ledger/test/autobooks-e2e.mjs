@@ -64,6 +64,8 @@ const shot = async (name, p = page) => { if (!OUT) return; await p.evaluate(() =
 const bar = (p = page) => p.locator('#autoBar');
 const pop = (p = page) => p.locator('#dbPop');
 const db = (p = page) => p.locator('#db');
+// "What was done" (the window with "Put back" and "Undo this whole run"): from the dashboard. The end message's button opens "Done by the AI".
+const openDid = async (tap) => { await page.evaluate(() => { document.getElementById('autoBar').hidden = true; window.ledgerDeskApp.go('dashboard'); }); const b = page.locator('.db-did').first(); if (tap) await b.tap(); else await b.click(); };
 const finished = (p = page, ms = 60000) => p.waitForFunction(() => !window.LedgerAutoBooks.running && /needs? you\.|Nothing needs you/.test((document.querySelector('#autoBar:not([hidden])') || {}).textContent || ''), null, { timeout: ms });
 const cat = (S, payee) => S.txns.filter(t => t.payee === payee).map(t => (S.accounts.find(a => a.id === t.categoryId) || {}).name);
 const money = S => Object.fromEntries(S.accounts.filter(a => a.detail === 'bank' || a.detail === 'credit').map(a => [a.name, Math.round(S.txns.filter(t => !t.ignored && !t.matchOf).reduce((n, t) => n + (t.accountId === a.id ? t.amount : t.categoryId === a.id ? -t.amount : 0), 0) * 100) / 100]));
@@ -151,7 +153,9 @@ try {
 
   // ---------- what the AI did ----------
   await bar().getByRole('button', { name: 'See what was done' }).click();
-  await db().getByText('What was done').waitFor();
+  await page.locator('#ahTitle').waitFor();
+  ok(/Done by the AI[\s\S]*MEGACORP LLC/.test(await page.locator('#main').innerText()), 'the end message opens "Done by the AI"');
+  await openDid(); await db().getByText('What was done').waitFor();
   ok(/MEGACORP[\s\S]*Office Supplies/.test(await db().innerText()), 'the list shows payee, category and reason');
   await shot('what-ai-did');
   await db().getByRole('button', { name: 'Put MEGACORP LLC back' }).click(); await saved();
@@ -181,7 +185,7 @@ try {
 
   // ---------- a correction is remembered ----------
   await reset(true); await consent(true, true); await bringIn(MONTH); await finished();
-  await bar().getByRole('button', { name: 'See what was done' }).click();
+  await openDid();
   await db().getByRole('button', { name: 'Change the category of MEGACORP LLC' }).click();
   await db().locator('.db-b', { hasText: 'Utilities' }).click(); await saved();
   ok(cat(await books(), 'MEGACORP LLC')[0] === 'Utilities', 'changed from the list');
@@ -312,6 +316,9 @@ try {
   ok(await clear(), 'phone: the ending message and its buttons fit');
   await shot('auto-phone');
   await bar().getByRole('button', { name: 'See what was done' }).tap();
+  await page.locator('#ahTitle').waitFor();
+  ok(await page.evaluate(() => document.getElementById('main').scrollWidth <= document.getElementById('main').clientWidth), 'phone: "Done by the AI" does not scroll sideways');
+  await openDid(true);
   await db().getByText('What was done').waitFor();
   ok(await page.evaluate(() => { const b = document.querySelector('#db .db-body'); return b.scrollWidth <= b.clientWidth; }), 'phone: the list does not scroll sideways');
   // pictures of "What was done" with both parts, computer and phone
