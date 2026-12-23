@@ -62,7 +62,7 @@
       .replace(/(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, ' ')       // phone numbers
       .replace(/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/g, ' ')                     // dates
       .replace(/\$\s*[\d,.]+/g, ' ')                                                  // amounts
-      .replace(/\b(?:ENDING(?:\s+IN)?|CARD|ACCT|ACCOUNT|A\/C|REF(?:ERENCE)?|CONF(?:IRMATION)?|INVOICE|INV|ORDER|AUTH|SEQ|TRACE|TRN|ID|NO|NUM(?:BER)?)\b[\s.#:]*[A-Z-]{0,4}\d[\w-]*/gi, ' ')
+      .replace(/\b(?:ENDING(?:\s+IN)?|CARD|ACCT|ACCOUNT|A\/C|REF(?:ERENCE)?|CONF(?:IRMATION)?|INVOICE|INV|ORDER|AUTH|SEQ|TRACE|TRN|ID|NO|NUM(?:BER)?)\b(?:\s+(?:ENDING|NUMBER|NUM|NO)\b\.?)?(?:\s+IN\b)?[\s.#:]*[A-Z-]{0,4}\d[\w-]*/gi, ' ')
       .replace(/(?:X{2,}|\*{2,}|#{2,}|\.{3,})[\s-]*\d+/gi, ' ')                        // masked card / account tails
       .replace(/#\s*[\w-]*/g, ' ')
       .replace(/\d(?:[\d .,\-]*\d)?/g, m => (m.replace(/\D/g, '').length >= 4 ? ' ' : m));   // 4 or more digits
