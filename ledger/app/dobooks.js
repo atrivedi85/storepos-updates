@@ -35,9 +35,16 @@
 
   // ---------------- what is known about a payee, and the suggestion ----------------
   const accountNamed = name => { const a = R.sameName(S().accounts.filter(x => !x.archived), name); return a && !a.sys ? a : null; };
-  function suggest(item) {
-    if (!run) return null;
-    const s = R.suggestion(run.know[item.gk]); if (!s) return null;
+  let PAST = null;
+  const pastNow = () => (PAST = L.memorized().past);
+  function recallOf(item) {
+    const t = linesOf(item)[0]; if (!t || item.kind === 'deposit' || item.kind === 'transfer') return null;
+    const p = (PAST || pastNow()).recall(t); if (!p || !acc(p.catId)) return null;
+    return { name: acc(p.catId).name, level: p.level, why: p.why, counts: p.counts };
+  }
+  function suggest(item, r = run) {
+    if (!r) return null;
+    const s = R.suggestion(Object.assign({}, r.know[item.gk], { past: recallOf(item) })); if (!s) return null;
     // for a person, a check or a tax a low guess is no answer
     if (['person', 'check', 'tax'].indexOf(item.kind) >= 0 && s.conf === 'low') return null;
     if (item.kind === 'deposit' || item.kind === 'transfer') return null;
@@ -48,13 +55,15 @@
     if (!std || R.sameName(S().accounts, std[0])) return null;
     return Object.assign(s, { name: std[0], isNew: std[1] });
   }
-  const sure = item => { const s = suggest(item); return !!s && R.isSure(item, s, s.catId && acc(s.catId)); };
+  const sure = (item, r = run) => { const s = suggest(item, r); return !!s && R.isSure(item, s, s.catId && acc(s.catId)); };
+  const autoMode = () => ((S().auto || {}).by || {})[SV.me.username];   // true, false, or not asked yet
 
   // ---------------- one run ----------------
   let run = null, gen = 0;
   const newRun = () => ({ journal: [], skipped: new Set(), start: new Set(), know: {}, unticked: new Set(), store: {}, sureDone: false, sub: null,
     working: '', notes: {}, msg: '', last: null, done: false, undone: false, webNo: false, looking: '', failed: false, at: 0,
-    own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false });
+    own: '', words: {}, got: {}, asking: '', ownMsg: '', mic: false,
+    quiet: false, keep: null, onStep: null, onBatch: null, did: false });
 
   // Does something to the books, saves, and remembers what changed so it can be put back.
   function record(fn, meta) {
@@ -70,7 +79,7 @@
 
   // ---------------- the work it does by itself ----------------
   const paint = () => { if (dlg.open) draw(); };
-  const step = (name, extra) => { run.at = Date.now(); run.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); paint(); };
+  const step = (name, extra, r = run) => { r.at = Date.now(); r.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); if (r.onStep) r.onStep(); else paint(); };
   const breathe = () => new Promise(r => setTimeout(r, 30));
   async function work() {
     const me = ++gen, r = run, on = () => me === gen && run === r && dlg.open;
@@ -88,6 +97,18 @@
       });
     }, { auto: true });
     step('list'); await breathe(); if (!on()) return;
+    listStep(r);
+
+    let st = null; try { st = await H().status(); } catch (e) { /* treated as off */ }
+    if (!on()) return;
+    await askAI(st, on, r);
+    if (!on()) return;
+    await searchWeb(st, on, r);
+    if (!on()) return;
+    r.working = ''; paint();
+  }
+  // what the built-in list of businesses says
+  function listStep(r) {
     const memo = L.memorized();
     queue(r.skipped).items.forEach(item => {
       if (item.kind && item.kind !== 'big') return;
@@ -96,60 +117,53 @@
       if (how === 'smart') k.list = { name: acc(trial.categoryId).name, why: trial.why };
       else if (S().smartCats !== false && t.amount < 0) { const hit = M.lookup(t.payee, t.memo, t.sic); if (hit && !accountNamed(hit.category)) k.list = { name: hit.category, why: hit.why }; }
     });
-
-    let st = null; try { st = await H().status(); } catch (e) { /* treated as off */ }
-    if (!on()) return;
-    await askAI(st, on);
-    if (!on()) return;
-    await searchWeb(st, on);
-    if (!on()) return;
-    r.working = ''; paint();
   }
 
   const AI = () => window.LedgerAI;
-  async function askAI(st, on) {
-    const r = run, todo = () => queue(r.skipped).items.filter((x, i, all) => ['', 'big', 'person', 'tax', 'check'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && all.findIndex(y => y.gk === x.gk) === i);
+  const needsAI = (r, x) => ['', 'big', 'person', 'tax', 'check'].indexOf(x.kind) >= 0 && !(r.know[x.gk] || {}).list && !(r.know[x.gk] || {}).ai && !recallOf(x);
+  async function askAI(st, on, r) {
+    const todo = () => queue(r.skipped).items.filter((x, i, all) => needsAI(r, x) && all.findIndex(y => y.gk === x.gk) === i);
     const list = todo();
     if (!list.length) return;
     if (!navigator.onLine) { r.failed = true; r.notes.ai = 'There is no internet connection, so I did not ask the AI.'; return; }
     if (!(st && st.ok && st.hasText)) { r.notes.ai = 'The AI computer is off, so I did not ask the AI.'; return; }
-    step('ai');
-    if (AI() && !(await AI().ready(AI().use() === false))) { if (on()) r.notes.ai = AI().use() === false ? 'AI is turned off for this company, so I did not ask the AI.' : 'I did not ask the AI.'; return; }
+    step('ai', '', r);
+    if (!r.quiet && AI() && !(await AI().ready(AI().use() === false))) { if (on()) r.notes.ai = AI().use() === false ? 'AI is turned off for this company, so I did not ask the AI.' : 'I did not ask the AI.'; return; }
     const extra = R.missing(S().accounts, ['expense', 'equity']);
     for (let i = 0; i < list.length && on(); i += 20) {
       const batch = list.slice(i, i + 20).map(item => ({ item, t: linesOf(item)[0] })).filter(x => x.t);
-      step('ai', (i + batch.length) + ' of ' + list.length + ' payees');
+      step('ai', (i + batch.length) + ' of ' + list.length + ' payees', r);
       try {
         const res = await H().categorize(batch.map(x => x.t), extra);
         const by = new Map((res.results || []).map(x => [x.id, x]));
         batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: x.reason } : {}; });
+        if (r.onBatch && on()) await r.onBatch(batch.map(x => x.item));
       } catch (e) { if (on()) { r.failed = true; r.notes.ai = e.status ? 'The AI stopped: ' + e.message : 'The connection dropped while asking the AI.'; } return; }
     }
   }
   const webUp = st => !!(ST.lookup && st && st.payeeLookup);
   // what the look-up found, from its own rows
-  function takeWeb(gk) {
+  function takeWeb(gk, r = run) {
     const x = ST.lookup.row(gk); if (!x || x.state === 'wait') return;
-    const k = run.know[gk] || (run.know[gk] = {});
+    const k = r.know[gk] || (r.know[gk] = {});
     k.web = { name: x.cname || ((x.sugg && acc(x.sugg)) || {}).name || '', conf: x.conf, state: x.state, why: x.why, what: x.what, link: x.link };
   }
-  async function searchWeb(st, on) {
-    const r = run;
+  async function searchWeb(st, on, r) {
     const keys = queue(r.skipped).items.filter(item => {
       const k = r.know[item.gk] || {}, t = linesOf(item)[0];
-      return (item.kind === '' || item.kind === 'big') && !k.list && !(k.ai && k.ai.conf === 'high' && k.ai.name) && !k.web && !classify(t).skip;
+      return (item.kind === '' || item.kind === 'big') && !k.list && !(k.ai && k.ai.conf === 'high' && k.ai.name) && !k.web && !classify(t).skip && !recallOf(item);
     }).map(i => i.gk).filter((k, i, all) => all.indexOf(k) === i);
     if (!keys.length) return;
     if (!webUp(st)) { r.notes.web = 'The computer that searches the internet is off, so I did not look anything up.'; return; }
     if (r.webNo) return;
-    step('web');
-    if (AI() && !(await AI().ready(AI().use() === false) && on() && await AI().lookupReady())) { if (on()) { r.webNo = true; r.notes.web = 'I did not look anything up on the internet.'; } return; }
+    step('web', '', r);
+    if (!r.quiet && AI() && !(await AI().ready(AI().use() === false) && on() && await AI().lookupReady())) { if (on()) { r.webNo = true; r.notes.web = 'I did not look anything up on the internet.'; } return; }
     if (!on()) return;
     const before = copy();
-    const res = await ST.lookup.run(keys, { extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name), tick: (d, total) => { if (on()) step('web', Math.min(total, d + 1) + ' of ' + total); } });
-    keys.forEach(takeWeb);
+    const res = await ST.lookup.run(keys, { extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name), tick: (d, total) => { if (on()) step('web', Math.min(total, d + 1) + ' of ' + total, r); } });
+    keys.forEach(k => takeWeb(k, r));
     // what was found is kept in the books (so a payee is not searched twice): part of this run, so Undo takes it back too
-    const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
+    const change = R.diff(before, copy()); if (change) { if (r.keep) r.keep(change); else r.journal.push({ change, auto: true }); }
     if (res.phase === 'error') { r.failed = true; r.notes.web = res.error; } else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
   }
   async function lookOne(item) {
@@ -175,12 +189,12 @@
     const id = L.uid(); S().accounts.push({ id, name, type, detail: 'other', sys: '' }); return id;
   }
   // the same way as "Category for all of them" on Transactions. -> the lines that were filed
-  function file(item, catId, storeId) {
+  function file(item, catId, storeId, r = run) {
     const ts = stillWaiting(item.ids); if (!ts.length) return [];
     if (storeId) ts.forEach(t => { if (!L.storeOf(t)) t.store = storeId; });
     L.applyToGroup(ts.map(t => t.id), catId);
     const done = ts.filter(t => t.categoryId === catId);
-    const ai = (run.know[item.gk] || {}).ai, aiAcc = ai && ai.name && accountNamed(ai.name);
+    const ai = !r.quiet && (r.know[item.gk] || {}).ai, aiAcc = ai && ai.name && accountNamed(ai.name);
     if (aiAcc && H().logResult) done.forEach(t => H().logResult(t, aiAcc.id, catId));
     const info = (S().payeeInfo || {})[C.normPayee(item.payee)]; if (info && done.length) info.catId = catId;
     const to = acc(catId);
@@ -218,6 +232,7 @@
       if (!id) return;
       name = acc(id).name;
       filed = file(item, id, store);
+      const asked = (S().auto || {}).ask; if (asked && filed.length) delete asked[item.gk];   // the person has said
     }, { item: item.id });
     run.sub = null;
     if (!filed.length) { run.msg = stillWaiting(item.ids).length ? name + ' can’t be used for money coming in.' : 'That one was already done somewhere else.'; run.last = null; return paint(); }
@@ -347,9 +362,9 @@
     if (a) choose(item, { id: a.id }); else pick('propose', { name, type });
   };
   function usable(item) { const ts = linesOf(item); return id => ts.every(t => L.allowedCat(t, id)); }
-  const catB = (item, a) => b(esc(a.name), () => choose(item, { id: a.id }), { cls: 'cat' });
+  const catB = (item, a) => { const p = recallOf(item), n = p && p.level === 'split' && p.counts.find(c => c[0] === a.id); return b(esc(a.name) + (n ? ` <small>${n_(n[1], 'time')} before</small>` : ''), () => choose(item, { id: a.id }), { cls: 'cat' }); };
   function likelyButtons(item, not) {
-    const k = run.know[item.gk] || {}, first = [k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id);
+    const k = run.know[item.gk] || {}, p = recallOf(item), first = (p ? p.counts.map(c => c[0]) : []).concat([k.ai && k.ai.name, k.web && k.web.name].map(n => n && (accountNamed(n) || {}).id));
     const hit = M.lookup(item.payee, ''); if (hit) first.push((accountNamed(hit.category) || {}).id);
     return R.likely({ item, accounts: S().accounts, txns: L.live(), first, ok: id => id !== not && usable(item)(id) }).map(id => catB(item, acc(id))).join('');
   }
@@ -550,12 +565,16 @@
         foot: (rep ? b('Repair or supplies <small>' + esc(rep.name) + '</small>', () => choose(item, { id: rep.id }), { primary: true, k: 'a' }) : '') +
           b('It lasts for years <small>furniture, TVs, a roof</small>', () => (asset ? choose(item, { id: asset.id }) : pick('propose', { name: 'Furniture & Equipment', type: 'asset' }))) + decline + tail };
     }
-    if (!s) return { title: item.payee, body: head + '<p class="db-q">I’m not sure what this is. Where should it go?</p>' + chips + chooser(item), foot: tail };
+    const p = recallOf(item);
+    if (!s) return { title: item.payee, body: head + (p && p.level === 'split' ? `<p class="db-q">Where should it go this time?</p><p class="db-note">Before: ${esc(p.why)}.</p>` : '<p class="db-q">I’m not sure what this is. Where should it go?</p>') + chips + chooser(item), foot: tail };
     return { title: item.payee, body: head + chips + `<p class="db-q">${s.isNew ? 'Make a new category <b>“' + esc(s.name) + '”</b> and put ' + (item.n === 1 ? 'it' : 'them') + ' under it?' : 'Put ' + (item.n === 1 ? 'it' : 'them') + ' under <b>' + esc(s.name) + '</b>?'}</p>${why}`,
       foot: accept(s.isNew ? 'Yes, make it' : '') + (s.isNew ? b('No', () => { run.sub = { type: 'choose' }; paint(); }, { k: 'd' }) : decline) + tail };
   }
 
-  const sureItems = () => queue(run.skipped).items.filter(sure);
+  // in the run that files sure ones by itself, this list holds the likely ones: an answer there is, but not a sure one
+  const likely = x => { const s = suggest(x); return !x.kind && !!s && !!s.catId && s.conf !== 'low'; };
+  const listed = x => (autoMode() ? likely(x) : sure(x));
+  const sureItems = () => queue(run.skipped).items.filter(listed);
   function sureScreen(rows) {
     const ts = rows.flatMap(linesOf), ticked = rows.filter(i => !run.unticked.has(i.id)).length;
     const list = rows.map(item => {
@@ -563,7 +582,7 @@
       return `<li>${b('<span aria-hidden="true">✓</span>', () => { if (on) run.unticked.add(item.id); else run.unticked.delete(item.id); paint(); }, { cls: 'tick', attrs: ` role="checkbox" aria-checked="${on}" aria-label="${esc(item.payee)}, ${esc(s.name)}"` })}
         <div><p class="db-row"><b>${esc(item.payee)}</b> <span class="db-cat">${esc(s.name)}</span></p><p class="db-note">${n_(item.n, 'transaction')} · ${money(Math.abs(item.total))} · ${esc(s.why)}</p>${about(item)}${storeChips(item)}</div></li>`;
     }).join('');
-    return { title: 'I’m sure about ' + n_(rows.length, 'payee'),
+    return { title: autoMode() ? n_(rows.length, 'likely one') : 'I’m sure about ' + n_(rows.length, 'payee'),
       body: `<p class="db-facts">${n_(ts.length, 'transaction')} · <b>${money(ts.reduce((a, t) => a + Math.abs(t.amount), 0))}</b>. Take the tick off any you want to look at yourself.</p><ul class="db-list">${list}</ul>`,
       foot: b(ticked === rows.length ? 'Accept all' : 'Accept ' + ticked + ' ticked', acceptAll, { primary: true, k: 'a', attrs: ticked ? '' : ' disabled' }) + b('Look one by one', () => { run.sureDone = true; run.oneByOne = true; paint(); }) + undoB() };
   }
@@ -578,32 +597,94 @@
     const start = S().txns.filter(t => run.start.has(t.id)), open = new Set(waitingTxns().map(t => t.id));
     const left = start.filter(t => t.ignored && !t.matchOf).length, waiting = start.filter(t => open.has(t.id)).length;
     const sorted = start.length - left - waiting;
+    const past = oddLine() + (((S().auto || {}).last || {}).filed ? b('See what I did', () => { run.done = false; run.did = true; paint(); }, { cls: 'chip' }) : '');
     if (run.undone) return { title: 'Everything from this run is undone', body: '<p>Your books are as they were before.</p>', foot: b('Close', close, { primary: true, k: 'a' }) };
-    if (!run.start.size) return { title: 'Nothing is waiting', body: '<p>Every transaction has a category.</p>' + monthLine(), foot: b('Close', close, { primary: true, k: 'a' }) };
+    if (!run.start.size) return { title: 'Nothing is waiting', body: '<p>Every transaction has a category.</p>' + past + monthLine(), foot: b('Close', close, { primary: true, k: 'a' }) };
     return { title: 'Done. ' + sorted.toLocaleString('en-US') + ' sorted, ' + waiting.toLocaleString('en-US') + ' skipped.',
-      body: `<p class="db-facts">${n_(sorted, 'transaction')} ${sorted === 1 ? 'has' : 'have'} a category now${left ? ', ' + left + ' left out' : ''}.${waiting ? ' The skipped ones are on Transactions, and here next time.' : ''}</p>` + monthLine(),
+      body: `<p class="db-facts">${n_(sorted, 'transaction')} ${sorted === 1 ? 'has' : 'have'} a category now${left ? ', ' + left + ' left out' : ''}.${waiting ? ' The skipped ones are on Transactions, and here next time.' : ''}</p>` + past + monthLine(),
       foot: b('See my profit and loss', () => { close(); L.go('reports', { tab: 'pl' }); }, { primary: true, k: 'a' }) +
         (run.journal.some(e => e.change) ? b('Undo everything from this run', undoRun, { cls: 'wide' }) : '') + undoB() + b('Close', close, { cls: 'quiet' }) };
+  }
+
+  // one quiet line when the past has an odd one out. It is never changed by itself.
+  function oddLine() {
+    const o = pastNow().odd()[0]; if (!o) return '';
+    return `<div class="db-warn"><span>${n_(o.ids.length, 'past line')} for ${esc(o.payee)} ${o.ids.length === 1 ? 'looks' : 'look'} different from the other ${o.n - o.ids.length}.</span>${b('Show', () => {
+      close(); Object.assign(viewState.register, { uncat: false, acct: 'all', q: o.payee, range: 'all', from: '', to: '' }); L.go('register'); })}</div>`;
+  }
+  // the lines the run filed by itself that are still as it left them, by payee, newest first
+  function didRows() {
+    const last = (S().auto || {}).last; if (!last) return [];
+    const by = new Map(S().txns.map(t => [t.id, t])), rows = new Map();
+    last.filed.slice().reverse().forEach(id => {
+      const t = by.get(id); if (!t || !t.auto) return;
+      const k = L.similarKey(t) + '|' + t.categoryId;
+      if (!rows.has(k)) rows.set(k, { id: 'did:' + k, gk: L.similarKey(t), payee: t.payee, dir: t.amount < 0 ? 'out' : 'in', ids: [], n: 0, total: 0, why: t.auto.why, catId: t.categoryId, changed: t.categoryId !== t.auto.cat });
+      const x = rows.get(k); x.ids.push(id); x.n++; x.total += t.amount;
+    });
+    return Array.from(rows.values());
+  }
+  // a line goes back to how it was before the run; it is then asked about, never filed by itself again
+  function putBack(row) {
+    const last = S().auto.last, ids = new Set(row.ids);
+    last.changes.slice().reverse().forEach(c => { if (c.txns) R.revert(S(), { txns: Object.assign({}, c.txns, { items: c.txns.items.filter(x => ids.has(x.id)) }) }); });
+    const no = S().auto.no || (S().auto.no = {}); ids.forEach(id => { no[id] = 1; });
+    S().txns.forEach(t => { if (ids.has(t.id)) { delete t.auto; if (!L.isUncat(t)) { t.categoryId = L.defaultCat(t); delete t.why; } } });
+    last.filed = last.filed.filter(id => !ids.has(id));
+    (S().auto.ask || (S().auto.ask = {}))[row.gk] = 1;
+    L.save(); L.updateBadge(); run.msg = row.payee + ' is put back. I will ask you about it.'; paint();
+  }
+  function change(row, catId) {
+    const ids = new Set(row.ids);
+    S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { t.categoryId = catId; delete t.why; } });
+    const info = (S().payeeInfo || {})[C.normPayee(row.payee)]; if (info) info.catId = catId;
+    PAST = null; run.sub = null; L.save(); L.updateBadge(); run.msg = row.payee + ' → ' + acc(catId).name + '. I will remember that.'; paint();
+  }
+  function undoAuto() {
+    const last = S().auto.last;
+    const no = S().auto.no || (S().auto.no = {}); last.filed.forEach(id => { no[id] = 1; });
+    last.changes.slice().reverse().forEach(c => R.revert(S(), c));
+    last.changes = []; last.filed = [];
+    PAST = null; L.save(); L.updateBadge(); L.render(); run.msg = 'Everything from that run is undone.'; paint();
+  }
+  function didScreen() {
+    const rows = didRows();
+    if (run.sub && run.sub.type === 'change') {
+      const row = rows.find(x => x.id === run.sub.row);
+      if (row) {
+        const ok = usable(row), list = L.sortAccs(S().accounts.filter(a => !a.archived && !a.sys && a.id !== row.catId && ok(a.id)));
+        return { title: 'Where should ' + row.payee + ' go?', body: `<div class="db-grid">${list.map(a => b(esc(a.name), () => change(row, a.id), { cls: 'cat' })).join('')}</div>`, foot: b('Back', () => { run.sub = null; paint(); }, { cls: 'quiet' }) };
+      }
+    }
+    const n = rows.reduce((a, x) => a + x.n, 0), learnt = ((S().auto || {}).last || {}).learned;
+    const list = rows.map(row => `<li><div><p class="db-row"><b>${esc(row.payee)}</b> <span class="db-cat">${esc((acc(row.catId) || {}).name || '')}</span></p>
+      <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>
+      <div class="db-acts">${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div></div></li>`).join('');
+    return { title: 'What the AI did', body: `<p class="db-facts">${n ? n_(n, 'transaction') + ' sorted by itself, newest first.' : 'Nothing from the last run is left filed.'}${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p>${oddLine()}<ul class="db-list">${list}</ul>`,
+      foot: (rows.length ? b('Undo this whole run', undoAuto, { cls: 'wide' }) : '') + b('Done', () => { run.did = false; if (count()) { run.sureDone = true; paint(); } else close(); }, { primary: true }) };
   }
 
   function screen() {
     if (run.working) return { name: 'work', title: 'Working on your books', body: spin(run.working) + '<p class="db-note">You can stop any time. What you accept is saved.</p>', foot: b('Stop', close) };
     if (run.done) return Object.assign({ name: 'done' }, doneScreen());
     const q = queue(run.skipped);
+    if (run.did) return Object.assign({ name: 'did' }, didScreen());
     if (!run.sureDone && !run.sub) {
-      const rows = q.items.filter(sure);
+      const rows = q.items.filter(listed);
       if (rows.length) return Object.assign({ name: 'sure' }, sureScreen(rows));
     }
     let items = q.items;
-    if (run.oneByOne) items = items.filter(sure).concat(items.filter(i => !sure(i)));
+    if (run.oneByOne) items = items.filter(i => sure(i)).concat(items.filter(i => !sure(i)));
     const all = q.pays.concat(items), item = (run.cur && run.sub && all.find(i => i.id === run.cur)) || all[0];
-    if (!item) { run.done = true; run.cur = ''; mark(false); return Object.assign({ name: 'done' }, doneScreen()); }
+    if (!item) { run.done = true; run.cur = ''; return Object.assign({ name: 'done' }, doneScreen()); }
     if (run.cur !== item.id) { run.cur = item.id; run.sub = null; run.ownMsg = ''; run.own = ''; hush(); }
-    return Object.assign({ name: 'card', left: all.length, item: item.id }, cardScreen(item));
+    const x = cardScreen(item), many = autoMode() && !run.sub ? items.filter(likely) : [];
+    if (many.length > 1) x.body += b('See the ' + many.length + ' likely ones together', () => { run.sureDone = false; paint(); }, { cls: 'chip' });
+    return Object.assign({ name: 'card', left: all.length, item: item.id }, x);
   }
 
   function draw() {
-    btns = [];
+    btns = []; pastNow();
     const x = screen();
     const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
     const notes = !run.working ? Object.values(run.notes).map(n => `<p class="db-note">${esc(n)}</p>`).join('') : '';
@@ -669,27 +750,26 @@
     shown = '';
   }
   function close() {
-    mark(false);
     stopWork();
     if (dlg.open) dlg.close();
     L.updateBadge(); L.render();
   }
-  function open() {
+  function open(did) {
     if (!canEdit() || dlg.open) return;
-    hidePop(); opened = true; fromImport = false;
-    if (!run || run.done) run = newRun();
+    if (!run || run.done || autoMode()) run = newRun();
     waitingTxns().forEach(t => run.start.add(t.id));
-    run.msg = ''; run.last = null;
+    run.msg = ''; run.last = null; run.did = !!did;
+    pastNow();
+    const known = (S().auto || {}).known;
+    if (autoMode() && known) run.know = JSON.parse(JSON.stringify(known));
     dlg.showModal();
+    if (did) return draw();
     if (!run.start.size) { run.done = true; return draw(); }
-    mark(true);
+    // what it could do by itself is done already: straight to the first question
+    if (autoMode()) { run.sureDone = true; H().status().then(paint, () => {}); return draw(); }
     work().catch(failed);
   }
   function failed(e) { if (!run) return; run.working = ''; run.failed = true; run.msg = 'Something went wrong: ' + e.message; paint(); }
-  // A note that a run is open (no books data in it). If the phone closes the page, the pop-up offers to carry on.
-  const runKey = () => 'ld-db-run:' + SV.current().file;
-  const mark = on => { try { if (on) localStorage.setItem(runKey(), L.today()); else localStorage.removeItem(runKey()); } catch (e) { /* the usual pop-up */ } };
-  const interrupted = () => { try { return !!localStorage.getItem(runKey()); } catch (e) { return false; } };
   // another window or device saved while a card was open, or the connection came or went: show what is true now
   let seen = '';
   setInterval(() => {
@@ -711,13 +791,16 @@
   addEventListener('online', () => { if (dlg.open && run && run.failed && !run.working) { run.msg = 'The internet is back. Press Try again.'; paint(); } });
 
   // ---------------- the buttons ----------------
+  // shown only when something needs the person (and not while it is still sorting by itself)
   function button(where) {
     if (!canEdit()) return '';
-    const n = count(); if (!n) return '';
-    return `<button type="button" class="btn primary db-open ${where || ''}" data-act="dbOpen">Do my books <span>${n_(n, 'payee')} waiting</span></button>`;
+    const n = api.busy() ? 0 : count(), did = (((S().auto || {}).last || {}).filed || []).length;
+    const mine = n ? `<button type="button" class="btn primary db-open ${where || ''}" data-act="dbOpen">Do my books (${n}) <span>${n_(n, 'payee')} ${n === 1 ? 'needs' : 'need'} you</span></button>` : '';
+    return mine + (did && !api.busy() ? `<button type="button" class="btn db-did ${where || ''}" data-act="dbDid">See what the AI did</button>` : '');
   }
   ST.doBooksButton = button;
   acts.dbOpen = () => open();
+  acts.dbDid = () => open(true);
   const baseReg = views.register;
   views.register = () => {
     const html = baseReg(), mine = button('db-reg'); if (!mine) return html;
@@ -725,41 +808,8 @@
     return i >= 0 ? html.slice(0, i) + mine + html.slice(i) : mine + html;
   };
 
-  // ---------------- the pop-up ----------------
-  const laterKey = () => 'ld-db-later:' + SV.current().file;
-  const loaded = Date.now();
-  let pop = null, opened = false, lastInput = 0, fromImport = false, lines = -1;
-  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, e => { if (!pop || !pop.contains(e.target)) lastInput = Date.now(); }, true));
-  const hidePop = () => { if (pop) { pop.remove(); pop = null; } };
-  const blocked = () => !!document.querySelector('dialog[open], #ncBox, .shell.nav-open') || !document.getElementById('modal').hidden;
-  function watch() {
-    const n = S().txns.reduce((a, t) => a + (/^(qbo|pdf|csv)$/.test(t.source || '') ? 1 : 0), 0);
-    if (lines >= 0 && n > lines) { fromImport = true; opened = false; }
-    lines = n;
-    const busy = !!(ST.busy || ST.asking || (ST.bk && (ST.bk.busy || ST.bk.cur)) || viewState.import.pending || viewState.register.sel.size);
-    const typing = !!document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'file';
-    const home = ['accounts', 'dashboard', 'register', 'import'].indexOf(L.view) >= 0;
-    if (pop) { if (blocked() || busy || typing || !home || !canEdit() || !count()) hidePop(); return; }
-    // as the books open (nothing touched yet), or after statements were brought in and things are still again
-    const quiet = fromImport ? Date.now() - lastInput > 1500 : !lastInput && Date.now() - loaded > 1200;
-    if (!quiet || document.hidden) return;
-    let laterOn = null; try { laterOn = localStorage.getItem(laterKey()); } catch (e) { /* asked again */ }
-    const waiting = count(), cut = interrupted();
-    if (cut) laterOn = null;
-    if (!R.mayPop({ waiting, canEdit: canEdit(), laterOn, today: L.today(), opened, dialog: blocked(), typing, busy, quiet, view: L.view })) return;
-    pop = document.createElement('div');
-    pop.id = 'dbPop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Do my books');
-    const many = `<b>${n_(waiting, 'payee')} ${waiting === 1 ? 'is' : 'are'} ${cut ? 'still ' : ''}waiting.</b>`;
-    pop.innerHTML = `<p aria-live="polite">${cut ? 'You were doing your books. ' + many + ' What you accepted is saved.' : many + ' Do ' + (waiting === 1 ? 'it' : 'them') + ' now?'}</p><div><button type="button" class="db-b primary" data-p="yes">${cut ? 'Continue' : 'Yes, do my books'}</button><button type="button" class="db-b" data-p="no">Not now</button></div>`;
-    pop.addEventListener('click', e => {
-      const b2 = e.target.closest('[data-p]'); if (!b2) return;
-      if (b2.dataset.p === 'yes') return open();
-      try { localStorage.setItem(laterKey(), L.today()); } catch (x) { /* quiet until the page is reloaded */ }
-      opened = true; fromImport = false; mark(false); hidePop();
-    });
-    document.body.appendChild(pop);
-  }
-  setInterval(watch, 500);
+  // ---------------- for the run that starts by itself (autobooks.js) ----------------
+  const api = window.LedgerDoBooks = { dlg, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
 
   const css = document.createElement('style');
   css.textContent = `
@@ -767,6 +817,8 @@
   .db-open span{font-weight:400;font-size:13px;opacity:.85}
   .db-open.card{width:100%;margin:2px 0 10px}
   .db-open.db-reg{width:100%;max-width:420px}
+  .db-did{min-height:44px;margin:0 0 12px 8px}.db-did.card{width:100%;margin:0 0 10px}
+  .db-acts{display:flex;gap:8px;margin-top:6px}
   dialog#db{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));height:min(760px,calc(100vh - 32px));height:min(760px,calc(100dvh - 32px));max-height:none;max-width:none;overflow:hidden}
   dialog#db,#dbPop{touch-action:manipulation}
   dialog#db[open]{display:flex;flex-direction:column}

@@ -64,10 +64,103 @@
     return out.sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || b.n - a.n);
   }
 
+  // ---------------- learned from the past ----------------
+  // Every line this company has ever filed, from any source and any year. Computed from S alone; nothing is sent anywhere.
+  // How much a line teaches: 0 = the app or the AI filed it by itself and nobody touched it (it must not learn from its own
+  // guesses); 3 = a person chose, changed or accepted it, a rule, or it came filed from QuickBooks.
+  const GUESS = /^(Sorted by the AI|Recognized |Bank describes|Merchant category|Same as before|You put this payee|A business I recognize|AI: )/;
+  function weight(t) {
+    if (t.auto) return t.categoryId === t.auto.cat ? 0 : 3;
+    if (t.aiCat && t.categoryId !== t.aiCat) return 3;
+    return t.why && GUESS.test(t.why) ? 0 : 3;
+  }
+  // a line a person put right after the app or the AI had filed it
+  const corrected = t => (t.auto ? t.categoryId !== t.auto.cat : !!t.aiCat && t.categoryId !== t.aiCat);
+  const median = list => { const s = list.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const times = n => n.toLocaleString('en-US') + (n === 1 ? ' time' : ' times');
+  /* h = { norm(payee), simKey(t), skip(t) -> true for a line that says nothing (bank wording, card payment),
+           risky(t) -> true for a person, a check, a tax or a loan }
+     -> { teaching, recall(t) -> null or { level: 'high'|'medium'|'split'|'ask', catId, count, total, counts: [[catId, n]], why }, odd() } */
+  function learn(S, h) {
+    const acc = new Map((S.accounts || []).map(a => [a.id, a]));
+    const stores = (S.stores || []).length > 0, exact = new Map(), sim = new Map(), shown = new Map();
+    const teaches = id => { const a = acc.get(id); return !!a && !a.archived && !a.sys; };
+    const push = (m, k, x) => { let l = m.get(k); if (!l) m.set(k, l = []); l.push(x); };
+    const keys = t => { const dir = t.amount < 0 ? 'o' : 'i', s = h.simKey(t); return { ex: h.norm(t.payee) + '|' + dir, sim: s && s.indexOf('one:') !== 0 ? s : '' }; };
+    let teaching = 0;
+    (S.txns || []).forEach(t => {
+      if (t.ignored || t.matchOf || t.transferWith || t.source === 'opening' || t.source === 'income' || !teaches(t.categoryId) || h.skip(t)) return;
+      const w = weight(t); if (!w) return;
+      const k = keys(t), x = { cat: t.categoryId, w, date: t.date || '', amt: Math.abs(t.amount), fixed: corrected(t), id: t.id };
+      teaching++;
+      push(exact, k.ex, x); if (k.sim) push(sim, k.sim, x);
+      if (stores && t.store) { push(exact, k.ex + '@' + t.store, x); if (k.sim) push(sim, k.sim + '@' + t.store, x); }
+      if (!shown.has(k.ex)) shown.set(k.ex, t.payee);
+    });
+    function judge(list, t) {
+      const newest = list.reduce((d, x) => (x.date > d ? x.date : d), ''), year = d => +d.slice(0, 4) + (+d.slice(5, 7) - 1) / 12;
+      const sum = new Map(), n = new Map(); let all = 0, fix = null;
+      list.forEach(x => {
+        const w = x.w / (1 + 0.5 * Math.max(0, year(newest) - year(x.date)));
+        sum.set(x.cat, (sum.get(x.cat) || 0) + w); n.set(x.cat, (n.get(x.cat) || 0) + 1); all += w;
+        if (x.fixed && (!fix || x.date >= fix.date)) fix = x;
+      });
+      let catId = '', best = 0; sum.forEach((v, k) => { if (v > best) { best = v; catId = k; } });
+      let level = list.length === 1 ? 'medium' : best / all >= 0.9 ? 'high' : 'split';
+      // the last correction by a person wins, unless lines after it went elsewhere again
+      const told = fix && list.every(x => x.date <= fix.date || x.cat === fix.cat);
+      if (told) { catId = fix.cat; level = 'high'; }
+      const counts = Array.from(n).sort((a, b) => b[1] - a[1]), count = n.get(catId), a = acc.get(catId);
+      // a person, a check, a tax or a loan needs a clear past: three or more, all the same. The owner's own money is always asked.
+      if (level === 'high' && !told && (a.type === 'equity' || (h.risky(t) || a.type === 'liability') && (count < 3 || counts.length > 1))) level = 'medium';
+      const usual = median(list.filter(x => x.cat === catId).map(x => x.amt)), amt = Math.abs(t.amount);
+      let why = 'You put this payee under ' + a.name + ' ' + times(count) + ' before';
+      if (level !== 'split' && amt > 500 && amt > usual * 5) { level = 'ask'; why += ', but this is much more than usual'; }
+      if (level === 'split') why = counts.slice(0, 3).map(c => acc.get(c[0]).name + ' ' + times(c[1])).join(', ');
+      return { level, catId, count, total: list.length, counts, why };
+    }
+    function recall(t) {
+      if (h.skip(t)) return null;
+      const k = keys(t), tag = stores && t.store ? '@' + t.store : '';
+      const find = tg => { const e = exact.get(k.ex + tg) || [], s = (k.sim && sim.get(k.sim + tg)) || []; return e.length >= 2 || e.length >= s.length ? e : s; };
+      let list = find(tag);
+      if (list.length) return judge(list, t);
+      if (!tag || !(list = find('')).length) return null;
+      const r = judge(list, t); if (r.level === 'high') r.level = 'medium';   // another store's habit is only a hint
+      return r;
+    }
+    // one odd line among many of the same: worth a look, never changed by itself
+    function odd() {
+      const out = [];
+      exact.forEach((list, k) => {
+        if (k.indexOf('@') >= 0 || list.length < 10) return;
+        const n = new Map(); list.forEach(x => n.set(x.cat, (n.get(x.cat) || 0) + 1));
+        const top = Array.from(n).sort((a, b) => b[1] - a[1])[0];
+        const other = list.filter(x => x.cat !== top[0]);
+        if (other.length && other.length <= list.length * 0.05 && other.every(x => !x.fixed)) out.push({ payee: shown.get(k), n: list.length, ids: other.map(x => x.id), catId: top[0] });
+      });
+      return out;
+    }
+    return { teaching, recall, odd };
+  }
+
+  // names that are a loan or a lender
+  const loanish = payee => /\b(loan|lending|mortgage|mtg|finance|financial services|sba|leasing)\b/i.test(String(payee || ''));
+
   // ---------------- what to suggest, and whether it is sure ----------------
-  // know = { list: {name, why}, ai: {name, conf, why}, web: {name, conf, state, why} }  -> { name, from, conf, why } or null
+  // know = { past: {name, level, why}, list: {name, why}, ai: {name, conf, why}, web: {name, conf, state, why} }
+  // -> { name, from, conf, why } or null. The owner's own past comes first. The AI and the internet disagreeing is never "high".
   function suggestion(know) {
     const k = know || {};
+    if (k.past) {
+      if (k.past.level === 'split') return null;
+      return { name: k.past.name, from: 'past', conf: k.past.level === 'high' ? 'high' : 'medium', why: k.past.why || '' };
+    }
+    const s = guess(k);
+    if (s && s.conf === 'high' && !(k.list && k.list.name) && k.ai && k.ai.name && k.web && k.web.name && k.web.state !== 'none' && key(k.ai.name) !== key(k.web.name)) s.conf = 'medium';
+    return s;
+  }
+  function guess(k) {
     if (k.list && k.list.name) return { name: k.list.name, from: 'list', conf: 'high', why: k.list.why || 'A business I recognize' };
     const ai = k.ai && k.ai.name ? { name: k.ai.name, from: 'ai', conf: k.ai.conf || 'low', why: k.ai.why || '' } : null;
     if (ai && ai.conf === 'high') return ai;
@@ -76,7 +169,13 @@
     return ai || web;
   }
   // Only an ordinary income or expense category that already exists can be on the "I'm sure" list
-  const isSure = (item, sug, account) => !!sug && !item.kind && sug.conf === 'high' && !!account && (account.type === 'expense' || account.type === 'income') && !account.sys;
+  function isSure(item, sug, account) {
+    if (!sug || sug.conf !== 'high' || !account || account.sys) return false;
+    const usual = account.type === 'expense' || account.type === 'income';
+    // the owner's own clear past also settles a person, a check, a tax or a loan payment (learn() asks for three, all the same)
+    if (sug.from === 'past') return (!item.kind && (usual || account.type === 'asset')) || (['', 'person', 'check', 'tax'].indexOf(item.kind) >= 0 && (usual || account.type === 'liability'));
+    return !item.kind && usual && !loanish(item.payee);
+  }
 
   // ---------------- category buttons ----------------
   const words = s => String(s || '').toLowerCase().split(/[^a-z&]+/).filter(w => w.length >= 4);
@@ -122,6 +221,19 @@
     });
     return Object.keys(out).length ? out : null;
   }
+  // keeps only the fields that changed in a changed line, so a run of a thousand lines stays small in the books
+  function pack(change) {
+    Object.keys(change || {}).forEach(k => {
+      const c = change[k]; if (c.type !== 'list') return;
+      c.items = c.items.map(x => {
+        if (x.b === undefined || x.a === undefined) return x;
+        const f = {};
+        new Set(Object.keys(x.b).concat(Object.keys(x.a))).forEach(n => { if (!eq(x.b[n], x.a[n])) f[n] = [x.b[n] === undefined ? null : x.b[n], x.a[n] === undefined ? null : x.a[n], (x.b[n] === undefined ? 1 : 0) + (x.a[n] === undefined ? 2 : 0)]; });
+        return { id: x.id, f };
+      });
+    });
+    return change;
+  }
   const refill = (o, from) => { Object.keys(o).forEach(k => delete o[k]); Object.assign(o, copy(from)); };
   const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = copy(v); };
   /* Puts a step back. A line or a setting changed since (another device, another window, the person) is left as it is.
@@ -139,6 +251,12 @@
         const now = S[k] || (S[k] = []), at = new Map(now.map(x => [x.id, x])), drop = new Set();
         c.items.forEach(x => {
           const cur = at.get(x.id);
+          if (x.f) {
+            if (!cur) { kept++; return; }
+            const names = Object.keys(x.f), was = i => (x.f[i][2] & 1 ? undefined : x.f[i][0]), now_ = i => (x.f[i][2] & 2 ? undefined : x.f[i][1]);
+            if (names.every(i => eq(cur[i], now_(i)))) names.forEach(i => put(cur, i, was(i))); else if (!names.every(i => eq(cur[i], was(i)))) kept++;
+            return;
+          }
           if (x.a === undefined) { if (!cur) now.splice(Math.min(x.i, now.length), 0, copy(x.b)); }
           else if (!cur) { if (x.b !== undefined) kept++; }
           else if (x.b === undefined) {
@@ -152,12 +270,5 @@
     return { kept };
   }
 
-  // ---------------- the pop-up ----------------
-  // May "42 payees are waiting" be shown now?
-  function mayPop(x) {
-    return !!(x.waiting > 0 && x.canEdit && x.laterOn !== x.today && !x.opened && !x.dialog && !x.typing && !x.busy && x.quiet &&
-      ['accounts', 'dashboard', 'register', 'import'].indexOf(x.view) >= 0);
-  }
-
-  root.LedgerDoBooksRules = { STEPS, BIG, STANDARD, key, sameName, standard, missing, kindOf, items, suggestion, isSure, likely, diff, revert, mayPop };
+  root.LedgerDoBooksRules = { STEPS, BIG, STANDARD, key, sameName, standard, missing, kindOf, items, suggestion, isSure, likely, diff, pack, revert, weight, learn, loanish };
 })(typeof window !== 'undefined' ? window : globalThis);

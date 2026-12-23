@@ -326,7 +326,13 @@
     const map = {}, cats = {};
     S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee) || isFiledCardPay(t)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
     Object.keys(cats).forEach(k => { if (cats[k].size >= 3) delete map[k]; });
+    if (window.LedgerDoBooksRules) Object.defineProperty(map, 'past', { value: learned() });   // everything filed before (dobooks-rules.js)
     return map;
+  }
+  function learned() {
+    const P = window.LedgerPayee;
+    return window.LedgerDoBooksRules.learn(S, { norm: C.normPayee, simKey: similarKey, skip: t => isBankWording(t.payee) || isFiledCardPay(t),
+      risky: t => window.LedgerDoBooksRules.loanish(t.payee) || (!!P && ['person', 'p2p', 'check', 'tax'].indexOf(P.clean(t.payee, { own: [S.company] }).skip) >= 0) });
   }
   // Credit card payments (cardpay.js). Which bank or card one goes with is decided there, so it is not remembered by payee.
   const CP = window.LedgerCardPay;
@@ -344,6 +350,12 @@
     delete t.why;
     const r = C.matchRule(S.rules, t);
     if (r && allowedCat(t, r.categoryId)) { if (r.rename) t.payee = r.rename; if (storeById(r.store)) t.store = r.store; t.categoryId = r.categoryId; t.why = 'Your rule: “' + r.match + '”'; return 'rule'; }
+    const past = memo.past && memo.past.recall(t);
+    if (past) {
+      if (past.level === 'high' && allowedCat(t, past.catId)) { t.categoryId = past.catId; t.why = past.why; return 'memo'; }
+      // used in more than one way, or much bigger than usual: the person says. Once they let it sort by itself, one line alone is not enough either.
+      if (past.level !== 'medium' || Object.values((S.auto || {}).by || {}).some(Boolean)) { t.categoryId = defaultCat(t); return ''; }
+    }
     const m = isBankWording(t.payee) ? null : memo[C.normPayee(t.payee)];
     if (m && allowedCat(t, m)) { t.categoryId = m; t.why = 'Same as before for this payee'; return 'memo'; }
     const moneyIn = t.amount > 0;
@@ -727,7 +739,7 @@
         <td class="num small">${usDate(t.date)}</td>
         <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
         ${single && !isCat ? '' : `<td><span class="chip ${(acc(t.accountId) || {}).detail === 'credit' ? 'cc' : ''}">${esc((acc(t.accountId) || {}).name || '?')}</span></td>`}
-        <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">Auto · ' + esc(t.why) + '</div>' : ''}</td>
+        <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">' + (t.auto && t.auto.cat === t.categoryId ? 'AI · ' : 'Auto · ') + esc(t.why) + '</div>' : ''}</td>
         ${hasStores() ? `<td>${t.ignored ? '' : `<select class="store-sel" data-change="store" aria-label="Store">${storeOptions(t.store && storeById(t.store) ? t.store : '', storeOf(Object.assign({}, t, { store: '' })) ? storeName(storeOf(Object.assign({}, t, { store: '' }))) + ' (account)' : 'No store')}</select>`}</td>` : ''}
         <td class="num">${amt < 0 ? money(-amt) : ''}</td>
         <td class="num pos">${amt >= 0 ? money(amt) : ''}</td>

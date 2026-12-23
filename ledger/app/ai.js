@@ -116,12 +116,15 @@
     ST.teaching = false; L.render();
   }
 
-  function examples() {
-    const seen = new Set(), out = [];
+  function examples(batch) {
+    const seen = new Set(), out = [], each = {}, R = window.LedgerDoBooksRules;
     corrections().forEach(c => { seen.add(c.k); out.push({ payee: c.payee, category: c.category }); });
-    S().txns.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(t => {
+    const words = s => String(s || '').toUpperCase().split(/[^A-Z&]+/).filter(w => w.length >= 4);
+    const want = new Set((batch || []).flatMap(t => words(t.payee))), near = t => (words(t.payee).some(w => want.has(w)) ? 1 : 0);
+    S().txns.filter(t => !R || R.weight(t)).map(t => [near(t), t]).sort((a, b) => b[0] - a[0] || b[1].date.localeCompare(a[1].date)).forEach(([same, t]) => {
       if (out.length >= 120 || t.ignored || L.isUncat(t) || t.source === 'income' || t.source === 'opening') return;
-      const c = acc(t.categoryId); if (!c || c.sys === 'deposits') return;
+      const c = acc(t.categoryId); if (!c || c.sys === 'deposits' || (!same && (each[c.id] || 0) >= 15)) return;
+      each[c.id] = (each[c.id] || 0) + 1;
       const k = C.normPayee(t.payee) + '|' + sgn(t);
       if (seen.has(k)) return; seen.add(k);
       out.push({ payee: t.payee + (t.amount < 0 ? ' (money out)' : ' (money in)'), category: c.name });
@@ -132,7 +135,7 @@
   function categorize(batch, extra, ex) {
     return SV.post('/api/ai/categorize', {
       business: S().company, notes: ST.h.notesFor(), categories: categoryList().map(c => ({ name: c.name, type: c.type })).concat(extra || []),
-      rules: ST.h.rulesForAI(), examples: ex || examples(),
+      rules: ST.h.rulesForAI(), examples: ex || examples(batch),
       txns: batch.map(t => { const a = acc(t.accountId) || {}; return { id: t.id, date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: L.isBankDeposit(t) }; })
     });
   }

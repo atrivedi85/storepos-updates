@@ -32,7 +32,7 @@ test('a single big purchase gets its own card; biggest first', () => {
 test('the suggestion: list, then a sure AI, then the internet; unsure stays unsure', () => {
   assert.equal(R.suggestion(), null);
   assert.equal(R.suggestion({ list: { name: 'Fuel' }, ai: { name: 'X', conf: 'high' } }).name, 'Fuel');
-  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: { name: 'Y', conf: 'high', state: 'found' } }).name, 'X');
+  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: { name: 'X', conf: 'high', state: 'found' } }).name, 'X');
   assert.equal(R.suggestion({ ai: { name: 'X', conf: 'low' }, web: { name: 'Y', conf: 'medium', state: 'found' } }).name, 'Y');
   assert.equal(R.suggestion({ web: { name: 'Y', conf: 'high', state: 'none' } }), null);
   assert.equal(R.suggestion({ web: { name: 'Y', conf: 'high', state: 'unsure' } }).conf, 'low');
@@ -101,9 +101,89 @@ test('a removed line comes back in its place', () => {
   assert.deepEqual(S, before);
 });
 
-test('when the pop-up may show', () => {
-  const x = { waiting: 3, canEdit: true, laterOn: null, today: '2026-01-02', opened: false, dialog: false, typing: false, busy: false, quiet: true, view: 'dashboard' };
-  assert.equal(R.mayPop(x), true);
-  assert.equal(R.mayPop({ ...x, laterOn: '2026-01-01' }), true);
-  for (const no of [{ waiting: 0 }, { canEdit: false }, { laterOn: '2026-01-02' }, { opened: true }, { dialog: true }, { typing: true }, { busy: true }, { quiet: false }, { view: 'reports' }]) assert.equal(R.mayPop({ ...x, ...no }), false, JSON.stringify(no));
+// ---------------- learned from the past ----------------
+const accounts = [['sup', 'Supplies', 'expense'], ['draw', "Owner's draw", 'equity'], ['uti', 'Utilities', 'expense'], ['lab', 'Contract Labor', 'expense'], ['old', 'Gone', 'expense'], ['un', 'Uncategorized Expense', 'expense']]
+  .map(([id, name, type]) => ({ id, name, type, archived: id === 'old', sys: id === 'un' ? 'uncatOut' : '' }));
+const H = { norm: p => String(p).toUpperCase().trim(), simKey: x => String(x.payee).toUpperCase().replace(/#?\s*\d+/g, '').trim() + '|' + (x.amount < 0 ? 'o' : 'i'), skip: x => /^CHECK #/i.test(x.payee), risky: x => /PATEL|TAX/i.test(x.payee) };
+let serial = 0;
+const past = (payee, cat, n = 1, extra) => Array.from({ length: n }, () => Object.assign({ id: 'p' + (serial++), payee, amount: -50, date: '2026-03-01', categoryId: cat, source: 'qbo' }, extra));
+const learn = (txns, stores) => R.learn({ accounts, txns, stores }, H);
+const ask = (l, payee, extra) => l.recall(Object.assign({ id: 'new', payee, amount: -50, date: '2026-12-01', categoryId: 'un' }, extra));
+
+test('learned: two or more the same is sure, one is only likely, any source and any year', () => {
+  const l = learn([...past('ACME', 'sup', 14, { source: 'qb', date: '2021-05-05' }), ...past('ONCE', 'sup'), ...past('BY HAND', 'uti', 2, { source: undefined })]);
+  assert.equal(l.teaching, 17);
+  assert.deepEqual([ask(l, 'ACME').level, ask(l, 'ACME').catId, ask(l, 'ACME').why], ['high', 'sup', 'You put this payee under Supplies 14 times before']);
+  assert.equal(ask(l, 'acme ').level, 'high');
+  assert.equal(ask(l, 'ONCE').level, 'medium');
+  assert.equal(ask(l, 'BY HAND').level, 'high');
+  assert.equal(ask(l, 'NEVER SEEN'), null);
+});
+test('learned: store numbers are stripped; money in and out are apart', () => {
+  const l = learn(past('SHOP #12', 'sup', 3));
+  assert.equal(ask(l, 'SHOP #99').level, 'high');
+  assert.equal(ask(l, 'SHOP #12', { amount: 50 }), null);
+});
+test('learned: what the app or the AI filed by itself and nobody touched does not teach', () => {
+  const l = learn([...past('BOT', 'sup', 5, { auto: { cat: 'sup' } }), ...past('BOT2', 'sup', 5, { why: 'Sorted by the AI Bookkeeper: x' }), ...past('LIST', 'sup', 5, { why: 'Recognized Shell' }), ...past('AGAIN', 'sup', 5, { why: 'Same as before for this payee' })]);
+  assert.equal(l.teaching, 0);
+  for (const p of ['BOT', 'BOT2', 'LIST', 'AGAIN']) assert.equal(ask(l, p), null, p);
+});
+test('learned: a correction wins over older history', () => {
+  const l = learn([...past('ACME', 'sup', 8, { date: '2025-01-01' }), ...past('ACME', 'uti', 1, { date: '2026-06-01', auto: { cat: 'sup' } })]);
+  assert.deepEqual([ask(l, 'ACME').level, ask(l, 'ACME').catId], ['high', 'uti']);
+});
+test('learned: newer years count more', () => {
+  const l = learn([...past('ACME', 'sup', 3, { date: '2018-01-01' }), ...past('ACME', 'uti', 3, { date: '2026-01-01' })]);
+  assert.equal(ask(l, 'ACME').catId, 'uti');
+});
+test('learned: a split history asks, with the counts', () => {
+  const l = learn([...past('WALMART', 'sup', 14), ...past('WALMART', 'draw', 6)]), r = ask(l, 'WALMART');
+  assert.equal(r.level, 'split');
+  assert.deepEqual(r.counts, [['sup', 14], ['draw', 6]]);
+  assert.equal(r.why, "Supplies 14 times, Owner's draw 6 times");
+});
+test('learned: much more than usual is asked', () => {
+  const l = learn(past('ACME', 'sup', 5));
+  assert.equal(ask(l, 'ACME', { amount: -400 }).level, 'high');
+  assert.equal(ask(l, 'ACME', { amount: -900 }).level, 'ask');
+});
+test('learned: a person or a tax needs three the same; the owner’s own money is always asked', () => {
+  assert.equal(ask(learn(past('RAMESH PATEL', 'lab', 2)), 'RAMESH PATEL').level, 'medium');
+  assert.equal(ask(learn(past('RAMESH PATEL', 'lab', 3)), 'RAMESH PATEL').level, 'high');
+  assert.equal(ask(learn(past('ATM CASH', 'draw', 9)), 'ATM CASH').level, 'medium');
+});
+test('learned: archived, uncategorized and check numbers never teach; stores are apart', () => {
+  assert.equal(learn([...past('A', 'old', 3), ...past('B', 'un', 3), ...past('CHECK #5', 'sup', 3)]).teaching, 0);
+  const l = learn([...past('ACME', 'sup', 3, { store: 'n' }), ...past('ACME', 'uti', 3, { store: 's' })], [{ id: 'n' }, { id: 's' }]);
+  assert.equal(ask(l, 'ACME', { store: 'n' }).catId, 'sup');
+  assert.equal(ask(l, 'ACME', { store: 's' }).catId, 'uti');
+  assert.equal(ask(l, 'ACME').level, 'split');
+});
+test('learned: one odd line out of twenty is only pointed out', () => {
+  const txns = [...past('ACME', 'sup', 19), ...past('ACME', 'uti', 1)], before = copy(txns), o = learn(txns).odd();
+  assert.deepEqual([o.length, o[0].n, o[0].ids.length], [1, 20, 1]);
+  assert.deepEqual(txns, before);
+});
+test('learned: fast on 20,000 lines', () => {
+  const txns = []; for (let i = 0; i < 20000; i++) txns.push({ id: 'z' + i, payee: 'PAYEE ' + String.fromCharCode(65 + i % 26, 65 + (i / 26 | 0) % 26), amount: -20, date: '2025-02-02', categoryId: 'sup' });
+  const at = performance.now(), l = learn(txns);
+  for (let i = 0; i < 1000; i++) ask(l, txns[i].payee);
+  assert.ok(performance.now() - at < 3000, (performance.now() - at) + ' ms');
+});
+
+test('the AI and the internet disagreeing is never sure; the past comes first', () => {
+  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: { name: 'Y', conf: 'high', state: 'found' } }).conf, 'medium');
+  assert.equal(R.suggestion({ past: { name: 'P', level: 'high' }, ai: { name: 'X', conf: 'high' } }).name, 'P');
+  assert.equal(R.suggestion({ past: { name: 'P', level: 'split' }, ai: { name: 'X', conf: 'high' } }), null);
+});
+
+test('a packed change is small and puts back exactly', () => {
+  const S = { txns: [t('1', 'A', -1, { memo: 'x'.repeat(100) })], accounts: [] };
+  const before = copy(S);
+  S.txns[0].categoryId = 'new'; S.txns[0].auto = { cat: 'new' };
+  const change = R.pack(R.diff(before, copy(S)));
+  assert.ok(JSON.stringify(change).length < 200);
+  assert.equal(R.revert(S, change).kept, 0);
+  assert.deepEqual(S, before);
 });

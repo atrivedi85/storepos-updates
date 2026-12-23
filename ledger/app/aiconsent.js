@@ -72,7 +72,9 @@
     try { loading = null; await load(); } catch (e) { L.toast('Could not check the setting. Nothing was sent.'); return false; }
     return st.web === true ? true : lookupConsent();
   }
-  window.LedgerAI = { ready, lookupReady, isOff: () => !!st && st.use === false, use: () => (st ? st.use : undefined), OFF };
+  // what has been said yes to, without asking anything (for work that starts by itself)
+  async function allowed() { try { loading = null; await load(); } catch (e) { return { ai: false, web: false, failed: true }; } return { ai: st.use === true, web: st.web === true, askedAi: st.use !== null, askedWeb: st.web === true || st.web === false }; }
+  window.LedgerAI = { ready, lookupReady, allowed, isOff: () => !!st && st.use === false, use: () => (st ? st.use : undefined), OFF };
   // The last line of defence: no AI request leaves this browser without a yes, whichever screen made it.
   SV.post = async (url, body, headers) => {
     if (!RELAY.test(url)) return send(url, body, headers);

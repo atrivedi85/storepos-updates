@@ -27,6 +27,7 @@ const AIKEY = crypto.randomBytes(32).toString('hex');
 
 // the pretend AI computer
 const AI = { jobs: [], hold: false, held: [], ws: null };
+const SAID = [[/fixes our AC/, 'Repairs & Maintenance']];
 const ANSWER = { 'ZQX SERVICES LLC': ['Utilities', 'high', 'Monthly service bill'], 'QUARTZ RIDGE SUPPLY': null };
 const startAI = async () => {
   const ws = AI.ws = new WebSocket(h.url.replace('http', 'ws') + '/api/ai-pc?key=' + AIKEY);
@@ -35,6 +36,8 @@ const startAI = async () => {
     const m = JSON.parse(raw); if (m.t !== 'job') return; AI.jobs.push(m.path);
     if (AI.hold) await new Promise(r => AI.held.push(r));
     const body = m.body || m.data || {};
+    const said = /owner says: (.*)$/.exec(((body.txns || [])[0] || {}).memo || '');
+    if (said) { const hit = SAID.find(x => x[0].test(said[1])); return ws.send(JSON.stringify({ t: 'done', id: m.id, result: { results: [{ id: body.txns[0].id, category: hit ? hit[1] : 'no idea', confidence: 'high', reason: 'x' }] } })); }
     const results = (body.txns || []).filter(t => ANSWER[t.payee] !== null).map(t => { const a = ANSWER[t.payee] || ['Office Supplies', 'low', 'a guess']; return { id: t.id, category: a[0], confidence: a[1], reason: a[2] }; });
     ws.send(JSON.stringify({ t: 'done', id: m.id, result: { results } }));
   });
@@ -45,9 +48,11 @@ await startAI();
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [], typed = [];
 // every change to the flow's own screens is looked at: there must never be anything to type in
+// (one box exists only after the person presses "Answer in my own words")
 const GUARD = () => {
-  const look = () => document.querySelectorAll('#db, #dbPop, dialog.aic').forEach(box => {
-    const bad = box.querySelector('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+  document.addEventListener('click', e => { if (e.target.closest && /Answer in my own words/.test((e.target.closest('button') || {}).textContent || '')) window.__asked = true; }, true);
+  const look = () => document.querySelectorAll('#db, #dbPop, #autoBar, dialog.aic').forEach(box => {
+    const bad = box.querySelector(window.__asked ? 'input, select, [contenteditable]:not([contenteditable="false"])' : 'input, textarea, select, [contenteditable]:not([contenteditable="false"])');
     if (bad || box.matches('[contenteditable]')) window.__typed(box.id || box.className, (bad || box).outerHTML.slice(0, 120));
   });
   new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
@@ -142,32 +147,24 @@ try {
     t(14, 'MOBILE PAYMENT - THANK YOU', 500, { accountId: 'amex', categoryId: id('Uncategorized Money In') });
     // empty settings the app's own AI and tax pages add by themselves
     S.aiLog = []; S.tax = { form: '', map: {}, state: 'IN' };
+    S.auto = { by: { 'pat@example.com': false } };   // said "No, show me first"
     L.save(); await window.ledgerServer.flushed();
     return JSON.stringify(S);
   });
   await page.reload(); await ready();
 
-  // ---------- the pop-up ----------
+  // ---------- the button (this person said "show me first", so nothing runs by itself) ----------
   const pop = page.locator('#dbPop');
-  await pop.waitFor({ timeout: 15000 });
-  ok(/payees are waiting\. Do them now\?/.test(await pop.innerText()) && await pop.locator('button').count() === 2, 'the pop-up asks, with two buttons');
-  await shot('1-popup');
-  await pop.getByRole('button', { name: 'Not now' }).click();
-  await page.reload(); await ready(); await sleep(3000);
-  ok(await pop.count() === 0, 'after "Not now" it stays quiet, also after a reload');
-  ok(await page.locator('.db-open').first().isVisible(), 'the button "Do my books" is still there');
-  for (const v of ['register', 'accounts']) { await page.evaluate(v => window.ledgerDeskApp.go(v), v); ok(await page.locator('.db-open').count() >= 1, 'the button is on ' + v); }
-  await reset();
-  await pop.waitFor({ timeout: 15000 });
-  ok(true, 'with nothing remembered it comes back');
-  await page.evaluate(() => document.getElementById('modal').hidden = false); await sleep(900);
-  ok(await pop.count() === 0, 'it goes away while another window is over the page');
-  await page.evaluate(() => document.getElementById('modal').hidden = true);
+  await sleep(2500);
+  ok(await pop.count() === 0 && await page.locator('#autoBar:visible').count() === 0, 'nothing pops up and nothing runs by itself');
+  ok(/Do my books \(13\)/.test(await page.locator('.db-open').first().innerText()), 'the button says how many');
+  for (const v of ['register', 'accounts', 'dashboard']) { await page.evaluate(v => window.ledgerDeskApp.go(v), v); ok(await page.locator('.db-open').count() >= 1, 'the button is on ' + v); }
+  await shot('1-button');
   await reset();
 
   // ---------- consent No ----------
   const before = await books();
-  await pop.getByRole('button', { name: 'Yes, do my books' }).click();
+  await startFlow();
   await page.locator('dialog.aic [data-v="no"]').click();
   await notWorking();
   ok(AI.jobs.length === 0 && mac.searched.length === 0, 'consent "Not now": nothing was sent to the AI or searched');
@@ -178,7 +175,7 @@ try {
   // ---------- consent Yes, the whole run by clicks ----------
   await page.evaluate(async () => { await window.ledgerServer.post('/api/me/ai-use', { file: window.ledgerServer.current().file, on: true }); });
   await page.reload(); await ready();
-  await pop.waitFor({ timeout: 15000 }); await pop.getByRole('button', { name: 'Yes, do my books' }).click();
+  await startFlow();
   await page.locator('dialog.aic [data-v="yes"]').click();   // the internet, asked on its own
   await screenIs('sure');
   ok(/I’m sure about 3 payees/.test(await title()), 'the sure screen: ' + await title());
@@ -279,9 +276,8 @@ try {
   await press('Accept all'); await saved();
   const afterAccept = await books();
   await page.reload(); await ready();
-  await pop.waitFor({ timeout: 15000 });
-  ok(/You were doing your books[\s\S]*saved/.test(await pop.innerText()) && await pop.getByRole('button', { name: 'Continue' }).count() === 1, 'after a reload mid-run it says so and offers Continue');
-  await pop.getByRole('button', { name: 'Continue' }).click(); await notWorking();
+  ok(await page.locator('.db-open').count() > 0, 'after a reload mid-run the button is there to carry on');
+  await openFlow();
   assert(await books(), afterAccept, 'accepted work is there once, not done twice');
   await press('Stop');
 
@@ -340,6 +336,53 @@ try {
   ok((await books()).txns.filter(t => t.payee === 'SHELL OIL 57441').every(t => t.store === 's2'), 'the store pressed is the one kept');
   await press('Stop');
 
+  // ---------- "Answer in my own words" ----------
+  await reset(); await openFlow(); await press('Look one by one'); await cardFor(/QUARTZ/);
+  ok(await db().locator('textarea').count() === 0 && await btn('Answer in my own words').count() === 1, 'the box is closed until it is asked for');
+  await press('Answer in my own words');
+  const words = db().locator('#dbWords');
+  ok(await words.count() === 1 && await page.evaluate(() => document.activeElement.id !== 'dbWords'), 'one box opens, and is not focused by itself');
+  const b0 = await books();
+  await words.fill('this is the man who fixes our AC');
+  await page.keyboard.press('s'); ok(/QUARTZ/.test(await title()), 'letters typed in the box are not shortcuts');
+  await press('Send'); await db().getByText('Got it.').waitFor();
+  ok(/Got it\. Put it under Repairs & Maintenance\?/.test(await db().innerText()), 'understood: a suggestion to Accept or Decline');
+  assert(await books(), b0, 'typing and sending changes nothing before Accept');
+  await shot('6-own-answer');
+  await press('Decline'); ok(/Where should it go/.test(await title()), 'Decline shows the buttons');
+  ok(await words.count() === 1, 'the box is still open after Decline');
+  ok(await words.inputValue() === 'this is the man who fixes our ACs', 'the words are still there');
+  await words.fill('<img src=x onerror=window.__bad=1> zzz'); await press('Send');
+  await db().getByText('I didn’t understand').waitFor();
+  ok(await db().locator('img').count() === 0 && await page.evaluate(() => !window.__bad) && await db().locator('.db-grid .db-b').count() > 3, 'not understood: it says so, the buttons are there, and HTML stays text');
+  await words.fill('half is my personal, skip it'); await words.press('Enter');
+  ok(/Got it\. Skip this one for now\?/.test(await db().innerText()), '"skip it" is understood, and still waits for Accept');
+  await press('Accept'); ok(!/QUARTZ/.test(await title()), 'skipped');
+  await press('Undo'); await cardFor(/QUARTZ/); await press('Answer in my own words');
+  await words.fill('this is the man who fixes our AC'); await press('Send'); await db().getByText('Got it.').waitFor();
+  await press('Accept'); await saved();
+  ok(cat(await books(), 'QUARTZ RIDGE SUPPLY')[0] === 'Repairs & Maintenance' && await db().locator('textarea').count() === 0, 'Accept files it; the next card has no box');
+  await press('Stop');
+  await reset(); await stopAI(); await openFlow();
+  if (await db().getAttribute('data-screen') === 'sure') await press('Look one by one');
+  await cardFor(/QUARTZ/); await press('Answer in my own words'); await words.fill('towels'); await press('Send');
+  await db().getByText('The AI computer is off.').waitFor();
+  ok(await words.inputValue() === 'towels' && await db().locator('.db-grid .db-b').count() > 3, 'AI off: it says so, the words stay, the buttons work');
+  await press('Stop'); await startAI();
+  // a phone's keyboard must not cover Send
+  await reset(); await page.setViewportSize({ width: 390, height: 844 }); await openFlow(); await press('Look one by one'); await cardFor(/QUARTZ/); await press('Answer in my own words');
+  await words.click(); await words.fill('rent');
+  const sendSeen = () => page.evaluate(() => { const b = document.querySelector('#db .db-b.send'), r = b.getBoundingClientRect(), top = window.visualViewport.height; return r.bottom <= top + 1 && r.top >= 0 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; });
+  await page.evaluate(() => { const v = window.visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => 460 }); v.dispatchEvent(new Event('resize')); });
+  await sleep(500);
+  ok(await sendSeen(), 'keyboard over the page (iPhone): Send stays above it');
+  await page.evaluate(() => { delete window.visualViewport.height; window.visualViewport.dispatchEvent(new Event('resize')); });
+  await page.setViewportSize({ width: 390, height: 460 }); await sleep(500);
+  ok(await sendSeen(), 'window made shorter by the keyboard (Android): Send can be pressed');
+  await page.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+  await shot('phone-own-answer');
+  await page.setViewportSize({ width: 1280, height: 860 }); await press('Stop');
+
   // ---------- AI and Mac off ----------
   await reset(); await stopAI(); await mac.stop();
   await openFlow();
@@ -355,7 +398,7 @@ try {
   await reset();
   await page.evaluate(() => { const sv = window.ledgerServer, was = sv.current; sv.current = () => Object.assign({}, was(), { role: 'view' }); window.ledgerDeskApp.go('dashboard'); });
   await sleep(2500);
-  ok(await page.locator('.db-open').count() === 0 && await pop.count() === 0, 'view-only: no button and no pop-up');
+  ok(await page.locator('.db-open').count() === 0 && await pop.count() === 0, 'view-only: no button and no question');
   await context.close();
 
   // ---------- phone, iPad and inside the app ----------
@@ -364,9 +407,8 @@ try {
     context = await device(Object.assign({ viewport: { width: w, height: hgt }, isMobile: phone }, touch)); page = watch(await context.newPage());
     await signIn(page, q); await reset();
     if (q) ok(await page.evaluate(() => document.documentElement.classList.contains('inapp')), name + ': the page knows it is in the app');
-    const p = page.locator('#dbPop'); await p.waitFor({ timeout: 15000 });
-    ok(await page.evaluate(() => { const nav = document.querySelector('#mobileNav').getBoundingClientRect(), floor = nav.height && nav.top > innerHeight / 2 ? nav.top : innerHeight; return [...document.querySelectorAll('#dbPop button')].every(b => { const r = b.getBoundingClientRect(); return r.bottom <= floor && r.height >= 47.5 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }); }), name + ': the pop-up’s buttons are clear of the bottom bar');
-    await p.getByRole('button', { name: 'Yes, do my books' }).tap();
+    await page.evaluate(() => window.ledgerDeskApp.go('dashboard'));
+    await page.locator('.db-open').first().tap();
     await notWorking();
     await screenIs('sure');
     let bad = await fits(); ok(!bad.length, name + ': sure screen fits ' + bad.join('; '));
@@ -398,4 +440,5 @@ function assert(a, b, m) {
   ok(same, m);
   if (!same) new Set(Object.keys(x).concat(Object.keys(y))).forEach(k => { if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) console.log('  differs: ' + k + ' ' + String(JSON.stringify(x[k])).slice(0, 900) + '\n  was: ' + String(JSON.stringify(y[k])).slice(0, 900)); });
 }
+async function startFlow() { await page.evaluate(() => window.ledgerDeskApp.go('dashboard')); await page.locator('.db-open').first().click(); }
 async function openFlowNoWait() { await page.evaluate(() => window.ledgerDeskApp.go('dashboard')); await page.locator('.db-open').first().click(); }
