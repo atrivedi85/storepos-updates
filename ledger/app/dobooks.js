@@ -154,7 +154,7 @@
   async function searchWeb(st, on, r) {
     const keys = queue(r.skipped).items.filter(item => {
       const k = r.know[item.gk] || {}, t = linesOf(item)[0];
-      return (item.kind === '' || item.kind === 'big') && !k.list && !(k.ai && k.ai.conf === 'high' && k.ai.name) && !k.web && !classify(t).skip && !recallOf(item);
+      return (item.kind === '' || item.kind === 'big') && !k.list && !k.web && !classify(t).skip && !recallOf(item);
     }).map(i => i.gk).filter((k, i, all) => all.indexOf(k) === i);
     if (!keys.length) return;
     if (!webUp(st)) { r.notes.web = 'The computer that searches the internet is off, so I did not look anything up.'; return; }

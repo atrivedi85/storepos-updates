@@ -95,7 +95,9 @@ const aiJobs = () => AI.jobs.filter(p => /categorize/.test(p)).length;
 try {
   await signIn(page);
   const studioKey = await page.evaluate(async () => (await window.ledgerServer.post('/api/studio/key', {})).key);
-  mac = await startPayeeMac(h, studioKey, { fallback: null, answers: { 'BLUE HERON LLC': { category: 'Legal & Accounting', what: 'An accounting firm.', confidence: 'high' } } });
+  // the AI alone files nothing: for a payee it is sure about, the internet says the same
+  const AGREES = Object.fromEntries(Object.entries(ANSWER).filter(([, a]) => a && a[1] === 'high').map(([n, a]) => [n, { category: a[0], what: a[2], confidence: 'high' }]));
+  mac = await startPayeeMac(h, studioKey, { fallback: null, answers: { ...AGREES, 'BLUE HERON LLC': { category: 'Legal & Accounting', what: 'An accounting firm.', confidence: 'high' } } });
   SEED = await page.evaluate(async () => {
     const L = window.ledgerDeskApp, S = L.S, id = n => S.accounts.find(a => a.name === n).id;
     S.company = 'Sample Inn LLC';
@@ -271,7 +273,7 @@ try {
   ok(!(await page.evaluate(() => window.LedgerAutoBooks.running)) && cat(await books(), 'ZQX SERVICES LLC')[0] === 'Uncategorized Expense' && await pop().count() === 0, 'view-only: never runs, never asks');
 
   // ---------- 1,000 lines ----------
-  await reset(true); await consent(true, false);
+  await reset(true); await consent(true, true);
   const many = Array.from({ length: 1000 }, (_, i) => [i % 28 + 1, ['ZQX SERVICES LLC', 'SUNNY LINEN 4410', 'SHELL OIL 57441', 'NORTH BIG BOX STORE'][i % 4].replace(/$/, i % 8 > 3 ? '' : ''), '-' + (10 + i) / 10]);
   for (let i = 0; i < 200; i++) many[i][1] = 'VENDOR ' + String.fromCharCode(65 + i % 26, 65 + (i / 26 | 0), 65 + i % 7) + ' LLC';
   let at = Date.now(); await bringIn(many, page, 'big.qbo'); const imported = Date.now() - at;

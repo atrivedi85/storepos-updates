@@ -164,14 +164,20 @@
       return { name: k.past.name, from: 'past', conf: k.past.level === 'high' ? 'high' : 'medium', why: k.past.why || '' };
     }
     const s = guess(k);
-    if (s && s.conf === 'high' && !(k.list && k.list.name) && k.ai && k.ai.name && k.web && k.web.name && k.web.state !== 'none' && key(k.ai.name) !== key(k.web.name)) s.conf = 'medium';
+    if (s && s.conf === 'high' && !(k.list && k.list.name)) {
+      const web = k.web && k.web.name && k.web.state === 'found' ? k.web : null, same = !!web && !!(k.ai && k.ai.name) && key(k.ai.name) === key(web.name);
+      // The AI alone is never enough to file by itself (real books, Dec 23 2026: "ADS SECURITY" went to Advertising, "sure"):
+      // the internet has to say the same. The internet's own sure answer is enough unless the AI has a clear other opinion.
+      if (s.from === 'ai' && !(same && web.conf !== 'low')) s.conf = 'medium';
+      if (s.from === 'web' && k.ai && k.ai.name && k.ai.conf !== 'low' && !same) s.conf = 'medium';
+    }
     return s;
   }
   function guess(k) {
     if (k.list && k.list.name) return { name: k.list.name, from: 'list', conf: 'high', why: k.list.why || 'A business I recognize' };
     const ai = k.ai && k.ai.name ? { name: k.ai.name, from: 'ai', conf: k.ai.conf || 'low', why: k.ai.why || '' } : null;
-    if (ai && ai.conf === 'high') return ai;
     const web = k.web && k.web.name && k.web.state !== 'none' ? { name: k.web.name, from: 'web', conf: k.web.state === 'found' ? k.web.conf || 'low' : 'low', why: k.web.why || '' } : null;
+    if (ai && ai.conf === 'high' && !(web && web.conf === 'high' && key(web.name) !== key(ai.name))) return ai;
     if (web && (web.conf === 'high' || !ai || (ai.conf === 'low' && web.conf === 'medium'))) return web;
     return ai || web;
   }

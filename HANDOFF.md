@@ -152,6 +152,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 23, 2:30 am (Claude): Ledger Desk, sorting by itself made stricter after trying it on the owner's real books (that run was undone in full).** The small AI on the PC alone never files any more (it was "sure" that a security company was Advertising): the internet look-up has to say the same, or be sure itself. Bank return-item fees are known as bank fees. A look-up that breaks off is tried again. After the publish the server part needed about 8 minutes to switch over (new routes said "Not found").
+
 - **Dec 23 (Claude): Ledger Desk is LIVE with: own menu order, card payments recognized, Look up payees, sorting by itself + "Do my books", learning from the past, government payees, and the chat's real tables (owner, 1:04 am: "finish everything and then go live").** Mac program 1.35.0 installed. An independent check fixed: a crash with stores, guesses booking money out as income, half-undone transfers, Undo removing later work, freezes on big books. Not built yet: loan payments waiting for the interest split, and "record the income for the year" (branch `ledger-year` is empty).
 
 ### 2026-12-23 - Claude (cloud helper) - Ledger Desk AI chat: real tables for "show me those", NOT released (branch `ledger-chat`, made from `ledger-do-books`)

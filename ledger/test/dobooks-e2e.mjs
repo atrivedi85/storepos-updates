@@ -122,7 +122,9 @@ try {
   context = await device(); page = watch(await context.newPage());
   await signIn(page);
   studioKey = await page.evaluate(async () => (await window.ledgerServer.post('/api/studio/key', {})).key);
-  mac = await startPayeeMac(h, studioKey, { fallback: null, answers: { 'BLUE HERON LLC': { category: 'Legal & Accounting', what: 'An accounting firm for small inns.', confidence: 'high' } } });
+  // the AI alone files nothing: for a payee it is sure about, the internet says the same
+  const AGREES = Object.fromEntries(Object.entries(ANSWER).filter(([, a]) => a && a[1] === 'high').map(([n, a]) => [n, { category: a[0], what: a[2], confidence: 'high' }]));
+  mac = await startPayeeMac(h, studioKey, { fallback: null, answers: { ...AGREES, 'BLUE HERON LLC': { category: 'Legal & Accounting', what: 'An accounting firm for small inns.', confidence: 'high' } } });
   SEED = await page.evaluate(async () => {
     const L = window.ledgerDeskApp, S = L.S, id = n => S.accounts.find(a => a.name === n).id;
     S.company = 'Sample Inn LLC';

@@ -14,7 +14,7 @@
   const n_ = (n, w) => n.toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's');
   const tab = (() => { try { let x = sessionStorage.getItem('ld-tab'); if (!x) sessionStorage.setItem('ld-tab', x = L.uid()); return x; } catch (e) { return L.uid(); } })();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const A = window.LedgerAutoBooks = { running: false, deferred: new Set(), retryEvery: 20000, saidOff: false };
+  const A = window.LedgerAutoBooks = { running: false, deferred: new Set(), retryEvery: 20000, webWait: 8000, saidOff: false };
   let gen = 0, total = 0, sorted = 0, learnedSaid = false, cur = null;
   D.busy = () => A.running;
 
@@ -117,7 +117,17 @@
         if (aiUp) { r.notes = {}; r.failed = false; await D.askAI(st, on, r); }
         if (!on()) return;
         const webUp = !!(aiUp && allowed.web && D.webUp(st));
-        if (webUp) { await D.searchWeb(st, on, r); if (!on()) return; }
+        let webDone = webUp;
+        if (webUp) {
+          // it can break off (another look-up still open after a reload, the search site or the Mac busy): tried again, not given up on
+          for (let i = 0; ; i++) {
+            delete r.notes.web; r.failed = false;
+            await D.searchWeb(st, on, r); if (!on()) return;
+            if (!r.notes.web || r.webNo || i === 3) break;
+            fileSure(r); keep(r); beat(); L.save(); await sleep(A.webWait); if (!on()) return;
+          }
+          if (r.notes.web && !r.webNo) webDone = (A.webFails = (A.webFails || 0) + 1) > 6; else A.webFails = 0;
+        }
         fileSure(r); keep(r);
         // what could not be asked about now is tried again when the computer is back
         const seen = box().seen || (box().seen = {});
@@ -125,7 +135,7 @@
         D.queue().items.forEach(item => {
           const k = r.know[item.gk] || {};
           if (allowed.ai && D.needsAI(r, item)) { offAI = true; item.ids.forEach(id => later.add(id)); }
-          else if (allowed.ai && allowed.web && !webUp && !k.web && !k.list && (item.kind === '' || item.kind === 'big') && !(k.ai && k.ai.conf === 'high') && !D.classify(D.linesOf(item)[0]).skip && !D.sure(item, r)) { offWeb = true; item.ids.forEach(id => later.add(id)); }
+          else if (allowed.ai && allowed.web && !webDone && !k.web && !k.list && (item.kind === '' || item.kind === 'big') && !D.classify(D.linesOf(item)[0]).skip && !D.sure(item, r)) { offWeb = true; item.ids.forEach(id => later.add(id)); }
         });
         ids.forEach(id => { if (later.has(id)) A.deferred.add(id); else seen[id] = 1; });
         beat(); L.save(); redraw();

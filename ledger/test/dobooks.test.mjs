@@ -172,6 +172,15 @@ test('learned: fast on 20,000 lines', () => {
   assert.ok(performance.now() - at < 3000, (performance.now() - at) + ' ms');
 });
 
+test('the AI alone is never sure; the internet has to say the same', () => {
+  const w = (name, conf = 'high', state = 'found') => ({ name, conf, state });
+  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' } }).conf, 'medium');
+  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: w('X', 'low') }).conf, 'medium');
+  assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: w('X', 'medium') }).conf, 'high');
+  assert.equal(R.suggestion({ web: w('X') }).conf, 'high');
+  assert.equal(R.suggestion({ ai: { name: 'Y', conf: 'low' }, web: w('X') }).conf, 'high');
+  const s = R.suggestion({ ai: { name: 'Y', conf: 'high' }, web: w('X') }); assert.deepEqual([s.name, s.conf], ['X', 'medium']);
+});
 test('the AI and the internet disagreeing is never sure; the past comes first', () => {
   assert.equal(R.suggestion({ ai: { name: 'X', conf: 'high' }, web: { name: 'Y', conf: 'high', state: 'found' } }).conf, 'medium');
   assert.equal(R.suggestion({ past: { name: 'P', level: 'high' }, ai: { name: 'X', conf: 'high' } }).name, 'P');
