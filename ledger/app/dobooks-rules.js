@@ -54,9 +54,14 @@
         total: Math.round(ts.reduce((a, t) => a + t.amount, 0) * 100) / 100, first: dates[0], last: dates[dates.length - 1],
         accounts: Array.from(new Set(ts.map(t => t.accountId))), checkNum: ts[0].checkNum || '' });
     };
-    groups.forEach(g => {
+    // money paid into the bank is always its own card, also when the same payee has refunds on a credit card
+    groups.reduce((all, g) => {
+      const dep = g.ts.filter(t => info(t).bankIn), other = g.ts.filter(t => !info(t).bankIn);
+      if (!dep.length || !other.length) return all.concat(g);
+      return all.concat({ gk: g.gk, ts: other }, { gk: g.gk, id: g.gk + '#in', ts: dep });
+    }, []).forEach(g => {
       const i = info(g.ts[0]), kind = kindOf(i.skip, i.bankIn, g.ts[0].amount);
-      if (kind && kind !== 'big') return add(g.gk, g.gk, g.ts, kind);
+      if (kind && kind !== 'big') return add(g.gk, g.id || g.gk, g.ts, kind);
       const big = g.ts.filter(t => t.amount < -BIG), rest = g.ts.filter(t => !(t.amount < -BIG));
       if (rest.length) add(g.gk, g.gk, rest, '');
       big.forEach(t => add(g.gk, g.gk + '#' + t.id, [t], 'big'));
@@ -171,6 +176,9 @@
   // Only an ordinary income or expense category that already exists can be on the "I'm sure" list
   function isSure(item, sug, account) {
     if (!sug || sug.conf !== 'high' || !account || account.sys) return false;
+    // a guess never books money paid out as income; and nothing is filed into a bank or card account by itself (only a match may)
+    if (sug.from !== 'past' && account.type === 'income' && item.dir === 'out') return false;
+    if (account.detail === 'bank' || account.detail === 'credit') return false;
     const usual = account.type === 'expense' || account.type === 'income';
     // the owner's own clear past also settles a person, a check, a tax or a loan payment (learn() asks for three, all the same)
     if (sug.from === 'past') return (!item.kind && (usual || account.type === 'asset')) || (['', 'person', 'check', 'tax'].indexOf(item.kind) >= 0 && (usual || account.type === 'liability'));
