@@ -34,7 +34,7 @@ async function finish(who, id) {
     last = await who.call('GET', '/api/ai/lookup-payees?id=' + id + '&from=' + got.length);
     assert.equal(last.status, 200, JSON.stringify(last.data));
     got = got.concat(last.data.items); assert.equal(last.data.next, got.length);
-    if (last.data.done && got.length >= last.data.count) return { got, last: last.data };
+    if (last.data.done >= last.data.total || last.data.error) return { got, last: last.data };
     await sleep(60);
   }
   assert.fail('never done: ' + JSON.stringify(last.data));
@@ -51,10 +51,10 @@ after(() => { if (mac) mac.close(); h.close(); });
 
 test('Mac not there: said plainly, and the page is told to hide the button', async () => {
   let r = await boss.call('GET', '/api/ai/lookup-payees?file=' + MINE);
-  assert.deepEqual([r.data.payeeLookup, r.data.ai, r.data.web, r.data.canEdit, r.data.running], [false, null, null, true, null]);
+  assert.deepEqual([r.data.payeeLookup, r.data.ai, r.data.lookup, r.data.canEdit, r.data.running], [false, null, null, true, null]);
   assert.match(r.data.why, /Mac is not connected/);
   assert.equal((await boss.call('GET', '/api/ai/status')).data.payeeLookup, false);
-  await boss.call('POST', '/api/me/ai-use', { file: MINE, on: true }); await boss.call('POST', '/api/me/ai-use', { file: MINE, web: true });
+  await boss.call('POST', '/api/me/ai-use', { file: MINE, on: true }); await boss.call('POST', '/api/me/ai-use', { file: MINE, lookup: true });
   r = await boss.call('POST', '/api/ai/lookup-payees', body(MINE, items('ALLBRIDGE')));
   assert.equal(r.status, 503); assert.equal(r.data.off, true);
   const key = (await boss.call('POST', '/api/studio/key', {})).data.key;
@@ -70,12 +70,12 @@ test('two separate yeses, per person per company, off until given', async () => 
   assert.deepEqual([r.status, r.data.aiOff], [403, true]);
   await erin.call('POST', '/api/me/ai-use', { file: ERIN, on: true });
   r = await erin.call('POST', '/api/ai/lookup-payees', body(ERIN, items('ALLBRIDGE')));
-  assert.deepEqual([r.status, r.data.webOff], [403, true]);
-  r = await erin.call('POST', '/api/me/ai-use', { file: ERIN, web: true });
-  assert.deepEqual([r.data.use, r.data.web], [true, true], 'saying yes to the search does not change the AI yes');
-  r = await erin.call('POST', '/api/me/ai-use', { file: ERIN, on: true }); assert.equal(r.data.web, true);
+  assert.deepEqual([r.status, r.data.lookupOff], [403, true]);
+  r = await erin.call('POST', '/api/me/ai-use', { file: ERIN, lookup: true });
+  assert.deepEqual([r.data.use, r.data.lookup], [true, true], 'saying yes to the search does not change the AI yes');
+  r = await erin.call('POST', '/api/me/ai-use', { file: ERIN, on: true }); assert.equal(r.data.lookup, true);
   assert.equal((await boss.call('POST', '/api/ai/lookup-payees', body(ERIN, items('ALLBRIDGE')))).status, 403, 'no access');
-  await boss.call('POST', '/api/me/ai-use', { file: VIEW, on: true }); await boss.call('POST', '/api/me/ai-use', { file: VIEW, web: true });
+  await boss.call('POST', '/api/me/ai-use', { file: VIEW, on: true }); await boss.call('POST', '/api/me/ai-use', { file: VIEW, lookup: true });
   r = await boss.call('POST', '/api/ai/lookup-payees', body(VIEW, items('ALLBRIDGE')));
   assert.equal(r.status, 403); assert.match(r.data.error, /only look/);
   assert.equal(mac.searched.length, 0, 'nothing was searched');
@@ -88,7 +88,7 @@ test('only cleaned names are searched; what cannot be searched is listed with th
   let r = await boss.call('POST', '/api/ai/lookup-payees', body(MINE, list, { notes: 'Software is for the front desk.' }));
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.total, 11);
   const { got, last } = await finish(boss, r.data.id);
-  assert.equal(got.length, 11); assert.equal(last.count, 11);
+  assert.equal(got.length, 11); assert.deepEqual([last.done, last.total, last.error], [11, 11, undefined]);
   const x = byK(got);
   assert.deepEqual(x.k0, { k: 'k0', state: 'found', what: 'Hotel software.', category: 'Software', conf: 'high', why: 'from the search', link: { title: 'ALLBRIDGE - official site', url: 'https://allbridge.example/' } });
   assert.deepEqual([x.k10.category, x.k10.state], ['Software', 'found']);
@@ -117,14 +117,14 @@ test('progress, one running job each, two people, stop', async () => {
   const b = (await erin.call('POST', '/api/ai/lookup-payees', body(ERIN, items('ECHO TOOLS')))).data.id;
   await sleep(500);
   r = await boss.call('GET', '/api/ai/lookup-payees?id=' + a);
-  assert.deepEqual([r.data.done, r.data.total, r.data.count, r.data.now], [false, 3, 1, { k: 'k0', step: 'think' }]);
+  assert.deepEqual([r.data.done, r.data.total, r.data.now], [1, 3, { k: 'k0', step: 'think' }]);
   assert.deepEqual(r.data.items.map(i => i.skip), ['check']);
   r = await erin.call('GET', '/api/ai/lookup-payees?id=' + b);
   assert.match(r.data.note, /another look-up/);
   await erin.call('POST', '/api/ai/lookup-payees/stop', { id: a });   // not hers
   assert.equal((await boss.call('POST', '/api/ai/lookup-payees/stop', { id: a })).status, 200);
   r = await boss.call('GET', '/api/ai/lookup-payees?id=' + a + '&from=1');
-  assert.deepEqual([r.data.done, r.data.stopped, r.data.items], [true, true, []]);
+  assert.deepEqual([r.data.done, r.data.stopped, r.data.items, r.data.error], [1, true, [], 'The look-up was stopped.']);
   mac.letGo();
   assert.equal((await finish(erin, b)).got[0].state, 'found');
   assert.ok(!mac.searched.includes('BRAVO TOOLS company'), 'stopped: the rest is not searched');
@@ -133,11 +133,11 @@ test('progress, one running job each, two people, stop', async () => {
 test('taking the yes back stops it', async () => {
   mac.hold();
   const id = (await erin.call('POST', '/api/ai/lookup-payees', body(ERIN, items('FOXTROT TOOLS')))).data.id;
-  await erin.call('POST', '/api/me/ai-use', { file: ERIN, web: false });
+  await erin.call('POST', '/api/me/ai-use', { file: ERIN, lookup: false });
   const r = await erin.call('GET', '/api/ai/lookup-payees?id=' + id);
-  assert.deepEqual([r.status, r.data.webOff], [403, true]);
+  assert.deepEqual([r.status, r.data.lookupOff], [403, true]);
   mac.letGo();
-  await erin.call('POST', '/api/me/ai-use', { file: ERIN, web: true });
+  await erin.call('POST', '/api/me/ai-use', { file: ERIN, lookup: true });
 });
 
 test('300 names, too many, and the daily limit', async () => {
@@ -147,7 +147,7 @@ test('300 names, too many, and the daily limit', async () => {
   r = await boss.call('POST', '/api/ai/lookup-payees', body(MINE, names(300)));
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const { got, last } = await finish(boss, r.data.id);
-  assert.equal(last.count, 300);
+  assert.equal(last.done, 300);
   assert.equal(new Set(got.map(x => x.k)).size, 300);
   const was = LIMITS.perDay; LIMITS.perDay = 10;
   r = await boss.call('POST', '/api/ai/lookup-payees', body(MINE, names(5))); assert.equal(r.status, 429);

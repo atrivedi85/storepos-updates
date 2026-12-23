@@ -21,3 +21,11 @@ test('nothing that is searched keeps a long number, an e-mail, or the company or
     assert.equal(P.scrub(q), q, 'cleaning twice changes nothing: ' + q);
   }
 });
+
+test('the browser cleans first and the website cleans that again: nothing changes and nothing new is refused', () => {
+  for (const [name, q, skip] of C.cases) {
+    if (skip) continue;
+    const again = P.clean(q, { own: C.own });
+    assert.deepEqual([again.q, again.skip], [q, ''], name);
+  }
+});
