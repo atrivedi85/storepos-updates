@@ -154,7 +154,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ### 2026-12-23 - Claude (cloud helper) - Ledger Desk AI chat: real tables for "show me those", NOT released (branch `ledger-chat`, made from `ledger-do-books`)
 - What: asking to see transactions now draws a table from the books (never written by the AI), with count, totals, Show all, Open in Transactions; cards on a phone. "Those / that / it" means the question card, last table or last answer. "Only September", "how much is that", "why is it there", "what is this", "put them under X" (asks first) work on it. Whole-word matching; bold and lists drawn properly. Details: ledger/README.md, "Show me those".
-- Tested: `chatlist.test.mjs` and `chatlist-e2e.mjs` (1280/820/390), direct-chat, followups, dobooks, autobooks, cardpay, phone, qa-phone. `categorize-e2e` has one failing check that fails the same way on `ledger-do-books` without this change. No WebKit, no real phone, not tried with the real AI model.
+- Tested: `chatlist.test.mjs` and `chatlist-e2e.mjs` (1280/820/390), direct-chat, followups, dobooks, autobooks, cardpay, phone, categorize, qa-phone, ai-consent, payee-lookup, payee-tax. (`categorize-e2e` failed one check once, also on `ledger-do-books` without this change, then passed on later runs; cause unknown.) No WebKit, no real phone, not tried with the real AI model.
 - `ledger-do-books` with the payee branch is merged into this branch; "what is this one" uses `window.LedgerPayeeAbout`.
 - NOT finished: not merged to main.
 

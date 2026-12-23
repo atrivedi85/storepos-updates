@@ -277,6 +277,8 @@
     }
     // a long sentence about nothing in the books ("find me a way to lower our costs") is a question for the AI, not a search
     if (u.type === 'list' && u.unknown.length && !u.ref && q.split(/\s+/).length > 6 && !/\b(transactions?|payments?|charges?|deposits?|checks|purchases)\b/i.test(q) && !/^(?:(?:please|can you|could you) )?(?:show|list|let me see|pull up)\b/i.test(q)) return false;
+    // "what is <payee>" whose bank name has "payments" or the like in it is payeeabout.js's question, not a list
+    if (u.type === 'list' && !u.ref && /^(?:what|who)(?: is|'s|’s)\s+(?!(?:the|our|my|all|in|on)\b)/i.test(q) && ST.payeeAbout && ST.payeeAbout.asked(q)) return false;
     if (u.type === 'change') return change(q, u, x);
     if (u.type === 'why') why(q, x);
     else if (u.type === 'what') { if (!x && ST.payeeAbout && ST.payeeAbout.asked(q)) return false; if (x) what(q, x); else askWhich(q); }
