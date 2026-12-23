@@ -3109,7 +3109,7 @@
     "terms": "Terms and Conditions",
     "termsAnd": "and",
     "termsIntro": "I agree to the Restaurant Desk",
-    "timezoneHint": "Pre-filled from your country. Stores in multi-timezone countries can choose their actual local timezone.",
+    "timezoneHint": "Taken from this computer or from your country. Change it if the restaurant is in another time zone.",
     "timezoneLabel": "Timezone",
     "welcome": "Welcome to Restaurant Desk",
     "hybridLabel": "Quick service + fine dining",

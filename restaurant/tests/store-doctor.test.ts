@@ -236,6 +236,10 @@ async function main() {
 
   // ── 2. Status mapping across degraded services, disk, schema, backup, LAN, WA ──
   console.log('\n2. Status mapping catches degraded service, disk, schema, backup, LAN drift, WA');
+  // A store that has been selling for days and has no backup (a brand-new one is not warned).
+  db.prepare(
+    "INSERT INTO orders (order_number, type, status, created_at) VALUES ('DOCTOR-1', 'dine_in', 'completed', '2026-12-01 12:00:00')",
+  ).run();
   const degradedReport = await runStoreDoctor({
     deps: {
       ...healthyDeps,
@@ -272,6 +276,8 @@ async function main() {
       }),
     },
   });
+
+  db.prepare("DELETE FROM orders WHERE order_number = 'DOCTOR-1'").run();
 
   const byId = new Map(degradedReport.checks.map((c: any) => [c.id, c]));
   assert.equal(degradedReport.overallStatus, 'fail');
