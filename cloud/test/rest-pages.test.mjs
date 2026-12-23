@@ -69,6 +69,12 @@ test('My restaurants: rename, disconnect the PC (asks first), people: add, wrong
   await press(w, '[data-remove]'); assert.equal(F.places.length, 0);
 });
 
+test('Remove is hidden on an active restaurant that ever had a PC; without that word from the server it shows as before', async () => {
+  const F = restFake(); F.user('rita', { on: true }); const p = F.place('rita', 'Grill', { everLinked: true });
+  assert.equal($(await account(F, 'rita'), '[data-remove]'), null);
+  p.everLinked = false; assert.ok($(await account(F, 'rita'), '[data-remove]')); delete p.everLinked; assert.ok($(await account(F, 'rita'), '[data-remove]'));
+});
+
 test('the owner\'s box: requests, approve and deny, turn off and on; a number on the tab; nobody else gets it', async () => {
   const F = restFake(); F.user('boss', { admin: true, on: true, name: 'Boss' }); F.user('rita', { on: true, name: 'Rita R' }); F.user('nora', { name: 'Nora N' });
   F.call('nora', 'POST', '/api/rest/ask'); const a = F.place('rita', 'Grill', { linked: true, seen: Date.now(), ver: '0.3.0' }), b = F.place('rita', 'North <i>', { status: 'pending', note: 'by the <river>' }), c = F.place('rita', 'East', { status: 'pending' });

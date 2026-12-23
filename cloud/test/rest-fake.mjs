@@ -8,7 +8,7 @@ export function restFake() {
   F.place = (owner, name, o = {}) => { const p = { id: id(), owner, name, status: 'active', note: '', created: now - 7200e3, linked: false, seen: 0, ver: '', devName: '', tz: 'America/Chicago', ...o }; F.places.push(p); F.members.push({ place: p.id, user: owner, role: 'owner' }); return p; };
   F.code = (code, devName, exp = Date.now() + 9e5) => { F.links[code] = { devName, exp }; };
   const role = (u, p) => (F.members.find(m => m.user === u && m.place === p) || {}).role;
-  const seen = (u, p) => ({ id: p.id, name: p.name, role: role(u, p.id), status: p.status, linked: p.linked, seen: p.seen, ver: p.ver, devName: p.devName, tz: p.tz });
+  const seen = (u, p) => ({ id: p.id, name: p.name, role: role(u, p.id), status: p.status, linked: p.linked, seen: p.seen, ver: p.ver, devName: p.devName, tz: p.tz, everLinked: p.everLinked });
   const mine = u => F.places.filter(p => role(u, p.id)).map(p => seen(u, p));
   const canAdd = u => { const own = F.places.filter(p => p.owner === u); return !F.users[u].on ? 'no' : !own.length ? 'yes' : own.filter(p => p.status === 'pending').length >= 3 ? 'no' : 'ask'; };
   F.call = (u, method, url, b = {}) => {
