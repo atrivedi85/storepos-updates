@@ -36,6 +36,12 @@ test('a category by its name', () => {
   assert.equal(W.category('repair and maintenance', cats), cats[0]); assert.equal(W.category('utility', cats), cats[1]);
   assert.equal(W.category('repairs to the roof', cats), null);
 });
+test('payroll is not payroll taxes', () => {
+  const pay = { name: 'Payroll' }, tax = { name: 'Payroll Taxes' }, rep = { name: 'Repairs & Maintenance' }, cats = [tax, rep, pay];
+  for (const q of ['payroll', 'no its not taxes it is just a payroll', 'put it under payroll', "it isn't taxes, just payroll", 'pay roll please', 'no, it is payroll']) assert.equal(W.named(q, W.allowed(q, cats)), pay, q);
+  assert.equal(W.named('payroll taxes', cats), tax); assert.equal(W.named('payroll for the man who does repairs', cats), null); assert.equal(W.named('he fixed the roof', cats), null);
+  assert.deepEqual(W.allowed('not taxes', cats), [rep, pay]); assert.deepEqual(W.allowed('roof work', cats), cats); assert.deepEqual(W.allowed('not payroll', [pay]), [pay]);
+});
 test('the number and what else the bank wrote', () => {
   assert.equal(W.numberOf({ payee: 'On-Us Check', memo: 'On-Us Check CK # 1176' }), '1176');
   assert.equal(W.numberOf({ payee: 'CHECK 01042' }), '1042'); assert.equal(W.numberOf({ payee: 'x', checkNum: '0007' }), '7'); assert.equal(W.numberOf({ payee: 'On-Us Check' }), '');

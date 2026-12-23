@@ -139,6 +139,8 @@
   function migrate() {
     if (!sysAcc('deposits')) S.accounts.push({ id: uid(), name: 'Bank Deposits (not income)', type: 'liability', detail: 'other', sys: 'deposits' });
     S.deleted = S.deleted || []; S.rules = S.rules || [];
+    // Dec 23 2026: categories made from a question in Do my books were saved with a kind that does not exist, so reports left them out
+    S.accounts.forEach(a => { if (['asset', 'liability', 'equity', 'income', 'expense'].includes(a.type)) return; const R = window.LedgerDoBooksRules, std = R && R.standard(a.name); a.type = std ? std[1] : /owner|equity|\bdraw\b|capital/i.test(a.name) ? 'equity' : 'expense'; });
     // Money in that hasn't been categorized is never income
     const ui = sysAcc('uncatIn'); if (ui && ui.type === 'income') { ui.type = 'equity'; if (ui.name === 'Uncategorized Income') ui.name = 'Uncategorized Money In'; }
     if (!S.migr1) {

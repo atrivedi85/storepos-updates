@@ -112,14 +112,14 @@
   async function words(x, q) {
     await null;   // the box is emptied first
     const c = x.x, t = lineOf(x); if (!t) return next();
-    const said = W.read(q), cats = H().categoryList().filter(a => L.allowedCat(t, a.id)).concat(R.missing(S().accounts, ['expense', 'equity', 'asset']));
+    const said = W.read(q), every = H().categoryList().filter(a => L.allowedCat(t, a.id)).concat(R.missing(S().accounts, ['expense', 'equity', 'asset'])), cats = W.allowed(q, every);
     if (said.payee) { c.payee = said.payee; c.looked = false; }
     if (said.payee && !said.purpose) {   // only who it was
       if (!x.said) { c.cat = ''; c.newCat = null; c.why = ''; }
       BK.curN = ST.stamp(); return draw();
     }
     const take = (a, ai) => { c.cat = a.id || ''; c.newCat = a.id ? null : { name: a.name, type: a.type }; c.ai = ai ? a.id || '' : ''; c.words = said.purpose; c.why = ''; x.said = true; BK.curN = ST.stamp(); };
-    const named = W.category(said.purpose, cats);
+    const named = W.category(said.purpose, cats) || W.named(said.payee ? said.purpose : q, cats);
     if (named) { take(named, false); return draw(); }
     const sorry = m => { say(m, 'err'); ST.draft = q; const el = document.querySelector('#askQ'); if (el) el.value = q; draw(); };   // the words stay in the box
     if (!K.ready()) return sorry('The AI computer isn’t ready right now. You can still type the name of a category, like “Repairs & Maintenance”.');
@@ -168,8 +168,8 @@
       me(q); draw(); words(x, q); return true;
     }
     if (x.type === 'group') {
-      if (a === 'yes' && x.cat) { acts.bkYes(); return true; }
-      if (a === 'no') { me(q); x.cat = ''; x.said = false; say('OK. What was it for?'); BK.curN = ST.stamp(); draw(); return true; }
+      if (a === 'yes' && (x.cat || (x.said && x.newCat))) { acts.bkYes(); return true; }
+      if (a === 'no') { me(q); x.cat = ''; x.newCat = null; x.said = false; say('OK. What was it for?'); BK.curN = ST.stamp(); draw(); return true; }
       if (a === 'skip') { acts.bkSkip(); return true; }
     }
     if (x.type === 'cardpay') {

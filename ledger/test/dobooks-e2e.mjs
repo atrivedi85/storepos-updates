@@ -202,7 +202,7 @@ try {
     if (/Which bank account did you pay Amex 1001/.test(t)) { seen.push('card'); await press('Business Checking'); }
     else if (/big purchase/.test(t)) { seen.push('big'); await press('It lasts for years'); ok(/Make a new category “Furniture & Equipment”\?/.test(await title()), 'big purchase: a new category is asked about first'); await press('Yes'); }
     else if (/RAMESH/.test(t)) { seen.push('person'); for (const w of ['A worker', 'A contractor', 'To me', 'A loan', 'Something else']) if (!await btn(w).count()) ok(false, 'person card lacks ' + w); await press('A contractor'); }
-    else if (/Which tax/.test(t)) { seen.push('tax'); await press('Payroll Taxes'); await press('Yes'); }
+    else if (/Which tax/.test(t)) { seen.push('tax'); await press('Payroll Taxes'); await press('Yes'); ok((await books()).accounts.find(a => a.name === 'Payroll Taxes').type === 'expense', 'a new tax category is a real expense, so it is on the profit and loss'); }
     else if (/Check 1042/.test(t)) { seen.push('check'); await press('More…'); ok(await db().locator('h3').count() >= 3, 'More shows every category in groups'); await press('Repairs & Maintenance'); }
     else if (/Money came in/.test(t)) { seen.push('deposit'); ok(/Is this sales money\?/.test(await db().innerText()), 'deposit card asks if it is sales money'); await press('Just a deposit (not income)'); }
     else if (/Money moved/.test(t)) { seen.push('transfer'); await press('It was something else'); await press('Leave it out'); }
@@ -345,6 +345,13 @@ try {
   await press('Answer in my own words');
   const words = db().locator('#dbWords');
   ok(await words.count() === 1 && await page.evaluate(() => document.activeElement.id !== 'dbWords'), 'one box opens, and is not focused by itself');
+  // "payroll" is Payroll, also when the books only have Payroll Taxes, and without asking the AI
+  await page.evaluate(() => { window.ledgerDeskApp.S.accounts.push({ id: 'ptax', name: 'Payroll Taxes', type: 'expense', detail: 'other', sys: '' }); });
+  const jobs0 = AI.jobs.length; await words.fill('no its not taxes it is just a payroll'); await press('Send'); await sleep(400);
+  ok(/Make a new category “Payroll” and put it under it\?/.test(await db().innerText()) && AI.jobs.length === jobs0, 'payroll is not payroll taxes: ' + (await db().locator('.db-q').innerText()));
+  await shot('payroll'); await press('Accept'); await saved();
+  ok((await books()).accounts.some(a => a.name === 'Payroll' && a.type === 'expense'), 'and it is made as an expense');
+  await press('Undo'); await cardFor(/QUARTZ/); await press('Answer in my own words');
   const b0 = await books();
   await words.fill('this is the man who fixes our AC');
   await page.keyboard.press('s'); ok(/QUARTZ/.test(await title()), 'letters typed in the box are not shortcuts');
@@ -487,6 +494,14 @@ try {
   now = await books();
   assert(now.txns, seed0.txns, 'and all of them: every line is as before');
   await db().locator('[data-top]').click();
+
+  // ---------- a category saved with a kind that does not exist is repaired when the books open ----------
+  await reset(page); await page.evaluate(async () => { const L = window.ledgerDeskApp; L.S.accounts.push({ id: 'broken1', name: 'Payroll Taxes', type: 'propose', detail: 'other', sys: '' }, { id: 'broken2', name: "Owner's Equity", type: 'propose', detail: 'other', sys: '' }, { id: 'broken3', name: 'Furniture & Equipment', type: 'propose', detail: 'other', sys: '' }); L.S.txns.find(t => /IRS/.test(t.payee)).categoryId = 'broken1'; L.save(); await window.ledgerServer.flushed(); });
+  await page.reload(); await ready();
+  const kinds2 = await page.evaluate(() => Object.fromEntries(window.ledgerDeskApp.S.accounts.filter(a => /^broken/.test(a.id)).map(a => [a.id, a.type])));
+  ok(kinds2.broken1 === 'expense' && kinds2.broken3 === 'asset' && kinds2.broken2 === 'equity', 'repaired: ' + JSON.stringify(kinds2));
+  await page.evaluate(() => window.ledgerDeskApp.go('reports', { tab: 'pl' })); await sleep(400);
+  ok(/Payroll Taxes/.test(await page.locator('#main').innerText()), 'and it is on the profit and loss');
 
   // ---------- view-only ----------
   await reset();
