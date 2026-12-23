@@ -322,7 +322,7 @@ function render() {
   const now = Date.now(), act = activeOf(ME), one = pick !== 'all', V = view(chosen(), DATA, now), T = V.total, r = V.r, x0 = V.list[0];
   open.V = V; for (const k of Object.keys(CH)) delete CH[k];
   const focus = document.activeElement && document.activeElement.id, label = PERIODS.find(p => p[0] === period)[1];
-  const dates = period === 'custom' ? '' : spanY(r.from, r.to, todayIn(x0.tz, now)), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.seen));
+  const dates = period === 'custom' ? '' : spanY(r.from, r.to, todayIn(x0.tz, now)), okList = V.list.map(x => fresh(x, now)), newest = Math.max(0, ...V.list.map(x => x.days.length ? x.seen : 0));
   document.title = (one ? x0.name : 'All restaurants') + ' · Restaurant back office';
   let h = '<div class="head"><div class="who">' + (act.length > 1 ? '<div class="pick"><h1>' + esc(one ? x0.name : 'All restaurants') + '</h1><select id="place" aria-label="Restaurant"><option value="all">All restaurants</option>' + act.map(p => '<option value="' + esc(p.id) + '"' + (p.id === pick ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select></div>' : '<h1>' + esc(x0.name) + '</h1>') +
     '<p class="when"><b>' + (period === 'custom' ? spanY(r.from, r.to, todayIn(x0.tz, now)) : label) + '</b>' + (dates ? ' <span>' + dates + '</span>' : '') + (newest ? '<span class="live ' + (okList.some(f => f.s === 'ok') ? 'ok' : '') + '">' + (one ? 'Last numbers ' : 'Newest numbers ') + esc(ago(now - newest) || clock(newest, x0.tz, now)) + '</span>' : '') + '</p></div>' +
