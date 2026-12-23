@@ -9,7 +9,7 @@
   function short(q) {
     const s = bare(q);
     if (/^(?:y|yes|yep|yeah|yup|ya|ok|okay|sure|right|correct|perfect|good|save|save it|that'?s right|that is right|that'?s correct|yes[, ]+(?:save it|save|that'?s right|correct|right|it is|do it))$/.test(s)) return 'yes';
-    if (/^(?:n|no|nope|nah|wrong|not right|incorrect|that'?s wrong|that'?s not right|no[, ]+(?:wrong|that'?s wrong|it'?s not|it isn'?t))$/.test(s)) return 'no';
+    if (/^(?:n|no|nope|nah|wrong|not right|incorrect|that(?:'?s| is) (?:wrong|not right)|no[, ]+(?:wrong|that(?:'?s| is) (?:wrong|not right)|it'?s not|it isn'?t))$/.test(s)) return 'no';
     if (/^(?:skip|leave)(?: all)?(?: (?:of )?(?:the|these|those))?(?: (?:checks|rest|all))(?: for (?:now|later))?$|^skip all(?: for now)?$/.test(s)) return 'skipall';
     if (/^(?:skip(?: (?:it|this|that|this one|that one|this check))?(?: for now)?|next(?: one)?|later|pass|not sure(?: yet)?|i'?m not sure|(?:i )?don'?t (?:know|remember)|(?:i )?dont (?:know|remember)|no idea|idk)$/.test(s)) return 'skip';
     if (/^undo(?: (?:it|that|this|the last(?: one| check)?|last))?$/.test(s)) return 'undo';
@@ -20,8 +20,18 @@
     return /^(?:go|walk|run|look)(?: me)? (?:through|thru|over)(?: all)?(?: of)?(?: (?:the|my|our|these|those))?(?: (?:unsorted|uncategorized|waiting|nameless|bank|paper|on-us))? checks\b.{0,25}$/.test(s)
       || /^(?:sort|do|start|review|answer|ask me about|continue|continue with)(?: all)?(?: (?:the|my|our))? checks(?: (?:one by one|one at a time|now|again|with me|in the chat))?$/.test(s);
   };
-  // a real question about the books, not an answer
-  const isQuestion = q => /\?\s*$/.test(q) || /^(?:how|what|when|why|which|who|where|show|list|tell me|open)\b/i.test(clean(q));
+  // a real question about the books, not an answer. People leave the "?" off, so the ways one starts are listed; an answer says
+  // what a payment was for, and none of these can begin that ("was for plumbing" and "did the drywall work" stay answers)
+  const ASKS = [
+    /^(?:how|what|whats|what's|when|why|which|who|whos|who's|where|wheres|hows|how's|show|list|tell me|open|find|search|look up|add up|total of)\b/,
+    /^(?:did|do|does|is|are|have|has|can|could) (?:we|i|you|they|there|my|our)\b/, /^(?:did|was|is|were|has|have)\b.*\b(?:paid|sent|cleared|pay)\b/,
+    /\bhow (?:much|many)\b/, /\btotals?$/, /^any\b/, /\bbalance sheet\b/, /\b(?:profit and loss|profit & loss|p ?& ?l)\b/, /^(?:my )?balance (?:of|on|in)\b.*\b(?:card|account|bank|checking|savings|amex|visa|citi)\b/,
+    /^(?:biggest|largest|highest) (?:expenses?|payments?|charges?)\b/, /^only (?:in )?(?:january|february|march|april|may|june|july|august|september|october|november|december|this|last)\b/,
+    /^and (?:last|this) (?:week|month|year)$/,
+    // not about the books at all
+    /^(?:help|help me|thanks|thank you|go back|undo\b.*)$/
+  ];
+  const isQuestion = q => { const s = clean(q).toLowerCase().replace(/[.!]+$/, ''); return /\?$/.test(s) || ASKS.some(re => re.test(s)); };
   // "put it under Utilities": about the check on the screen
   const aboutThis = q => /^(?:please )?(?:put|move|file|make|change|set|record|mark|categorize)\s+(?:it|this|that|this one|that one|this check|that check)\b/i.test(clean(q));
 

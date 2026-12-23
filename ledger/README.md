@@ -252,6 +252,7 @@ Paying a card from the bank moves the person's own money: never income, never an
 
 ## "Show me those" — tables and follow-ups in the AI chat (Dec 23, 2026)
 `app/chatlist-rules.js` (pure rules, tested by `test/chatlist.test.mjs`) and `app/chatlist.js` (screen, `test/chatlist-e2e.mjs`).
+- An amount typed without "$" ("80,000", "the 899 charge", "find 450", "pay 80000 to") is read as money where the words leave no doubt. With a check question open, a sentence that plainly asks something (also without "?": "did we pay…", "walmart total", "undo that") is not taken as the answer (`isQuestion` in `checkchat-rules.js`).
 - Asking to see transactions is understood without the AI: payee words, category, account (also last 4 digits), dates, amounts, money in / out, uncategorized, card payments, checks. The table is always drawn by code from the books.
 - Words match **whole words** (or the start of a word, 4+ letters). Opening balances, ignored lines and the hidden twin of a transfer are left out unless asked for.
 - **Subject** ("those", "that", "it"): the newest of the question card on screen, the last table, the last answer's matches, the Do my books card. With none, one question with buttons.

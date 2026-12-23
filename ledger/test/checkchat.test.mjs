@@ -44,3 +44,13 @@ test('the number and what else the bank wrote', () => {
 test('questions and commands are not answers', () => {
   assert.ok(W.isQuestion('how much did we pay Mike?')); assert.ok(!W.isQuestion('did the roof')); assert.ok(W.aboutThis('put this under Utilities')); assert.ok(!W.aboutThis('move all SPECTRUM to Utilities'));
 });
+test('a question typed without its "?" is not the answer', () => {
+  for (const q of ['did we pay the light bill in october', 'did spectrum get paid this month', 'was the citi card paid in november', 'whats my profit this month', 'balance of citi card',
+    'walmart total', 'find 450', 'home depot how much', 'total of those', 'add up all the gas', 'any double charges', 'run profit and loss for last year', 'i need balance sheet',
+    'biggest expense this year', 'only october', 'and last year', 'undo what you did', 'go back', 'help me', 'thank you']) assert.ok(W.isQuestion(q), q);
+});
+test('and what a check was for stays an answer', () => {
+  for (const q of ['was for plumbing', 'did the drywall work', 'it was from business checking', 'paid to Mike for AC repair', 'supplies', 'this is for the roof repair',
+    'balance on the roof job', 'deposit for the new sign', 'only towels', 'owner draw', 'room 12 door', 'he was paid for painting', 'we bought towels']) assert.ok(!W.isQuestion(q), q);
+  assert.equal(W.short('no that is wrong'), 'no');
+});

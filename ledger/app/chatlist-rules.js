@@ -24,7 +24,7 @@
     'whats thats theres heres whos didnt dont').split(' '));
   // dropped when nothing in the books has them ("the hardware store")
   const FILLER = new Set('store stores shop place company business guy people vendor payee bill bills called named labeled says say contain contains containing like memo description'.split(' '));
-  const ACCT_PLAIN = new Set('checking savings card cards credit business bank account the and elite gold platinum rewards cash main first'.split(' '));
+  const ACCT_PLAIN = new Set('not income checking savings card cards credit business bank account the and elite gold platinum rewards cash main first'.split(' '));
 
   // ---------------- words ----------------
   function tokens(s) {
@@ -171,6 +171,7 @@
     const a = takeAmounts(t); t = a.t; ['min', 'max', 'equal'].forEach(k => { if (a[k] != null) f[k] = a[k]; });
 
     take(/\b(?:un ?categori[sz]ed|not (?:yet )?categori[sz]ed|without (?:a )?category|with no category|no category|need(?:s|ing)? (?:a )?category|unsorted|not sorted)\b/, () => { f.uncat = true; });
+    take(/\b(?:big|large|huge) (?=(?:payments?|charges?|deposits?|transactions?|purchases|expenses?|ones)\b)/);   // "big payments", not BIG-BOX
     take(/\bopening(?: balances?)?\b/, () => { f.opening = true; });
     take(/\b(?:ignored|hidden)\b/, () => { f.ignored = true; });
     take(/\b(?:duplicates?|matched)\b/, () => { f.matched = true; });
@@ -210,6 +211,17 @@
       else f.account = named.map(x => x.id);
     } else if (take(/\b(?:credit )?card (?:payments?|pymts?)\b|\b(?:payments?|paid) (?:to|on) (?:the |my |our )?(?:credit )?cards?\b|\bpaying (?:off )?(?:the |my |our )?(?:credit )?cards?\b/)) f.cardPay = true;
     else if (take(/\b(?:on |from )?(?:the |my |our |all )?(?:credit )?cards? (?:charges?|purchases?|transactions?)\b|\bcredit cards?\b|\b(?:on|from) (?:the |my |our )cards?\b/)) { const c = regs.filter(x => x.type === 'liability' && x.detail === 'credit'); if (c.length) f.account = c.map(x => x.id); }
+
+    // an amount typed without "$" or cents, where the words leave no doubt: "80,000", "the 899 charge", "find 450", "pay 80000 to".
+    // Read after the accounts, so a card's last 4 digits are not taken for money; a year is not money either.
+    if (f.equal == null && f.min == null && f.max == null && !f.checkNum) {
+      const yr = '(?!20[1-4]\\d\\b)';
+      [/\b(\d{1,3}(?:,\d{3})+)\b/, new RegExp('\\b(?:the|that|this|a) ' + yr + '(\\d{3,})(?= (?:charge|payment|deposit|purchase|transaction|one)\\b)'),
+        /\b(?:the|that|this|a) (\d{5,})(?= check\b)/, new RegExp('^(?:find|search(?: for)?|wheres|where is) (?:the )?' + yr + '(\\d{3,})$'), new RegExp('\\bpay ' + yr + '(\\d{3,})(?= to\\b)')]
+        .some(re => take(re, x => { f.equal = +x[1].replace(/,/g, ''); }));
+      // "the 80000 check": the word after the amount says what kind of line, not who
+      if (f.equal != null) take(/\bcheck\b/, () => { f.checks = true; });
+    }
 
     // a category, by its whole name
     let ws2 = tokens(t), catHit = null, catLen = 0;
@@ -356,7 +368,11 @@
     if (OTHER.test(t)) return null;
     const f = parseFilter(raw, vocab, today), none = empty(f);
     const noDates = t.replace(/\b(this|last) (week|month|year|quarter)\b/g, ' ').replace(/\bthat (says?|are|is|were|was|have|has|contains?|went|came)\b/g, ' ');
-    const ref = PRONOUN.test(noDates) || THE_THING.test(noDates) || /\b(ones)\b/.test(noDates);
+    // "amex bill how much was it": the sentence already says what "it" is
+    const named = f.account || f.category || f.groups ? noDates.replace(/\bhow much (?:was|is) (?:it|that)\b/g, ' ') : noDates;
+    // "the 899 charge": the amount says which one, so it isn't "that" one on the screen
+    const pointing = f.equal != null ? named.replace(/\b(?:the|that|this) \$?\d[\d,.]* (?=(?:charge|payment|deposit|purchase|transaction|check|one)\b)/g, ' ') : named;
+    const ref = PRONOUN.test(pointing) || THE_THING.test(pointing) || /\b(ones)\b/.test(pointing);
     const unknown = unknownWords(f, vocab);
     const out = (type, more) => Object.assign({ type, filter: f, ref, unknown }, more);
 
@@ -364,10 +380,14 @@
     if (/^(?:(?:can you |please )?(?:look (?:it|this|that) up|(?:look up|research|search for) (?:it|this|that)(?: one)?))$/.test(t)) return out('what');
     if (/^(?:and |so |ok |okay )?(?:(?:what|who)(?:s| is| was)?(?: exactly)? (?:this|that|it)|who (?:are|were) (?:these|those|they))(?: (?:one|charge|payment|transaction|deposit|check|vendor|company|place))?(?: (?:for|about))?$/.test(t) || /^what (?:is|was) (?:this|that) (?:one |charge |payment )?for$/.test(t)) return out('what');
 
+    // "what is this 80,000", "where is the 80000 check", "who did we pay 80000 to": the amount says which line
+    if (f.equal != null && !unknown.length && !f.groups && /^(?:what|where|wheres|who)\b/.test(t) && words.length <= 8) return out('list', { ref: false });
+
     // totals
     const spend = /\bhow much (?:did|have|has|do|does) (?:we|i|he|she|they) (?:pay|paid|spend|spent|give|send|sent)\b/.test(t);
     const totalCue = /\b(how much|totals?|add (?:it|them|those|these|that)? ?up|altogether|sum|how many)\b/.test(t);
     if (totalCue) {
+      if (named !== noDates && !ref && !unknown.length) return out('total');   // "amex bill how much was it last month"
       const who = f.groups || f.category || f.account || f.paidTo || f.cardPay || f.checks || f.uncat;
       if (ref && (!who || !spend)) return out('total', { refine: !none });
       if (none && !spend && (words.length <= 7)) return /\b(total|sum|add|altogether|how many|how much (?:is|was|are|were))\b/.test(t) ? out('total', { ref: true }) : null;

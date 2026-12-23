@@ -148,3 +148,24 @@ test('bold and lists are drawn, dates read MM/DD/YYYY, and no HTML from the AI g
   assert.match(h, /<b>Permit<\/b>/); assert.match(h, /<ul><li><b>Amex<\/b>: one<\/li><li>two on 03\/05\/2026<\/li><\/ul>/); assert.match(h, /<ol><li>first<\/li><li>second<\/li><\/ol>/);
   assert.ok(!h.includes('**') && !h.includes('<img') && !h.includes('<b>no') && h.includes('&lt;img') && h.includes('03/06/2026') && h.includes('a * b'));
 });
+
+test('amounts typed without "$": "find the 899 charge", "what is this 80,000"', () => {
+  const V = R.makeVocab(accounts, txns), f = q => R.parseFilter(q, V, TODAY);
+  for (const [q, v] of [['find the 899 charge', 899], ['what is this 80,000', 80000], ['find 450', 450], ['where is the 80000 check', 80000], ['who did we pay 80000 to', 80000]]) assert.equal(f(q).equal, v, q);
+  for (const q of ['the 2222 payments', 'show me the 2026 payments', 'the 2 card payments', 'check 1042', 'last 3 charges']) assert.equal(f(q).equal, undefined, q);
+  for (const q of ['what is this 80,000', 'where is the 80000 check', 'who did we pay 80000 to']) {
+    const u = R.understand(q, V, TODAY); assert.equal(u && u.type, 'list', q); assert.equal(u.ref, false, q);
+  }
+});
+test('"big" and "not" are not a payee or an account; "how much was it" after a name is about that name', () => {
+  const V = R.makeVocab(accounts.concat(A('dep', 'Bank Deposits (not income)', 'asset', '', 'deposits')), txns);
+  const big = R.parseFilter('show big payments over 5000', V, TODAY); assert.equal(big.groups, undefined); assert.equal(big.min, 5000);
+  assert.equal(R.parseFilter('the tablet diner is not travel', V, TODAY).account, undefined);
+  assert.equal(R.understand('amex bill how much was it last month', V, TODAY).ref, false);
+  assert.equal(R.understand('how much was it', V, TODAY).ref, true);
+});
+test('"find the 899 charge" means the amount, not the line on the screen', () => {
+  const V = R.makeVocab(accounts, txns);
+  assert.equal(R.understand('find the 899 charge', V, TODAY).ref, false);
+  assert.equal(R.understand('amex bill how much was it last month', V, TODAY).type, 'total');
+});
