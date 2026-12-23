@@ -77,6 +77,9 @@
     return entry;
   }
 
+  // What a search wrote in the books, and nothing else. The search takes minutes: whatever the person or another device does in
+  // the meantime must never become part of the run, or Undo would take it away.
+  const found = () => JSON.parse(JSON.stringify({ payeeInfo: S().payeeInfo }));
   // ---------------- the work it does by itself ----------------
   const paint = () => { if (dlg.open) draw(); };
   const step = (name, extra, r = run) => { r.at = Date.now(); r.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); if (r.onStep) r.onStep(); else paint(); };
@@ -136,7 +139,7 @@
       try {
         const res = await H().categorize(batch.map(x => x.t), extra);
         const by = new Map((res.results || []).map(x => [x.id, x]));
-        batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: x.reason } : {}; });
+        batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: String(x.reason || '').slice(0, 200) } : {}; });   // kept on every line it files
         if (r.onBatch && on()) await r.onBatch(batch.map(x => x.item));
       } catch (e) { if (on()) { r.failed = true; r.notes.ai = e.status ? 'The AI stopped: ' + e.message : 'The connection dropped while asking the AI.'; } return; }
     }
@@ -159,11 +162,11 @@
     step('web', '', r);
     if (!r.quiet && AI() && !(await AI().ready(AI().use() === false) && on() && await AI().lookupReady())) { if (on()) { r.webNo = true; r.notes.web = 'I did not look anything up on the internet.'; } return; }
     if (!on()) return;
-    const before = copy();
+    const before = found();
     const res = await ST.lookup.run(keys, { extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name), tick: (d, total) => { if (on()) step('web', Math.min(total, d + 1) + ' of ' + total, r); } });
     keys.forEach(k => takeWeb(k, r));
     // what was found is kept in the books (so a payee is not searched twice): part of this run, so Undo takes it back too
-    const change = R.diff(before, copy()); if (change) { if (r.keep) r.keep(change); else r.journal.push({ change, auto: true }); }
+    const change = R.diff(before, found()); if (change) { if (r.keep) r.keep(change); else r.journal.push({ change, auto: true }); }
     if (res.phase === 'error') { r.failed = true; r.notes.web = res.error; } else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
   }
   async function lookOne(item) {
@@ -172,11 +175,11 @@
     if (AI() && !(await AI().lookupReady())) return;
     if (run !== r || gen !== me) return;
     r.looking = item.id; paint();
-    const before = copy();
+    const before = found();
     let res;
     try { res = await ST.lookup.run([item.gk], { again: true, extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name) }); } catch (e) { res = { phase: 'error', error: 'The connection dropped. Press Look up to try again.' }; }
     takeWeb(item.gk);
-    const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
+    const change = R.diff(before, found()); if (change) r.journal.push({ change, auto: true });
     if (run !== r || r.looking !== item.id) return;
     r.looking = '';
     r.msg = res.phase === 'error' ? res.error : res.refused ? 'The search site refused for now. Try again later.' : '';
@@ -204,8 +207,9 @@
   const needsStore = item => !!(L.stores() || []).length && item.kind !== 'cardq' && linesOf(item).some(t => !L.storeOf(t));
   function storeFor(item) {
     if (!needsStore(item)) return '';
-    if (run.store[item.id] === undefined) run.store[item.id] = (ST.storeGuess && ST.storeGuess(linesOf(item)[0])) || '';
-    return run.store[item.id];
+    const picked = run ? run.store : {};   // the run that starts by itself has no window, so nothing was picked
+    if (picked[item.id] === undefined) picked[item.id] = (ST.storeGuess && ST.storeGuess(linesOf(item)[0])) || '';
+    return picked[item.id];
   }
   // Another window or device saved first: the app takes its copy and our change is not in it. Say so and show the payee again.
   function verify(ids, entry) {
@@ -631,9 +635,17 @@
     });
     return Array.from(rows.values());
   }
+  // a matched line filed somewhere else lets go of its other side first (as on Transactions), or that money would be in neither place
+  function unpair(t) {
+    if (!t.transferWith) return;
+    const other = S().txns.find(x => x.id === t.transferWith);
+    if (other) { delete other.matchOf; other.ignored = false; }
+    delete t.transferWith;
+  }
   // a line goes back to how it was before the run; it is then asked about, never filed by itself again
   function putBack(row) {
     const last = S().auto.last, ids = new Set(row.ids);
+    S().txns.forEach(t => { if (ids.has(t.id)) unpair(t); });
     last.changes.slice().reverse().forEach(c => { if (c.txns) R.revert(S(), { txns: Object.assign({}, c.txns, { items: c.txns.items.filter(x => ids.has(x.id)) }) }); });
     const no = S().auto.no || (S().auto.no = {}); ids.forEach(id => { no[id] = 1; });
     S().txns.forEach(t => { if (ids.has(t.id)) { delete t.auto; if (!L.isUncat(t)) { t.categoryId = L.defaultCat(t); delete t.why; } } });
@@ -643,7 +655,7 @@
   }
   function change(row, catId) {
     const ids = new Set(row.ids);
-    S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { t.categoryId = catId; delete t.why; } });
+    S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { if (t.categoryId !== catId) unpair(t); t.categoryId = catId; delete t.why; } });
     const info = (S().payeeInfo || {})[C.normPayee(row.payee)]; if (info) info.catId = catId;
     PAST = null; run.sub = null; L.save(); L.updateBadge(); run.msg = row.payee + ' → ' + acc(catId).name + '. I will remember that.'; paint();
   }

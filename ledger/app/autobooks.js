@@ -56,12 +56,18 @@
   function fileSure(r) {
     D.pastNow();
     const asked = box().ask || {}, no = box().no || {};
-    D.queue().items.forEach(item => {
+    // one record for all of them: copying and comparing the whole books once for each payee froze the page on big books
+    rec(() => D.queue().items.forEach(item => {
       if (asked[item.gk] || !D.sure(item, r)) return;
       const s = D.suggest(item, r), ids = D.stillWaiting(item.ids).map(t => t.id).filter(id => !no[id]);
-      if (!ids.length) return;
-      rec(() => mark(D.file(Object.assign({}, item, { ids }), s.catId, D.storeFor(item) || '', r), s.why, s.from));
-    });
+      if (ids.length) mark(D.file(Object.assign({}, item, { ids }), s.catId, D.storeFor(item) || '', r), s.why, s.from);
+    }));
+  }
+  // notes nobody needs any more: answers for payees that are no longer waiting, and marks on lines that were deleted
+  function tidy() {
+    const b = box(), waiting = new Set(D.queue().items.map(i => i.gk)), lines = new Set(S().txns.map(t => t.id));
+    Object.keys(b.known || {}).forEach(k => { if (!waiting.has(k)) delete b.known[k]; });
+    [b.seen, b.no].forEach(m => Object.keys(m || {}).forEach(id => { if (!lines.has(id)) delete m[id]; }));
   }
   function keep(r) {
     const known = box().known || (box().known = {});
@@ -69,7 +75,7 @@
   }
   async function run() {
     if (A.running) return;
-    const me = ++gen, on = () => me === gen;
+    const me = ++gen, mine = () => me === gen, on = () => mine() && D.autoMode() === true;   // the yes can be taken back while it runs
     A.running = true; total = 0; sorted = 0;
     try {
       if (!(await take())) return;
@@ -92,16 +98,18 @@
         const learnt = D.pastNow().teaching; box().last.learned = learnt;
         rec(() => { L.matchTransfers(); });
         const set = new Set(ids), asked = box().ask || {};
-        const by = { rule: [], memo: [] };
+        const ruled = [];
         rec(() => {
+          // only the person's own Bank Rules file here. What was filed before is judged by fileSure, which keeps the always-ask
+          // list; "same as last time for these two words" would file a person, a deposit or owner's money from one line.
           const memo = L.memorized(), waits = CP.waiter(S());
           D.waitingTxns().forEach(t => {
             if (!set.has(t.id) || waits(t) || asked[L.similarKey(t)]) return;
             const trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
-            if (how !== 'rule' && how !== 'memo') return;
-            Object.keys(t).forEach(k => { if (!(k in trial)) delete t[k]; }); Object.assign(t, trial); by[how].push(t.id);
+            if (how !== 'rule') return;
+            Object.keys(t).forEach(k => { if (!(k in trial)) delete t[k]; }); Object.assign(t, trial); ruled.push(t.id);
           });
-          mark(by.rule, t => t.why, 'rule'); mark(by.memo, t => t.why, 'past');
+          mark(ruled, t => t.why, 'rule');
         });
         D.listStep(r); fileSure(r); beat(); L.save(); redraw(); bar();
         // the AI, then the internet, for what is left
@@ -123,10 +131,10 @@
         beat(); L.save(); redraw();
       }
       if (!started) return;
-      box().lock = null; L.save(); redraw();
+      tidy(); box().lock = null; L.save(); redraw();
       A.running = false; redraw(); finish(offAI, offWeb);
     } finally {
-      if (on()) { A.running = false; if (((S().auto || {}).lock || {}).who === tab) { box().lock = null; L.save(); } if (bars.running) hideBar(); }
+      if (mine()) { A.running = false; if (((S().auto || {}).lock || {}).who === tab) { box().lock = null; L.save(); } if (bars.running) hideBar(); }
     }
   }
   // Stop: what is left becomes a question for "Do my books"
@@ -228,7 +236,7 @@
     const p = document.createElement('div'); p.className = 'panel'; p.id = 'autoBox'; p.style.marginTop = '16px';
     p.innerHTML = `<h2>Bookkeeping by itself</h2><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="check" id="autoUse"${D.autoMode() ? ' checked' : ''}> <span><b>Sort new transactions by myself</b><br><span class="small muted">New transactions are sorted when they arrive and you are only asked when it isn’t sure. Everything it files is marked, listed and can be undone.</span></span></label>`;
     main.appendChild(p);
-    p.querySelector('#autoUse').onchange = e => { if (e.target.checked) { A.deferred.clear(); answer(true); } else { set(false); gen++; A.running = false; hideBar(); } };
+    p.querySelector('#autoUse').onchange = e => { if (e.target.checked) { A.deferred.clear(); answer(true); } else { set(false); gen++; A.running = false; if (viewState.ai.lookup) viewState.ai.lookup.stop(); box().lock = null; L.save(); hideBar(); } };
   };
 
   const css = document.createElement('style');
