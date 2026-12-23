@@ -357,6 +357,12 @@ async function testService(mock: any): Promise<void> {
   await service.heartbeat();
   assert.deepEqual(time.delays(), [accounts.HEARTBEAT_MS], 'a good answer resets the rhythm');
 
+  // Starting or cancelling an attempt while a check-in is under way does not end the check-ins.
+  const under = service.heartbeat();
+  service.cancelConnect();
+  await under;
+  assert.deepEqual(time.delays(), [accounts.HEARTBEAT_MS], 'the next check-in is still planned');
+
   // The totals helper's function uses the same token.
   assert.deepEqual(await client.postDevice('totals', { tz: 'UTC', days: [] }), {
     ok: true,

@@ -47,26 +47,26 @@ export function AccountBanner() {
       data-testid="account-banner"
       data-phase={notice.phase}
       data-stopped={notice.stopped}
-      className={`flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-1.5 text-sm font-medium text-foreground ${
+      className={`flex shrink-0 items-start gap-3 border-b px-4 py-1.5 text-sm font-medium text-foreground ${
         serious ? 'border-destructive/60 bg-destructive/25' : 'border-amber-500/40 bg-amber-500/15'
       }`}
     >
-      <Icon className="size-4 shrink-0" aria-hidden />
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <p className="min-w-0">
         {t(noticeKey(notice))}{' '}
         {notice.stopped
-          ? `${t('stopped')} ${t('stoppedHelp')}`
+          ? t('stopped')
           : notice.daysLeft !== null && t('daysLeft', { days: notice.daysLeft })}
+        {canManage && (
+          <Link
+            href={ACCOUNT_SETTINGS_PATH}
+            data-testid="account-banner-open"
+            className="ms-3 font-semibold underline underline-offset-2"
+          >
+            {t('title')}
+          </Link>
+        )}
       </p>
-      {canManage && (
-        <Link
-          href={ACCOUNT_SETTINGS_PATH}
-          data-testid="account-banner-open"
-          className="font-semibold underline underline-offset-2"
-        >
-          {t('title')}
-        </Link>
-      )}
     </div>
   );
 }

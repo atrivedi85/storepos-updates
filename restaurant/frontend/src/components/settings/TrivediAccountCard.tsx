@@ -51,11 +51,7 @@ export function TrivediAccountCard() {
   };
 
   return (
-    <SettingsSectionCard
-      data-setting-section="trivedi-account"
-      data-testid="trivedi-account-card"
-      className="space-y-4"
-    >
+    <SettingsSectionCard data-testid="trivedi-account-card" className="space-y-4">
       <SettingsSectionHeader
         title={t('title')}
         description={status.linked ? undefined : t('intro')}

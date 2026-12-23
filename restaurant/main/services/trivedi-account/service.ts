@@ -161,6 +161,8 @@ export function createAccountService(deps: AccountServiceDeps = realDeps) {
   let stopListening: (() => void) | null = null;
   /** Raised whenever the connection itself changes, so a late answer is thrown away. */
   let generation = 0;
+  /** Raised whenever a connecting attempt starts or is cancelled. */
+  let attemptNumber = 0;
 
   const { clock } = deps;
   const isoNow = () => new Date(clock.wall()).toISOString();
@@ -248,6 +250,7 @@ export function createAccountService(deps: AccountServiceDeps = realDeps) {
     deps.clearTimer(pollTimer);
     stopListening?.();
     generation += 1;
+    attemptNumber += 1;
     beatTimer = pollTimer = stopListening = attempt = null;
     state = null;
     failures = 0;
@@ -302,13 +305,13 @@ export function createAccountService(deps: AccountServiceDeps = realDeps) {
       throw new AccountError(409, 'This PC is already connected', 'already_connected');
     }
     cancelConnect();
-    const mine = generation;
+    const mine = attemptNumber;
     const answer = await requestDevice(
       'start',
       { name: os.hostname().slice(0, 60) || 'PC', ver: app.getVersion() },
       null,
     );
-    if (mine !== generation) throw new AccountError(409, 'Try again', 'busy');
+    if (mine !== attemptNumber) throw new AccountError(409, 'Try again', 'busy');
     const { code, poll } = (answer.data ?? {}) as { code?: unknown; poll?: unknown };
     const url = acceptedLinkUrl(answer.data?.url);
     if (
@@ -335,7 +338,7 @@ export function createAccountService(deps: AccountServiceDeps = realDeps) {
   }
 
   function cancelConnect(): void {
-    generation += 1;
+    attemptNumber += 1;
     deps.clearTimer(pollTimer);
     pollTimer = null;
     attempt = null;
@@ -396,6 +399,7 @@ export function createAccountService(deps: AccountServiceDeps = realDeps) {
     assertRunning();
     const token = readDeviceToken();
     cancelConnect();
+    generation += 1;
     deps.clearTimer(beatTimer);
     removeDeviceToken();
     hasToken = false;

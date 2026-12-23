@@ -98,7 +98,11 @@ export function AccountSettingsTab({
           </div>
         </div>
       </SettingsSectionCard>
-      {canManage && <TrivediAccountCard />}
+      {canManage && (
+        <div data-setting-section="trivedi-account">
+          <TrivediAccountCard />
+        </div>
+      )}
       {isOwner && upstreamServicesEnabled() && (
         <SettingsSectionCard
           data-setting-section="account-contact-email"
