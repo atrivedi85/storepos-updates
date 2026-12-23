@@ -152,10 +152,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
-### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: many nameless checks (NOT live, waiting for the owner to see the picture)
-- Branch `ledger-checks`. In "Do my books", checks now come last, "On-Us Check" counts as a check (never looked up), and a check card has "Skip all N checks for now" (3 or more left). Skipping changes nothing in the books.
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: many nameless checks (live, owner said yes Dec 23)
+- In "Do my books", checks now come last, "On-Us Check" counts as a check (never looked up), and a check card has "Skip all N checks for now" (3 or more left). Skipping changes nothing in the books.
 - Files: `ledger/app/dobooks.js`, `dobooks-rules.js`, `payeeclean.js`. Tested: dobooks e2e 108, cloud tests 500, payee look-up python 16.
-- Left: owner's OK, then merge to main. NOT started: page to split a year's loan interest, and "record income for the year".
+- NOT started: page to split a year's loan interest, and "record income for the year".
 
 - **Dec 23, 2:30 am (Claude): Ledger Desk, sorting by itself made stricter after trying it on the owner's real books (that run was undone in full).** The small AI on the PC alone never files any more (it was "sure" that a security company was Advertising): the internet look-up has to say the same, or be sure itself. Bank return-item fees are known as bank fees. A look-up that breaks off is tried again. After the publish the server part needed about 8 minutes to switch over (new routes said "Not found").
 
