@@ -411,3 +411,14 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   table:has([data-act="selAll"]) td select.cat { width: 150px; min-width: 0; max-width: 150px; }
   table:has([data-act="selAll"]) td .chip { white-space: normal; }
 }
+
+/* credit card payments (cardpayui.js) */
+.cp-ask { margin: 10px 0; border-color: var(--warn) !important; }
+.cp-ask h2 { margin: 0 0 4px; font-size: 1.02rem; }
+.cp-ask p { margin: 0 0 10px; }
+.cp-btns, .cp-owner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cp-btns .btn { white-space: normal; text-align: left; }
+.cp-owner { flex-basis: 100%; }
+.cp-done { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.cp-acts { display: flex; gap: 8px; }
+.why.cp-why { white-space: normal; max-width: 320px; }

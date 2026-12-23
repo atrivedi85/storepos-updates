@@ -152,31 +152,26 @@
 
   // ---------------- credit card payments ----------------
   // Paying a card from the bank moves money between the business's own accounts: it's never income, an expense or an owner's draw.
-  const PAYWORD = /\b(payment|pymt|pmt|paymnt|thank you|autopay|auto pay|epay|e-payment|epayment|online pmt)\b/i;
-  const ISSUER = /\b(amex|american express|chase|citi|citibank|citicard|discover|capital one|capitalone|barclay|barclaycard|synchrony|card services|cardmember|credit card|crcard|apple ?card|us bank|wells fargo card|bank of america|boa|bk of amer)\b/i;
+  // The rules live in cardpay.js (they also run by themselves after imports); here they are told in the chat.
+  const CP = window.LedgerCardPay;
   const accOf = t => acc(t.accountId) || {};
-  const isCard = a => a && a.type === 'liability' && a.detail === 'credit';
-  const isBank = a => a && a.type === 'asset' && a.detail === 'bank';
-  function isCardPay(t) {
-    const hay = t.payee + ' ' + (t.memo || ''), a = accOf(t);
-    if (isCard(a)) return t.amount > 0 && PAYWORD.test(hay) && !/\b(refund|return|credit adj|cashback|cash back|reward)\b/i.test(hay);
-    if (isBank(a)) return t.amount < 0 && ISSUER.test(hay) && PAYWORD.test(hay);
-    return false;
-  }
+  const isCard = CP.isCard, isBank = CP.isBank;
+  const isCardPay = t => CP.isCardPay(t, accOf(t));
   ST.isCardPay = isCardPay;
   const wrongPlace = t => { const c = acc(t.categoryId); return c && !L.isUncat(t) && (c.type === 'equity' || c.type === 'income' || c.type === 'expense') && c.sys !== 'deposits'; };
   // Fixes card payments filed as income/expense/draw, matches both sides, and queues a question for the rest.
   function fixCardPayments() {
-    const s = S(), memo = s.cardPayFrom || (s.cardPayFrom = {});
-    const pays = L.live().filter(t => !t.transferWith && isCardPay(t));
+    const s = S(), no = s.cardPayNo || {};
     let moved = 0;
-    pays.filter(t => wrongPlace(t) && !t.personalCard).forEach(t => { const was = acc(t.categoryId); if (t.aiCat && H().logResult) { /* the AI got it wrong: count it */ } t.categoryId = L.defaultCat(t); t.why = 'Card payment: was under ' + was.name; delete t.aiCat; moved++; });
-    const matched = L.matchTransfers ? L.matchTransfers() : 0;
-    // card side: use the bank account the owner told us before
-    let remembered = 0;
-    L.live().filter(t => !t.transferWith && isCardPay(t) && L.isUncat(t) && isCard(accOf(t)) && memo[t.accountId] && acc(memo[t.accountId])).forEach(t => { t.categoryId = memo[t.accountId]; t.why = 'Card payment from ' + acc(memo[t.accountId]).name; remembered++; });
+    L.live().filter(t => !t.transferWith && !t.personalCard && !t.cardAuto && !no[t.id] && isCardPay(t) && wrongPlace(t)).forEach(t => { const was = acc(t.categoryId); t.categoryId = L.defaultCat(t); t.why = 'Card payment: was under ' + was.name; delete t.aiCat; moved++; });
+    const before = L.live().filter(t => t.transferWith).length;
+    const filedBefore = L.live().filter(t => t.cardAuto && t.cardAuto.how !== 'matched').length;
+    L.matchTransfers();
+    const matched = Math.max(0, L.live().filter(t => t.transferWith).length - before);
+    const remembered = Math.max(0, L.live().filter(t => t.cardAuto && t.cardAuto.how !== 'matched').length - filedBefore);
     if (moved || matched || remembered) { L.save(); L.updateBadge(); }
-    const left = L.live().filter(t => !t.transferWith && !t.personalCard && isCardPay(t) && L.isUncat(t));
+    const waits = CP.waiter(S());
+    const left = L.live().filter(t => waits(t));
     const queued = new Set(BK.q.filter(x => x.type === 'cardpay').flatMap(x => x.ids));
     const g = {};
     left.filter(t => !queued.has(t.id)).forEach(t => { const k = t.accountId; (g[k] = g[k] || { type: 'cardpay', acct: t.accountId, ids: [], total: 0, dates: [] }); g[k].ids.push(t.id); g[k].total += Math.abs(t.amount); g[k].dates.push(t.date); });
@@ -234,7 +229,9 @@
 
   // ---------------- questions ----------------
   function next() {
-    BK.cur = BK.q.shift() || null;
+    const waits = CP.waiter(S());
+    do BK.cur = BK.q.shift() || null;
+    while (BK.cur && BK.cur.type === 'cardpay' && !BK.cur.ids.some(id => { const t = S().txns.find(y => y.id === id); return t && waits(t); }));
     if (BK.cur) BK.curN = ST.stamp();
     if (!BK.cur && BK.started) finish();
     draw();
@@ -354,9 +351,7 @@
   };
   acts.bkCardFrom = b => {
     const x = BK.cur, to = acc(b.dataset.to); if (!to) return;
-    let n = 0; x.ids.forEach(id => { const t = S().txns.find(y => y.id === id); if (t && L.isUncat(t) && L.allowedCat(t, to.id)) { t.categoryId = to.id; t.why = 'Card payment' + (to.type === 'equity' ? ' (personal card)' : ''); if (to.type === 'equity') t.personalCard = true; n++; } });
-    if (isCard(acc(x.acct)) && isBank(to)) (S().cardPayFrom = S().cardPayFrom || {})[x.acct] = to.id;
-    const m = L.matchTransfers ? L.matchTransfers() : 0;
+    const r = CP.answer(S(), x.ids, to.id), n = r.n, m = r.matched;
     L.save(); L.updateBadge(); BK.stats.asked++; me(to.name);
     say(`Done: ${plural(n, 'payment')} recorded as money moved ${isCard(acc(x.acct)) ? 'from ' + esc(to.name) : 'to ' + esc(to.name)}${m ? ', and ' + plural(m, 'one') + ' matched with the other side' : ''}.${isCard(acc(x.acct)) ? ' Next time I\'ll do this on my own.' : ''}`); next();
   };
