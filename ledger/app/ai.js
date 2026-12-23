@@ -24,6 +24,7 @@
     const d = $('#aiDot'); if (d) d.className = 'ai-dot ' + (ST.status.ok && ST.status.hasText ? 'on' : 'off');
     if (L.view === 'ai') L.render();
     const s = $('#aiCardState'); if (s) s.innerHTML = cardState();
+    if (ST.onStatus) ST.onStatus();   // "Look up payees" (payeelookup.js) shows its button once the status says it can be used
   }
   refreshStatus(); setInterval(refreshStatus, 60000);
 
@@ -522,7 +523,7 @@
     const body = use === false || use === null
       ? `<p class="ac-off">${use === false ? 'AI is turned off for this company.' : 'AI is not turned on for this company yet.'} <button class="link ac-link" data-act="aiTurnOn">Turn it on</button></p>`
       : `<div class="ac-ask"><input type="text" id="aiCardQ" placeholder="Ask, or tell me what to do…" aria-label="Ask the AI bookkeeper" maxlength="1000" enterkeyhint="send" autocomplete="off" value="${esc(ST.cardDraft || '')}"><button type="button" class="ac-send" data-act="aiCardSend" aria-label="Send">↑</button></div>
-        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
+        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
     return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${body}</section>`;
   };
   const openChat = () => { ST.tab = 'ask'; L.go('ai'); };

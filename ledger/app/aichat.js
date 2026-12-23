@@ -475,12 +475,12 @@
       <div class="examples">${EXAMPLES.map(q => `<button class="btn" data-act="aiEx">${esc(q)}</button>`).join('')}</div>`;
     const more = `<details class="ac-more"${moreOpen ? ' open' : ''}><summary class="link ac-link">More tools</summary><div class="ac-menu">
       ${ST.otherTabs().map(([k, n]) => `<button class="btn" data-act="aiTab" data-tab="${k}">${n}${k === 'sort' && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}
-      ${ST.toolButtons()}${ST.chat.length || BK.msgs.length ? '<button class="btn" data-act="aiClearAll">Clear chat</button>' : ''}</div></details>`;
+      ${ST.lookupButton ? ST.lookupButton('btn') : ''}${ST.toolButtons()}${ST.chat.length || BK.msgs.length ? '<button class="btn" data-act="aiClearAll">Clear chat</button>' : ''}</div></details>`;
     const key = [ST.seq || 0, ST.asking ? 1 : 0, BK.busy, BK.cur ? BK.curN : ''].join('|');
     return `<div class="ac" id="bkDrop">${ST.headRow(more)}<p class="ac-status">${o.statusLine}</p>
       <div class="chat" id="chat" data-key="${esc(key)}" role="log" aria-label="Chat with the AI bookkeeper">${started ? '' : welcome}${thread()}
       ${ST.asking ? '<div class="msg a"><span class="spin"></span>Thinking…</div>' : ''}${BK.busy ? `<div class="msg bk a"><span class="spin"></span>${esc(BK.busy)}</div>` : ''}</div>
-      <div class="ac-foot">${waiting && !BK.cur && !BK.busy ? `<div class="ac-chips"><button class="ac-chip" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button></div>` : ''}
+      <div class="ac-foot">${waiting && !BK.cur && !BK.busy ? `<div class="ac-chips"><button class="ac-chip" data-act="bkStart">Sort the ${plural(waiting, 'transaction')} waiting</button>${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}</div>` : ''}
       <div class="ac-box"><button type="button" class="ac-plus" data-act="bkFiles" aria-label="Add files" title="Add statements, PDFs or receipt photos"${BK.busy ? ' disabled' : ''}>+</button><input type="file" id="bkIn" multiple hidden accept=".qbo,.qfx,.ofx,.QBO,.QFX,.OFX,.pdf,image/*,.heic,.csv,.xlsx,.xls,.iif"><textarea id="askQ" rows="1" placeholder="Ask, or tell me what to do…" maxlength="1000" aria-label="Your question or instruction">${esc(ST.draft || '')}</textarea><button type="button" class="ac-send" data-act="aiAsk" aria-label="Send"${ST.asking ? ' disabled' : ''}>↑</button></div>
       <p class="ac-note">The AI can be wrong. Check the numbers in Reports.</p></div></div>`;
   };

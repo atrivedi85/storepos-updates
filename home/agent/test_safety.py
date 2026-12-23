@@ -50,7 +50,7 @@ class Safety(unittest.TestCase):
         return out['model']
 
     def test_version(self):
-        self.assertEqual(th.VERSION, '1.34.0')
+        self.assertEqual(th.VERSION, '1.35.0')
 
     def test_the_list_marks_uncensored_models_and_own_picks_leave_them_out(self):
         marked = {m['name']: bool(m.get('uncensored')) for m in th.all_models()}

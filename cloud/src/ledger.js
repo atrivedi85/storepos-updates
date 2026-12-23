@@ -23,6 +23,7 @@ import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn,
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { myMenu } from './my-menu.js';
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
+import { payeeLookupUser, payeeReady } from './payee-lookup.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
@@ -767,10 +768,11 @@ export class Ledger extends DurableObject {
     { const r = await myMenu(this, req, p, me, H); if (r) return r; }   // each person's own order of the left-hand menu (my-menu.js)
     { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
     { const r = aiGate(this, req, p, me, H); if (r) return r; }
+    { const r = await payeeLookupUser(this, req, url, me, H); if (r) return r; }   // "Look up payees": internet look-up on the owner's Mac (payee-lookup.js)
     if (p === '/api/ai/status') {
-      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false } });
+      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
       const st = this.ai.status || { ok: true, hasText: true, hasVision: true };
-      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false } });
+      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
     }
     if (p === '/api/me/2fa') {
       const C = this.cfg();
