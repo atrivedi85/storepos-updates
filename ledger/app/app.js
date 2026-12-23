@@ -624,7 +624,10 @@
   function registerRows() {
     const st = viewState.register;
     if (st.acct !== 'all' && !acc(st.acct)) st.acct = 'all';
+    // "Open in Transactions" from the chat (chatlist.js): only those lines, until another filter is picked
+    if (st.only && st.only.key !== [st.acct, st.q, st.from, st.to, !!st.uncat].join('|')) st.only = null;
     let list = S.txns.filter(t => {
+      if (st.only && !st.only.ids.has(t.id)) return false;
       if (st.acct !== 'all' && t.accountId !== st.acct && t.categoryId !== st.acct) return false;
       if (st.from && t.date < st.from) return false;
       if (st.to && t.date > st.to) return false;

@@ -205,8 +205,6 @@
   };
 
   // ---------------- 2. ask your books ----------------
-  const STOP = new Set('what how much many did does the and for was were are our from with this that than have has spend spent paid pay total show list give tell about which when last year month months this week all any our out money expenses expense income'.split(' '));
-  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   function bookContext(question) {
     const s = S(), live = L.live(), out = [];
     const r2 = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -241,26 +239,23 @@
     live.forEach(t => { if (t.date < since || t.amount >= 0) return; const c = acc(t.categoryId); if (!c || c.type !== 'expense') return; const k = C.normPayee(t.payee) || t.payee; const p = pay[k] = pay[k] || { name: t.payee, v: 0, n: 0, cat: {} }; p.v -= t.amount; p.n++; p.cat[c.name] = (p.cat[c.name] || 0) + 1; });
     const top = Object.values(pay).sort((a, b) => b.v - a.v).slice(0, 40);
     if (top.length) { out.push('\nTOP PAYEES BY SPENDING SINCE ' + since + ' (payee | total | count | category):'); top.forEach(p => out.push(p.name + ' | ' + r2(p.v) + ' | ' + p.n + ' | ' + Object.keys(p.cat).sort((a, b) => p.cat[b] - p.cat[a])[0])); }
-    // transactions that match words in the question
-    const ql = question.toLowerCase();
-    const words = Array.from(new Set(ql.replace(/[^a-z0-9&' ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !STOP.has(w) && MONTHS.indexOf(w) < 0 && !/^\d+$/.test(w))));
-    const mi = MONTHS.findIndex(mn => ql.indexOf(mn) > -1 || ql.indexOf(' ' + mn.slice(0, 3) + ' ') > -1);
-    const yrm = /\b(20\d\d)\b/.exec(ql);
-    if (words.length || mi > -1) {
-      const hits = live.filter(t => {
-        if (mi > -1 && +t.date.slice(5, 7) !== mi + 1) return false;
-        if (yrm && t.date.slice(0, 4) !== yrm[1]) return false;
-        if (!words.length) return true;
-        const hay = (t.payee + ' ' + (t.memo || '') + ' ' + ((acc(t.categoryId) || {}).name || '') + ' ' + ((acc(t.accountId) || {}).name || '')).toLowerCase();
-        return words.some(w => hay.indexOf(w) > -1);
-      }).sort((a, b) => b.date.localeCompare(a.date));
-      if (hits.length) {
-        const outSum = hits.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), inSum = hits.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
-        out.push('\nTRANSACTIONS MATCHING THE QUESTION (' + hits.length + ' found' + (hits.length > 150 ? ', newest 150 listed' : '') + '; all ' + hits.length + ' together: money out ' + r2(outSum) + ', money in ' + r2(inSum) + '):');
-        out.push('date | account | payee | category | amount (negative = money out of a bank, or a charge on a card)');
-        hits.slice(0, 150).forEach(t => out.push(t.date + ' | ' + ((acc(t.accountId) || {}).name || '') + ' | ' + t.payee + (t.memo ? ' (' + t.memo.slice(0, 60) + ')' : '') + ' | ' + (L.isUncat(t) ? 'Uncategorized' : (acc(t.categoryId) || {}).name) + ' | ' + r2(t.amount)));
-      } else out.push('\nNo transactions match the words in the question (' + words.join(', ') + ').');
+    // transactions that match the question: whole words (never a short word found inside a longer one), no opening balances, ignored lines or transfer twins
+    const R = window.LedgerChatRules;
+    if (R) {
+      const V = R.makeVocab(s.accounts, s.txns), f = R.parseFilter(question, V, L.today());
+      delete f.sort; delete f.limit; delete f.dir;
+      if (!R.empty(f)) {
+        const CP = window.LedgerCardPay, hits = R.apply(f, s.txns, { acc: V.acc, isUncat: L.isUncat, isCardPay: t => !!CP && CP.isCardPay(t, acc(t.accountId) || {}) }).hits;
+        if (hits.length) {
+          const outSum = hits.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), inSum = hits.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+          out.push('\nTRANSACTIONS MATCHING THE QUESTION (' + hits.length + ' found' + (hits.length > 150 ? ', newest 150 listed' : '') + '; all ' + hits.length + ' together: money out ' + r2(outSum) + ', money in ' + r2(inSum) + '):');
+          out.push('date | account | payee | category | amount (negative = money out of a bank, or a charge on a card)');
+          hits.slice(0, 150).forEach(t => out.push(t.date + ' | ' + ((acc(t.accountId) || {}).name || '') + ' | ' + t.payee + (t.memo ? ' (' + t.memo.slice(0, 60) + ')' : '') + ' | ' + (L.isUncat(t) ? 'Uncategorized' : (acc(t.categoryId) || {}).name) + ' | ' + r2(t.amount)));
+        } else out.push('\nNo transactions match ' + R.describe(f, V) + '.');
+      }
     }
+    if (ST.ctxSubject) out.push(ST.ctxSubject());
+    out.push('\nHOW TO ANSWER: short plain sentences. Write dates as MM/DD/YYYY. Do not type out lists of transactions: the app shows them as a table when asked.');
     (ST.ctxExtra || []).forEach(f => { try { out.push(f(question)); } catch (e) {} });
     return out.join('\n');
   }
@@ -294,7 +289,9 @@
     ST.chat.push({ n: ST.stamp(), role: 'user', text: q }); ST.asking = true; L.render();
     try {
       const r = await SV.post('/api/ai/ask', { question: q, context: bookContext(q), history });
-      ST.chat.push({ n: ST.stamp(), role: 'assistant', text: r.answer });
+      const R = window.LedgerChatRules;   // bold and lists drawn properly (chatlist-rules.js makes it safe first)
+      ST.chat.push({ n: ST.stamp(), role: 'assistant', text: r.answer, html: R ? R.markdown(r.answer) : undefined });
+      if (ST.answered) ST.answered(q, r.answer);
     } catch (e) { ST.chat.push({ n: ST.stamp(), role: 'assistant', text: 'The AI could not answer: ' + e.message, err: true }); }
     ST.asking = false;
     if (L.view === 'ai') L.render();

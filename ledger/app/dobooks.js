@@ -810,7 +810,9 @@
   };
 
   // ---------------- for the run that starts by itself (autobooks.js) ----------------
-  const api = window.LedgerDoBooks = { dlg, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
+  // the lines of the card on screen, for "show me those" in the chat (chatlist.js)
+  const current = () => { if (!run || !run.cur) return []; const q = queue(run.skipped), i = q.pays.concat(q.items).find(x => x.id === run.cur); return i ? (i.ids || (i.g && i.g.ids) || []).slice() : []; };
+  const api = window.LedgerDoBooks = { dlg, current, busy: () => false, open, newRun, queue, count, waitingTxns, stillWaiting, linesOf, suggest, sure, autoMode, file, storeFor, listStep, needsAI, askAI, searchWeb, pastNow, classify, webUp };
 
   const css = document.createElement('style');
   css.textContent = `
