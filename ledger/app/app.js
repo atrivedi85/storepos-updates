@@ -324,14 +324,18 @@
   // import, sends hundreds of unrelated lines to one category.
   function memorized() {
     const map = {}, cats = {};
-    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee) || isFiledCardPay(t)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
+    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee) || isFiledCardPay(t) || govOf(t.payee)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
     Object.keys(cats).forEach(k => { if (cats[k].size >= 3) delete map[k]; });
     if (window.LedgerDoBooksRules) Object.defineProperty(map, 'past', { value: learned() });   // everything filed before (dobooks-rules.js)
     return map;
   }
+  // A tax office or another government payee (payeeclean.js). The numbers and names a bank adds change every time, and the first two
+  // words ("CA DEPT", "TN STATE") are shared with others, so what was filed before is remembered by the agency itself.
+  const govOf = p => (window.LedgerPayee ? window.LedgerPayee.gov(p) : null);
+  const payeeKey = p => { const g = govOf(p); return g ? 'gov:' + g.agency + ':' + g.what : C.normPayee(p); };
   function learned() {
     const P = window.LedgerPayee;
-    return window.LedgerDoBooksRules.learn(S, { norm: C.normPayee, simKey: similarKey, skip: t => isBankWording(t.payee) || isFiledCardPay(t),
+    return window.LedgerDoBooksRules.learn(S, { norm: payeeKey, simKey: similarKey, skip: t => isBankWording(t.payee) || isFiledCardPay(t),
       risky: t => window.LedgerDoBooksRules.loanish(t.payee) || (!!P && ['person', 'p2p', 'check', 'tax'].indexOf(P.clean(t.payee, { own: [S.company] }).skip) >= 0) });
   }
   // Credit card payments (cardpay.js). Which bank or card one goes with is decided there, so it is not remembered by payee.
@@ -356,7 +360,7 @@
       // used in more than one way, or much bigger than usual: the person says. Once they let it sort by itself, one line alone is not enough either.
       if (past.level !== 'medium' || Object.values((S.auto || {}).by || {}).some(Boolean)) { t.categoryId = defaultCat(t); return ''; }
     }
-    const m = isBankWording(t.payee) ? null : memo[C.normPayee(t.payee)];
+    const m = isBankWording(t.payee) || govOf(t.payee) ? null : memo[C.normPayee(t.payee)];
     if (m && allowedCat(t, m)) { t.categoryId = m; t.why = 'Same as before for this payee'; return 'memo'; }
     const moneyIn = t.amount > 0;
     if (S.smartCats !== false && !isBankDeposit(t) && !(moneyIn && M.looksLikeTransfer(t.payee, t.memo))) {

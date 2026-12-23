@@ -53,7 +53,8 @@ ok(r.before.onUs === undefined, 'a payee that went to three categories is not re
 ok(r.before.vendor === 'Office Supplies', 'a payee with two categories is remembered: the newest one wins');
 ok(r.before.steady === 'Insurance', 'a payee with one category is remembered');
 ok(r.onUs.every(x => x[0] === 'Uncategorized Expense'), 'Auto-categorize leaves the "On-Us Check" lines uncategorized');
-ok(r.vendor[0] === 'Office Supplies' && /Same as before/.test(r.vendor[1]) && r.steady[0] === 'Insurance' && r.changed === 2, 'Auto-categorize still fills in the two real payees ("Same as before for this payee")');
+// The owner's rule since Dec 22 2026: a payee filed two ways is asked about, not guessed (dobooks-rules.js, loaded before app.js).
+ok(r.steady[0] === 'Insurance' && /Same as before|before/.test(r.steady[1]) && r.vendor[0] === 'Uncategorized Expense' && r.changed === 1, 'Auto-categorize fills in the payee that always went to one category, and leaves the one filed two ways to be asked about');
 
 // the same through an import: a new "On-Us Check" line stays uncategorized, a new "Steady Supplier" line is filled in
 const qbo = rows => `OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>99001234<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>` +

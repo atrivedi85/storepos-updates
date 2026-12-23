@@ -120,7 +120,9 @@
       if (level === 'high' && !told && (a.type === 'equity' || (h.risky(t) || a.type === 'liability') && (count < 3 || counts.length > 1))) level = 'medium';
       const usual = median(list.filter(x => x.cat === catId).map(x => x.amt)), amt = Math.abs(t.amount);
       let why = 'You put this payee under ' + a.name + ' ' + times(count) + ' before';
-      if (level !== 'split' && amt > 500 && amt > usual * 5) { level = 'ask'; why += ', but this is much more than usual'; }
+      // a payee with two usual amounts (two every month, say) is not "unusual" when the larger one comes: only an amount not seen twice before is
+      const second = list.filter(x => x.cat === catId).map(x => x.amt).sort((a, b) => b - a)[1] || 0;
+      if (level !== 'split' && amt > 500 && amt > usual * 5 && amt > second * 1.5) { level = 'ask'; why += ', but this is much more than usual'; }
       if (level === 'split') why = counts.slice(0, 3).map(c => acc.get(c[0]).name + ' ' + times(c[1])).join(', ');
       return { level, catId, count, total: list.length, counts, why };
     }

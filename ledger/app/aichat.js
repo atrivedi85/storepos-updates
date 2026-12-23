@@ -283,7 +283,9 @@
       const noStore = storeOn() ? x.ids.map(id => S().txns.find(y => y.id === id)).filter(y => y && !L.storeOf(y)) : [];
       if (noStore.length && x.store == null) x.store = storeGuess(t);
       const storeRow = noStore.length ? `<div class="bk-btns"><span class="small">Store</span><select id="bkStore"><option value="">No store</option>${L.stores().map(o => `<option value="${o.id}"${o.id === x.store ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select><span class="small muted">${x.store ? 'Same store as before for this payee.' : 'Which store was this for?'}</span></div>` : '';
-      return `${what}${big}<div style="margin-top:6px">${q}</div>${storeRow}
+      const g = window.LedgerPayee && window.LedgerPayee.gov(t.payee);
+      const who = g ? `<div style="margin-top:6px"><b>${esc(g.agency)}.</b> ${x.sign === 'o' ? esc(g.what) + '.' + (g.kind === 'tax' && !c ? ' Which tax was this?' : '') : 'Money received from it.'}</div>` : '';
+      return `${what}${who}${big}<div style="margin-top:6px">${q}</div>${storeRow}
         <div class="bk-btns">${c ? `<button class="btn sm primary" data-act="bkYes">Yes</button>` : ''}${catSel(c ? '' : '', t)}<button class="btn sm" data-act="bkPick">Use this</button><button class="btn sm" data-act="bkSkip">Skip for now</button></div>
         <div class="small muted" style="margin-top:6px">Or tell me in your words in the box below, e.g. "towels for the rooms".</div>
         ${/^(check|chk|deposit|withdrawal|atm|transfer|online transfer|mobile deposit|pos|debit|ach)\b/i.test(t.payee) ? '' : `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="bkRule"${many ? ' checked' : ''}> Do this every time for ${esc(L.suggestMatch(t.payee))} (make a Bank Rule)</label>`}`;
