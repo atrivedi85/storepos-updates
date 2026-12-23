@@ -5924,6 +5924,8 @@
     "noticeOff": "Questo ristorante è disattivato nell'account Trivedi.",
     "noticeUnlinked": "Questo PC non è più collegato all'account Trivedi.",
     "stopped": "I nuovi ordini sono fermi.",
-    "stoppedHelp": "Gli ordini aperti si possono ancora completare e pagare. Il titolare può collegarsi in Impostazioni > Account."
+    "stoppedHelp": "Gli ordini aperti si possono ancora completare e pagare. Il titolare può collegarsi in Impostazioni > Account.",
+    "stoppedAdd": "Si possono ancora aggiungere articoli agli ordini aperti nelle ultime 24 ore.",
+    "stoppedOld": "Questo ordine ha più di 24 ore, quindi ora non si può aggiungere nulla."
   }
 }

@@ -5924,6 +5924,8 @@
     "noticeOff": "Mgahawa huu umezimwa kwenye akaunti ya Trivedi.",
     "noticeUnlinked": "PC hii haijaunganishwa tena na akaunti ya Trivedi.",
     "stopped": "Oda mpya zimesimamishwa.",
-    "stoppedHelp": "Oda zilizo wazi bado zinaweza kukamilishwa na kulipwa. Mmiliki anaweza kuunganisha kwenye Mipangilio > Akaunti."
+    "stoppedHelp": "Oda zilizo wazi bado zinaweza kukamilishwa na kulipwa. Mmiliki anaweza kuunganisha kwenye Mipangilio > Akaunti.",
+    "stoppedAdd": "Bado unaweza kuongeza bidhaa kwenye oda zilizofunguliwa ndani ya saa 24 zilizopita.",
+    "stoppedOld": "Oda hii ina zaidi ya saa 24, kwa hiyo sasa huwezi kuongeza kitu."
   }
 }

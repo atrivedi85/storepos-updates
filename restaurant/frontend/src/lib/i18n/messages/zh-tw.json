@@ -5924,6 +5924,8 @@
     "noticeOff": "此餐廳在 Trivedi 帳戶中已關閉。",
     "noticeUnlinked": "此電腦已不再連接 Trivedi 帳戶。",
     "stopped": "新訂單已停止。",
-    "stoppedHelp": "未結訂單仍可完成並付款。店主可在 設定 > 帳戶 中連接。"
+    "stoppedHelp": "未結訂單仍可完成並付款。店主可在 設定 > 帳戶 中連接。",
+    "stoppedAdd": "最近 24 小時內開啟的訂單仍可加點。",
+    "stoppedOld": "此訂單已超過 24 小時，目前無法加點。"
   }
 }

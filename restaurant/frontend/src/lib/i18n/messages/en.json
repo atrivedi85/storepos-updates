@@ -5924,6 +5924,8 @@
     "noticeOff": "This restaurant is switched off in the Trivedi account.",
     "noticeUnlinked": "This PC is no longer connected to the Trivedi account.",
     "stopped": "New orders are stopped.",
-    "stoppedHelp": "Open orders can still be finished and paid. The owner can connect in Settings > Account."
+    "stoppedHelp": "Open orders can still be finished and paid. The owner can connect in Settings > Account.",
+    "stoppedAdd": "Items can still be added to orders opened in the last 24 hours.",
+    "stoppedOld": "This order is more than 24 hours old, so nothing can be added to it now."
   }
 }

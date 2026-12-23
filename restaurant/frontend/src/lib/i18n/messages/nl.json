@@ -5924,6 +5924,8 @@
     "noticeOff": "Dit restaurant is uitgeschakeld in het Trivedi-account.",
     "noticeUnlinked": "Deze pc is niet meer verbonden met het Trivedi-account.",
     "stopped": "Nieuwe bestellingen zijn gestopt.",
-    "stoppedHelp": "Open bestellingen kunnen nog worden afgerond en betaald. De eigenaar kan verbinden via Instellingen > Account."
+    "stoppedHelp": "Open bestellingen kunnen nog worden afgerond en betaald. De eigenaar kan verbinden via Instellingen > Account.",
+    "stoppedAdd": "Aan bestellingen van de laatste 24 uur kunnen nog artikelen worden toegevoegd.",
+    "stoppedOld": "Deze bestelling is ouder dan 24 uur, dus er kan nu niets aan worden toegevoegd."
   }
 }

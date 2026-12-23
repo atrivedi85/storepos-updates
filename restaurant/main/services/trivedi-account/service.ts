@@ -8,13 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { app } from 'electron';
 import {
+  ACCOUNT_OLD_ORDER_CODE,
   ACCOUNT_STOPPED_CODE,
   isRestaurantPage,
   type AccountConnect,
   type AccountNotice,
   type AccountStatus,
 } from '../../../shared/trivedi-account';
-import { getSettingValue } from '../../db';
+import { getSettingValue, parseDbTimestamp } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { sanitizeLogTail } from '../../lib/log-sanitizer';
 import { isOfflineMode, onOfflineModeDisabled } from '../offline-mode';
@@ -35,6 +36,7 @@ import {
   countGap,
   countRunning,
   cutHere,
+  DAY_MS,
   evaluate,
   newState,
   parseState,
@@ -47,6 +49,8 @@ import {
 } from './state';
 
 const MINUTE_MS = 60_000;
+/** While new orders are stopped, a table already being served can order more for this long. */
+export const ADD_ITEMS_MS = DAY_MS;
 export const HEARTBEAT_MS = 15 * MINUTE_MS;
 /** After a check-in without a clear answer, sooner at first, then the normal rhythm. */
 export const RETRY_MS = [1, 2, 5, 10].map((minutes) => minutes * MINUTE_MS);
@@ -456,10 +460,7 @@ const STOPPED_REASON: Record<AccountNotice['phase'], string> = {
   unlinked: 'this PC is no longer connected to the Trivedi account',
 };
 
-/**
- * Throws a clear refusal when new orders have stopped. Called only where food is added (a new
- * order, or more items on one); finishing, paying, reports, backup and settings never ask.
- */
+/** Throws a clear refusal when new orders have stopped. Paying, reports and settings never ask. */
 export function assertNewOrdersAllowed(): void {
   const stopped = service.newOrdersStopped();
   if (!stopped) return;
@@ -469,5 +470,21 @@ export function assertNewOrdersAllowed(): void {
         'Open orders can still be finished and paid. The owner can connect in Settings > Account.',
     ),
     { statusCode: 409, code: ACCOUNT_STOPPED_CODE },
+  );
+}
+
+/**
+ * Adding to an order that is already open works for its first 24 hours, also when new orders have
+ * stopped. An unreadable or future time (a changed clock) counts as recent.
+ */
+export function assertItemsAllowed(orderCreatedAt: unknown): void {
+  const age = Date.now() - parseDbTimestamp(String(orderCreatedAt ?? '')).getTime();
+  if (!(age >= ADD_ITEMS_MS) || !service.newOrdersStopped()) return;
+  throw Object.assign(
+    new Error(
+      'This order is more than 24 hours old and new orders are stopped, so nothing can be added ' +
+        'to it. It can still be finished and paid. The owner can connect in Settings > Account.',
+    ),
+    { statusCode: 409, code: ACCOUNT_OLD_ORDER_CODE },
   );
 }

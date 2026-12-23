@@ -5924,6 +5924,8 @@
     "noticeOff": "Nhà hàng này đang bị tắt trong tài khoản Trivedi.",
     "noticeUnlinked": "PC này không còn kết nối với tài khoản Trivedi.",
     "stopped": "Đơn mới đã dừng.",
-    "stoppedHelp": "Đơn đang mở vẫn có thể hoàn tất và thanh toán. Chủ quán có thể kết nối trong Cài đặt > Tài khoản."
+    "stoppedHelp": "Đơn đang mở vẫn có thể hoàn tất và thanh toán. Chủ quán có thể kết nối trong Cài đặt > Tài khoản.",
+    "stoppedAdd": "Vẫn có thể thêm món vào các đơn mở trong 24 giờ qua.",
+    "stoppedOld": "Đơn này đã quá 24 giờ nên hiện không thể thêm món."
   }
 }

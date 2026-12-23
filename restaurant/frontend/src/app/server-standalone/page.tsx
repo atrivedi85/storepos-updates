@@ -24,7 +24,7 @@ import { parsePhone } from '@/lib/phone';
 import { useSyncServerLanguage } from '@/lib/i18n';
 import { useTranslations } from 'use-intl';
 import { toastApiError } from '@/lib/api-error';
-import { isAccountStopped } from '@/lib/trivedi-account';
+import { stoppedOrderKey } from '@/lib/trivedi-account';
 import { parseLoginFailure } from '@/lib/login-errors';
 import { formatCurrencyForTenant } from '@/lib/countries';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
@@ -1256,10 +1256,10 @@ export default function ServerStandalonePage() {
       })();
     } catch (error: unknown) {
       if (!isCurrent()) return;
-      const stopped = isAccountStopped(error);
+      const stopped = stoppedOrderKey(error);
       toastApiError(
         error,
-        stopped ? `${tAccount('stopped')} ${tAccount('stoppedHelp')}` : t('couldNotSendOrder'),
+        stopped ? `${tAccount(stopped)} ${tAccount('stoppedHelp')}` : t('couldNotSendOrder'),
         apiErrorT,
       );
     } finally {

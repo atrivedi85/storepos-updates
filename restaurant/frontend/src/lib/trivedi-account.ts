@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AxiosRequestConfig } from 'axios';
 import {
+  ACCOUNT_OLD_ORDER_CODE,
   ACCOUNT_STOPPED_CODE,
   isRestaurantPage,
   type AccountAnswer,
@@ -11,10 +12,11 @@ import api from '@/lib/api';
 export const ACCOUNT_CHANGED_EVENT = 'trivedi-account-changed';
 const WAITING_REFRESH_MS = 2_000;
 
-/** True for a new order refused because the Trivedi account is not connected. */
-export function isAccountStopped(error: unknown): boolean {
-  const data = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data;
-  return data?.code === ACCOUNT_STOPPED_CODE;
+/** The message for an order refused because new orders are stopped, or null for any other error. */
+export function stoppedOrderKey(error: unknown): 'stopped' | 'stoppedOld' | null {
+  const code = accountErrorCode(error);
+  if (code === ACCOUNT_STOPPED_CODE) return 'stopped';
+  return code === ACCOUNT_OLD_ORDER_CODE ? 'stoppedOld' : null;
 }
 
 export function noticeKey(notice: Pick<AccountNotice, 'phase'>) {

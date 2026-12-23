@@ -129,7 +129,7 @@ import {
   resolveRetryScheduledFor,
   buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
-import { isAccountStopped } from '@/lib/trivedi-account';
+import { stoppedOrderKey } from '@/lib/trivedi-account';
 import { orderTypeFields, supportsSendToPayment } from '@/lib/pos-order-types';
 import {
   buildPosSupportTicketRequestBody,
@@ -1223,7 +1223,7 @@ export default function POSPage() {
       ['bill_refunded', 'bill_already_paid', 'idempotency_conflict'].includes(
         failure.displayCode || '',
       );
-    const accountStopped = isAccountStopped(error);
+    const accountStopped = stoppedOrderKey(error);
     const unknownMessage =
       operation === 'order.discount'
         ? t('discountOutcomeUnknown')
@@ -1251,7 +1251,7 @@ export default function POSPage() {
       code: failure.code,
       title,
       message: accountStopped
-        ? tAccount('stopped')
+        ? tAccount(accountStopped)
         : paymentRejection
           ? failure.displayCode
             ? paymentMessages[failure.displayCode] || t('paymentValidationRejected')
@@ -2962,7 +2962,7 @@ export default function POSPage() {
         toast.error(
           errData?.code === 'MULTI_COUNTER_DISABLED'
             ? tSettings('multiCounterDisabled')
-            : isAccountStopped(err)
+            : stoppedOrderKey(err)
               ? `${tAccount('stopped')} ${tAccount('stoppedHelp')}`
               : errData?.error || t('placeOrderFailed'),
         );

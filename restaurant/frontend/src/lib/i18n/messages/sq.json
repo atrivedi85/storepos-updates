@@ -5924,6 +5924,8 @@
     "noticeOff": "Ky restorant është i fikur në llogarinë Trivedi.",
     "noticeUnlinked": "Ky PC nuk është më i lidhur me llogarinë Trivedi.",
     "stopped": "Porositë e reja janë ndalur.",
-    "stoppedHelp": "Porositë e hapura mund të përfundohen dhe të paguhen ende. Pronari mund të lidhet te Cilësimet > Llogaria."
+    "stoppedHelp": "Porositë e hapura mund të përfundohen dhe të paguhen ende. Pronari mund të lidhet te Cilësimet > Llogaria.",
+    "stoppedAdd": "Artikuj mund t'u shtohen ende porosive të hapura në 24 orët e fundit.",
+    "stoppedOld": "Kjo porosi është më e vjetër se 24 orë, prandaj tani nuk mund t'i shtohet asgjë."
   }
 }

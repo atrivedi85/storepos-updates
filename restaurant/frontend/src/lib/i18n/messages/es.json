@@ -5924,6 +5924,8 @@
     "noticeOff": "Este restaurante está desactivado en la cuenta Trivedi.",
     "noticeUnlinked": "Este PC ya no está conectado a la cuenta Trivedi.",
     "stopped": "Los pedidos nuevos están detenidos.",
-    "stoppedHelp": "Los pedidos abiertos aún se pueden terminar y cobrar. El propietario puede conectarse en Configuración > Cuenta."
+    "stoppedHelp": "Los pedidos abiertos aún se pueden terminar y cobrar. El propietario puede conectarse en Configuración > Cuenta.",
+    "stoppedAdd": "Aún se pueden añadir artículos a los pedidos abiertos en las últimas 24 horas.",
+    "stoppedOld": "Este pedido tiene más de 24 horas, así que ahora no se le puede añadir nada."
   }
 }

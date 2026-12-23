@@ -5924,6 +5924,8 @@
     "noticeOff": "Bu restoran Trivedi hesabında kapatılmış.",
     "noticeUnlinked": "Bu bilgisayar artık Trivedi hesabına bağlı değil.",
     "stopped": "Yeni siparişler durduruldu.",
-    "stoppedHelp": "Açık siparişler yine tamamlanıp ödenebilir. Sahibi Ayarlar > Hesap bölümünden bağlanabilir."
+    "stoppedHelp": "Açık siparişler yine tamamlanıp ödenebilir. Sahibi Ayarlar > Hesap bölümünden bağlanabilir.",
+    "stoppedAdd": "Son 24 saatte açılan siparişlere hâlâ ürün eklenebilir.",
+    "stoppedOld": "Bu sipariş 24 saatten eski, bu yüzden şu anda bir şey eklenemez."
   }
 }

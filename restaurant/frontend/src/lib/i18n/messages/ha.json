@@ -5924,6 +5924,8 @@
     "noticeOff": "An kashe wannan gidan abinci a asusun Trivedi.",
     "noticeUnlinked": "Wannan PC ba ya haɗe da asusun Trivedi yanzu.",
     "stopped": "An dakatar da sabbin oda.",
-    "stoppedHelp": "Har yanzu ana iya kammala oda da ke buɗe a kuma biya. Mai shi zai iya haɗawa a Saituna > Asusu."
+    "stoppedHelp": "Har yanzu ana iya kammala oda da ke buɗe a kuma biya. Mai shi zai iya haɗawa a Saituna > Asusu.",
+    "stoppedAdd": "Har yanzu ana iya ƙara abu a oda da aka buɗe cikin awanni 24 da suka wuce.",
+    "stoppedOld": "Wannan oda ta wuce awanni 24, don haka ba za a iya ƙara komai a yanzu ba."
   }
 }

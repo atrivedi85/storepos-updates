@@ -5924,6 +5924,8 @@
     "noticeOff": "Restoran iki dipateni ing akun Trivedi.",
     "noticeUnlinked": "PC iki wis ora kasambung menyang akun Trivedi.",
     "stopped": "Pesenan anyar dimandhegake.",
-    "stoppedHelp": "Pesenan sing isih mbukak tetep bisa dirampungake lan dibayar. Sing duwe bisa nyambungake ing Pangaturan > Akun."
+    "stoppedHelp": "Pesenan sing isih mbukak tetep bisa dirampungake lan dibayar. Sing duwe bisa nyambungake ing Pangaturan > Akun.",
+    "stoppedAdd": "Barang isih bisa ditambahake menyang pesenan sing dibukak ing 24 jam pungkasan.",
+    "stoppedOld": "Pesenan iki wis luwih saka 24 jam, dadi saiki ora bisa ditambahi."
   }
 }

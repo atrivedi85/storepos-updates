@@ -69,7 +69,7 @@ export function TrivediAccountCard() {
         >
           {t(noticeKey(status))}{' '}
           {status.stopped
-            ? `${t('stopped')} ${t('stoppedHelp')}`
+            ? `${t('stopped')} ${t('stoppedAdd')} ${t('stoppedHelp')}`
             : status.daysLeft !== null && t('daysLeft', { days: status.daysLeft })}
         </p>
       )}

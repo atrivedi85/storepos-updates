@@ -5924,6 +5924,8 @@
     "noticeOff": "Restoran ini dimatikan di akun Trivedi.",
     "noticeUnlinked": "PC ini tidak lagi terhubung ke akun Trivedi.",
     "stopped": "Pesanan baru dihentikan.",
-    "stoppedHelp": "Pesanan terbuka masih bisa diselesaikan dan dibayar. Pemilik bisa menghubungkan di Pengaturan > Akun."
+    "stoppedHelp": "Pesanan terbuka masih bisa diselesaikan dan dibayar. Pemilik bisa menghubungkan di Pengaturan > Akun.",
+    "stoppedAdd": "Item masih bisa ditambahkan ke pesanan yang dibuka dalam 24 jam terakhir.",
+    "stoppedOld": "Pesanan ini sudah lebih dari 24 jam, jadi sekarang tidak bisa ditambah."
   }
 }

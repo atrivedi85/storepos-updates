@@ -26,7 +26,7 @@ import {
 } from '../db';
 import { orderTipAmount } from '../services/tips';
 import type { OrderCreateDisplayCode } from '../lib/order-create-display-codes';
-import { assertNewOrdersAllowed } from '../services/trivedi-account';
+import { assertItemsAllowed, assertNewOrdersAllowed } from '../services/trivedi-account';
 import { orderCreateDisplayCodeFromError } from '../lib/order-create-display-codes';
 import { asyncHandler } from '../middleware/async-handler';
 import {
@@ -3213,7 +3213,7 @@ router.post(
         );
         if (replayResponse) return res.json(replayResponse);
       }
-      assertNewOrdersAllowed();
+      assertItemsAllowed(order.created_at);
 
       if (!Array.isArray(items) || items.length === 0) {
         return res

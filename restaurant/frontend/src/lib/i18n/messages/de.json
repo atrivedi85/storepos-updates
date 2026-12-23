@@ -5924,6 +5924,8 @@
     "noticeOff": "Dieses Restaurant ist im Trivedi-Konto ausgeschaltet.",
     "noticeUnlinked": "Dieser PC ist nicht mehr mit dem Trivedi-Konto verbunden.",
     "stopped": "Neue Bestellungen sind gestoppt.",
-    "stoppedHelp": "Offene Bestellungen können noch abgeschlossen und bezahlt werden. Der Inhaber kann sich unter Einstellungen > Konto verbinden."
+    "stoppedHelp": "Offene Bestellungen können noch abgeschlossen und bezahlt werden. Der Inhaber kann sich unter Einstellungen > Konto verbinden.",
+    "stoppedAdd": "Zu Bestellungen der letzten 24 Stunden können noch Artikel hinzugefügt werden.",
+    "stoppedOld": "Diese Bestellung ist älter als 24 Stunden, daher kann jetzt nichts hinzugefügt werden."
   }
 }

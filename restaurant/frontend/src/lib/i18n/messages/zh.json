@@ -5924,6 +5924,8 @@
     "noticeOff": "此餐厅在 Trivedi 账户中已关闭。",
     "noticeUnlinked": "此电脑已不再连接 Trivedi 账户。",
     "stopped": "新订单已停止。",
-    "stoppedHelp": "未结订单仍可完成和付款。店主可在 设置 > 账户 中连接。"
+    "stoppedHelp": "未结订单仍可完成和付款。店主可在 设置 > 账户 中连接。",
+    "stoppedAdd": "最近 24 小时内打开的订单仍可添加菜品。",
+    "stoppedOld": "此订单已超过 24 小时，目前无法添加菜品。"
   }
 }

@@ -1057,9 +1057,11 @@ request function (`postDevice(name, body)`).
   the last good answer (a notice shows from day 30), or 72 hours after the website says the restaurant
   is off or the PC is unlinked. Only those exact answers count; an error, a timeout or an unexpected
   answer changes nothing.
-- **What stops.** `assertNewOrdersAllowed()` runs in `POST /api/orders` and `POST
-  /api/orders/:id/items` only and answers 409 with the code `account_new_orders_stopped`. Open orders
-  can be finished and paid, and reports, backup and settings never ask.
+- **What stops.** `assertNewOrdersAllowed()` in `POST /api/orders` answers 409 with the code
+  `account_new_orders_stopped`. `assertItemsAllowed()` in `POST /api/orders/:id/items` still allows
+  additions to an order opened less than 24 hours ago, so a table mid-meal can order more; an older
+  order answers 409 with `account_order_too_old`. Every open order can be finished and paid, and
+  reports, backup and settings never ask.
 - **Clock changes.** Elapsed time is counted with the steady clock while the program runs. The time
   the PC was off counts for at most 7 days a time (24 hours towards the 72), so one wrong clock cannot
   stop orders. The totals are in `trivedi-account.json` in the data folder.

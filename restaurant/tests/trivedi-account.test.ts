@@ -510,13 +510,31 @@ async function testOrders(mock: any): Promise<void> {
   assert.match(refused.body.error, /New orders are stopped.*finished and paid/);
   assert.equal(count(), before, 'nothing was saved');
   const more = await api.post(`/api/orders/${id}/items`).send({ items });
-  assert.equal(more.status, 409);
-  assert.equal(more.body.code, 'account_new_orders_stopped');
+  assert.ok([200, 201].includes(more.status), 'a table mid-meal can still order more');
+  const lines = () =>
+    db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?').get(id).n as number;
+  assert.equal(lines(), 2);
+  const openedAgo = (ms: number) =>
+    db
+      .prepare('UPDATE orders SET created_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - ms).toISOString().replace('T', ' ').replace(/\..*$/, ''), id);
+  const add = () => api.post(`/api/orders/${id}/items`).send({ items });
+  openedAgo(DAY - 60_000);
+  assert.ok([200, 201].includes((await add()).status), 'just under 24 hours');
+  openedAgo(-5 * HOUR);
+  assert.ok([200, 201].includes((await add()).status), 'a clock set back does not refuse');
+  openedAgo(DAY + 60_000);
+  const old = await add();
+  assert.equal(old.status, 409);
+  assert.equal(old.body.code, 'account_order_too_old');
+  assert.equal(old.body.outcome, 'not_applied');
+  assert.match(old.body.error, /more than 24 hours old.*finished and paid/);
+  assert.equal(lines(), 4, 'nothing was added');
   const replay = await create(key);
   assert.equal(replay.status, 200, 'an order already taken is confirmed, not refused');
   assert.equal(replay.body.order.id, id);
 
-  // The open order can be looked at, billed, paid and finished; reports and settings work.
+  // The open order, now more than a day old, can be looked at, billed, paid and finished; reports and settings work.
   assert.equal((await api.get(`/api/orders/${id}`)).status, 200);
   const bill = await api.post('/api/bills/generate').send({ order_id: id });
   assert.ok([200, 201].includes(bill.status), JSON.stringify(bill.body));
@@ -557,6 +575,10 @@ async function testOrders(mock: any): Promise<void> {
   const now = await api.get('/api/trivedi-account');
   assert.equal(now.body.status.placeName, 'Sample Diner');
   assert.equal((await create()).status, 201);
+  const early = (await create()).body.order.id;
+  db.prepare("UPDATE orders SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(early);
+  const freely = await api.post(`/api/orders/${early}/items`).send({ items });
+  assert.ok([200, 201].includes(freely.status), 'connected: an old order is no problem');
   assert.equal((await api.post('/api/trivedi-account/check')).body.status.phase, 'connected');
   const gone = await api.delete('/api/trivedi-account');
   assert.equal(gone.body.told, true);
@@ -573,9 +595,10 @@ function testWiring(): void {
   assert.match(index, /trivediAccount\(\)\.start\(\);/, 'the program starts the service');
   assert.match(index, /trivediAccount\(\)\.stop\(\)/, 'and stops it');
   const read = (file: string) => fs.readFileSync(path.join(__dirname, '../main', file), 'utf8');
-  assert.equal(read('routes/orders.ts').match(/assertNewOrdersAllowed\(\);/g)?.length, 2);
+  assert.equal(read('routes/orders.ts').match(/assertNewOrdersAllowed\(\);/g)?.length, 1);
+  assert.equal(read('routes/orders.ts').match(/assertItemsAllowed\(/g)?.length, 1);
   for (const file of ['routes/bills.ts', 'routes/reports.ts', 'routes/settings.ts']) {
-    assert.ok(!read(file).includes('assertNewOrdersAllowed'), `${file} is never stopped`);
+    assert.ok(!/assert(NewOrders|Items)Allowed/.test(read(file)), `${file} is never stopped`);
   }
 }
 

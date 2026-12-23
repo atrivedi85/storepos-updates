@@ -7,6 +7,8 @@ export const RESTAURANT_LINK_PAGE = 'https://trivedipos.com/restaurant/link';
 export const RESTAURANT_TERMS_PAGE = 'https://trivedipos.com/restaurant/terms';
 /** The code a refused new order carries. */
 export const ACCOUNT_STOPPED_CODE = 'account_new_orders_stopped';
+/** The code of a refused addition to an order that has been open too long. */
+export const ACCOUNT_OLD_ORDER_CODE = 'account_order_too_old';
 /** Where the settings card lives. */
 export const ACCOUNT_SETTINGS_PATH = '/settings?tab=account';
 
