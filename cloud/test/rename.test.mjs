@@ -100,6 +100,9 @@ async function giveEverything(user, other) {
   q('INSERT INTO bo_member(place,user,at) VALUES(4,?,?)', user, now);
   q("INSERT INTO bo_entry(place,day,kind,payee,amount,by,at) VALUES(4,'2026-12-20','people','Pat',500,?,?)", user, now);
   q("INSERT INTO bo_gdep(place,day,amount,by,at) VALUES(4,'2026-12-20',100,?,?)", user, now);
+  q("INSERT INTO rest_places(id,name,owner,status,created) VALUES('aaaaaaaaaaaaaaaaaaaa','Sample Grill',?,'active',?)", user, now);
+  q("INSERT INTO rest_members(place,user,role,added_by,created) VALUES('aaaaaaaaaaaaaaaaaaaa',?,'owner',?,?)", user, user, now);
+  q("INSERT INTO rest_link(code_hash,poll_hash,dev_name,exp,user,place) VALUES('c1','p1','PC',?,?,'aaaaaaaaaaaaaaaaaaaa')", now + 6e5, user); q('INSERT INTO rest_ask(user,at) VALUES(?,?)', user, now);
   q('INSERT INTO invites(id,hash,data) VALUES(?,?,?)', 'inv1', 'h1', JSON.stringify({ id: 'inv1', by: user, created: '2026-12-01' }));
   const o = L.findUser(other); o.invitedBy = user; L.saveUser(o);
 }

@@ -12,10 +12,10 @@ import { moveName, moveNameInMemory } from './account-names.js';
 //   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
 //   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
 
-export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai', 'aimedia', 'aicode', 'aidesk'];   // aidesk = TrivediAI desktop helpers: Browser and Computer mode in the Windows app (Dec 19 2026). aicode = TrivediAI coding, build websites and apps on their own PC (Dec 19 2026)
+export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai', 'aimedia', 'aicode', 'aidesk', 'rest'];   // rest = Restaurant Desk (trivedipos.com/restaurant, rest.js, Dec 23 2026).   aidesk = TrivediAI desktop helpers: Browser and Computer mode in the Windows app (Dec 19 2026). aicode = TrivediAI coding, build websites and apps on their own PC (Dec 19 2026)
 //    // aimedia = TrivediAI pictures, video and ads (Dec 16 2026; owner's family first)   // ai = TrivediAI (trivedipos.com/ai, Dec 15 2026)   // fly = FlyFast (trivedipos.com/flyfast, Dec 2026)
 // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
-const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tick box gives chat, coding and desktop helpers. Dec 21 2026 (owner): pictures, video and ads ('aimedia') are their OWN switch, off for new people
 // "Add your own hotel" (owner, Dec 22 2026): only after the site admin turns the Hotel Desk box from OFF to ON (u.hotelGrant).
@@ -23,7 +23,9 @@ const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tic
 export const canAddHotel = u => !!u && !u.admin && !u.disabled && !u.pending && !!u.hotelGrant && appsOf(u).hotel && !!emailProved(u);
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
-export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false };   // owner's choice for approved sign-ups: PdfStudio only
+export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false };   // owner's choice for approved sign-ups: PdfStudio only
+import { restPlaces, restSwitched } from './rest.js';
+const WANTS = { rest: 'Restaurant Desk' };   // what a person may say they came for when they sign up (kept as u.wants, shown to the owner)
 import { note, tell, siteDate, emailFor, emailProved, dropResetLinks, IF_NOT_YOU } from './privacy.js';
 const SITE = 'https://trivedipos.com';
 const TOKEN_MIN = { verify: 24 * 60, reset: 30 };
@@ -128,6 +130,7 @@ export async function acctPublic(L, req, p, H, ip) {
     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
     if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
     const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
+    if (typeof b.wants === 'string' && Object.hasOwn(WANTS, b.wants)) u.wants = b.wants;
     const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
     const fr = b.friend ? friendInvite(L, b.friend) : null, inviter = fr && L.findUser(fr.by);
     if (fr && fr.sentTo === email && inviter && !inviter.disabled) {
@@ -156,7 +159,7 @@ export async function acctPublic(L, req, p, H, ip) {
     if (!u.emailVerified) {
       u.emailVerified = true; L.saveUser(u); L.log('sign-up email confirmed:', u.username);
       for (const o of L.users().filter(x => x.admin && x.email && !x.disabled))
-        await mail(L, H, o.email, 'New sign-up waiting: ' + u.name, u.name + ' (' + u.email + ') signed up for a Trivedi POS account and confirmed their email.\n\nApprove or deny it in My account > People and logins:\n' + SITE + '/account#people\n');
+        await mail(L, H, o.email, 'New sign-up waiting: ' + u.name, u.name + ' (' + u.email + ') signed up for a Trivedi POS account and confirmed their email.' + (WANTS[u.wants] ? '\nThey want: ' + WANTS[u.wants] + '.' : '') + '\n\nApprove or deny it in My account > People and logins:\n' + SITE + '/account#people\n');
     }
     return j(200, { ok: true, pending: !!u.pending, name: u.name });
   }
@@ -168,7 +171,7 @@ export async function acctPublic(L, req, p, H, ip) {
     let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
     if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
       const t = newToken(L, H, u.username, 'reset');
-      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft|pos|ai|flyfast|office|studio)\/[A-Za-z0-9_\-./]*$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
+      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft|pos|ai|flyfast|office|studio|restaurant)\/[A-Za-z0-9_\-./]*(\?c=[A-Za-z0-9-]{1,20})?$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
       await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/signin?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
       L.log('password reset link sent:', u.username);
     }
@@ -212,6 +215,7 @@ export async function acctUser(L, req, p, me, H) {
     const apps = appsOf(me), out = { canAddHotel: canAddHotel(me), user: { name: me.name || me.username, email: String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase() }, apps, companies: [], stores: [] };
     if (apps.books) { try { out.companies = L.listCompanies(me).map(c => ({ file: c.file, role: c.role, ownerName: c.ownerName, own: c.owner === me.username, hdr: c.hdr || null, key: c.key || null })); } catch (e) { out.companiesError = true; } }
     if (apps.pos) { try { out.stores = L.rows('SELECT s.id, s.name, m.role, m.wrapped FROM store_members m JOIN stores s ON s.id=m.store_id WHERE m.user=? ORDER BY s.name', me.username).map(r => ({ storeId: r.id, name: r.name, role: r.role, pending: !r.wrapped })); } catch (e) { out.storesError = true; } }
+    try { out.rest = { places: restPlaces(L, me) }; } catch (e) { out.rest = { places: [] }; out.restError = true; }   // Restaurant Desk: also people without the switch who were added to someone's restaurant
     return H.json(200, out);
   }
   if (p === '/api/friends' && req.method === 'GET') {   // PdfStudio "Invite a friend": the invites this person sent
@@ -332,11 +336,11 @@ export async function acctAdmin(L, req, p, me, H) {
   if (!apps.hotel) delete u.hotelGrant; else if (!hadHotel) u.hotelGrant = { at: new Date().toISOString(), by: me.username };   // off -> on: may set up one hotel (canAddHotel)
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });
-    delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u);
-    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk', fly: 'FlyFast', ai: 'TrivediAI', aimedia: 'TrivediAI pictures, video and ads', aicode: 'TrivediAI coding (build websites and apps)', aidesk: 'TrivediAI desktop helpers (browser and computer control)' };
+    delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u); restSwitched(L, u, H, false);
+    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk', fly: 'FlyFast', ai: 'TrivediAI', aimedia: 'TrivediAI pictures, video and ads', aicode: 'TrivediAI coding (build websites and apps)', aidesk: 'TrivediAI desktop helpers (browser and computer control)', rest: 'Restaurant Desk' };
     const on = APPS.filter(k => apps[k]).map(k => names[k]);
     await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/signin?next=/account\n');
     L.log(me.username, 'approved sign-up', u.username, 'apps:', on.join(', ')); return j(200, { ok: true });
   }
-  L.saveUser(u); L.log(me.username, 'changed apps for', u.username); return j(200, { ok: true, apps: appsOf(u) });
+  L.saveUser(u); restSwitched(L, u, H, true); L.log(me.username, 'changed apps for', u.username); return j(200, { ok: true, apps: appsOf(u) });
 }

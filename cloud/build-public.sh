@@ -29,5 +29,5 @@ mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
 for f in public/pos/index.html public/books/index.html public/flyfast/index.html public/office/index.html public/ai/index.html; do
   [ -f "$f" ] && sed -i.bak 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f" && rm -f "$f.bak"   # .bak form works on Linux and on the Mac (TrivediAI Code pictures)
 done
-printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /flyfast/\nDisallow: /office/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
+printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /flyfast/\nDisallow: /office/\nDisallow: /restaurant/office/\nDisallow: /restaurant/link\nDisallow: /restaurant/dl/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
 echo "website ready: $(find public -type f | wc -l) files"
