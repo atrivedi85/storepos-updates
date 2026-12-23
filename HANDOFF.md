@@ -152,6 +152,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 23 (Claude): `ledger-do-books` joined with `ledger-payee`; NOT live.** Fixed: the rules for past choices now load before app.js (they could arrive late, and a payee with a mixed past was then guessed instead of asked); an Undo right after an accept no longer blames another device; the "sorted by itself" line sits at the top on a phone's chat so Send stays free.
+
 ### 2026-12-23 — Claude (cloud) — Ledger Desk: knows tax offices by their bank wording, "what is <payee>" (branch `ledger-payee`, NOT released)
 - What: government payees (IRS, 50 states and DC, unemployment agencies, county treasurers, lodging tax, secretary of state) are recognized and the card asks which tax it was, past choice first with its count; fewer false "person's name"; `LedgerPayeeAbout()` and "what is <payee>" in the chat. No change in `home/`. Details in `ledger/README.md`.
 - Tested: website tests 461 pass (1 skipped), ledger unit tests, browser tests payee-lookup, dobooks, autobooks, direct-chat, ai-consent, followups, csv and the new payee-tax. `categorize-e2e` has one failing check ("Same as before for this payee") that also fails on `ledger-do-books` without this change.
