@@ -1,0 +1,4 @@
+sound streams while a video is on the screen: 0
+sound streams after the app left the screen: 0
+sound streams on YouTube: 0
+sound streams after leaving YouTube: 0
