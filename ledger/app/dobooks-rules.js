@@ -264,7 +264,11 @@
           if (x.f) {
             if (!cur) { kept++; return; }
             const names = Object.keys(x.f), was = i => (x.f[i][2] & 1 ? undefined : x.f[i][0]), now_ = i => (x.f[i][2] & 2 ? undefined : x.f[i][1]);
-            if (names.every(i => eq(cur[i], now_(i)))) names.forEach(i => put(cur, i, was(i))); else if (!names.every(i => eq(cur[i], was(i)))) kept++;
+            if (names.every(i => eq(cur[i], now_(i)))) {
+              names.forEach(i => put(cur, i, was(i)));
+              // cardpay.js notes a match it finds in the books later on: the note goes with the match, or the two would never be matched again
+              if (x.f.transferWith && !cur.transferWith && !x.f.cardAuto && cur.cardAuto && cur.cardAuto.how === 'matched') delete cur.cardAuto;
+            } else if (!names.every(i => eq(cur[i], was(i)))) kept++;
             return;
           }
           if (x.a === undefined) { if (!cur) now.splice(Math.min(x.i, now.length), 0, copy(x.b)); }

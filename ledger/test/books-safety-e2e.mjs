@@ -215,7 +215,35 @@ try {
 
   // ---------- reload and a second run file nothing twice ----------
   await reset(RUN, null); await sleep(3000);
-  same(await books(), JSON.parse(RUN), 'a reload files nothing more');
+  const unnoted = S => Object.assign(S, { txns: S.txns.map(t => { if ((t.cardAuto || {}).how === 'matched') delete t.cardAuto; return t; }) });   // the card rules note old matches on opening
+  same(unnoted(await books()), unnoted(JSON.parse(RUN)), 'a reload files nothing more');
+  // ---------- Do my books by hand: 120 random presses, then Undo everything ----------
+  for (const round of [1, 2]) {
+    AI.say = null; mac.letGo();
+    await reset(START, false); await sleep(1500);
+    const B = JSON.parse(await page.evaluate(() => JSON.stringify(window.ledgerDeskApp.S)));
+    await page.evaluate(() => window.LedgerDoBooks.open());
+    await page.waitForFunction(() => ['sure', 'card', 'done'].includes(document.getElementById('db').dataset.screen), null, { timeout: 200000 });
+    const A2 = await books();   // after the steps that need no click (rules, remembered payees, matching)
+    const problems = new Set(), pressed = {};
+    const whole = S => { const at = new Map(S.txns.map(t => [t.id, t]));
+      if (B.txns.some(o => { const t = at.get(o.id); return !t || t.date !== o.date || t.amount !== o.amount || t.accountId !== o.accountId; })) problems.add('a line lost or re-dated');
+      if (at.size !== S.txns.length) problems.add('a line doubled');
+      if (S.txns.some(t => (t.matchOf && (at.get(t.matchOf) || {}).transferWith !== t.id) || (t.transferWith && (at.get(t.transferWith) || {}).matchOf !== t.id))) problems.add('half a transfer'); };
+    for (let i = 0; i < 120; i++) {
+      const label = await page.evaluate(r => { const all = [...document.querySelectorAll('#db .db-body .db-b, #db .db-foot .db-b')].filter(b => !b.disabled && !/^(Stop|Close|See my profit|Undo everything|Look|Answer in|🎤|Send)/.test(b.textContent.trim()));
+        if (!all.length) return ''; const b = all[Math.floor(r * all.length)], l = b.textContent.trim().slice(0, 30); b.click(); return l; }, rnd());
+      if (!label) break;
+      pressed[label] = 1;
+      if (i % 10 === 9) whole(await books());
+    }
+    await saved(); whole(await books());
+    ok(!problems.size, 'round ' + round + ': random presses keep every line whole' + (problems.size ? ': ' + [...problems].join(', ') : '') + ' (' + Object.keys(pressed).length + ' different buttons)');
+    for (let i = 0; i < 200; i++) if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('#db .db-b')].find(x => /^(Undo everything from this run|Undo)$/.test(x.textContent.trim())); if (b) b.click(); return !!b; }))) break;
+    await saved();
+    same(await books(), A2, 'round ' + round + ': undoing every click gives the books back');
+  }
+
   // ---------- the cases that need their own small books ----------
   const small = async (mode, lines, rules) => {
     const b = JSON.parse(START); b.stores = []; b.rules = []; b.txns = b.txns.filter(t => t.source === 'opening'); b.payeeInfo = {};
@@ -270,6 +298,15 @@ try {
     else await page.evaluate(() => { window.ledgerDeskApp.S.auto.by['kit@example.com'] = false; });
     AI.hold = false; AI.held.splice(0).forEach(r => r()); await sleep(2500);
     ok(named(await books(), 'k0') === 'Uncategorized Expense', how + ' mid-run: nothing is filed');
+  }
+
+  // work done while the books open (the one-time sort after an update) already knows what was filed before
+  { const b = await small(null, [['SPLIT SHOP LANTERN', -20]]);
+    const bank = b.accounts.find(a => a.name === 'Business Checking').id, id = n => b.accounts.find(a => a.name === n).id;
+    ['Utilities', 'Utilities', 'Insurance', 'Insurance'].forEach((c, i) => b.txns.push({ id: 'old' + i, date: '2026-0' + (i + 1) + '-02', payee: 'SPLIT SHOP LANTERN', amount: -20, accountId: bank, categoryId: id(c), source: 'qb' }));
+    delete b.migr2; delete b.auto;
+    await reset(JSON.stringify(b), null); await sleep(2500);
+    ok(named(await books(), 'k0') === 'Uncategorized Expense', 'on opening, a payee filed two ways stays a question (the past rules are loaded before the app)');
   }
 
   // another person's yes is not this person's
