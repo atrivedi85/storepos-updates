@@ -144,6 +144,13 @@ test('no access, waiting, nothing connected, no numbers, signed out, server trou
   w = await page(me({}), { status: 401 }); assert.equal(w.went, '/signin?next=/restaurant/office/');
   w = await page(me({}), { status: 500, error: 'The server is <b>busy</b>.' }); assert.match(text(w), /The server is <b>busy<\/b>\./); assert.ok(w.document.getElementById('again'));
   w = await page(world()); const big = w.document.querySelector('.big').textContent; w.fail = () => new Error('Failed to fetch'); w.document.getElementById('refresh').click(); await wait(); assert.match(text(w), /No connection just now.*numbers from/); assert.equal(w.document.querySelector('.big').textContent, big, 'the old numbers stay');
+  const dates = w.document.querySelector('.when').textContent; w.fail = u => /totals/.test(u) && [400, { error: 'That is too much at once. Pick a shorter time.' }]; await go(w, 'lastmonth'); assert.match(text(w), /too much at once/); assert.equal(w.document.querySelector('[data-p="today"]').getAttribute('aria-pressed'), 'true'); assert.equal(w.document.querySelector('.when').textContent, dates, 'never old numbers under a new date');
+});
+
+test('a reports-only login: the PC is not shown, and it is never told to connect one', async () => {
+  const W = world(); W.me.places = [{ ...W.me.places[0], role: 'reports', linked: false, seen: 0 }]; const at = NOW - 5 * 60e3; let w = await page(W, { store: { period: 'today' } }); assert.ok(w.document.querySelector('.big'), 'numbers without a PC status'); assert.ok(!/connect/i.test(text(w)));
+  W.me.places[0].seen = at; w = await page(W, { store: { period: 'today' } }); assert.match(text(w), /Last numbers 5 min ago/); await go(w, 'lastmonth'); assert.ok(!/hasn't sent|Last numbers|connect/i.test(text(w)));
+  W.days.a1 = []; W.me.places[0].seen = 0; w = await page(W); assert.ok(!/Connect your|No counter PC/.test(text(w))); assert.match(text(w), /No numbers for today yet/);
 });
 
 test('own dates: checks in plain words, then the numbers; long ranges by week', async () => {
