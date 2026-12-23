@@ -152,6 +152,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: money questions in the chat are answered from the books (live, owner said yes)
+- "How much did we pay X", "whats my profit in november", "did X get paid", "how much do we owe" and the like are counted by code and equal the reports; no AI. Questions, undo, yes, no and skip are no longer taken as the answer to an open question. New: `ledger/app/askbooks-rules.js`, `askbooks.js`, tests `ledger/test/askbooks*`. Goes live together with the three fixes in the entry below.
+- Known: `ledger/test/pdfstudio-recovery-e2e.mjs` still expects the recovery code screen the owner removed on Dec 15; the test is out of date, not the site.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: three fixes the owner found while doing his books
 - "Is everything done?" and "what is left" are counted from the books by code, never guessed by the AI (`leftchat.js`, `leftover-rules.js`).
 - Card payment questions name the card company the bank wrote, list the transactions with ticks, and can go to another card of the business, a personal card or another company's card. Every question lists its transactions. A card's company is also learned from its matched payments; matches with the wrong company are put right (Undo). `cardpay.js`, `cardpayui.js`, `dobooks.js`, `aichat.js`.
