@@ -1066,7 +1066,10 @@ test('Printers tab hydrates KOT/Unicode/shaping flags and writes false', async (
   });
 
   await page.goto(`${BASE}/settings?tab=receipts-printers`);
-  const autoKotSwitch = page.getByRole('switch', { name: 'Auto-print kitchen ticket', exact: true });
+  const autoKotSwitch = page.getByRole('switch', {
+    name: 'Auto-print kitchen ticket',
+    exact: true,
+  });
   const utfSwitch = page.getByRole('switch', { name: 'Printer supports Unicode', exact: true });
   const shapingSwitch = page.getByRole('switch', {
     name: 'Printer supports Arabic/Persian shaping',
