@@ -204,7 +204,8 @@
       t.categoryId = b.categoryId; ids.add(t.id); n++;
       ['why', 'aiCat', 'aiFixed'].forEach(k => { if (b[k] === undefined) delete t[k]; else t[k] = b[k]; });
     });
-    if (s.aiLog || u.log.length) s.aiLog = u.log.filter(e => ids.has(e.id)).concat((s.aiLog || []).filter(e => !ids.has(e.id)), u.log.filter(e => !ids.has(e.id) && !(s.aiLog || []).some(x => x.id === e.id)));
+    // the score log: the lines put back get the entries they had before (none, mostly); everything else stays as it is now
+    if (s.aiLog) s.aiLog = s.aiLog.filter(e => !ids.has(e.id)).concat(u.log.filter(e => ids.has(e.id)));
     Object.keys(u.had).forEach(k => { if (info()[k]) info()[k].catId = u.had[k]; });
     L.save(); L.updateBadge(); draw(); toast('Undone. ' + plural(n, 'transaction') + (n === 1 ? ' is' : ' are') + ' back to review.');
   }
@@ -329,8 +330,10 @@
     const n = LK.now, site = String(n.site || '').slice(0, 60);
     p.querySelector('span').textContent = n.step === 'read' ? 'Reading ' + (site || 'a page') : n.step === 'think' ? 'Thinking about ' + r.name : 'Searching ' + r.name;
     p.dataset.k = r.key; p.dataset.step = n.step || '';
-    const a = li.getBoundingClientRect(), b = box.getBoundingClientRect();
-    p.style.transform = 'translate(' + Math.round(a.left - b.left + Math.min(150, a.width * 0.35)) + 'px,' + Math.round(a.top - b.top + Math.min(30, a.height / 2)) + 'px)';
+    // over the empty part of the row's middle column, so it does not hide the payee's name; kept inside the page's width
+    const a = (li.querySelector('.pl-what') || li).getBoundingClientRect(), b = box.getBoundingClientRect();
+    const x = Math.min(a.left - b.left + Math.min(190, a.width * 0.55), b.width - p.offsetWidth - 4);
+    p.style.transform = 'translate(' + Math.round(Math.max(0, x)) + 'px,' + Math.round(a.top - b.top + 10) + 'px)';
     if (shownKey !== r.key && (redrawn || Date.now() - handsOff > 6000)) li.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
     shownKey = r.key;
   }
