@@ -20,6 +20,7 @@ jobs:
           mkdir -p build/app/lib
           cp source/app/package.json source/app/main.js source/app/preload.js source/app/acct.js source/app/custdisplay.html source/app/index.html source/app/android-shim.js source/app/web-shim.js source/app/icon.png source/app/icon.ico build/app/
           cp source/app/lib/pdf.js source/app/lib/pdf.worker.js build/app/lib/
+          cp cloud/site/pweye.js build/app/pweye.js
       - name: Build StorePOS-Setup.exe
         shell: bash
         working-directory: build/app

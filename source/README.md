@@ -11,6 +11,7 @@
 - `web-shim.js` — the same `posAPI` in a normal web browser (trivedipos.com/pos): a copy of the store in the browser, synced through Cloud Sync.
 - `custdisplay.html` — the **customer display** (1.22): what the customer sees on a second screen. Shown by `main.js` in its own window; it has no `posAPI`.
 - `lib/` — pdf.js, used to read PDF invoices.
+- `pweye.js` — the show / hide eye on password boxes. A copy of `cloud/site/pweye.js` (edit only that one; `build_update.py` and the builds copy it, and `cloud/test/storepos-pweye.test.mjs` fails if the copies differ). PIN boxes carry `data-no-eye`, so no eye where customers can see.
 - `package.json` — the version number (raise it for every release).
 
 ## Two editions, one program

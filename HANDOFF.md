@@ -143,6 +143,14 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - **Voice to text on the AI PC (Dec 20 2026, website part LIVE; AI PC part being installed):** see the top Log entry. Needs the new `ledger-desk-ai.js` + `whisper_worker.py` on the AI PC and `ai-train/Get speech AI.cmd` run once.
 
 ## Log
+
+- **Dec 22, Claude (cloud), Store POS + PhoneVault: show / hide password eye. Branch `pw-eye-pos` only, NOT released, NOT live.**
+  Store POS carries a copy of `cloud/site/pweye.js` as `source/app/pweye.js` (builds copy it; `cloud/test/storepos-pweye.test.mjs` keeps them identical).
+  Eye on the Trivedi account password (register Settings > Tablets) and the web back office unlock box. PIN boxes have no eye (owner to decide).
+  Register release **1.28.5 is prepared** (`updates/StorePOS-Update-1.28.5.posupdate`, top `latest.json`). Merging to `main` releases it to registers,
+  rebuilds the Windows installer and Android app, and `ios.yml` uploads new iPhone builds to TestFlight: hold the merge until that is wanted.
+  PhoneVault Android (NAS password) has the eye in code but was **not built or tested** (no Android downloads in this workspace); needs a new app build.
+  Tested: Hotel Desk 563 passed, website 409 passed / 1 skipped, terminal 60 + 51, totals 4, demo store 3, phone layout 18 groups; pictures in a browser.
 - **Dec 22 (Claude): Ledger Desk direct AI chat is LIVE on main (owner said "Yes make it live" after the sample pictures, 7:30 pm).** "Ask the AI bookkeeper" card on the opening page and the Dashboard; Chat and Bookkeeper are one chat; other tools under More tools. One change after the helper's work: the Bookkeeper's card-payment check no longer runs just because the chat was opened, only once the person starts bookkeeping work there (adds files, Sort waiting). Not checked on a real phone keyboard or with the real AI PC.
 - **2026-12-22, Claude (cloud), Ledger Desk: talk to the AI right away.** Branch `ledger-direct-chat` — **NOT on main, NOT live** (the owner looks at the pictures first).
   New "Ask the AI bookkeeper" card at the top of the opening page (Chart of Accounts) and the Dashboard; the AI page's "Chat" and "Bookkeeper" tabs are now one chat with one box ("+", microphone, send), other tools under **More tools**.

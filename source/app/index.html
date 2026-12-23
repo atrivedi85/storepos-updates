@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob: https://trivedipos.com wss://trivedipos.com https://*.trivedipos.com wss://*.trivedipos.com https://*.workers.dev wss://*.workers.dev http://127.0.0.1:8787 ws://127.0.0.1:8787">
 <script src="android-shim.js"></script>
 <script src="web-shim.js"></script>
+<script src="pweye.js" defer></script>
 <style>
 :root{--bg:#0f1b2d;--panel:#eef2f8;--panel2:#dfe6f1;--ink:#14213d;--mut:#5b6b85;--line:#c5d0e0;--blue:#1f5fbf;--green:#1e9e5a;--red:#d93a3a;--amber:#d98b12;--slate:#4a5a75;--teal:#178a8a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -533,8 +534,8 @@ function renderSetup(){const v=id=>{const e=document.getElementById(id);return e
  <div class="fgrid" style="grid-template-columns:1fr 1fr"><label class="fld wide" style="grid-column:span 2"><span>Store name *</span><input id="su_name" placeholder="e.g. Main Street Market" autocomplete="off"></label>
  <label class="fld wide" style="grid-column:span 2"><span>Address (prints on receipts)</span><textarea id="su_addr" rows="2"></textarea></label>
  <label class="fld"><span>Phone</span><input id="su_phone" autocomplete="off"></label><label class="fld"><span>Sales tax % *</span><input id="su_tax" type="number" step="any" inputmode="decimal" placeholder="e.g. 8.25"></label>
- <label class="fld"><span>Owner name *</span><input id="su_owner" placeholder="Owner" autocomplete="off"></label><label class="fld"><span>Owner PIN (4–8 digits) *</span><input id="su_pin" inputmode="numeric" type="password" autocomplete="off"></label>
- <label class="fld"></label><label class="fld"><span>Type the PIN again *</span><input id="su_pin2" inputmode="numeric" type="password" autocomplete="off"></label></div>
+ <label class="fld"><span>Owner name *</span><input id="su_owner" placeholder="Owner" autocomplete="off"></label><label class="fld"><span>Owner PIN (4–8 digits) *</span><input id="su_pin" data-no-eye inputmode="numeric" type="password" autocomplete="off"></label>
+ <label class="fld"></label><label class="fld"><span>Type the PIN again *</span><input id="su_pin2" data-no-eye inputmode="numeric" type="password" autocomplete="off"></label></div>
  ${DESK&&!ANDROID?`<label class="fld wide" style="margin-bottom:8px"><span>License key (optional — leave empty for a ${14}-day free trial)</span><textarea id="su_lic" rows="2" placeholder="TRV-XXXX-XXXX  or  SPOS-…" style="font-family:monospace"></textarea></label>`:''}<label class="tog"><input type="checkbox" id="su_cats" checked><span>Add starter categories (Drinks, Snacks, Candy, Grocery, Tobacco, Vape, Accessories, Misc)</span></label>
  <label class="tog"><input type="checkbox" id="su_ebt" checked><span>Add an EBT category (food you can sell on EBT, tax free when paid by EBT)</span></label>
  <div class="warn" id="su_msg" style="min-height:18px"></div><button class="btn green" style="width:100%;min-height:62px;font-size:20px" data-a="setupDone">Start using Store POS</button>
