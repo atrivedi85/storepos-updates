@@ -1,16 +1,41 @@
 import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
-import { getDatabase, now, withTxn, getSettingValue } from '../db';
+import { getDatabase, now, withTxn } from '../db';
 import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
+import {
+  AddonInputError,
+  applyAddonStockAdjustment,
+  archiveAddonGroupRecord,
+  archiveAddonRecord,
+  auditAddonSnapshot,
+  createAddonGroupRecord,
+  createAddonRecord,
+  hasOwn,
+  invalidTaxBehavior,
+  invalidTaxCategory,
+  normalizeBoolean,
+  parseAddonInventoryFields,
+  parseName,
+  parseNonNegativeInteger,
+  parseNonNegativeNumber,
+  parseNullablePositiveInteger,
+  toBoolean,
+  updateAddonRecord,
+  validateSelectionBounds,
+  type FieldErrors,
+} from '../services/addon-writes';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
-import { adjustProductStock } from '../services/inventory';
-import { getActiveCountryPack, hasConfiguredTaxCategories } from '../services/tax';
 import { recordAudit } from '../services/audit-log';
 
-const VALID_TAX_BEHAVIORS = ['country_default', 'inclusive', 'exclusive', 'exempt'];
+export {
+  applyAddonStockAdjustment,
+  auditAddonSnapshot,
+  effectiveMinSelection,
+  wouldBreakMinSelection,
+} from '../services/addon-writes';
 
 const router = Router();
 
@@ -60,160 +85,21 @@ const addonGroupWriteRateLimit = expressRateLimit({
   skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 
-type FieldErrors = Record<string, string[]>;
-
-function hasOwn(body: Record<string, unknown>, field: string): boolean {
-  return Object.prototype.hasOwnProperty.call(body, field);
-}
-
-function toBoolean(value: unknown): boolean {
-  return value === true || value === 1;
-}
-
-function normalizeBoolean(value: unknown, defaultValue = true): boolean {
-  if (value === undefined || value === null || value === '') return defaultValue;
-  if (value === true || value === 1) return true;
-  if (value === false || value === 0) return false;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (['true', '1', 'yes', 'y'].includes(normalized)) return true;
-    if (['false', '0', 'no', 'n'].includes(normalized)) return false;
-  }
-  return Boolean(value);
-}
-
-function parseName(value: unknown, field: string, errors: FieldErrors): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    errors[field] = [`${field} is required`];
-    return '';
-  }
-  return value.trim();
-}
-
-function parseNonNegativeNumber(
-  value: unknown,
-  field: string,
-  errors: FieldErrors,
-  defaultValue?: number,
-): number {
-  if ((value === undefined || value === null || value === '') && defaultValue !== undefined)
-    return defaultValue;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric) || numeric < 0) {
-    errors[field] = [`${field} must be a finite non-negative number`];
-    return defaultValue ?? 0;
-  }
-  return numeric;
-}
-
-function parseNonNegativeInteger(
-  value: unknown,
-  field: string,
-  errors: FieldErrors,
-  defaultValue: number,
-): number {
-  if (value === undefined || value === null || value === '') return defaultValue;
-  const numeric = Number(value);
-  if (!Number.isInteger(numeric) || numeric < 0) {
-    errors[field] = [`${field} must be a non-negative integer`];
-    return defaultValue;
-  }
-  return numeric;
-}
-
-function parseNullablePositiveInteger(
-  value: unknown,
-  field: string,
-  errors: FieldErrors,
-  defaultValue: number | null = null,
-): number | null {
-  if (value === undefined) return defaultValue;
-  if (value === null || value === '') return null;
-  const numeric =
-    typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
-      ? Number(value)
-      : Number.NaN;
-  if (!Number.isSafeInteger(numeric) || numeric <= 0) {
-    errors[field] = [`${field} must be a positive integer or null`];
-    return defaultValue;
-  }
-  return numeric;
-}
-
-interface AddonInventoryFields {
-  track_inventory: boolean;
-  stock_quantity: number;
-  low_stock_threshold: number;
-  /** False when the caller omitted stock, so an update keeps the stored quantity. */
-  hasStockQuantity: boolean;
-}
-
-/** Falls back to the stored row so an omitted field keeps its current value on update. */
-function parseAddonInventoryFields(
-  addon: Record<string, unknown>,
-  prefix: string,
-  errors: FieldErrors,
-  existing?: Record<string, unknown>,
-): AddonInventoryFields {
-  const field = (name: string) => (prefix ? `${prefix}.${name}` : name);
-  const track_inventory = hasOwn(addon ?? {}, 'track_inventory')
-    ? normalizeBoolean(addon?.track_inventory, false)
-    : Boolean(Number(existing?.track_inventory ?? 0));
-  return {
-    track_inventory,
-    stock_quantity: parseNonNegativeNumber(
-      addon?.stock_quantity,
-      field('stock_quantity'),
-      errors,
-      Number(existing?.stock_quantity ?? 0),
-    ),
-    low_stock_threshold: parseNonNegativeNumber(
-      addon?.low_stock_threshold,
-      field('low_stock_threshold'),
-      errors,
-      Number(existing?.low_stock_threshold ?? 0),
-    ),
-    hasStockQuantity:
-      hasOwn(addon ?? {}, 'stock_quantity') &&
-      addon?.stock_quantity !== null &&
-      addon?.stock_quantity !== undefined,
-  };
-}
-
-/**
- * A stock change is a ledger event, never a silent overwrite: the add-on pool has
- * to reconcile against its own movements or restore validation rejects the store.
- */
-export function applyAddonStockAdjustment(
-  db: ReturnType<typeof getDatabase>,
-  addonId: string,
-  requestedStock: number,
-  actorUserId: string,
-  referenceType: 'opening_balance' | 'manual_adjustment',
-): void {
-  const current = db.prepare('SELECT stock_quantity FROM addons WHERE id = ?').get(addonId) as
-    | { stock_quantity?: number }
-    | undefined;
-  if (!current) return;
-  const quantityDelta = requestedStock - Number(current.stock_quantity ?? 0);
-  if (quantityDelta === 0) return;
-  adjustProductStock(db, {
-    productId: null,
-    addonId,
-    quantityDelta,
-    movementType: 'adjustment',
-    referenceType,
-    referenceId: addonId,
-    reason:
-      referenceType === 'opening_balance' ? 'Opening add-on stock' : 'Manual add-on stock update',
-    actorUserId,
-  });
-}
-
 function validationErrorResponse(res: Response, errors: FieldErrors): Response | null {
   if (Object.keys(errors).length === 0) return null;
   captureAddonGroupInputValidation();
   return res.status(400).json({ errors });
+}
+
+/** Sends a refused add-on write with the body and diagnostics it always had. */
+function refuse(res: Response, error: AddonInputError): void {
+  if (error.kind === 'input') captureAddonGroupInputValidation();
+  if (error.kind === 'bounds') captureSelectionBoundsRejection();
+  res.status(error.status).json(error.body);
+}
+
+function actorOf(req: Request): string {
+  return String((req as Request & { user?: { userId?: string } }).user?.userId || '');
 }
 
 function serializeAddon(addon: any): any {
@@ -237,95 +123,6 @@ function serializeAddonGroup(group: any): any {
     is_active: toBoolean(group.is_active),
     addons: Array.isArray(group.addons) ? group.addons.map(serializeAddon) : group.addons,
   };
-}
-
-function invalidTaxBehavior(addons: any[] | undefined): string | null {
-  if (!Array.isArray(addons)) return null;
-  for (const addon of addons) {
-    if (
-      addon?.tax_behavior !== undefined &&
-      addon.tax_behavior !== null &&
-      !VALID_TAX_BEHAVIORS.includes(addon.tax_behavior)
-    ) {
-      return `tax_behavior must be one of: ${VALID_TAX_BEHAVIORS.join(', ')}`;
-    }
-  }
-  return null;
-}
-
-function invalidTaxCategory(addons: any[] | undefined): string | null {
-  if (!Array.isArray(addons)) return null;
-  const country = getSettingValue('country') || '';
-  const businessType = getSettingValue('business_type') || 'restaurant';
-  const pack = getActiveCountryPack(country);
-  for (const addon of addons) {
-    const categoryId = addon?.tax_category_id;
-    if (categoryId === null || categoryId === undefined || categoryId === '') continue;
-    if (typeof categoryId !== 'string') return 'tax_category_id must be a string or null';
-    if (!hasConfiguredTaxCategories(pack, businessType)) {
-      return `No configured tax categories are available for country ${country} and business type ${businessType}`;
-    }
-    if (!pack.categories.some((category) => category.id === categoryId)) {
-      return `Unknown tax_category_id "${categoryId}" for country ${country}`;
-    }
-  }
-  return null;
-}
-
-export function effectiveMinSelection(isRequired: boolean | number, minSelection: number): number {
-  const min = Number(minSelection) || 0;
-  return Boolean(isRequired) ? Math.max(1, min) : min;
-}
-
-function validateSelectionBounds(
-  minSelection: number,
-  maxSelection: number,
-  activeAddonCount: number,
-  isRequired: boolean | number = false,
-  options: { checkActiveAddonCount?: boolean } = {},
-): Record<string, string[]> | null {
-  const requiredMin = effectiveMinSelection(isRequired, minSelection);
-  if (requiredMin > maxSelection) {
-    return { min_selection: ['Minimum selection cannot exceed maximum selection'] };
-  }
-  if (options.checkActiveAddonCount !== false && requiredMin > activeAddonCount) {
-    return {
-      min_selection: [
-        `Minimum selection cannot exceed the number of active add-ons (${activeAddonCount})`,
-      ],
-    };
-  }
-  return null;
-}
-
-// Guards against deactivating/deleting the last addon(s) that a group's effective min_selection depends on.
-export function wouldBreakMinSelection(
-  db: ReturnType<typeof getDatabase>,
-  groupId: string,
-  excludeAddonId: string,
-): Record<string, string[]> | null {
-  const group = db
-    .prepare('SELECT is_required, min_selection FROM addon_groups WHERE id = ?')
-    .get(groupId) as { is_required: number; min_selection: number } | undefined;
-  if (!group) return null;
-
-  const remaining = (
-    db
-      .prepare(
-        'SELECT COUNT(*) as count FROM addons WHERE addon_group_id = ? AND is_active = 1 AND id != ?',
-      )
-      .get(groupId, excludeAddonId) as { count: number }
-  ).count;
-
-  const requiredMin = effectiveMinSelection(group.is_required, group.min_selection);
-  if (remaining < requiredMin) {
-    return {
-      min_selection: [
-        `Cannot remove this addon — only ${remaining} would remain active, below the group's minimum selection of ${requiredMin}. Lower the minimum selection first.`,
-      ],
-    };
-  }
-  return null;
 }
 
 router.get(
@@ -389,171 +186,21 @@ router.get(
   },
 );
 
-export function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
-  return db
-    .prepare(
-      'SELECT id, name, price, max_quantity, is_active FROM addons WHERE addon_group_id = ? ORDER BY id',
-    )
-    .all(groupId) as {
-    id: string;
-    name: string;
-    price: number;
-    max_quantity: number | null;
-    is_active: number;
-  }[];
-}
-
 router.post(
   '/',
   addonGroupWriteRateLimit,
   requirePermission('catalog.manage'),
   (req: Request, res: Response) => {
     try {
-      const {
-        name,
-        description,
-        is_required,
-        min_selection,
-        max_selection,
-        allow_multiple_quantities,
-        sort_order,
-        is_active,
-        addons,
-      } = req.body;
-
-      const errors: FieldErrors = {};
-      const groupName = parseName(name, 'name', errors);
-      const min = parseNonNegativeInteger(min_selection, 'min_selection', errors, 0);
-      const max = parseNonNegativeInteger(max_selection, 'max_selection', errors, 1);
-      const order = parseNonNegativeInteger(sort_order, 'sort_order', errors, 0);
-      if (addons !== undefined && !Array.isArray(addons)) {
-        errors.addons = ['addons must be an array'];
-      }
-      const normalizedAddons = Array.isArray(addons)
-        ? addons.map((addon: any, index: number) => {
-            const addonErrors: FieldErrors = {};
-            const addonName = parseName(addon?.name, `addons.${index}.name`, addonErrors);
-            const price = parseNonNegativeNumber(
-              addon?.price,
-              `addons.${index}.price`,
-              addonErrors,
-              0,
-            );
-            const inventory = parseAddonInventoryFields(addon, `addons.${index}`, addonErrors);
-            const maxQuantity = parseNullablePositiveInteger(
-              addon?.max_quantity,
-              `addons.${index}.max_quantity`,
-              addonErrors,
-            );
-            Object.assign(errors, addonErrors);
-            return {
-              ...addon,
-              name: addonName,
-              price,
-              is_active: normalizeBoolean(addon?.is_active, true),
-              track_inventory: inventory.track_inventory,
-              stock_quantity: inventory.stock_quantity,
-              low_stock_threshold: inventory.low_stock_threshold,
-              has_stock_quantity: inventory.hasStockQuantity,
-              max_quantity: maxQuantity,
-            };
-          })
-        : [];
-      const activeAddonCount = normalizedAddons.filter((a: any) => a.is_active).length;
-      const isRequired = normalizeBoolean(is_required, false);
-      const validationResponse = validationErrorResponse(res, errors);
-      if (validationResponse) return validationResponse;
-      const boundsError = validateSelectionBounds(min, max, activeAddonCount, isRequired);
-      if (boundsError) {
-        captureSelectionBoundsRejection();
-        return res.status(400).json({ errors: boundsError });
-      }
-      const taxBehaviorError = invalidTaxBehavior(normalizedAddons);
-      if (taxBehaviorError) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: taxBehaviorError });
-      }
-      const taxCategoryError = invalidTaxCategory(normalizedAddons);
-      if (taxCategoryError) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: taxCategoryError });
-      }
-
       const db = getDatabase();
-      const actorUserId = String(
-        (req as Request & { user?: { userId?: string } }).user?.userId || '',
-      );
-      const groupId = randomUUID();
-      const { group, groupAddons } = withTxn(() => {
-        db.prepare(`
-        INSERT INTO addon_groups (id, name, description, is_required, min_selection, max_selection, allow_multiple_quantities, sort_order, is_active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-          groupId,
-          groupName,
-          description || null,
-          normalizeBoolean(is_required, false) ? 1 : 0,
-          min,
-          max,
-          normalizeBoolean(allow_multiple_quantities, false) ? 1 : 0,
-          order,
-          normalizeBoolean(is_active, true) ? 1 : 0,
-          now(),
-          now(),
-        );
-
-        if (normalizedAddons.length > 0) {
-          const insertAddon = db.prepare(`
-          INSERT INTO addons (id, addon_group_id, name, price, max_quantity, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
-        `);
-          normalizedAddons.forEach((addon: any, index: number) => {
-            const addonId = randomUUID();
-            insertAddon.run(
-              addonId,
-              groupId,
-              addon.name,
-              addon.price || 0,
-              addon.max_quantity,
-              addon.tax_category_id || null,
-              addon.tax_behavior || 'country_default',
-              addon.inherit_parent_tax_category !== false ? 1 : 0,
-              addon.track_inventory ? 1 : 0,
-              addon.low_stock_threshold,
-              addon.is_active ? 1 : 0,
-              index,
-              now(),
-              now(),
-            );
-            if (addon.has_stock_quantity) {
-              applyAddonStockAdjustment(
-                db,
-                addonId,
-                addon.stock_quantity,
-                actorUserId,
-                'opening_balance',
-              );
-            }
-          });
-        }
-
-        recordAudit({
-          action: 'addon_group.created',
-          entityId: groupId,
-          entityName: groupName,
-          details: { addons: auditAddonSnapshot(db, groupId) },
-        });
-
-        return {
-          group: db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(groupId),
-          groupAddons: db.prepare('SELECT * FROM addons WHERE addon_group_id = ?').all(groupId),
-        };
-      });
-
+      const groupId = createAddonGroupRecord(db, req.body ?? {}, { actorUserId: actorOf(req) });
+      const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(groupId);
+      const groupAddons = db.prepare('SELECT * FROM addons WHERE addon_group_id = ?').all(groupId);
       res.status(201).json({
         addon_group: serializeAddonGroup(Object.assign({}, group, { addons: groupAddons })),
       });
     } catch (error: any) {
+      if (error instanceof AddonInputError) return refuse(res, error);
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -839,26 +486,11 @@ router.delete(
   requirePermission('catalog.manage'),
   (req: Request, res: Response) => {
     try {
-      const db = getDatabase();
-      const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.id);
-      if (!group) {
-        return res.status(404).json({ error: 'Addon group not found' });
-      }
-
       // Soft delete to avoid dangling references in historical records.
-      withTxn(() => {
-        db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
-          now(),
-          req.params.id,
-        );
-        recordAudit({
-          action: 'addon_group.archived',
-          entityId: String(req.params.id),
-          entityName: (group as { name: string }).name,
-        });
-      });
+      archiveAddonGroupRecord(getDatabase(), String(req.params.id));
       res.json({ message: 'Addon group deleted' });
     } catch (error: any) {
+      if (error instanceof AddonInputError) return refuse(res, error);
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -873,117 +505,14 @@ router.post(
   requirePermission('catalog.manage'),
   (req: Request, res: Response) => {
     try {
-      const {
-        name,
-        price,
-        tax_category_id,
-        tax_behavior,
-        inherit_parent_tax_category,
-        max_quantity,
-        is_active,
-        sort_order,
-      } = req.body;
-
-      const errors: FieldErrors = {};
-      const addonName = parseName(name, 'name', errors);
-      const addonPrice = parseNonNegativeNumber(price, 'price', errors);
-      const addonActive = normalizeBoolean(is_active, true);
-      const addonSort = parseNonNegativeInteger(sort_order, 'sort_order', errors, 0);
-      const inventory = parseAddonInventoryFields(req.body, '', errors);
-      const maxQuantity = parseNullablePositiveInteger(max_quantity, 'max_quantity', errors);
-      const validationResponse = validationErrorResponse(res, errors);
-      if (validationResponse) return validationResponse;
-      if (
-        tax_behavior !== undefined &&
-        tax_behavior !== null &&
-        !VALID_TAX_BEHAVIORS.includes(tax_behavior)
-      ) {
-        captureAddonGroupInputValidation();
-        return res
-          .status(400)
-          .json({ error: `tax_behavior must be one of: ${VALID_TAX_BEHAVIORS.join(', ')}` });
-      }
-      const taxCategoryError = invalidTaxCategory([{ tax_category_id }]);
-      if (taxCategoryError) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: taxCategoryError });
-      }
-
       const db = getDatabase();
-      const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.groupId);
-      if (!group) {
-        return res.status(404).json({ error: 'Addon group not found' });
-      }
-      if (!(group as any).is_active) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: 'Cannot add add-ons to an inactive group' });
-      }
-      if (addonActive) {
-        const activeAddonCount =
-          (
-            db
-              .prepare(
-                'SELECT COUNT(*) as count FROM addons WHERE addon_group_id = ? AND is_active = 1',
-              )
-              .get(req.params.groupId) as { count: number }
-          ).count + 1;
-        const boundsError = validateSelectionBounds(
-          (group as any).min_selection,
-          (group as any).max_selection,
-          activeAddonCount,
-          (group as { is_required: number }).is_required,
-        );
-        if (boundsError) {
-          captureSelectionBoundsRejection();
-          return res.status(400).json({ errors: boundsError });
-        }
-      }
-
-      const addonId = randomUUID();
-      const actorUserId = String(
-        (req as Request & { user?: { userId?: string } }).user?.userId || '',
-      );
-      withTxn(() => {
-        db.prepare(`
-        INSERT INTO addons (id, addon_group_id, name, price, max_quantity, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
-      `).run(
-          addonId,
-          req.params.groupId,
-          addonName,
-          addonPrice,
-          maxQuantity,
-          tax_category_id || null,
-          tax_behavior || 'country_default',
-          inherit_parent_tax_category !== false ? 1 : 0,
-          inventory.track_inventory ? 1 : 0,
-          inventory.low_stock_threshold,
-          addonActive ? 1 : 0,
-          addonSort,
-          now(),
-          now(),
-        );
-        if (inventory.hasStockQuantity) {
-          applyAddonStockAdjustment(
-            db,
-            addonId,
-            inventory.stock_quantity,
-            actorUserId,
-            'opening_balance',
-          );
-        }
-        recordAudit({
-          action: 'addon.created',
-          entityId: addonId,
-          entityName: addonName,
-          details: { addon_group_id: req.params.groupId, price: addonPrice },
-          eventData: { addon_group_id: req.params.groupId },
-        });
+      const addonId = createAddonRecord(db, String(req.params.groupId), req.body ?? {}, {
+        actorUserId: actorOf(req),
       });
-
       const addon = db.prepare('SELECT * FROM addons WHERE id = ?').get(addonId);
       res.status(201).json({ addon: serializeAddon(addon) });
     } catch (error: any) {
+      if (error instanceof AddonInputError) return refuse(res, error);
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -997,141 +526,15 @@ router.put(
   requirePermission('catalog.manage'),
   (req: Request, res: Response) => {
     try {
-      const {
-        name,
-        price,
-        tax_category_id,
-        tax_behavior,
-        inherit_parent_tax_category,
-        max_quantity,
-        is_active,
-        sort_order,
-      } = req.body;
-
-      const errors: FieldErrors = {};
-      const addonName = name === undefined ? null : parseName(name, 'name', errors);
-      const addonPrice =
-        price === undefined ? null : parseNonNegativeNumber(price, 'price', errors);
-      const addonSort =
-        sort_order === undefined
-          ? null
-          : parseNonNegativeInteger(sort_order, 'sort_order', errors, 0);
-      const addonActive = is_active === undefined ? null : normalizeBoolean(is_active, true);
-      const inventory = parseAddonInventoryFields(req.body, '', errors);
-      const maxQuantity = parseNullablePositiveInteger(max_quantity, 'max_quantity', errors);
-      const validationResponse = validationErrorResponse(res, errors);
-      if (validationResponse) return validationResponse;
-      if (
-        tax_behavior !== undefined &&
-        tax_behavior !== null &&
-        !VALID_TAX_BEHAVIORS.includes(tax_behavior)
-      ) {
-        captureAddonGroupInputValidation();
-        return res
-          .status(400)
-          .json({ error: `tax_behavior must be one of: ${VALID_TAX_BEHAVIORS.join(', ')}` });
-      }
-      const taxCategoryError = invalidTaxCategory([{ tax_category_id }]);
-      if (taxCategoryError) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: taxCategoryError });
-      }
-
       const db = getDatabase();
-      const addon = db
-        .prepare('SELECT * FROM addons WHERE id = ? AND addon_group_id = ?')
-        .get(req.params.addonId, req.params.groupId) as { is_active: number } | undefined;
-      if (!addon) {
-        return res.status(404).json({ error: 'Addon not found' });
-      }
-      const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.groupId);
-      if (!group || !(group as any).is_active) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: 'Cannot update add-ons for an inactive group' });
-      }
-
-      const hasTaxCategoryId = 'tax_category_id' in req.body;
-      const actorUserId = String(
-        (req as Request & { user?: { userId?: string } }).user?.userId || '',
-      );
-      const updatedAtomically = withTxn(() => {
-        const current = db
-          .prepare('SELECT is_active FROM addons WHERE id = ? AND addon_group_id = ?')
-          .get(req.params.addonId, req.params.groupId) as { is_active: number } | undefined;
-        if (!current) return false;
-        if (addonActive === false && current.is_active) {
-          const boundsError = wouldBreakMinSelection(
-            db,
-            req.params.groupId as string,
-            req.params.addonId as string,
-          );
-          if (boundsError) return boundsError;
-        }
-
-        db.prepare(`
-        UPDATE addons SET name = COALESCE(?, name), price = COALESCE(?, price),
-          max_quantity = CASE WHEN ? = 1 THEN ? ELSE max_quantity END,
-          tax_category_id = CASE WHEN ? = 1 THEN ? ELSE tax_category_id END,
-          tax_behavior = COALESCE(?, tax_behavior),
-          inherit_parent_tax_category = COALESCE(?, inherit_parent_tax_category),
-          track_inventory = COALESCE(?, track_inventory),
-          low_stock_threshold = COALESCE(?, low_stock_threshold),
-          is_active = COALESCE(?, is_active), sort_order = COALESCE(?, sort_order)
-        WHERE id = ?
-      `).run(
-          addonName,
-          addonPrice,
-          hasOwn(req.body, 'max_quantity') ? 1 : 0,
-          maxQuantity,
-          hasTaxCategoryId ? 1 : 0,
-          tax_category_id,
-          tax_behavior,
-          inherit_parent_tax_category === undefined ? null : inherit_parent_tax_category ? 1 : 0,
-          hasOwn(req.body, 'track_inventory') ? (inventory.track_inventory ? 1 : 0) : null,
-          hasOwn(req.body, 'low_stock_threshold') &&
-            req.body.low_stock_threshold !== null &&
-            req.body.low_stock_threshold !== undefined
-            ? inventory.low_stock_threshold
-            : null,
-          addonActive === null ? null : addonActive ? 1 : 0,
-          addonSort,
-          req.params.addonId,
-        );
-        if (inventory.hasStockQuantity) {
-          applyAddonStockAdjustment(
-            db,
-            req.params.addonId as string,
-            inventory.stock_quantity,
-            actorUserId,
-            'manual_adjustment',
-          );
-        }
-        const saved = db.prepare('SELECT * FROM addons WHERE id = ?').get(req.params.addonId) as {
-          name: string;
-          price: number;
-        };
-        recordAudit({
-          action:
-            Number((addon as { price?: number }).price) !== Number(saved.price)
-              ? 'addon.price_changed'
-              : 'addon.updated',
-          entityId: String(req.params.addonId),
-          entityName: saved.name,
-          before: addon as unknown as Record<string, unknown>,
-          after: saved,
-          eventData: { addon_group_id: req.params.groupId },
-        });
-        return true;
+      const addonId = String(req.params.addonId);
+      updateAddonRecord(db, String(req.params.groupId), addonId, req.body ?? {}, {
+        actorUserId: actorOf(req),
       });
-      if (updatedAtomically !== true) {
-        if (updatedAtomically === false) return res.status(404).json({ error: 'Addon not found' });
-        captureSelectionBoundsRejection();
-        return res.status(400).json({ errors: updatedAtomically });
-      }
-
-      const updated = db.prepare('SELECT * FROM addons WHERE id = ?').get(req.params.addonId);
+      const updated = db.prepare('SELECT * FROM addons WHERE id = ?').get(addonId);
       res.json({ addon: serializeAddon(updated) });
     } catch (error: any) {
+      if (error instanceof AddonInputError) return refuse(res, error);
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -1145,51 +548,10 @@ router.delete(
   requirePermission('catalog.manage'),
   (req: Request, res: Response) => {
     try {
-      const db = getDatabase();
-      const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.groupId);
-      if (!group || !(group as any).is_active) {
-        captureAddonGroupInputValidation();
-        return res.status(400).json({ error: 'Cannot delete add-ons from an inactive group' });
-      }
-      const addon = db
-        .prepare('SELECT * FROM addons WHERE id = ? AND addon_group_id = ?')
-        .get(req.params.addonId, req.params.groupId) as { is_active: number } | undefined;
-      if (!addon) {
-        return res.status(404).json({ error: 'Addon not found' });
-      }
-
-      const deletedAtomically = withTxn(() => {
-        const current = db
-          .prepare('SELECT is_active FROM addons WHERE id = ? AND addon_group_id = ?')
-          .get(req.params.addonId, req.params.groupId) as { is_active: number } | undefined;
-        if (!current) return false;
-        if (current.is_active) {
-          const boundsError = wouldBreakMinSelection(
-            db,
-            req.params.groupId as string,
-            req.params.addonId as string,
-          );
-          if (boundsError) return boundsError;
-        }
-        db.prepare('UPDATE addons SET is_active = 0, updated_at = ? WHERE id = ?').run(
-          now(),
-          req.params.addonId,
-        );
-        recordAudit({
-          action: 'addon.archived',
-          entityId: String(req.params.addonId),
-          entityName: (addon as { name?: string }).name,
-          eventData: { addon_group_id: req.params.groupId },
-        });
-        return true;
-      });
-      if (deletedAtomically !== true) {
-        if (deletedAtomically === false) return res.status(404).json({ error: 'Addon not found' });
-        captureSelectionBoundsRejection();
-        return res.status(400).json({ errors: deletedAtomically });
-      }
+      archiveAddonRecord(getDatabase(), String(req.params.groupId), String(req.params.addonId));
       res.json({ message: 'Addon deleted' });
     } catch (error: any) {
+      if (error instanceof AddonInputError) return refuse(res, error);
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });

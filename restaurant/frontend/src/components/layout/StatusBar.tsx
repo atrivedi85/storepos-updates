@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState, useRef, useSyncExternalStore } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  Bot,
   User,
   PrinterCheck,
   PrinterX,
@@ -37,17 +36,12 @@ import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
 import { StatusBarAttentionChip, StatusBarServicesCard } from './StatusBarServicesCard';
 import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
-import { cn, normalizePathname } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { ElectronStatus } from '@/types/electron';
 import {
   resolvePrinterPrerequisiteMessageKey,
   showErrorRecoveryToast,
 } from '@/lib/error-recovery-ui';
-
-const subscribeToElectronCap = () => () => {};
-const getElectronCap = () =>
-  typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
-const getServerElectronCap = () => false;
 
 type StatusInfo = ElectronStatus;
 
@@ -69,13 +63,7 @@ async function printWebUsbAction(response: PrinterActionResponse): Promise<void>
 }
 
 export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?: boolean }) {
-  const pathname = normalizePathname(usePathname());
   const router = useRouter();
-  const isElectron = useSyncExternalStore(
-    subscribeToElectronCap,
-    getElectronCap,
-    getServerElectronCap,
-  );
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
@@ -763,23 +751,6 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
             </span>
             {isDrawerOpen ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
           </button>
-
-          {!isElectron && pathname !== '/kds' && tenantCan(currentTenant, 'ai.use') && (
-            <>
-              <div className="h-3 w-px bg-border/70" aria-hidden="true" />
-              <button
-                type="button"
-                data-testid="btn-open-ai-assistant"
-                onClick={() => window.dispatchEvent(new Event('flo:open-ai-assistant'))}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted transition-colors"
-                title={tCommon('aiAssistant')}
-                aria-label={tCommon('aiAssistant')}
-              >
-                <Bot size={13} />
-                <span className="hidden sm:inline">{tCommon('aiAssistant')}</span>
-              </button>
-            </>
-          )}
 
           {showUpdateBadge && <UpdateBadge />}
         </div>

@@ -1,35 +1,26 @@
 'use client';
 
 import { upstreamServicesEnabled } from '@shared/our-build';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bot } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
-import { tenantCan } from '@/lib/permissions';
 import { normalizePathname } from '@/lib/utils';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { AskAiButton } from '@/components/ai/AskAiButton';
+import { useIsElectron } from '@/hooks/useIsElectron';
 import ApplicationMenuRow from './ApplicationMenuRow';
 import UpdateBadge from './UpdateBadge';
 import { SupportFloCafeButton } from '@/components/support/SupportFloCafe';
 import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
 import { useDesktopTitleBarSync } from './titlebar-sync';
 
-const subscribeToElectronCapability = () => () => {};
-const getElectronCapability = () =>
-  typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
-const getServerElectronCapability = () => false;
-
 export default function TitleBar() {
   const pathname = normalizePathname(usePathname());
   const { currentTenant } = useAuthStore();
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
-  const isElectron = useSyncExternalStore(
-    subscribeToElectronCapability,
-    getElectronCapability,
-    getServerElectronCapability,
-  );
+  const isElectron = useIsElectron();
 
   useDesktopTitleBarSync(isElectron);
 
@@ -76,16 +67,8 @@ export default function TitleBar() {
 
         {/* Trailing edge: Update badge */}
         <div className="flo-title-bar__interactive pointer-events-auto ms-auto flex items-center gap-1">
-          {pathname !== '/kds' && tenantCan(currentTenant, 'ai.use') && (
-            <button
-              type="button"
-              className="me-1 rounded p-1 text-muted-foreground hover:bg-accent"
-              aria-label={tCommon('aiAssistant')}
-              onClick={() => window.dispatchEvent(new Event('flo:open-ai-assistant'))}
-            >
-              <Bot size={16} />
-            </button>
-          )}
+          {/* The register has Ask AI in its own, larger top bar. */}
+          {pathname !== '/kds' && pathname !== '/pos' && <AskAiButton compact />}
           {upstreamServicesEnabled() && (
             <>
               <ReviewFloCafeButton compact />

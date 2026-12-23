@@ -40,6 +40,14 @@ import { canAutoShowFrom, planProposalWalkthrough } from '@/lib/ai-walkthrough/r
 import { readShowChangesPreference, useAiShowMeStore } from '@/store/ai-show-me';
 import type { PendingProposal } from './panel-helpers';
 import { useAiConfirmations } from './useAiConfirmations';
+import {
+  OPEN_ASSISTANT_EVENT,
+  clearAiReadiness,
+  refreshAiReadiness,
+  useAiReadinessStore,
+} from '@/store/ai-readiness';
+import { AiNotConnected, AiWelcome } from './AiWelcome';
+import { EXAMPLE_GAP, availableExamples, type AiExample } from './examples';
 import { AiConfirmationCards } from './AiConfirmationCards';
 
 export default function AiAssistantPanel() {
@@ -54,6 +62,9 @@ export default function AiAssistantPanel() {
   const billLanguagePolicy = usePosSettingsStore((state) => state.billLanguagePolicy);
   const allowed = tenantCan(tenant, 'ai.use');
   const canMakeImages = tenantCan(tenant, 'catalog.manage');
+  const readiness = useAiReadinessStore((state) => state.readiness);
+  // Only a clear "no" from the store hides the message box.
+  const notConnected = readiness?.ready === false;
 
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -180,10 +191,32 @@ export default function AiAssistantPanel() {
     if (restoreFocus && opener?.isConnected) opener.focus();
   }, []);
 
+  // The connection can change in Settings, so it is asked again on each screen and each opening.
+  useEffect(() => {
+    if (allowed) void refreshAiReadiness();
+  }, [allowed, pathname, open]);
+  useEffect(() => clearAiReadiness, []);
+
+  const { reset: resetChat } = chat;
+  const openFromEvent = useCallback(
+    (event: Event) => {
+      const draft = (event as CustomEvent<{ draft?: unknown } | null>).detail?.draft;
+      if (typeof draft === 'string' && draft) {
+        // A question brought from another screen starts a conversation of its own.
+        resetChat();
+        setKindChoice(null);
+        setShowList(false);
+        setMessage(draft);
+      }
+      openPanel();
+    },
+    [openPanel, resetChat],
+  );
+
   // Open from the global event and shortcut.
   useEffect(() => {
     if (!allowed) return;
-    window.addEventListener('flo:open-ai-assistant', openPanel);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, openFromEvent);
     const shortcut = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
@@ -194,10 +227,10 @@ export default function AiAssistantPanel() {
     };
     window.addEventListener('keydown', shortcut);
     return () => {
-      window.removeEventListener('flo:open-ai-assistant', openPanel);
+      window.removeEventListener(OPEN_ASSISTANT_EVENT, openFromEvent);
       window.removeEventListener('keydown', shortcut);
     };
-  }, [allowed, open, openPanel, closePanel]);
+  }, [allowed, open, openPanel, openFromEvent, closePanel]);
 
   // Focus the composer when the panel opens; Escape joins the shared layer stack, so a dialog
   // opened above the panel closes first.
@@ -234,11 +267,11 @@ export default function AiAssistantPanel() {
     if (open && allowed) void refreshConfirmations(chat.conversationId);
   }, [open, allowed, chat.conversationId, refreshConfirmations]);
 
-  // Keep the newest text in view while the reader has not scrolled up.
+  // Keep the newest text, or the card with its buttons, in view while the reader has not scrolled up.
   useEffect(() => {
     const node = scrollRef.current;
     if (node && stickRef.current) node.scrollTop = node.scrollHeight;
-  }, [chat.messages, showList, open]);
+  }, [chat.messages, proposalState.proposals, confirmationState.items, showList, open]);
 
   if (!allowed) return null;
 
@@ -285,6 +318,29 @@ export default function AiAssistantPanel() {
     textareaRef.current?.focus();
   };
 
+  const send = (content: string, files: File[], context = streamContext()) => {
+    setShowList(false);
+    stickRef.current = true;
+    setKindChoice(context.contextKind);
+    return chat.send(content, files, context);
+  };
+
+  const handlePickExample = (example: AiExample, text: string) => {
+    if (!example.fill) {
+      // Examples may need any tool, so they are asked under the general topic.
+      void send(text, [], { contextKind: 'general' });
+      return;
+    }
+    setMessage(text);
+    // The gap is selected, so the next keys typed replace it.
+    requestAnimationFrame(() => {
+      const box = textareaRef.current;
+      const at = text.indexOf(EXAMPLE_GAP);
+      box?.focus();
+      if (at >= 0) box?.setSelectionRange(at, at + EXAMPLE_GAP.length);
+    });
+  };
+
   const toggleList = () => {
     const next = !showList;
     setShowList(next);
@@ -294,6 +350,9 @@ export default function AiAssistantPanel() {
 
   const lastIndex = chat.messages.length - 1;
   const empty = chat.messages.length === 0;
+  const examples = availableExamples(readiness?.tools ?? [], pageContext?.kind);
+  // A topic picked by hand keeps that topic's own prompts.
+  const showWelcome = examples.length > 0 && kindChoice === null;
 
   return (
     <>
@@ -433,17 +492,29 @@ export default function AiAssistantPanel() {
                   />
                 )}
                 {empty &&
+                  !notConnected &&
                   proposalState.proposals.length === 0 &&
                   proposalState.batches.length === 0 &&
                   confirmationState.items.length === 0 &&
                   !showImages && (
                     <div className="space-y-3">
-                      <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
-                      <RouteStarterChips
-                        chips={starterChips}
-                        disabled={chat.busy || clearing}
-                        onSelect={handleSelectStarterChip}
-                      />
+                      {showWelcome ? (
+                        <AiWelcome
+                          examples={examples}
+                          disabled={chat.busy || clearing}
+                          poweredByTrivediAi={readiness?.service === 'trivediai'}
+                          onPick={handlePickExample}
+                        />
+                      ) : (
+                        <>
+                          <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
+                          <RouteStarterChips
+                            chips={starterChips}
+                            disabled={chat.busy || clearing}
+                            onSelect={handleSelectStarterChip}
+                          />
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -489,11 +560,20 @@ export default function AiAssistantPanel() {
                   }}
                   onProposed={() => void refreshProposals()}
                 />
+                {notConnected && (
+                  <AiNotConnected
+                    canManage={tenantCan(tenant, 'ai.manage')}
+                    onOpenSettings={() => {
+                      closePanel(false);
+                      router.push('/settings?tab=ai');
+                    }}
+                  />
+                )}
               </>
             )}
           </div>
 
-          <div className="space-y-2 border-t border-border p-4">
+          <div className="space-y-2 border-t border-border p-4" hidden={notConnected}>
             <AiContextBar
               kind={kind}
               onKindChange={chooseKind}
@@ -511,12 +591,7 @@ export default function AiAssistantPanel() {
               disabled={clearing}
               permittedRecipes={permittedRecipes}
               promptContext={promptContext}
-              onSend={(content, files) => {
-                setShowList(false);
-                stickRef.current = true;
-                setKindChoice(kind);
-                return chat.send(content, files, streamContext());
-              }}
+              onSend={(content, files) => send(content, files)}
               onStop={chat.stop}
               dismissSlashRef={dismissSlashRef}
             />

@@ -43,6 +43,7 @@ let mockProposalsResponse: { proposals: unknown[]; batches: unknown[] } = {
   proposals: [],
   batches: [],
 };
+let mockStatus: Record<string, unknown> = { capabilities: { audioInput: false } };
 let mockChatReply: Record<string, unknown> = {
   conversationId: 'conv-1',
   message: 'Demo assistant response.',
@@ -111,7 +112,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
       __esModule: true,
       default: {
         get: async (url: string) => {
-          if (url === '/ai/status') return { data: { capabilities: { audioInput: false } } };
+          if (url === '/ai/status') return { data: mockStatus };
           if (url === '/ai/proposals') return { data: mockProposalsResponse };
           if (url === '/ai/history') return { data: { conversations: [] } };
           return { data: {} };
@@ -1493,9 +1494,159 @@ async function runMountedPanelTests() {
   }
 }
 
+/** Ask AI, the welcome with examples, and what people see before an AI service is connected. */
+async function runWelcomeTests() {
+  const React = require(reactPath) as typeof import('react');
+  const { createRoot } = require(reactDomClientPath) as typeof import('react-dom/client');
+  const { act } = React;
+  const load = (file: string) => require(resolve(FRONTEND_SRC, file));
+  const Panel = load('components/ai/AiAssistantPanel.tsx').default as React.ComponentType;
+  const { AskAiButton } = load('components/ai/AskAiButton.tsx');
+  const { AskAiCard } = load('components/dashboard/AskAiCard.tsx');
+  const { availableExamples } = load('components/ai/examples.ts');
+
+  // Only what the person's own tools can answer is offered, at most six.
+  const all = [
+    'reports_menu_performance',
+    'sales_busiest_periods',
+    'ops_summary',
+    'inventory_restock',
+    'catalog_product_price',
+    'catalog_addon_group_add',
+    'sales_compare_periods',
+    'catalog_search',
+  ];
+  assert.strictEqual(availableExamples(all).length, 6, 'at most six examples');
+  assert.deepEqual(
+    availableExamples(['catalog_search']).map((item: { key: string }) => item.key),
+    ['exampleMenu'],
+    'an example without its tool is not offered',
+  );
+  assert.strictEqual(availableExamples([]).length, 0, 'no tools, no examples');
+  assert.ok(availableExamples(all, 'products')[0].fill, 'menu screens start with menu changes');
+
+  const { win, doc, container } = createTestDom();
+  const previous = {
+    window: (globalThis as any).window,
+    document: (globalThis as any).document,
+    act: (globalThis as any).IS_REACT_ACT_ENVIRONMENT,
+    raf: (globalThis as any).requestAnimationFrame,
+  };
+  (globalThis as any).window = win;
+  (globalThis as any).document = doc;
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as any).requestAnimationFrame = win.requestAnimationFrame;
+  const staff: PermissionId[] = ['ai.use', 'catalog.manage', 'reports.view'];
+
+  const mount = async (permissions: readonly PermissionId[], status: Record<string, unknown>) => {
+    mockTenant = makeTenant(permissions);
+    mockPathname = '/dashboard';
+    mockStatus = status;
+    postedChatPayloads.length = 0;
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        React.createElement(
+          'div',
+          null,
+          React.createElement(AskAiButton),
+          React.createElement(AskAiCard),
+          React.createElement(Panel),
+        ),
+      );
+      await flushMicrotasks();
+    });
+    return root;
+  };
+  const unmount = async (root: { unmount: () => void }) =>
+    act(async () => {
+      root.unmount();
+      await flushMicrotasks();
+    });
+  const click = async (testId: string) => {
+    const node = findByTestId(container, testId);
+    assert.ok(node, `${testId} is on screen`);
+    await act(async () => {
+      clickNode(node);
+      await flushMicrotasks();
+    });
+  };
+  const textarea = () => findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
+  const connected = { ready: true, service: 'trivediai', tools: all };
+  const notConnected = { ready: false, service: null, tools: all };
+
+  try {
+    // Connected: the button carries words, the welcome names TrivediAI, one tap asks.
+    let root = await mount(staff, connected);
+    assert.strictEqual(findByTestId(container, 'btn-ask-ai').textContent, 'Ask AI');
+    await click('btn-ask-ai');
+    assert.ok(findByTestId(container, 'ai-welcome'), 'the welcome is shown');
+    assert.strictEqual(
+      findByTestId(container, 'ai-powered-by').textContent,
+      'Powered by TrivediAI',
+      'TrivediAI is named when it is the service',
+    );
+    await click('ai-example-examplePrice');
+    assert.strictEqual(textarea().value, enMessages.ai.examplePrice, 'a gap example is typed in');
+    assert.strictEqual(postedChatPayloads.length, 0, 'and not sent');
+    await click('ai-example-exampleBestSellers');
+    assert.strictEqual(postedChatPayloads.length, 1, 'a question is sent with one tap');
+    assert.strictEqual(postedChatPayloads[0].message, enMessages.ai.exampleBestSellers);
+    assert.strictEqual(postedChatPayloads[0].contextKind, 'general', 'with every tool available');
+    assert.strictEqual(findByTestId(container, 'ai-welcome'), null, 'the welcome makes room');
+    // The dashboard card starts a new conversation with its question typed in, not sent.
+    await click('dashboard-ask-ai');
+    assert.strictEqual(textarea().value, enMessages.ai.exampleToday, 'the question is typed in');
+    assert.strictEqual(postedChatPayloads.length, 1, 'and waits for Send');
+    assert.ok(findByTestId(container, 'ai-welcome'), 'in a new conversation');
+    await unmount(root);
+
+    // Another service: no TrivediAI name.
+    root = await mount(staff, { ...connected, service: 'other' });
+    await click('btn-ask-ai');
+    assert.strictEqual(findByTestId(container, 'ai-powered-by'), null, 'no TrivediAI claim');
+    await unmount(root);
+
+    // Not connected: staff see no dead button; the owner is told how to connect it.
+    root = await mount(staff, notConnected);
+    assert.strictEqual(findByTestId(container, 'btn-ask-ai'), null, 'no button for staff');
+    assert.strictEqual(findByTestId(container, 'dashboard-ask-ai'), null, 'no card for staff');
+    await act(async () => {
+      win.dispatchEvent({ type: 'flo:open-ai-assistant' });
+      await flushMicrotasks();
+    });
+    assert.ok(findByTestId(container, 'ai-ask-owner'), 'the shortcut explains who can help');
+    assert.strictEqual(findByTestId(container, 'ai-not-connected'), null, 'no settings button');
+    await unmount(root);
+
+    root = await mount([...staff, 'ai.manage'], notConnected);
+    await click('btn-ask-ai');
+    assert.ok(findByTestId(container, 'ai-not-connected'), 'the owner sees the setup panel');
+    assert.strictEqual(findByTestId(container, 'ai-welcome'), null, 'no examples that cannot run');
+    const composer = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
+    let hiddenBy = composer?.parentNode;
+    while (hiddenBy && !(hiddenBy.getAttribute?.('hidden') !== null))
+      hiddenBy = hiddenBy.parentNode;
+    assert.ok(hiddenBy, 'no message box that cannot send');
+    await unmount(root);
+
+    // Nobody without ai.use sees any of it.
+    root = await mount(['reports.view'], connected);
+    assert.strictEqual(findByTestId(container, 'btn-ask-ai'), null, 'no permission, no button');
+    await unmount(root);
+  } finally {
+    mockStatus = { capabilities: { audioInput: false } };
+    (globalThis as any).window = previous.window;
+    (globalThis as any).document = previous.document;
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = previous.act;
+    (globalThis as any).requestAnimationFrame = previous.raf;
+  }
+}
+
 async function main() {
   await runPureLogicTests();
   await runMountedPanelTests();
+  await runWelcomeTests();
   console.log('PASS: ai-slash-recipes unit and component tests');
 }
 

@@ -51,6 +51,8 @@ export const TOOL_LABEL_KEYS = {
   setup_propose: 'toolSetupPropose',
   catalog_product_create: 'toolCatalogProductCreate',
   catalog_product_update: 'toolCatalogProductUpdate',
+  catalog_addon_group_add: 'toolCatalogAddonGroupAdd',
+  catalog_addon_save: 'toolCatalogAddonSave',
   catalog_product_price: 'toolCatalogProductPrice',
   catalog_category_create: 'toolCatalogCategoryCreate',
   catalog_category_update: 'toolCatalogCategoryUpdate',

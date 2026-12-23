@@ -54,6 +54,8 @@ export interface ProposalAdapter {
   assertArchivable?(change: AiProposalChange): void;
   archive?(change: AiProposalChange, ctx: WriteContext): void;
   entityName?(entityId: string): string | undefined;
+  /** Display names for ids in the change, looked up when the card is listed. */
+  labels?(change: AiProposalChange): Record<string, string>;
 }
 
 export type RecordReader = (raw: unknown, label: string) => Record<string, unknown>;

@@ -10,9 +10,12 @@ export const READ_CATALOG_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'catalog.view'],
     contexts: ['general', 'products', 'inventory', 'sales'],
     description:
-      'Search the menu by name, SKU or category and return id, price, category and availability. Contains no cost data. Use catalog.product.get for one product in detail.',
+      'Search the menu by name, SKU or category and return id, price, category and availability. A query also returns matching add-ons (modifiers) with their add-on group. Contains no cost data. Use catalog.product.get for one product in detail.',
     inputSchema: objectSchema({
-      query: { type: 'string', description: 'Name or SKU fragment.' },
+      query: {
+        type: 'string',
+        description: 'Name or SKU fragment, or the name of an add-on or add-on group.',
+      },
       category_id: { type: 'string', description: 'Only products in this category id.' },
       include_unavailable: {
         type: 'boolean',
@@ -27,7 +30,7 @@ export const READ_CATALOG_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'catalog.view'],
     contexts: ['general', 'products', 'inventory', 'sales'],
     description:
-      'Read one product: description, price, variants, tax setting, dietary tags and tracked stock. Contains no cost or margin data.',
+      'Read one product: description, price, variants, add-on groups with their add-ons, tax setting, dietary tags and tracked stock. Contains no cost or margin data.',
     inputSchema: objectSchema({ product_id: { type: 'string', description: 'Product id.' } }, [
       'product_id',
     ]),

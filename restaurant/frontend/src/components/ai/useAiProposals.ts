@@ -4,12 +4,13 @@ import { useCallback, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
+import { announceAiCardSaved } from '@/store/ai-show-me';
 import { apiErrorMessage, type PendingProposal, type UndoableBatch } from './panel-helpers';
 
 /** Pending proposals, undoable batches and their apply, discard and undo actions. */
 export function useAiProposals() {
   const tCommon = useTranslations('common');
-  const tSettings = useTranslations('settings');
+  const tSaved = useTranslations('tableQr');
   const [proposals, setProposals] = useState<PendingProposal[]>([]);
   const [batches, setBatches] = useState<UndoableBatch[]>([]);
   const [selectedByProposal, setSelectedByProposal] = useState<Record<string, string[]>>({});
@@ -59,7 +60,10 @@ export function useAiProposals() {
       setProposalBusy(busyId);
       try {
         await request();
-        if (okText) toast.success(okText);
+        if (okText) {
+          toast.success(okText);
+          announceAiCardSaved();
+        }
         await refresh();
         return true;
       } catch (error: unknown) {
@@ -79,7 +83,7 @@ export function useAiProposals() {
       proposalId,
       () => api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/apply`, { selectedIds }),
       tCommon('saveFailed'),
-      tSettings('allSaved'),
+      tSaved('saved'),
     );
   };
   /** "Show me" confirms through here: the same apply request as the card, for the shown changes. */
@@ -102,7 +106,7 @@ export function useAiProposals() {
       batchId,
       () => api.post(`/ai/batches/${encodeURIComponent(batchId)}/undo`),
       tCommon('saveFailed'),
-      tSettings('allSaved'),
+      tSaved('saved'),
     );
 
   return {

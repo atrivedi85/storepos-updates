@@ -1,6 +1,8 @@
 import { AI_PROPOSAL_MAX_RECORDS, AI_TOOL_MAX_ROWS } from '../../../../../shared/ai';
 import { executeProductUpdate } from '../../../ai-tools-catalog';
 import {
+  executeAddonGroupAdd,
+  executeAddonSave,
   executeCategoryCreate,
   executeCategoryUpdate,
   executeProductCreate,
@@ -121,6 +123,86 @@ export const CATALOG_WRITE_TOOLS: readonly AiTool[] = [
       },
     },
     run: executeProductPrice,
+  },
+  {
+    id: 'catalog.addon_group.add',
+    family: 'catalog.addon_group.add',
+    tier: 1,
+    chatOnly: true,
+    switchable: true,
+    permissions: ['ai.use', 'catalog.manage'],
+    contexts: KINDS,
+    description: `Prepare an add-on group (modifiers such as Milk or Toppings) for ONE menu item: a new group with name and addons, or an existing one with addon_group_id only. Look up the item with catalog_product_get first; it lists the groups the item already has. Every add-on price must be the amount the user stated (0 only when they said it is free): never invent one, ask when it is missing. ${REVIEW}`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['product_id'],
+      properties: {
+        product_id: { type: 'string', description: 'Existing product id.' },
+        addon_group_id: {
+          type: 'string',
+          description: 'An existing add-on group to put on this item. Leave out for a new group.',
+        },
+        name: { type: 'string', description: 'Name of a new group (1-120 characters).' },
+        addons: {
+          type: 'array',
+          minItems: 1,
+          maxItems: AI_PROPOSAL_MAX_RECORDS,
+          description: 'The choices of a new group.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'price'],
+            properties: {
+              name: { type: 'string', description: 'Add-on name (1-120 characters).' },
+              price: {
+                type: 'number',
+                minimum: 0,
+                description: 'Extra price in the store currency, exactly as the user stated it.',
+              },
+            },
+          },
+        },
+        is_required: {
+          type: 'boolean',
+          description: 'True when the guest must choose one (default false).',
+        },
+        max_selection: {
+          type: 'integer',
+          minimum: 1,
+          description: 'How many different add-ons a guest may choose (default 1).',
+        },
+      },
+    },
+    run: executeAddonGroupAdd,
+  },
+  {
+    id: 'catalog.addon.save',
+    family: 'catalog.addon.save',
+    tier: 1,
+    chatOnly: true,
+    switchable: true,
+    permissions: ['ai.use', 'catalog.manage'],
+    contexts: KINDS,
+    description: `Prepare one add-on (modifier) of an existing add-on group. To rename or re-price an add-on give addon_id with the new name and/or price. To add an add-on give addon_group_id, name and price. Find the ids with catalog_search. A group can be on several items, so the change shows on all of them. The price must be the amount the user stated: never invent one. ${NO_CLAIMS} ${REVIEW}`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        addon_id: { type: 'string', description: 'Existing add-on to rename or re-price.' },
+        addon_group_id: {
+          type: 'string',
+          description: 'Existing group a new add-on goes into. Leave out with addon_id.',
+        },
+        name: { type: 'string', description: 'The add-on name (1-120 characters).' },
+        price: {
+          type: 'number',
+          minimum: 0,
+          description: 'Extra price in the store currency, exactly as the user stated it.',
+        },
+      },
+    },
+    run: executeAddonSave,
   },
   {
     id: 'catalog.category.create',

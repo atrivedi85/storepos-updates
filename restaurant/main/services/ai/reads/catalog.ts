@@ -6,6 +6,65 @@ import { currencyMeta, parseOptionalBoolean, roundMoney } from '../../ai-tools-s
 import { parseBoundedLimit, parseIdArg, parseOptionalString, type ToolArgs } from './common';
 import { safeText } from './privacy';
 
+const MAX_ADDON_MATCHES = 20;
+
+type AddonMatch = {
+  id: string;
+  name: string;
+  price: number;
+  addon_group_id: string;
+  group_name: string;
+};
+
+/** Add-ons (modifiers) whose own name or group name matches, with the ids a change needs. */
+function findAddons(db: ReturnType<typeof getDatabase>, query: string, digits: number) {
+  const like = `%${query.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  const rows = db
+    .prepare(
+      `SELECT a.id, a.name, a.price, a.addon_group_id, g.name AS group_name
+       FROM addons a JOIN addon_groups g ON g.id = a.addon_group_id
+       WHERE a.is_active = 1 AND g.is_active = 1
+         AND (a.name LIKE ? ESCAPE '\\' OR g.name LIKE ? ESCAPE '\\')
+       ORDER BY g.name, a.sort_order, a.name LIMIT ?`,
+    )
+    .all(like, like, MAX_ADDON_MATCHES + 1) as AddonMatch[];
+  return rows.map((row) => ({
+    id: row.id,
+    name: safeText(row.name),
+    price: roundMoney(Number(row.price || 0), digits),
+    addonGroupId: row.addon_group_id,
+    addonGroupName: safeText(row.group_name),
+  }));
+}
+
+/** The add-on groups an item shows, its own and its category's, with their add-ons. */
+function productAddonGroups(db: ReturnType<typeof getDatabase>, id: string, digits: number) {
+  const groups = db
+    .prepare(
+      `SELECT g.id, g.name, g.is_required, g.min_selection, g.max_selection FROM addon_groups g
+       WHERE g.is_active = 1 AND (
+         g.id IN (SELECT addon_group_id FROM addon_group_product WHERE product_id = ?)
+         OR g.id IN (SELECT c.addon_group_id FROM category_addon_groups c
+                     JOIN products p ON p.category_id = c.category_id WHERE p.id = ?))
+       ORDER BY g.sort_order, g.name LIMIT 20`,
+    )
+    .all(id, id) as Record<string, unknown>[];
+  const addons = db.prepare(
+    'SELECT id, name, price FROM addons WHERE addon_group_id = ? AND is_active = 1 ORDER BY sort_order, name LIMIT ?',
+  );
+  return groups.map((group) => ({
+    id: group.id,
+    name: safeText(group.name),
+    required: Number(group.is_required) === 1 || Number(group.min_selection) > 0,
+    maxSelection: group.max_selection,
+    addons: (addons.all(group.id, AI_TOOL_MAX_ROWS) as Record<string, unknown>[]).map((addon) => ({
+      id: addon.id,
+      name: safeText(addon.name),
+      price: roundMoney(Number(addon.price || 0), digits),
+    })),
+  }));
+}
+
 export function catalogSearch(_ctx: unknown, args: ToolArgs) {
   const db = getDatabase();
   const { currency, fractionDigits } = currencyMeta(db);
@@ -21,8 +80,10 @@ export function catalogSearch(_ctx: unknown, args: ToolArgs) {
     },
     fractionDigits,
   );
+  const query = parseOptionalString(args.query, 'query', 100);
+  const addons = query ? findAddons(db, query, fractionDigits) : [];
   return {
-    truncated: products.length > limit,
+    truncated: products.length > limit || addons.length > MAX_ADDON_MATCHES,
     data: {
       currency,
       products: products.slice(0, limit).map((product) => ({
@@ -34,6 +95,7 @@ export function catalogSearch(_ctx: unknown, args: ToolArgs) {
         saleUnit: product.saleUnit,
         sku: product.sku,
       })),
+      ...(addons.length > 0 ? { addons: addons.slice(0, MAX_ADDON_MATCHES) } : {}),
     },
   };
 }
@@ -107,6 +169,7 @@ export function catalogProductGet(_ctx: unknown, args: ToolArgs) {
         sku: variant.sku,
         isAvailable: Boolean(variant.is_active),
       })),
+      addonGroups: productAddonGroups(db, id, fractionDigits),
     },
   };
 }

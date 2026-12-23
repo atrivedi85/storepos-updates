@@ -16,6 +16,8 @@ export const AI_TOOL_MAX_RANGE_DAYS = 90;
 export const AI_TOOL_RATE_LIMIT_WINDOW_MS = 60_000;
 export const AI_TOOL_RATE_LIMITS_PER_MINUTE = { 0: 40, 1: 15, 2: 8, 3: 6 } as const;
 export const AI_TOOL_MAX_ROWS = 50;
+/** The TrivediAI service refuses a request that offers more tools than this. */
+export const AI_TOOLS_OFFERED_MAX = 64;
 
 export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
 export const AI_PROVIDERS = [...AI_CONFIGURABLE_PROVIDERS, 'mock', 'flo-credits'] as const;
@@ -36,6 +38,8 @@ export const AI_TOOL_IDS = [
   'catalog.product.create',
   'catalog.product.update',
   'catalog.product.price',
+  'catalog.addon_group.add',
+  'catalog.addon.save',
   'catalog.category.create',
   'catalog.category.update',
   'customers.create',
@@ -94,6 +98,8 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'catalog_product_create',
   'catalog_product_update',
   'catalog_product_price',
+  'catalog_addon_group_add',
+  'catalog_addon_save',
   'catalog_category_create',
   'catalog_category_update',
   'customers_create',
@@ -110,6 +116,15 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'images_remove_background',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
+
+/** Part of `GET /ai/status`: what the Ask AI button and the assistant's welcome need to know. */
+export type AiAssistantReadiness = {
+  /** An AI service is connected, agreed to and switched on. */
+  ready: boolean;
+  service: 'trivediai' | 'other' | 'demo' | null;
+  /** Names of the tools this person's questions may use now. */
+  tools: string[];
+};
 
 export type AiToolUsedSummary = {
   name: string;
@@ -138,7 +153,14 @@ export const AI_DENIED_TOOL_FAMILIES = [
   'audit.write',
 ] as const;
 
-export type AiProposalEntityType = 'product' | 'setting' | 'category' | 'customer' | 'charge';
+export type AiProposalEntityType =
+  | 'product'
+  | 'setting'
+  | 'category'
+  | 'customer'
+  | 'charge'
+  | 'addon_group'
+  | 'addon';
 export type AiProposalField =
   | 'name'
   | 'description'
@@ -175,7 +197,7 @@ export type AiProposalChange = {
   before: string | number | null;
   after: string | number | null;
   record?: AiProposalRecord;
-  /** Display only, added when listing: category id to its current name. Never stored. */
+  /** Display only, added when listing: ids to their current names. Never stored. */
   labels?: Record<string, string>;
   expectedUpdatedAt: string | null;
 };

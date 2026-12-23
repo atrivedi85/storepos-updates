@@ -4,6 +4,19 @@ import type { WalkthroughPlan } from '@/lib/ai-walkthrough/registry';
 /** Sent on the window after a shown change was saved, so the page behind reloads its figures. */
 export const AI_SHOW_APPLIED_EVENT = 'rd:ai-show-applied';
 
+const AI_CARD_SAVED_EVENT = 'rd:ai-card-saved';
+
+/** A change was applied or undone from its card, so a list already on screen is out of date. */
+export function announceAiCardSaved(): void {
+  window.dispatchEvent(new Event(AI_CARD_SAVED_EVENT));
+}
+
+/** Runs `reload` after each change saved from a card; returns the clean-up for an effect. */
+export function onAiCardSaved(reload: () => void): () => void {
+  window.addEventListener(AI_CARD_SAVED_EVENT, reload);
+  return () => window.removeEventListener(AI_CARD_SAVED_EVENT, reload);
+}
+
 const PREFERENCE_KEY = 'rd.ai.showChangesOnScreen';
 
 /** "Show changes on screen" is on unless this device turned it off. */

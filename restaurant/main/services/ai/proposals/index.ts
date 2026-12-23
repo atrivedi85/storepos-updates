@@ -1,4 +1,5 @@
 import type { AiProposalEntityType } from '../../../../shared/ai';
+import { addonAdapter, addonGroupAdapter } from './addon';
 import { categoryAdapter } from './category';
 import { chargeAdapter } from './charge';
 import { customerAdapter } from './customer';
@@ -12,6 +13,8 @@ const ADAPTERS: Readonly<Record<AiProposalEntityType, ProposalAdapter>> = {
   category: categoryAdapter,
   customer: customerAdapter,
   charge: chargeAdapter,
+  addon_group: addonGroupAdapter,
+  addon: addonAdapter,
 };
 
 export function proposalAdapterFor(entityType: unknown): ProposalAdapter | null {

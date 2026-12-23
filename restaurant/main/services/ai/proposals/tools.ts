@@ -172,6 +172,64 @@ export const executeProductPrice = (ctx: AiToolExecutionContext, args: Args) => 
   );
 };
 
+/** A new add-on group for one item, or a group that already exists put on one more item. */
+export const executeAddonGroupAdd = (ctx: AiToolExecutionContext, args: Args) => {
+  if (args.addon_group_id && (args.name || args.addons)) {
+    throw new AiError(
+      400,
+      'Give addon_group_id for an existing group, or name and addons, not both',
+    );
+  }
+  return stage(
+    ctx,
+    createChanges(
+      { groups: [args] },
+      {
+        tool: 'catalog.addon_group.add',
+        entityType: 'addon_group',
+        key: 'groups',
+        fields: ['product_id', 'addon_group_id', 'name', 'addons', 'is_required', 'max_selection'],
+      },
+    ),
+  );
+};
+
+/** With `addon_id`: a new name and/or price for that add-on. Without it: a new add-on in a group. */
+export const executeAddonSave = (ctx: AiToolExecutionContext, args: Args) => {
+  const { addon_id: addonId, addon_group_id: groupId, name, price } = args;
+  if (!addonId) {
+    return stage(
+      ctx,
+      createChanges(
+        { addons: [{ addon_group_id: groupId, name, price }] },
+        {
+          tool: 'catalog.addon.save',
+          entityType: 'addon',
+          key: 'addons',
+          fields: ['addon_group_id', 'name', 'price'],
+        },
+      ),
+    );
+  }
+  if (groupId) throw new AiError(400, 'Give addon_id to change an add-on, without addon_group_id');
+  const changes = Object.entries({ name, price })
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => ({ addon_id: addonId, field, value }));
+  if (changes.length === 0) throw new AiError(400, 'Give a new name or a new price');
+  return stage(
+    ctx,
+    editChanges(
+      { changes },
+      {
+        tool: 'catalog.addon.save',
+        entityType: 'addon',
+        idKey: 'addon_id',
+        fields: ['name', 'price'],
+      },
+    ),
+  );
+};
+
 export const executeCategoryCreate = (ctx: AiToolExecutionContext, args: Args) =>
   stage(
     ctx,

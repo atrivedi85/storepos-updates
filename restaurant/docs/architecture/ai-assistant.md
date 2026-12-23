@@ -7,11 +7,21 @@ printing, KDS, and billing paths do not depend on it.
 ## Surfaces and permissions
 
 The dashboard mounts `AiAssistantPanel` (keyed by active user ID so switching staff resets panel
-state) and opens it from the desktop title bar button, a browser status bar button outside Electron,
+state) and opens it from the **Ask AI** button (`AskAiButton.tsx`: in the register's top bar on every
+device, in the desktop title bar on the other screens, and in a bar above the page in a browser),
+the **Ask about today's sales** card on the dashboard (which types a question and does not send it),
 `Ctrl/Cmd+Shift+A`, the [Command palette](frontend.md#command-palette), or the
 [What's New card](frontend.md#whats-new-feature-tips) (registered only when `ai.use` is granted).
 KDS, the Server App, customer display, and public ordering site do not mount the panel. Settings
 exposes the AI tab and settings search entry only with `ai.manage`.
+
+Ask AI and the dashboard card follow `ai.use` and the connection: `GET /api/ai/status` returns
+`ready` (a consented chat service is switched on), `service` (`trivediai`, `other`, `demo` or null)
+and `tools` (the tool names this person's questions may use now). Without a connection only
+`ai.manage` holders see the button, and the panel shows what the assistant can do with a way to
+**Settings > AI** in place of the message box; anyone else who opens the panel with the shortcut is
+told that the owner can turn it on. The status is read again on each screen and each opening
+(`frontend/src/store/ai-readiness.ts`).
 
 - `ai.use` is configurable and ships to owners and managers. It permits chat, per-user history, and
   proposal review operations.
@@ -22,8 +32,8 @@ exposes the AI tab and settings search entry only with `ai.manage`.
 
 Only explicitly bound write tools have allowed `(entityType, field)` targets, declared by the
 per-entity adapters under `main/services/ai/proposals/` (`product`, `setting`, `category`,
-`customer`, `charge`). Create, apply, and undo operations always enforce the tool permission and the adapter's
-permissions for the target (`catalog.manage` for products and categories, `settings.manage` for
+`customer`, `charge`, `addon_group`, `addon`). Create, apply, and undo operations always enforce the tool permission and the adapter's
+permissions for the target (`catalog.manage` for products, categories, add-on groups and add-ons, `settings.manage` for
 settings and charges, `customers.create` for new customers and `customers.edit` plus `customers.view` for
 customer edits). Read-only, draft, and unbound tools (such as `marketing.draft`, `reports.read`, and
 `audit.filter`) have no write targets and cannot create or apply mutations. Unknown tools and the
@@ -31,8 +41,13 @@ deny-listed payment, refund, staff, credential, backup, gateway, deletion, and a
 have no registry entry and are rejected.
 
 `AiAssistantPanel` provides permission-filtered `/` slash-command recipes
-(`frontend/src/components/ai/recipes.ts`, `SlashRecipePopover.tsx`) and route-aware empty-state
-starter chips (`RouteStarterChips.tsx`). The built-in recipes (`/describe-items`,
+(`frontend/src/components/ai/recipes.ts`, `SlashRecipePopover.tsx`). An empty conversation shows a
+welcome (`AiWelcome.tsx`) with up to six examples from `examples.ts`. Each example names the tool that
+answers it and is offered only when that tool is in the person's `tools`; a question is sent with one
+tap under the General topic, and an example with a gap ("…") is typed into the message box instead.
+`tests/ai-examples.test.ts` runs every example's tool. "Powered by TrivediAI" shows only when
+`service` is `trivediai`. Route-aware starter chips (`RouteStarterChips.tsx`) take the welcome's place
+when a topic is picked by hand or no tools are offered (Demo mode). The built-in recipes (`/describe-items`,
 `/check-menu-gaps`, `/draft-receipt-footer`, `/summarize-sales`, and `/audit-allergens`) and up to
 three starter chips inferred from `usePathname()` (`/products`, `/orders`, `/dashboard`,
 `/settings`, `/pos`, `/customers`, or a default fallback when no messages, proposals, or undo
@@ -386,6 +401,8 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `catalog_product_create` (`catalog.product.create`)                       | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages up to 25 new products (`name`, required `price` the user stated, optional `description`, `category_id`, `is_available`). Never sets tax, cost, stock or discounts; tax stays on the products route default                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `catalog_product_update` (`catalog.product.update`)                       | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages edits to product `name`, `description`, `category_id` or `is_available`. Accepts no price (see `catalog_product_price`), tax, cost, stock or discount field. Offered in place of `catalog_describe` and `catalog_propose`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `catalog_product_price` (`catalog.product.price`) | propose, chat only | `ai.use`, `catalog.manage` | Stages a new menu price for one existing product (`product_id`, `price` as the user stated it, 0 to 1,000,000). Refused for a product sold in variants, whose prices live on the variants. Applying writes `products.price`, audits `product.price_changed` and emits `menu.product.price_changed` |
+| `catalog_addon_group_add` (`catalog.addon_group.add`) | propose, chat only | `ai.use`, `catalog.manage` | Stages an add-on group for one product: a new group (`name`, 1-25 `addons` with the price the user stated, `is_required`, `max_selection`) or an existing one (`addon_group_id`). Refused when the product, or its category, already has the group or one with that name. Undo unlinks the product and archives a group this proposal created, unless it is used elsewhere, changed or ordered |
+| `catalog_addon_save` (`catalog.addon.save`) | propose, chat only | `ai.use`, `catalog.manage` | With `addon_id`, stages a new `name` and/or `price` for one add-on; with `addon_group_id`, `name` and `price`, a new add-on in that group. The card says how many products have the group. Never sets tax, stock, limits or availability |
 | `catalog_category_create` (`catalog.category.create`)                     | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages up to 25 new categories (`name`, optional `description`, `parent_id`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `catalog_category_update` (`catalog.category.update`)                     | propose, chat only      | `ai.use`, `catalog.manage`                                           | Stages edits to category `name`, `description` or `is_available`; it cannot move or delete a category                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `customers_create` (`customers.create`)                                   | propose, chat only      | `ai.use`, `customers.create`                                         | Stages up to 25 new customers (`name`, optional `phone`, `email`, `address`, `notes`). No loyalty points, balances or credit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -1060,18 +1077,21 @@ change exist:
   `image_url`, `category_id` and `price` (only through `catalog.product.price`); category `name`, `description` and `is_available`
   (`categories.is_active`); customer `name`, `phone`, `email`, `address` and `notes`; and the text
   settings `receipt_footer` (`bill_footer_message`) and `qr_card_text` (`table_qr_design.footer`);
-  and charge `name`, `value` and `is_active` (the `custom_charges` setting).
+  charge `name`, `value` and `is_active` (the `custom_charges` setting); and add-on `name` and `price`.
   Customer phones are stored in canonical E.164 form so the stored value equals the proposed one.
 - **Creates** are one change per new record (`operation: 'create'`, `field: 'record'`, the whole
   record in `record`). A create is applied or skipped as one record: partial selection is per
   record. Applying calls the same function as the products, categories and customers routes
-  (`createProductRecord`, `createCategoryRecord`, `createCustomerRecord`), so validation and defaults
+  (`createProductRecord`, `createCategoryRecord`, `createCustomerRecord`, and `createAddonGroupRecord` and
+  `createAddonRecord` in `addon-writes.ts`), so validation and defaults
   are the routes'. A product needs a price the user stated: a missing, negative or non-finite price
   is rejected by the tool schema and again by the server, and the tax fields stay on the products
   route default. A customer create never reactivates an inactive customer with the same phone.
 
 Creates and edits accept no tax, cost, stock, discount, loyalty, balance or credit field, and the
-only price edit is the menu price of one product through `catalog.product.price`. There is no
+only price edits are the menu price of one product through `catalog.product.price` and the price of
+one add-on through `catalog.addon.save`. **Show me** does not cover add-ons: they are edited in a
+dialog, not on a list row, so an add-on change stays a card. There is no
 delete tool. Everything is strictly validated for type, bounds and active rows again at
 apply time, and the renderer's `POST /api/ai/proposals` body goes through the same normalisation as a
 tool's changes; `operation: 'archive'` is rejected there. The apply path requires an explicit

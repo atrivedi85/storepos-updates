@@ -291,6 +291,8 @@ async function main(): Promise<void> {
         t.tier === 0 ||
         /^(catalog\.(product|category)\.|customers\.)(create|update|price)$/.test(t.id) ||
         t.id === 'setup.propose' ||
+        t.id === 'catalog.addon_group.add' ||
+        t.id === 'catalog.addon.save' ||
         t.tier === 2 ||
         t.tier === 3,
     ) &&

@@ -13,6 +13,8 @@ const KIND_KEYS = {
   category: 'proposalKindCategory',
   customer: 'proposalKindCustomer',
   charge: 'proposalKindCharge',
+  addon: 'proposalKindAddon',
+  addon_group: 'proposalKindAddonGroup',
 } as const;
 
 const FIELD_KEYS = {
@@ -30,6 +32,8 @@ const FIELD_KEYS = {
   order_types: 'proposalFieldOrderTypes',
   is_active: 'proposalFieldStatus',
   image_url: 'proposalFieldImage',
+  product_id: 'proposalKindProduct',
+  addon_group_id: 'proposalKindAddonGroup',
 } as const;
 
 /** Order of the fields shown for a new record. */
@@ -39,6 +43,7 @@ const RECORD_FIELDS = [
   'description',
   'category_id',
   'parent_id',
+  'addon_group_id',
   'is_available',
   'phone',
   'email',
@@ -86,7 +91,7 @@ function useValueFormatter(change: AiProposalChange) {
     if (field === 'price' && typeof value === 'number') return formatCurrency(value);
     if (field === 'order_types' && typeof value === 'string')
       return value.replaceAll('_', ' ').replaceAll(',', ', ');
-    if ((field === 'category_id' || field === 'parent_id') && typeof value === 'string') {
+    if (field.endsWith('_id') && typeof value === 'string') {
       return change.labels?.[value] ?? value;
     }
     return String(value);
@@ -104,6 +109,69 @@ function ImageThumb({ value, label }: { value: unknown; label: string }) {
   );
 }
 
+/** An add-on belongs to its group, so a change shows on every item with that group. */
+function SharedAddonHint({ change }: { change: AiProposalChange }) {
+  const t = useTranslations('ai');
+  if (change.entityType !== 'addon' || !change.labels?.items) return null;
+  return (
+    <p data-testid="ai-addon-items" className="mt-1 text-muted-foreground">
+      {t('proposalItemsWithAddon', { count: change.labels.items })}
+    </p>
+  );
+}
+
+type AddonChoice = { name: string; price: number };
+
+function parseChoices(raw: unknown): AddonChoice[] {
+  try {
+    const list: unknown = JSON.parse(String(raw));
+    return Array.isArray(list) ? (list as AddonChoice[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A whole add-on group going onto one item: every choice with its price. */
+function AddonGroupRecord({ change }: { change: AiProposalChange }) {
+  const t = useTranslations('ai');
+  const tProducts = useTranslations('products');
+  const formatCurrency = useFormatCurrency();
+  const record = change.record ?? {};
+  const item = change.labels?.[String(record.product_id)] ?? String(record.product_id ?? '');
+  return (
+    <div data-testid="ai-proposal-create" className="min-w-0 flex-1 break-words">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!record.addon_group_id && (
+          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+            {t('proposalNew')}
+          </span>
+        )}
+        <span className="font-medium">
+          {t('proposalKindAddonGroup')} · {String(record.name ?? '')}
+        </span>
+      </div>
+      <dl className="mt-1 flex gap-2 text-muted-foreground">
+        <dt>{t('proposalKindProduct')}</dt>
+        <dd className="text-foreground">{item}</dd>
+      </dl>
+      <ul className="mt-1.5 divide-y divide-border rounded-lg border border-border">
+        {parseChoices(record.addons).map((choice) => (
+          <li key={choice.name} className="flex justify-between gap-3 px-2.5 py-1.5">
+            <span className="min-w-0 break-words text-foreground">{choice.name}</span>
+            <span className="shrink-0 tabular-nums text-foreground">
+              +{formatCurrency(choice.price)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-muted-foreground">
+        {record.is_required ? `${tProducts('required')} · ` : ''}
+        {t('proposalChooseUpTo', { count: Number(record.max_selection) })}
+      </p>
+    </div>
+  );
+}
+
 /** One reviewable change: a whole new record, or one edited field with before and after. */
 export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
   const t = useTranslations('ai');
@@ -113,6 +181,7 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
 
   if (change.operation === 'create') {
     const record = change.record ?? {};
+    if (change.entityType === 'addon_group') return <AddonGroupRecord change={change} />;
     return (
       <div data-testid="ai-proposal-create" className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -137,6 +206,7 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
             </div>
           ))}
         </dl>
+        <SharedAddonHint change={change} />
         {change.entityType === 'customer' && (
           <p className="mt-1 text-[11px] text-muted-foreground">{t('proposalContactHint')}</p>
         )}
@@ -173,6 +243,7 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
           {t('showBigChange')}
         </p>
       )}
+      <SharedAddonHint change={change} />
       {change.entityType === 'customer' && (
         <p className="mt-1 text-[11px] text-muted-foreground">{t('proposalContactHint')}</p>
       )}
