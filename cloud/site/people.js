@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var box = document.getElementById('people'); if (!box) return;
-  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']]   // the TrivediAI box gives chat, coding and desktop helpers; pictures/video/ads are their own box (Dec 21 2026), off for new people;
+  var APPS = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads'], ['rest', 'Restaurant POS']]   // the TrivediAI box gives chat, coding and desktop helpers; pictures/video/ads are their own box (Dec 21 2026), off for new people;
   var users = null, note = '', ok = true, pick = {}, find = '', busy = false, boPlaces = [], boMem = {};   // Back Office (trivedipos.com/office): the hotels set up there, and who is a manager of which (place id + '|' + user)
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function api(method, path, body) {
@@ -41,6 +41,7 @@
       h += '<div style="border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;margin:12px 0"><h3 style="margin:0 0 6px">Waiting for your approval (' + waiting.length + ')</h3>' +
         waiting.map(function (u) {
           return '<div style="padding:10px 0;border-top:1px solid rgba(128,128,128,.25)"><b>' + esc(u.name) + '</b> · ' + esc(u.email || u.username) + ' <span style="font-size:13px;opacity:.75">' + (u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet') + '</span>' +
+            (u.wants === 'rest' ? '<div style="margin-top:4px"><span class="pill w">Wants: Restaurant POS</span></div>' : '') +   // said on the sign-up page; never ticked by itself
             '<div class="apps-ticks" style="margin:6px 0">' + boxes(u, true) + '</div><div class="row"><button class="btn pri sm" data-approve="' + esc(u.username) + '">Approve</button><button class="btn line sm" data-deny="' + esc(u.username) + '">Deny</button></div></div>';
         }).join('') + '</div>';
     }
@@ -62,7 +63,7 @@
     wire();
   }
   var byU = function (n) { return users.filter(function (u) { return u.username === n; })[0] || {}; };
-  function act(p, then) { if (busy) return; busy = true; p.then(function (msg) { say(msg, true); }, function (e) { say(e.message, false); }).then(function () { busy = false; return load(); }).then(then); }
+  function act(p, then) { if (busy) return; busy = true; p.then(function (msg) { say(msg, true); }, function (e) { say(e.message, false); }).then(function () { busy = false; document.dispatchEvent(new CustomEvent('rest-changed', { detail: { from: 'people' } })); return load(); }).then(then); }
   function wire() {
     Array.prototype.forEach.call(box.querySelectorAll('input[data-app]'), function (c) {
       c.onchange = function () {
@@ -109,6 +110,7 @@
     });
   }
   api('GET', '/api/me').then(function (m) { if (m.admin) load(); }, function () { /* signed out: show nothing */ });   // only the owner may ask for this list
+  document.addEventListener('rest-changed', function (e) { if (users && e.detail && e.detail.from === 'admin') load(); });   // Restaurant POS turned on in restadmin.js: show the new tick here too
   function jump() { if (location.hash === '#people') setTimeout(function () { var el = document.getElementById('peopleCard'); if (el) { el.scrollIntoView(); window.scrollBy(0, -90); } }, 600); }
   jump(); window.addEventListener('hashchange', jump);
 })();

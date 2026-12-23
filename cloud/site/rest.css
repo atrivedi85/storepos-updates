@@ -1,0 +1,35 @@
+/* Restaurant Desk on the website: My account tab "Restaurant POS", /restaurant/link, /restaurant/download, /restaurant/terms (with site.css, body.acct). */
+.pill.b{background:#3a1f28;color:var(--bad)}body.acct .pill.b{color:var(--bad)}
+.rcard .row{margin-top:14px}
+.rcard h2:focus,.rcard [data-note]:focus{outline:none}
+.rplace{border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px;background:var(--bg)}
+.rplace.wait{border-color:#7a5f22}
+.rplace h3{margin:0;font-size:17px;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;overflow-wrap:anywhere}
+.rplace p{margin:6px 0 0;font-size:15px;overflow-wrap:anywhere}
+.rplace .row{margin-top:12px;gap:8px}
+.rplace .rsub{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.rplace .rsub h4{margin:0 0 4px;font-size:15px}
+.rmem{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.rmem>div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.rmem small{display:block;color:var(--muted)}
+.radd{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}.radd h3{margin:0 0 4px;font-size:17px}
+.rform{display:grid;gap:0 12px;max-width:560px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);margin-right:7px}.dot.g{background:var(--ok)}.dot.w{background:var(--warn)}
+.rtable td{overflow-wrap:anywhere}
+.rnarrow{max-width:640px}
+.rcode{font:700 clamp(24px,7vw,32px)/1.2 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:var(--ink)}
+.rbox{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0}
+.rbox p{margin:0}.rbox p+p{margin-top:4px}
+.rwarn{border-left:4px solid var(--warn);background:var(--warn-soft);border-radius:10px;padding:12px 14px;margin:14px 0;color:var(--ink)}
+.card .rwarn p{color:var(--ink);margin:0}.card .rwarn p+p{margin-top:6px}
+.rpick{border:0;padding:0;margin:14px 0 0;min-width:0}.rpick legend{font-weight:700;padding:0;margin-bottom:6px}
+.rpick label{display:flex;gap:12px;align-items:center;min-height:52px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer;background:var(--bg)}
+.rpick label:hover{border-color:var(--field-line)}.rpick label:has(input:checked){border-color:var(--accent)}
+.rpick input{width:20px;height:20px;flex:none;accent-color:#1f6fd1;margin:0}.rpick span{min-width:0;overflow-wrap:anywhere}.rpick small{display:block;color:var(--muted)}
+.rsteps{padding-left:24px;margin:10px 0 0;display:grid;gap:12px}.rsteps li{padding-left:4px}.rsteps li::marker{font-weight:700;color:var(--accent)}
+.rsteps b{color:var(--ink)}.rsteps .hint{display:block;color:var(--muted);font-size:14.5px;margin-top:2px}
+.rdl .btn{margin-top:14px}.rdl .big{font-size:15px;color:var(--muted);margin-top:8px}
+.rtext{max-width:720px}.rtext h2{font-size:22px;margin:34px 0 6px;letter-spacing:-.01em}.rtext li{margin:6px 0}.rtext ul{padding-left:22px;margin:8px 0}
+.rtext nav a{display:inline-flex;align-items:center;min-height:44px;margin-right:18px}
+body.acct .card .f{max-width:100%}
+@media(max-width:700px),(pointer:coarse){body.acct .rcard .f{min-height:44px;font-size:16px}}
+@media(max-width:700px){.rplace .row .btn,.rmem .btn{flex:1 1 auto}}

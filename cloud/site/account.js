@@ -72,6 +72,12 @@
         if (!named) h += '<div class="apnames"><p class="apnone">Company names are locked with your password.</p><div class="row"><input class="f" id="coPw" type="password" autocomplete="current-password" placeholder="Your password" aria-label="Your password"><button class="btn line sm" id="coShow">Show names</button></div>' + msg('co') + '</div>';
       }
     }
+    var rest = (access.rest || {}).places || [];
+    if (A.rest || rest.length) {   // Restaurant Desk (Dec 23 2026); its own tab has the rest
+      h += appHead('Restaurant POS', 'Restaurant Desk');
+      h += rest.map(function (p) { return appRow(esc(p.name), '<span class="pill">' + esc(ROLE[p.role] || p.role) + '</span>' + (p.status === 'pending' ? ' <span class="pill w">Waiting for approval</span>' : p.status !== 'active' ? ' <span class="pill w">Turned off</span>' : ''), p.status === 'active' ? openBtn('/restaurant/office/', 'Open back office', ' aria-label="Open back office for ' + esc(p.name) + '"') : ''); }).join('');
+      h += rest.length ? '' : appRow('Your restaurant', '', openBtn('#restaurant', 'Add your restaurant'));
+    }
     if (A.pos) {
       h += appHead('Store POS', 'Back office for your stores');
       if ((access.pos || {}).error) h += none('Your stores could not be read just now.');
@@ -150,7 +156,7 @@
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });
     me = m; ownerLinks(); return load();
   }).catch(function (e) {
-    if (e.status === 401) { location.replace('/signin?next=/account'); return; }
+    if (e.status === 401) { location.replace('/signin?next=' + (location.hash === '#restaurant' || /tab=restaurant/.test(location.search) ? '/account?tab=restaurant' : '/account')); return; }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
   });
 })();
