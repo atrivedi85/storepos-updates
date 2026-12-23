@@ -34,6 +34,7 @@ import {
   sortCountriesByLocalizedName,
   type Country,
 } from '@/lib/countries';
+import { suggestedRegion, suggestedTimeZone } from '@/lib/setup-region';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
 import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
 import { CurrencySelect } from '@/components/CurrencySelect';
@@ -113,14 +114,12 @@ export default function SetupPage() {
   const language = usePosSettingsStore((s) => s.language);
   const setStoreLanguage = usePosSettingsStore((s) => s.setLanguage);
   const [browserLanguage, setBrowserLanguage] = useState<Language>('en');
-  // No default country: regional settings come only from what the owner
-  // selects here (docs/reference/product-invariants.md, "Regional settings come from
-  // signup, never from a fallback").
+  // Regional settings come only from what this form shows (docs/reference/product-invariants.md).
+  // The United States is suggested after the first paint; the server itself has no default.
   const [country, setCountry] = useState<string>('');
   const [currency, setCurrency] = useState<string>('');
   const [countryQuery, setCountryQuery] = useState<string>('');
-  // The country profile timezone is only a suggested default, set once a
-  // country is chosen below; the owner can override it for multi-timezone countries.
+  // Only a suggestion (see lib/setup-region); the owner can override it.
   const [timezone, setTimezone] = useState<string>('');
   const [form, setForm] = useState({
     name: '',
@@ -167,15 +166,15 @@ export default function SetupPage() {
   const locale = useLocale();
   const [mounted, setMounted] = useState(false);
 
-  // Country labels are generated from CLDR data, which can differ between the server
-  // and the browser even within the same locale. Keep the first paint deterministic
-  // and only switch to the locale-specific names after hydration.
-  const resolvedCountryLocale = mounted ? locale : 'en';
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       setMounted(true);
       setBrowserLanguage(getBrowserLanguage());
+      const region = suggestedRegion();
+      setCountry((value) => value || region.country);
+      setCurrency((value) => value || region.currency);
+      setTimezone((value) => value || region.timezone);
     });
     let mountedFlag = true;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -277,8 +276,10 @@ export default function SetupPage() {
   const languageOptions: Language[] = SELECTABLE_LANGUAGES.includes(browserLanguage)
     ? [browserLanguage, ...SELECTABLE_LANGUAGES.filter((l) => l !== browserLanguage)]
     : SELECTABLE_LANGUAGES;
-  const filteredCountries = sortCountriesByLocalizedName(COUNTRIES, resolvedCountryLocale).filter(
-    (c) => countryMatchesQuery(c, countryQuery, resolvedCountryLocale),
+  // Country names come from the runtime's own data, which differs between the build and this
+  // window (React error 418), so the list is drawn only after the first paint.
+  const filteredCountries = sortCountriesByLocalizedName(mounted ? COUNTRIES : [], locale).filter(
+    (c) => countryMatchesQuery(c, countryQuery, locale),
   );
 
   const completeSetup = () => {
@@ -550,8 +551,8 @@ export default function SetupPage() {
                             setCurrency(c.currency);
                           }
                           // Update default timezone when switching countries unless user has manually customized it.
-                          if (!previousCountry || timezone === previousCountry.timezone) {
-                            setTimezone(c.timezone || timezone);
+                          if (!previousCountry || timezone === suggestedTimeZone(previousCountry)) {
+                            setTimezone(suggestedTimeZone(c) || timezone);
                           }
                         }}
                         className={`p-3 rounded-xl border-2 text-start transition-all flex items-center justify-between ${
@@ -562,7 +563,7 @@ export default function SetupPage() {
                       >
                         <div>
                           <div className="font-semibold">
-                            {getLocalizedCountryName(c.code, resolvedCountryLocale)}
+                            {getLocalizedCountryName(c.code, locale)}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             {c.currency} · {c.taxIdLabel || t('noTaxId')} · {c.locale}
@@ -601,12 +602,14 @@ export default function SetupPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="setup-timezone">{t('timezoneLabel')}</Label>
-                  <TimeZoneSelect
-                    id="setup-timezone"
-                    value={timezone}
-                    onChange={setTimezone}
-                    className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm"
-                  />
+                  {mounted && (
+                    <TimeZoneSelect
+                      id="setup-timezone"
+                      value={timezone}
+                      onChange={setTimezone}
+                      className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm"
+                    />
+                  )}
                   <p className="text-xs text-muted-foreground">{t('timezoneHint')}</p>
                 </div>
 

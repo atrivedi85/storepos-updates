@@ -9,6 +9,11 @@ export const PRODUCT_NAME = 'Restaurant Desk';
 export const PRODUCT_SHORT_NAME = 'Restaurant Desk';
 export const PRODUCT_APP_ID = 'com.trivedipos.restaurant';
 export const PRODUCT_WEBSITE = 'https://trivedipos.com';
+/**
+ * The FloCafe version this code was taken from. Our own version number is in package.json and starts
+ * at 1.0.0; anything that asks "is the engine new enough" (tax packs) must compare with this one.
+ */
+export const UPSTREAM_BASE_VERSION = '3.19.5';
 /** The honest credit shown on the About screen. */
 export const UPSTREAM_CREDIT = 'Built on the open-source FloCafe project (MIT License)';
 

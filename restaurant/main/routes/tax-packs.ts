@@ -26,6 +26,7 @@ import { TRUSTED_TAX_PACK_SIGNING_PUBLIC_KEY } from '../tax-packs/trusted-signin
 import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
 import { getCurrencyFractionDigits } from '../countries';
+import { UPSTREAM_BASE_VERSION } from '../../shared/our-build';
 
 const router = Router();
 const BUNDLED_PACKS_BY_ID = new Map(BUNDLED_COUNTRY_PACKS.map((pack) => [pack.id, pack]));
@@ -36,7 +37,6 @@ export const LEGACY_TRUSTED_PACK_DIGESTS: Record<string, string> = {
   'official-in': 'f2b7f10cfb03a6c8bd987382ab30bb384ee154c816a328ca4b97a0a5eb0cdec7',
   'official-th': 'eb6bcee77ed077b4c218e5446e96e4669e162f8abefcc238cb97e9088309e7c3',
 };
-const APP_VERSION = String(require('../../package.json').version);
 const ENTITY_TYPES = ['product', 'addon', 'packaging', 'delivery', 'service_charge'] as const;
 const TAX_BEHAVIORS: TaxBehavior[] = ['country_default', 'inclusive', 'exclusive', 'exempt'];
 
@@ -549,8 +549,8 @@ export function validationChecklist(
   );
   add(
     4,
-    semverAtLeast(APP_VERSION, pack.minFloVersion),
-    `Restaurant Desk ${APP_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
+    semverAtLeast(UPSTREAM_BASE_VERSION, pack.minFloVersion),
+    `Tax engine ${UPSTREAM_BASE_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
   );
   const digestMatches =
     version.digest === createHash('sha256').update(signedArtifactJson).digest('hex');

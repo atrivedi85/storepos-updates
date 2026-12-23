@@ -363,7 +363,9 @@ international conventions (CLDR via `Intl`, ISO 4217, IANA time zones).
 
 There is no default country, no hard-coded currency symbol, and no per-store override of a derived
 value. When regional settings are missing, code fails loudly with `RegionalNotConfiguredError` and
-HTTP 409 rather than rendering a fallback currency.
+HTTP 409 rather than rendering a fallback currency. The setup form shows the United States, its
+currency and this PC's time zone already selected (`frontend/src/lib/setup-region.ts`); that is a
+visible suggestion the owner confirms or changes, not a default anywhere in the server.
 
 `settings.timezone` is the single legitimate stored override. It is not a per-store override of a
 derived country value; it is a configured zone within the resolved country.

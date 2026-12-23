@@ -1,6 +1,6 @@
 {
   "name": "restaurant-desk",
-  "version": "3.19.5",
+  "version": "1.0.0-test.1",
   "description": "Restaurant Desk: restaurant point of sale for one Windows PC and Android tablets on the local Wi-Fi. Built on the open-source FloCafe project (MIT License).",
   "engines": {
     "node": ">=22.12.0"

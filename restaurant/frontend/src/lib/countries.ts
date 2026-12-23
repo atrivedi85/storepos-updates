@@ -82,12 +82,12 @@ export function countryMatchesQuery(country: Country, query: string, locale: str
   ].some((value) => value.toLocaleLowerCase(locale).includes(normalizedQuery));
 }
 
-/** Sort countries by their localized display name while keeping IN and AR pinned first. */
+/** Sort countries by their localized display name with the United States first. */
 export function sortCountriesByLocalizedName(
   countries: readonly Country[],
   locale: string,
 ): Country[] {
-  const pinned = ['IN', 'AR'];
+  const pinned = ['US'];
   const pinIndex = (code: string) => {
     const index = pinned.indexOf(code);
     return index === -1 ? pinned.length : index;
