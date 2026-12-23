@@ -156,6 +156,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - "Show me the P&L for the first 6 months" opened the whole year. Report requests are now read in `chatlist-rules.js` (`report`, `takePart`): first/last N months, halves, quarters, day to day, "through June". Dates it cannot read are asked, never replaced by other dates. Right after a report, only the dates can be said ("no, just January to March"). Lists and money questions understand the same words.
 - "Record my income" button in the chat, on the ask card and on the Profit & Loss while bank deposits are not recorded as income.
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: checks need a picture (NOT live, on branch `ledger-check-pictures`)
+- A check without a picture is no longer asked one by one: one card asks for the PDF statements (several at once, or screenshots), reads only the check pictures (nothing is imported), then asks each check with its picture. Nothing is suggested from the bank's words "On-Us Check". Nameless checks left out of "Sort" / "Look up payees" counts.
+- Tested with a pretend AI computer and made-up PDFs (new `checkpics-e2e.mjs` 63 passes, 16 Ledger Desk browser tests and 138 unit tests pass). NOT tried with the real AI computer or a real bank PDF. Not merged, not published. Details: `ledger/README.md`.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: what can be looked up is filed by itself, and "Done by the AI"
 - With the person's yes to "sort by myself", a payee the internet look-up explains goes straight to its category; only what cannot be worked out is asked. One answer files the other waiting lines of the same payee (message with Undo). Large purchases are filed and flagged. Payments the bank returned cancel their payment. Lines already waiting are looked at once more.
 - Still asked although looked up: a payee that mostly pays the company, "Insurance" when nothing found is about insurance, and names that look like a person's. Brand names that are ordinary words (Delta, Pilot) no longer count when another name stands beside them.

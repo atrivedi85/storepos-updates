@@ -186,9 +186,12 @@ try {
 
   // ---------- asked for in words, with no picture ----------
   await reset(page, null); await add(); await openChat();
-  ok(/Go through the 6 checks/.test(await page.locator('.ac-chips').innerText()), 'a chip offers to go through the 6 checks');
+  ok(/Upload statements for the 6 checks/.test(await page.locator('.ac-chips').innerText()), 'a chip offers to upload statements for the 6 checks');
   const start0 = await books0();
   await type('go through the checks');
+  // no pictures: one upload card (checkpics-e2e.mjs). This person knows the checks and asks to be asked without pictures
+  const blind = async () => { await card().locator('button', { hasText: 'I know them: ask me without pictures' }).click(); await idle(); };
+  await blind();
   ok(await cardSays(/Check #2004 for \$1,300\.00.*Who was it paid to, and what was it for/s), 'the biggest check comes first, asked who and what for');
   ok(/I don’t have a picture/.test(await card().innerText()) && await card().locator('select, input').count() === 0, 'it says there is no picture, and has no list or box to fill in');
   ok(/5 more checks after this/.test(await card().innerText()), 'and how many are left');
@@ -238,6 +241,7 @@ try {
 
   // ---------- the same name again ----------
   await page.evaluate(() => { const L = window.ledgerDeskApp, t = L.S.txns.find(x => x.id === 'c3'); t.checkRead = { payee: 'Mike Johnson', memo: '' }; });
+  await type('go through the checks');   // c3 has a name read from its check now: it is asked one by one
   await type('skip'); for (let i = 0; i < 5 && !/#2003/.test(await card().innerText()); i++) await type('skip');
   ok(await cardSays(/My guess is Repairs & Maintenance.*You put Mike Johnson there before/s), 'the next check to the same person is suggested from the last answer');
 

@@ -85,7 +85,9 @@
     if (window.LedgerPdfStatement && window.LedgerPdfStatement.openPdf) return (await window.LedgerPdfStatement.openPdf(file, lib)).doc;
     return await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, wasmUrl: new URL('vendor/wasm/', document.baseURI).href, useWasm: false }).promise;
   }
-  async function readPdf(file, into) {
+  // o (checkpics.js, several files at once): { stop(), page(p, of), check(i, of), down(err) }. Then only the pictures are read: nothing
+  // is matched or suggested here, and the pages that are one whole picture are handed back (scannedPages, doc).
+  async function readPdf(file, into, o) {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('Choose the PDF statement from your bank.'); return; }
     const P = into || (ST.pc = {}); Object.assign(P, { name: file.name, busy: true, progress: 'Opening the PDF…', items: [], note: '', deposits: 0, scanned: false, none: false }); L.render();
     const unread = [];
@@ -94,6 +96,7 @@
       const doc = await openDoc(lib, file);
       const found = [], scanned = []; let deposits = 0;
       for (let p = 1; p <= doc.numPages; p++) {
+        if (o) { if (o.stop()) break; o.page(p, doc.numPages); }
         P.progress = 'Looking for checks on page ' + p + ' of ' + doc.numPages + '…'; L.render();
         let page, vp, boxes; try { page = await doc.getPage(p); vp = page.getViewport({ scale: 3 }); boxes = imageBoxes(await page.getOperatorList(), lib.OPS, vp); } catch (e) { unread.push(p); continue; }
         const checks = boxes.filter(b => isCheckShape(b, vp.width, vp.height));
@@ -103,30 +106,33 @@
         const text = (await page.getTextContent()).items;
         checks.sort((a, b) => Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x).forEach(b => { const raw = nearText(text, vp, b), t = parseText(raw); if (t.deposit) { deposits++; return; } found.push({ p, img: crop(cv, b, 1500), thumb: crop(cv, b, 640), big: crop(cv, b, 1200), t }); });
       }
+      if (o) { P.doc = doc; P.scannedPages = scanned; }
       if (!found.length) {
         P.deposits = deposits; P.scanned = !!scanned.length; P.none = true;
         P.busy = false; P.note = deposits ? 'Only deposit slips and deposited checks were found in this PDF. No checks you wrote this month.' : scanned.length ? 'This PDF is a scanned picture, so the checks aren\'t separate. Take a screenshot of each check and add those pictures instead.' : 'No check pictures found in this PDF. Some banks only show check pictures on their website. Open each check there, take a screenshot, and add those pictures instead.';
         L.render(); return P;
       }
       const year = (S().txns.map(t => t.date).sort().pop() || L.today()).slice(0, 4);
-      if (window.LedgerAI && !(await window.LedgerAI.ready())) { P.busy = false; P.none = true; P.note = window.LedgerAI.OFF; L.render(); return P; }
+      if (!o && window.LedgerAI && !(await window.LedgerAI.ready())) { P.busy = false; P.none = true; P.note = window.LedgerAI.OFF; L.render(); return P; }
       for (let i = 0; i < found.length; i++) {
+        if (o) { if (o.stop()) break; o.check(i + 1, found.length); }
         P.progress = 'AI is reading check picture ' + (i + 1) + ' of ' + found.length + '…'; L.render();
         const f = found[i]; let r = {};
-        try { r = await SV.post('/api/ai/check', { image: f.img }); } catch (e) { r = { err: e.message }; }
+        try { r = await SV.post('/api/ai/check', { image: f.img }); } catch (e) { if (o && o.down(e)) { P.down = e.message; break; } r = { err: e.message }; }
         const tdate = f.t.md ? (f.t.md[2] || year) + '-' + String(f.t.md[0]).padStart(2, '0') + '-' + String(f.t.md[1]).padStart(2, '0') : '';
-        const item = { p: f.p, thumb: f.thumb, big: f.big, n: f.t.n || r.checkNumber || '', amount: f.t.amount || r.amount || 0, date: tdate || r.date, payee: r.payee || '', memo: r.memo || '', err: r.err || '', aiAmount: r.amount || 0, printed: !!(f.t.n || f.t.amount) };
+        const item = { p: f.p, yg: !!(f.t.md && !f.t.md[2]), thumb: f.thumb, big: f.big, n: f.t.n || r.checkNumber || '', amount: f.t.amount || r.amount || 0, date: tdate || r.date, payee: r.payee || '', memo: r.memo || '', err: r.err || '', aiAmount: r.amount || 0, printed: !!(f.t.n || f.t.amount) };
         if (!item.payee && !item.aiAmount && !f.t.n) continue; // back of a check, or an unreadable picture with nothing printed next to it
-        const dup = P.items.find(x => x.n && x.n === item.n && Math.abs(x.amount - item.amount) < 0.005);
+        const dup = P.items.find(x => x.n && x.n === item.n && Math.abs(x.amount - item.amount) < 0.005 && (!o || !x.printed || !f.t.md || x.date === item.date));
         if (dup) { if (!dup.payee && item.payee) Object.assign(dup, item); continue; }
         P.items.push(item);
       }
+      if (o) { P.busy = false; P.progress = ''; return P; }
       const used = new Set();
       P.items.forEach(x => { x.warn = x.printed && x.aiAmount && Math.abs(x.aiAmount - x.amount) >= 0.005 ? 'The AI read ' + money(x.aiAmount) + ' on the check; the bank printed ' + money(x.amount) + '.' : ''; const m = findMatch(x, used); if (m) { used.add(m.t.id); x.tid = m.t.id; x.how = m.how; } });
       P.progress = 'Suggesting categories…'; L.render();
       await suggestCats(P.items.filter(x => x.tid && x.payee));
       P.note = P.items.length ? '' : 'Check pictures were found, but the AI couldn\'t read them. Try a clearer copy, or screenshots of each check.';
-    } catch (e) { P.note = 'Couldn\'t read this PDF: ' + e.message; }
+    } catch (e) { P.note = 'Couldn\'t read this PDF: ' + e.message; P.failed = true; }
     if (unread.length) P.note = ((P.note || '') + ' ' + unread.map(p => 'Page ' + p + ' of this PDF couldn\'t be read, check those checks.').join(' ')).trim();
     P.busy = false; P.progress = ''; L.render(); return P;
   }
@@ -172,7 +178,7 @@
 
   // A SCANNED statement: the check pictures are part of the page picture. Cut each one out (white space between them) and read it with the AI.
   // Returns [{ n, amount, date, payee }] for the pictures that have a check number and an amount.
-  async function readScannedChecks(doc, pageNo, onProgress, isCancelled) {
+  async function readScannedChecks(doc, pageNo, onProgress, isCancelled, keepOnStop) {
     const SC = window.LedgerScanned; if (!SC) return [];
     const { cv } = await SC.renderPage(doc, pageNo, 2600, 0.9);
     const gw = 240, k = gw / cv.width, gh = Math.max(1, Math.round(cv.height * k)), sm = document.createElement('canvas'); sm.width = gw; sm.height = gh;
@@ -185,16 +191,16 @@
       .sort((a, b) => Math.abs(a.y - b.y) > 20 ? a.y - b.y : a.x - b.x);
     const out = [], seen = new Set();
     for (let i = 0; i < boxes.length; i++) {
-      if (isCancelled && isCancelled()) { const e = new Error('Cancelled.'); e.cancelled = true; throw e; }
+      if (isCancelled && isCancelled()) { if (keepOnStop) break; const e = new Error('Cancelled.'); e.cancelled = true; throw e; }
       onProgress && onProgress({ n: i + 1, of: boxes.length });
-      let r; try { r = await SV.post('/api/ai/check', { image: crop(cv, boxes[i], 1500) }); } catch (e) { if (/not connected|503/.test(e.message)) throw e; continue; }
+      let r; try { r = await SV.post('/api/ai/check', { image: crop(cv, boxes[i], 1500) }); } catch (e) { if (/not connected|503|busy/i.test(e.message) || [409, 429, 503, 504].indexOf(e.status) >= 0) throw e; continue; }
       const n = r.checkNumber, key = n && String(Number(n));
       if (!n || !(r.amount > 0) || seen.has(key)) continue;   // the back of a check, a deposit slip, or the same check twice
-      seen.add(key); out.push({ n, amount: r.amount, date: r.date || '', payee: r.payee || '' });
+      seen.add(key); out.push({ n, amount: r.amount, date: r.date || '', payee: r.payee || '', memo: r.memo || '', thumb: crop(cv, boxes[i], 640), big: crop(cv, boxes[i], 1200) });
     }
     return out;
   }
-  ST.h2 = { findMatch, readPdf, pdfPageImage, applyCheck: apply, readScannedChecks };
+  ST.h2 = { findMatch, readPdf, pdfPageImage, applyCheck: apply, readScannedChecks, suggestCats, pdfLib };
   ST.checksPanel = () => {
     const P = ST.pc, ok = H().visionReady && H().visionReady();
     const left = P ? P.items.filter(x => x.tid && !x.done && !x.warn).length : 0;

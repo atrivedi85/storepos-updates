@@ -12,6 +12,10 @@
   const lineOf = x => S().txns.find(t => t.id === x.tid);
   const canEdit = () => SV.current().role !== 'view';
   const MANY = 3;
+  const CK = () => window.LedgerCheckPics;
+  const needPics = t => !!CK() && !CK().noPics && CK().needs(t);   // no picture yet: not asked one by one, the upload card is
+  const picsItem = () => ({ type: 'checkpics' });
+  const isPics = x => !!x && x.type === 'checkpics';
 
   // ---------------- which lines are checks ----------------
   const isCheck = t => t.amount < 0 && (acc(t.accountId) || {}).type === 'asset' && window.LedgerPayee.clean(t.payee, { own: [] }).skip === 'check';
@@ -20,11 +24,11 @@
   const isMine = x => !!x && x.type === 'check';
   const left = () => BK.q.filter(isMine).length + (isMine(BK.cur) ? 1 : 0);
 
-  // ---------------- what this name was filed under before (only ever a suggestion here) ----------------
+  // ---------------- what is suggested: only from the name read on the check (checkpics.js) ----------------
   function guess(x) {
-    const t = lineOf(x), c = x.x; if (!t || c.cat || c.looked || !c.payee) return; c.looked = true;
-    const memo = L.memorized(), p = memo.past && memo.past.recall(Object.assign({}, t, { payee: c.payee }));
-    if (p && acc(p.catId) && L.allowedCat(t, p.catId)) { c.cat = p.catId; c.ai = ''; c.why = 'You put ' + c.payee + ' there before'; }
+    const t = lineOf(x), c = x.x; if (!t || c.cat || c.looked || !c.payee || !CK()) return; c.looked = true;
+    const p = CK().suggestFor(t, c.payee);
+    if (p) { c.cat = p.catId; c.ai = ''; c.why = p.why; }
   }
 
   // ---------------- the question ----------------
@@ -47,6 +51,7 @@
   ST.checkCard = x => {
     const c = x.x, t = lineOf(x); if (!t) return '';
     if (!c.payee && t.checkRead) { c.payee = t.checkRead.payee; c.memo = c.memo || t.checkRead.memo; }
+    if (!c.warn && t.checkRead) c.warn = t.checkRead.warn || '';
     guess(x);
     const name = goesTo(c), bankSays = W.leftover(t);
     const facts = `<b>${c.n ? 'Check #' + esc(c.n) : 'A check'}</b> for <b>${money(-t.amount)}</b> · ${usDate(t.date)} · ${esc((acc(t.accountId) || {}).name || '')}`;
@@ -63,6 +68,17 @@
   };
 
   // ---------------- answers ----------------
+  // an answered check takes the name on it, its number and what it was for. The bank's own words are kept in origPayee.
+  function nameCheck(t, c) {
+    const had = W.numberOf(t), memo = t.memo || '';
+    if (c.payee) { if (!t.origPayee) t.origPayee = t.payee; t.payee = c.payee; }
+    const n = c.n || had;
+    if (n) t.checkNum = String(Number(n));
+    const note = [n && !(had && memo.includes(had)) ? 'Check #' + n : '', c.words || c.memo].filter(Boolean).join(' · ');
+    if (note && !memo.includes(note)) t.memo = (memo ? memo + ' · ' : '') + note;
+    delete t.checkRead;
+  }
+  ST.nameCheck = nameCheck;
   function save(x) {
     const c = x.x, t = lineOf(x);
     if (!t || !L.isUncat(t)) { say('That check was already sorted somewhere else.'); return next(); }
@@ -72,11 +88,8 @@
       if (have) catId = have.id; else { catId = made = L.uid(); S().accounts.push({ id: made, name: c.newCat.name, type: c.newCat.type, detail: 'other', sys: '' }); }
     }
     if (!catId || !L.allowedCat(t, catId)) return;
-    if (c.payee) { if (!t.origPayee) t.origPayee = t.payee; t.payee = c.payee; }
-    if (c.n) t.checkNum = String(Number(c.n));
-    const note = [c.n && !(W.numberOf(before) && (before.memo || '').includes(W.numberOf(before))) ? 'Check #' + c.n : '', c.words || c.memo].filter(Boolean).join(' · ');
-    if (note && !(t.memo || '').includes(note)) t.memo = (t.memo ? t.memo + ' · ' : '') + note;
-    t.categoryId = catId; t.why = c.words ? 'You told the AI: ' + c.words : 'You confirmed the AI’s guess'; delete t.checkRead; delete t.auto;
+    nameCheck(t, c);
+    t.categoryId = catId; t.why = c.words ? 'You told the AI: ' + c.words : 'You confirmed the AI’s guess'; delete t.auto;
     H().logResult(t, c.ai === catId ? c.ai : '', catId);
     BK.checkUndo = { before, x, made, book: L.S };
     L.save(); L.updateBadge(); BK.stats.asked++;
@@ -135,22 +148,91 @@
   }
 
   // ---------------- "go through the checks" ----------------
-  function start(q) {
+  function start(q, upload) {   // upload: the statements card first
     me(q);
     if (!canEdit()) { say('You can only view this company, so the checks can’t be sorted here.'); return draw(); }
     const have = new Set(BK.q.concat(BK.cur || []).filter(isMine).map(x => x.tid)), list = waiting().filter(t => !have.has(t.id));
     const all = BK.q.filter(isMine).concat(isMine(BK.cur) ? [BK.cur] : []), rest = BK.q.concat(BK.cur || []).filter(x => !isMine(x));
-    const pics = x => !!(picOf(x) || (lineOf(x) || {}).att);
-    const items = all.concat(list.map(item)).sort((a, b) => pics(b) - pics(a) || b.x.amount - a.x.amount);
-    BK.q = items.concat(rest); BK.cur = null;
-    if (!items.length) { say('Every check has a category. 👍'); if (BK.q.length) next(); else draw(); return; }
+    const pics = x => !!(picOf(x) || (lineOf(x) || {}).att || (lineOf(x) || {}).checkRead);
+    const every = all.concat(list.map(item)).sort((a, b) => pics(b) - pics(a) || b.x.amount - a.x.amount);
+    const blind = every.filter(x => !pics(x) && needPics(lineOf(x))), items = every.filter(x => blind.indexOf(x) < 0);
+    const card = blind.length ? [picsItem()] : [];
+    BK.q = (upload ? card.concat(items) : items.concat(card)).concat(rest.filter(x => !isPics(x))); BK.cur = null;
+    if (!every.length) { say('Every check has a category. 👍'); if (BK.q.length) next(); else draw(); return; }
     BK.started = true;
     const n = items.filter(pics).length;
-    say(`You have <b>${plural(items.length, 'check')}</b> with no category${n && n < items.length ? `, ${n} with a picture, which come first` : ''}. I’ll show you one at a time. Tell me what each was for and I’ll put it in the right place.`);
+    if (!items.length || upload && blind.length) say(`You have <b>${plural(every.length, 'check')}</b> with no category.`);
+    else say(`You have <b>${plural(every.length, 'check')}</b> with no category${n && n < every.length ? `, ${n} with a picture, which come first` : ''}. I’ll show you one at a time. Tell me what each was for and I’ll put it in the right place.`);
     next();
   }
-  acts.ckStart = () => { if (!BK.busy) start('Go through the checks'); };
-  ST.checksChip = () => { const n = canEdit() && !isMine(BK.cur) ? waiting().length : 0; return n ? `<button class="ac-chip" data-act="ckStart">Go through the ${plural(n, 'check')}</button>` : ''; };
+  // "Go through the checks" without pictures: the old one-by-one way, for this sitting
+  function blindly() {
+    if (!CK()) return;
+    CK().noPics = true; CK().clear();
+    const have = new Set(BK.q.filter(isMine).map(x => x.tid)), more = waiting().filter(t => !have.has(t.id)).map(item);
+    const list = BK.q.filter(isMine).concat(more).sort((a, b) => b.x.amount - a.x.amount);
+    BK.q = list.concat(BK.q.filter(x => !isMine(x) && !isPics(x))); BK.cur = null; BK.started = true;
+    say('OK. I’ll ask about them one at a time, without pictures.');
+    next();
+  }
+  const noPicLines = () => waiting().filter(t => CK() && CK().needs(t));
+  function leavePics() {
+    const n = noPicLines().length; BK.stats.skipped += n; CK().clear();
+    BK.q = BK.q.filter(x => !isPics(x)); say(`I left ${plural(n, 'check')} for later. Type <b>go through the checks</b> any time.`); next();
+  }
+  ST.picsCard = () => {
+    const K2 = CK(); if (!K2) return '';
+    const list = waiting(), need = list.filter(K2.needs).length, P = K2.state;
+    const head = need ? `<b>${need === 1 ? '1 check needs' : need.toLocaleString('en-US') + ' checks need'} a picture.</b><div style="margin-top:6px">Upload the PDF bank statements and I’ll show you each check.</div>` : '<b>Every check has its picture.</b>';
+    if (P && P.busy) return `${head}${K2.statusHtml()}${K2.monthsHtml(list)}<div class="bk-btns"><button class="btn sm ckp-b" data-act="ckpStop">Stop</button></div>`;
+    const ready = list.filter(t => !K2.needs(t)).length, report = P ? K2.statusHtml() : '';
+    const show = P && ready ? `<button class="btn primary ckp-go" data-act="ckpShow">Show me the ${ready === 1 ? 'check' : ready + ' checks'} with pictures</button>` : '';
+    return `${head}${report}${K2.monthsHtml(list)}${show}${need ? `<button class="btn ${show ? '' : 'primary '}ckp-go" data-act="ckpUp">Upload PDF statements</button><div class="small muted" style="margin-top:4px">Several at once is fine. You can also drop them on this card. Nothing is imported: I only take the check pictures.</div>` : ''}
+      <div class="bk-btns">${P && P.again.length ? '<button class="btn sm ckp-b" data-act="ckpAgain">Try again</button>' : ''}${need ? '<button class="btn sm ckp-b" data-act="ckpBlind">I know them: ask me without pictures</button><button class="btn sm ckp-b" data-act="ckpLeave">Leave the checks for now</button>' : ''}</div>`;
+  };
+  acts.ckpUp = () => { if (CK()) CK().choose('chat'); };
+  acts.ckpStop = () => { if (CK()) CK().stop(); };
+  acts.ckpAgain = () => { if (CK()) CK().retry(); };
+  acts.ckpBlind = () => { me('I know them: ask me without pictures'); blindly(); };
+  acts.ckpLeave = () => { me('Leave the checks for now'); leavePics(); };
+  acts.ckpShow = () => {
+    me('Show me the checks'); CK().clear();
+    const have = new Set(BK.q.filter(isMine).map(x => x.tid));
+    const ready = waiting().filter(t => !CK().needs(t) && !have.has(t.id)).map(item);
+    const list = BK.q.filter(isMine).concat(ready).sort((a, b) => b.x.amount - a.x.amount);
+    BK.q = list.concat(noPicLines().length ? [picsItem()] : [], BK.q.filter(x => !isMine(x) && !isPics(x))); BK.cur = null; BK.started = true;
+    next();
+  };
+  // the card moves on as the files are read (also when the files came from "+")
+  if (CK()) CK().watch(() => {
+    const P = CK().state; if (!P || P.from !== 'chat') return;
+    if (!isPics(BK.cur)) {
+      if (!BK.q.some(isPics) && P.busy) BK.q.unshift(picsItem());
+      const i = BK.q.findIndex(isPics);
+      if (i >= 0) { if (BK.cur) BK.q.unshift(BK.cur); BK.cur = BK.q.splice(BK.q.findIndex(isPics), 1)[0]; BK.started = true; }
+    }
+    if (isPics(BK.cur)) BK.curN = ST.stamp();
+    draw();
+  });
+  afterRender.ai = (prev => () => {
+    if (prev) prev();
+    const el = document.querySelector('#bkCard');
+    if (!el || !isPics(BK.cur) || !canEdit()) return;
+    el.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('ckp-drop'); });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('ckp-drop'); });
+    el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); el.classList.remove('ckp-drop'); const box = document.querySelector('#bkDrop'); if (box) box.classList.remove('bk-over'); if (CK()) CK().add(e.dataTransfer.files, 'chat'); });
+  })(afterRender.ai);
+  acts.ckStart = b => {
+    if (BK.busy) return;
+    const words = String((b && b.textContent) || '').trim();
+    start(words || 'Go through the checks', /^Upload/.test(words));
+  };
+  // the one button for the checks (chat, More tools, the card on the dashboard): it opens the upload card or the checks themselves
+  ST.checkButton = (cls, act) => {
+    const list = canEdit() && !isMine(BK.cur) && !isPics(BK.cur) ? waiting() : []; if (!list.length) return '';
+    const need = list.filter(needPics).length, n = need || list.length, what = n === 1 ? 'check' : n.toLocaleString('en-US') + ' checks';
+    return `<button type="button" class="${cls}" data-act="${act || 'ckStart'}">${need ? 'Upload statements for the ' : 'Show me the '}${what}</button>`;
+  };
 
   // ---------------- what is typed: this sees it first ----------------
   const accountNamed = (list, q) => { const w = W.tokens(q); const hit = w.length ? list.filter(a => { const have = W.tokens(a.name); return w.every(y => have.includes(y)); }) : []; return hit.length === 1 ? hit[0] : null; };
@@ -161,6 +243,12 @@
     if (a === 'undo' && BK.checkUndo && BK.checkUndo.book === L.S) { me(q); acts.ckUndo(); return true; }
     if (!x) return false;
     const answer = m => { me(q); say(m); draw(); return true; };
+    if (isPics(x)) {
+      if (CK().state && CK().state.busy) return false;
+      if (a === 'skip' || a === 'skipall') { me(q); leavePics(); return true; }
+      if (/\bwithout (?:the )?pictures?\b|^i know them\b/i.test(q)) { me(q); blindly(); return true; }
+      return false;
+    }
     if (isMine(x)) {
       if (a === 'skipall') { acts.ckSkipAll(); return true; }
       if (a === 'skip') { me(q); BK.stats.skipped++; next(); return true; }
@@ -208,12 +296,12 @@
         if (!part.length) continue;
         const kept = await window.ledgerPhotos.store(part.map(c => c.big || c.thumb));
         if (L.S !== book) return;
-        part.forEach((c, k) => { const t = book.txns.find(y => y.id === c.tid); if (!t || (t.att && t.att.length)) return; t.att = [kept[k]]; if (c.payee && L.isUncat(t)) t.checkRead = { payee: c.payee, memo: c.memo || '' }; });
+        part.forEach((c, k) => { const t = book.txns.find(y => y.id === c.tid); if (!t || (t.att && t.att.length)) return; t.att = [kept[k]]; if ((c.payee || c.warn) && L.isUncat(t)) t.checkRead = Object.assign({ payee: c.payee || '', memo: c.memo || '' }, c.cat ? { cat: c.cat, why: c.why || '', conf: c.conf || '' } : {}, c.warn ? { warn: c.warn } : {}); });
         L.save();
       }
     }).catch(e => { say('The check pictures could not be kept with your books: ' + esc(e.message), 'err'); draw(); }));
   }
-  ST.keepingChecks = () => keeping;   // for tests
+  ST.keepChecks = keep; ST.keepingChecks = () => keeping;
   // checks that were read from a PDF or a photo: into the open questions, first in line. -> how many will be asked
   ST.addChecks = list => {
     const found = list.filter(c => c.tid && !c.done); let asked = 0;

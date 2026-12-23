@@ -109,6 +109,8 @@
   // ---------------- one answer, the rest follow ----------------
   const short = p => String(p || '').replace(/#\s*\w+|\b\d{3,}\b/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
   const nameKey = t => {
+    // a check goes by the name read on it (the bank's "On-Us Check" is nobody's name)
+    if (C.isBankWording(t.payee) && t.checkRead && t.checkRead.payee) t = Object.assign({}, t, { payee: t.checkRead.payee, origPayee: '' });
     if (C.isBankWording(t.payee)) return '';
     const g = t.amount < 0 && window.LedgerPayee.gov(t.payee); if (g) return 'gov:' + g.agency + ':' + g.what;
     // without the card-payment grouping and the "bare word" groups of similarKey
@@ -137,6 +139,7 @@
       g.ids.forEach(id => {
         const t = at.get(id); if (!t || !L.allowedCat(t, g.catId)) return;
         touch(t); t.categoryId = g.catId; if (store && !L.storeOf(t)) t.store = store;
+        if (C.isBankWording(t.payee) && t.checkRead && t.checkRead.payee && viewState.ai.nameCheck) viewState.ai.nameCheck(t, t.checkRead);
         stamp(t, 'You put this payee under ' + to.name, 'answer', runId); n++;
       });
       const asked = (S().auto || {}).ask; if (asked) delete asked[L.similarKey(at.get(g.ids[0]))];

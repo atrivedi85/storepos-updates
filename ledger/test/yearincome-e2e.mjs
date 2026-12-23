@@ -244,7 +244,6 @@ try {
   await page.setViewportSize({ width: 1280, height: 1000 });
 
   // ---------- the button that starts it, and the Profit & Loss for the dates that were asked ----------
-  const shot = async n => { if (OUT) await page.screenshot({ path: path.join(OUT, n + '.png') }); };
   await reset();
   const chip = page.locator('.ac-foot [data-act="yiStart"]');
   ok(await chip.count() === 1 && /Record my income/.test(await chip.innerText()), 'the chat has a "Record my income" button'); await shot('income-button');
