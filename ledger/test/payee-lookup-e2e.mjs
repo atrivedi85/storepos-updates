@@ -104,7 +104,7 @@ async function main(width, height) {
     ok(/Use the AI computer/.test(await page.locator('dialog.aic h2').innerText()), 'first the yes for the AI computer');
     await page.locator('dialog.aic [data-v="yes"]').click();
     await page.getByRole('heading', { name: /Look up payees on the internet/ }).waitFor();
-    ok((await page.locator('dialog.aic').innerText()).includes('Payee names from these books will be typed into an internet search. Amounts, dates and account numbers are never sent.'), 'then the separate internet yes, in the agreed words');
+    ok((await page.locator('dialog.aic').innerText()).includes('Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent.'), 'then the separate internet yes, in the agreed words');
     await shot(w, 'internet-yes');
     ok(w.posts.length === 0 && mac.searched.length === 0, 'nothing is sent while it asks');
     await page.locator('dialog.aic [data-v="no"]').click(); await page.waitForTimeout(400);
@@ -121,9 +121,10 @@ async function main(width, height) {
     await page.waitForFunction(() => document.querySelector('#plPointer[data-step="think"]'), null, { timeout: 30000 });
     ok(w.posts.length === 1, 'one request for all of them');
     const sent = JSON.parse(w.posts[0]);
-    const leak = NOT_SENT.exec(w.posts[0].replace(sent.file, ''));
-    ok(!leak, 'no amounts, dates, account names, company or person names in the request' + (leak ? ': found ' + leak[0] : ''));
-    ok(Object.keys(sent).every(k => ['file', 'items', 'categories', 'notes'].includes(k)) && sent.items.every(i => Object.keys(i).join() === 'k,name,dir'), 'only the file, the names, in or out, and category names');
+    const leak = NOT_SENT.exec(JSON.stringify({ ...sent, file: '', company: '' }));
+    ok(!leak, 'no amounts, dates, account names or person names in the request, and the company\'s name only on its own' + (leak ? ': found ' + leak[0] : ''));
+    ok(sent.company === 'Maple Test Lodge LLC' && !sent.items.some(i => /maple|lodge|\bllc\b/i.test(i.name)) && !mac.searched.some(q => /maple|lodge/i.test(q)), 'the company name is never in a payee name or a search');
+    ok(Object.keys(sent).every(k => ['file', 'company', 'items', 'categories', 'notes'].includes(k)) && sent.items.every(i => Object.keys(i).join() === 'k,name,dir'), 'only the file, the company (to take its words out), the names, in or out, and category names');
     ok(sent.items.map(i => i.name).sort().join('|') === 'BRIGHTWAY LINEN SUPPLY|CEDAR PEST CONTROL|METRO WATER WORKS|NORTHSTAR SOFTWARE INC|QUIET RIVER TOOLS', 'only cleaned business names: ' + sent.items.map(i => i.name).join(', '));
 
     // ---------- progress and the pointer follow `now` ----------

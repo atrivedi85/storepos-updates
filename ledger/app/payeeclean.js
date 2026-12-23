@@ -181,5 +181,5 @@
     return { q, skip: '', why: '', trimmed: o.taken };
   }
 
-  root.LedgerPayee = { clean, scrub, banned, WHY, CONSENT: 'Payee names from these books will be typed into an internet search. Amounts, dates and account numbers are never sent.' };
+  root.LedgerPayee = { clean, scrub, banned, WHY, CONSENT: 'Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent.' };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -91,8 +91,9 @@
     const list = toSend().slice(0, MAX), mine = (LK.run = (LK.run || 0) + 1);
     if (!list.length) return finish('done');
     LK.id = ''; LK.next = 0; LK.got = 0; LK.fails = 0; LK.batch = new Map(list.map(r => [r.key, r]));
-    // Only the cleaned names go: no amounts, dates, account names or the company's name.
-    const body = { file: SV.current().file, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name) };
+    // Only the cleaned names are to be searched: no amounts, dates or account names. The company's name goes to the website on its own
+    // (never into an item's name) so that it can take those words out a second time: the books are locked, it cannot know it otherwise.
+    const body = { file: SV.current().file, company: S().company, items: list.map(r => ({ k: r.key, name: r.name, dir: r.dir })), categories: categories().map(a => a.name) };
     const notes = String(S().aiNotes || '').trim();
     if (notes) body.notes = notes.slice(0, 2000);
     try {

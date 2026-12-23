@@ -129,6 +129,16 @@ Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV /
 - Limits: files with the date or the amount split over several columns, amounts with a decimal comma (`1.234,56`), several accounts but no account column, and card files whose balance column is neither "owed" nor negative-owed can come out wrong or refused. When the direction is only a guess the card says so; compare the first and last rows with the bank's page.
 - Tests: `node ledger/test/csvstmt.test.mjs` (ten layouts, unsigned amounts, ledger exports, loan lists and the edge cases); browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/csv-e2e.mjs`.
 
+## Look up payees (Dec 2026)
+Transactions, the AI card, the chat and More tools have **Look up payees (N)**: `app/payeelookup.js` (screens), `app/payeeclean.js`
+(what of a bank line may be searched), `cloud/src/payee-lookup.js` (website), and the owner's Mac does the searching. It needs the AI yes
+and a second yes for the company, whose words are: "Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent."
+- Only the cleaned names are searched. The company's name goes to the website on its own, to be taken out of the names a second time.
+- Nothing in the transactions changes before **Accept all ticked**, which works like "Category for all of them" and has one Undo.
+- What was found is kept in the books (`S.payeeInfo`), so a payee is not searched twice.
+- On a phone or iPad the look-up waits out a paused page or a lost connection; after a reload the page says that it stopped.
+- Test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/payee-lookup-e2e.mjs [screenshot-folder]`.
+
 ## Loan payment lists (Dec 2026)
 A CSV with Principal and Interest columns (the bank's list of a loan's payments) is read on the Import page and can be **entered with one click**. No AI and no guessing: every amount comes from the file or from the books, and nothing in the books changes until the owner clicks **Enter**.
 
