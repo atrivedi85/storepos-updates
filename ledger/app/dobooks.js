@@ -632,9 +632,17 @@
     });
     return Array.from(rows.values());
   }
+  // a matched line filed somewhere else lets go of its other side first (as on Transactions), or that money would be in neither place
+  function unpair(t) {
+    if (!t.transferWith) return;
+    const other = S().txns.find(x => x.id === t.transferWith);
+    if (other) { delete other.matchOf; other.ignored = false; }
+    delete t.transferWith;
+  }
   // a line goes back to how it was before the run; it is then asked about, never filed by itself again
   function putBack(row) {
     const last = S().auto.last, ids = new Set(row.ids);
+    S().txns.forEach(t => { if (ids.has(t.id)) unpair(t); });
     last.changes.slice().reverse().forEach(c => { if (c.txns) R.revert(S(), { txns: Object.assign({}, c.txns, { items: c.txns.items.filter(x => ids.has(x.id)) }) }); });
     const no = S().auto.no || (S().auto.no = {}); ids.forEach(id => { no[id] = 1; });
     S().txns.forEach(t => { if (ids.has(t.id)) { delete t.auto; if (!L.isUncat(t)) { t.categoryId = L.defaultCat(t); delete t.why; } } });
@@ -644,7 +652,7 @@
   }
   function change(row, catId) {
     const ids = new Set(row.ids);
-    S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { t.categoryId = catId; delete t.why; } });
+    S().txns.forEach(t => { if (ids.has(t.id) && L.allowedCat(t, catId)) { if (t.categoryId !== catId) unpair(t); t.categoryId = catId; delete t.why; } });
     const info = (S().payeeInfo || {})[C.normPayee(row.payee)]; if (info) info.catId = catId;
     PAST = null; run.sub = null; L.save(); L.updateBadge(); run.msg = row.payee + ' → ' + acc(catId).name + '. I will remember that.'; paint();
   }

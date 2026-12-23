@@ -69,7 +69,7 @@
   }
   async function run() {
     if (A.running) return;
-    const me = ++gen, on = () => me === gen;
+    const me = ++gen, mine = () => me === gen, on = () => mine() && D.autoMode() === true;   // the yes can be taken back while it runs
     A.running = true; total = 0; sorted = 0;
     try {
       if (!(await take())) return;
@@ -128,7 +128,7 @@
       box().lock = null; L.save(); redraw();
       A.running = false; redraw(); finish(offAI, offWeb);
     } finally {
-      if (on()) { A.running = false; if (((S().auto || {}).lock || {}).who === tab) { box().lock = null; L.save(); } if (bars.running) hideBar(); }
+      if (mine()) { A.running = false; if (((S().auto || {}).lock || {}).who === tab) { box().lock = null; L.save(); } if (bars.running) hideBar(); }
     }
   }
   // Stop: what is left becomes a question for "Do my books"
@@ -230,7 +230,7 @@
     const p = document.createElement('div'); p.className = 'panel'; p.id = 'autoBox'; p.style.marginTop = '16px';
     p.innerHTML = `<h2>Bookkeeping by itself</h2><label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="check" id="autoUse"${D.autoMode() ? ' checked' : ''}> <span><b>Sort new transactions by myself</b><br><span class="small muted">New transactions are sorted when they arrive and you are only asked when it isn’t sure. Everything it files is marked, listed and can be undone.</span></span></label>`;
     main.appendChild(p);
-    p.querySelector('#autoUse').onchange = e => { if (e.target.checked) { A.deferred.clear(); answer(true); } else { set(false); gen++; A.running = false; hideBar(); } };
+    p.querySelector('#autoUse').onchange = e => { if (e.target.checked) { A.deferred.clear(); answer(true); } else { set(false); gen++; A.running = false; if (viewState.ai.lookup) viewState.ai.lookup.stop(); box().lock = null; L.save(); hideBar(); } };
   };
 
   const css = document.createElement('style');
