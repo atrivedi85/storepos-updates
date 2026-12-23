@@ -1047,7 +1047,7 @@ export function TaxConfigurationPanel({
           >
             {t('modeOff')}
           </button>
-          {(officialPackInstalled || upstreamServicesEnabled()) && (
+          {(taxMode === 'official' || officialPackInstalled || upstreamServicesEnabled()) && (
             <button
               type="button"
               disabled={

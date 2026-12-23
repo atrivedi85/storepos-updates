@@ -1066,7 +1066,7 @@ test('Printers tab hydrates KOT/Unicode/shaping flags and writes false', async (
   });
 
   await page.goto(`${BASE}/settings?tab=receipts-printers`);
-  const autoKotSwitch = page.getByRole('switch', { name: 'Auto-print KOT', exact: true });
+  const autoKotSwitch = page.getByRole('switch', { name: 'Auto-print kitchen ticket', exact: true });
   const utfSwitch = page.getByRole('switch', { name: 'Printer supports Unicode', exact: true });
   const shapingSwitch = page.getByRole('switch', {
     name: 'Printer supports Arabic/Persian shaping',
@@ -2262,7 +2262,7 @@ test('Failed kitchen setting saves before initial hydration completes reconcile 
   await initialKotGetStarted;
   const printersPanel = page.getByRole('tabpanel');
   const kotSwitch = printersPanel.getByRole('switch', {
-    name: 'KOT Ticket Printing',
+    name: 'Kitchen ticket printing',
     exact: true,
   });
   const failedKotPut = page.waitForResponse(
@@ -2412,7 +2412,7 @@ test('Switching from Printers to KDS while KOT save is pending preserves success
   await page.goto(`${BASE}/settings?tab=receipts-printers`);
   const printersPanel = page.getByRole('tabpanel');
   const kotSwitch = printersPanel.getByRole('switch', {
-    name: 'KOT Ticket Printing',
+    name: 'Kitchen ticket printing',
     exact: true,
   });
   await expect(kotSwitch).toHaveAttribute('aria-checked', 'false');
@@ -2714,7 +2714,7 @@ test('Direct Printers tab load hides double-off warning when KDS is enabled and 
   await page.goto(`${BASE}/settings?tab=receipts-printers`);
   const printersPanel = page.getByRole('tabpanel');
   await expect(
-    printersPanel.getByRole('switch', { name: 'KOT Ticket Printing', exact: true }),
+    printersPanel.getByRole('switch', { name: 'Kitchen ticket printing', exact: true }),
   ).toHaveAttribute('aria-checked', 'false');
   await expect(
     printersPanel.getByText(/Both the Kitchen Display and KOT printing are off/i),
@@ -2828,7 +2828,7 @@ test('Switching from KDS to Printers while KDS save is pending preserves success
 
   const printersPanel = page.getByRole('tabpanel');
   await expect(
-    printersPanel.getByRole('switch', { name: 'KOT Ticket Printing', exact: true }),
+    printersPanel.getByRole('switch', { name: 'Kitchen ticket printing', exact: true }),
   ).toHaveAttribute('aria-checked', 'false');
   await expect(
     printersPanel.getByText(/Both the Kitchen Display and KOT printing are off/i),
