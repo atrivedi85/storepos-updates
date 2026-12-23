@@ -53,7 +53,7 @@ test('old logins have it off; asking tells the owner once a day; only the owner 
   sent.length = 0;
   assert.equal((await old.post('/api/rest/ask')).status, 200); assert.equal((await old.post('/api/rest/ask')).status, 200);
   await mails(1); await new Promise(r => setTimeout(r, 60));
-  assert.equal(sent.length, 1, 'one e-mail a day'); assert.equal(mailTo(sent[0]), '<boss@example.com>');
+  assert.equal(sent.length, 1, 'one e-mail a day'); assert.equal(mailTo(sent[0]), '<boss@example.com>'); assert.ok(mailText(sent[0]).includes('https://trivedipos.com/account?tab=restaurant'));
   assert.equal((await old.get('/api/rest/me')).data.asked, true);
   assert.deepEqual((await boss.get('/api/rest/admin')).data.asks.map(a => [a.user, a.email]), [['old@example.com', 'old@example.com']]);
   assert.equal((await old.post('/api/admin/apps', { username: 'old@example.com', apps: { rest: true } })).status, 403, 'nobody turns it on for himself');
@@ -83,7 +83,7 @@ test('the first restaurant is on at once, the next ones wait for the owner', asy
   assert.equal((await kim.post('/api/rest/place/rename', { id: one.id, name: 'Sample Grill' })).status, 200);
   assert.equal((await kim.post('/api/rest/place', { name: 'sample grill' })).status, 409, 'same name twice');
   const two = (await kim.post('/api/rest/place', { name: 'Sample Grill North', note: 'Second shop' })).data; assert.equal(two.status, 'pending');
-  await mails(1); assert.match(mailText(sent[0]), /Sample Grill North\s*Second shop/);
+  await mails(1); assert.match(mailText(sent[0]), /Sample Grill North\s*Second shop/); assert.ok(mailText(sent[0]).includes('https://trivedipos.com/account?tab=restaurant'));
   const three = (await kim.post('/api/rest/place', { name: 'Third' })).data, four = (await kim.post('/api/rest/place', { name: 'Fourth' })).data; assert.equal(four.status, 'pending');
   assert.equal((await kim.get('/api/rest/me')).data.canAdd, 'no'); assert.equal((await kim.post('/api/rest/place', { name: 'Fifth' })).status, 409, 'at most 3 waiting');
   const a = (await boss.get('/api/rest/admin')).data; assert.deepEqual(a.pending.filter(p => p.owner === 'kim@example.com').map(p => [p.name, p.note, p.ownerName]), [['Sample Grill North', 'Second shop', 'kim'], ['Third', '', 'kim'], ['Fourth', '', 'kim']]);
@@ -103,7 +103,8 @@ test('an unused first restaurant frees its place; a used or turned-off one does 
   const a = (await lee.post('/api/rest/place', { name: 'Typo' })).data; assert.equal((await lee.post('/api/rest/place/remove', { id: a.id })).status, 200);
   const b = (await lee.post('/api/rest/place', { name: 'Real' })).data; assert.equal(b.status, 'active');
   await boss.post('/api/rest/admin/status', { id: b.id, status: 'off' }); assert.equal((await lee.post('/api/rest/place/remove', { id: b.id })).status, 409); await boss.post('/api/rest/admin/status', { id: b.id, status: 'active' });
-  await connect(lee, b.id); assert.equal((await lee.post('/api/rest/place/unlink', { id: b.id })).status, 200);
+  const ever = async () => (await lee.get('/api/rest/me')).data.places[0].everLinked; assert.equal(await ever(), false);
+  await connect(lee, b.id); assert.equal((await lee.post('/api/rest/place/unlink', { id: b.id })).status, 200); assert.equal(await ever(), true, 'also after its PC is disconnected');
   assert.match((await lee.post('/api/rest/place/remove', { id: b.id })).data.error, /already used/);
   assert.equal((await lee.post('/api/rest/place', { name: 'More' })).data.status, 'pending');
 });
@@ -182,7 +183,7 @@ test('connecting a PC: once, with an expiry, for the right person; the token is 
   assert.equal((await eve.post('/api/rest/place/unlink', { id: E })).status, 200); assert.equal((await pc2.post('totals', { days: [{ day: today() }] }, g2.token)).status, 401); assert.equal((await eve.get('/api/rest/me')).data.places[0].linked, false);
   const g6 = await connect(eve, E); assert.equal((await g6.pc.post('unlink', {}, g6.token)).status, 200); assert.equal((await g6.pc.post('heartbeat', {}, g6.token)).data.code, 'unlinked');
   // a place that waits for approval cannot take a PC
-  const W = (await eve.post('/api/rest/place', { name: 'Waiting' })).data.id, s7 = await pc.start(); assert.match((await eve.post('/api/rest/link', { c: s7.code, place: W })).data.error, /waiting for approval/);
+  const W = (await eve.post('/api/rest/place', { name: 'Waiting' })).data.id, s7 = await pc.start(), w7 = await eve.post('/api/rest/link', { c: s7.code, place: W }); assert.equal(w7.status, 403, '409 only ever means: another PC is there'); assert.match(w7.data.error, /waiting for approval/);
 });
 
 test('guessing codes and starting too many are stopped', async () => {
@@ -227,9 +228,12 @@ test('totals: cleaned, 14 days a call, 400 days kept, only the dates asked for',
   const pr = cleanRestDay(JSON.parse('{"day":"2026-12-20","pay":{"__proto__":5},"cats":{"constructor":{"qty":1,"net":2}}}')); assert.deepEqual(pr.cats.constructor, { qty: 1, net: 2 });
 
   const hal = await person('hal@example.com', ON), P = (await hal.post('/api/rest/place', { name: 'Hal Pizza' })).data.id, { pc, token } = await connect(hal, P);
-  assert.equal((await pc.post('totals', { days: Array.from({ length: 15 }, (_, i) => ({ day: today(-i) })) }, token)).status, 400); assert.equal((await pc.post('totals', { days: 'x' }, token)).status, 400);
+  const when = async () => { const a = (await hal.get('/api/rest/me')).data.places[0], b = (await hal.get('/api/rest/totals?from=' + today() + '&to=' + today())).data.places[0]; assert.deepEqual([a.dayStart, a.totalsAt], [b.dayStart, b.totalsAt]); return [a.dayStart, a.totalsAt]; };
+  assert.deepEqual(await when(), [0, null]); await pc.post('heartbeat', {}, token); assert.deepEqual(await when(), [0, null], 'a heartbeat brings no numbers');
+  assert.equal((await pc.post('totals', { days: Array.from({ length: 15 }, (_, i) => ({ day: today(-i) })) }, token)).status, 400); assert.equal((await pc.post('totals', { days: 'x' }, token)).status, 400); assert.equal((await when())[1], null, 'refused calls do not count');
   assert.deepEqual((await pc.post('totals', { tz: 'America/Chicago', days: [{ day: today(-3), sales: 1 }, { day: today(), sales: 2 }, { day: today(5), sales: 3 }, { day: today(-401), sales: 4 }, 'junk'] }, token)).data, { ok: true, saved: 2 });
-  await pc.post('totals', { days: [{ day: today(), sales: 7 }] }, token);
+  await pc.post('totals', { dayStart: 240, days: [{ day: today(), sales: 7 }] }, token); let w = await when(); assert.equal(w[0], 240); assert.ok(Math.abs(w[1] - Date.now()) < 5000);
+  for (const [v, x] of [['300', 300], [90.4, 90], [720, 720], [721, 0], [-5, 0], ['4am', 0], [null, 0], [{ a: 1 }, 0]]) { await pc.post('totals', { dayStart: v, days: [{ day: today(), sales: 7 }] }, token); assert.equal((await when())[0], x, JSON.stringify(v)); }
   const t = (await hal.get('/api/rest/totals?from=' + today(-3) + '&to=' + today())).data.places[0]; assert.deepEqual([t.id, t.name, t.tz], [P, 'Hal Pizza', 'America/Chicago']); assert.ok(t.seen); assert.deepEqual(t.days.map(d => [d.day, d.sales]), [[today(-3), 1], [today(), 7]], 'a day sent again replaces the old one');
   assert.deepEqual((await hal.get('/api/rest/totals?from=' + today(-2) + '&to=' + today(-1))).data.places[0].days, []);
   L.sql.exec("INSERT INTO rest_daily VALUES(?,'2020-01-01','{}',1)", P); await pc.post('totals', { days: [{ day: today(), sales: 7 }] }, token); assert.equal(q("SELECT COUNT(*) n FROM rest_daily WHERE day='2020-01-01'")[0].n, 0, 'older than 400 days goes');

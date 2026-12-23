@@ -24,7 +24,7 @@ const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: easy to read f
 const DAY = 864e5;
 
 export function restInit(sql) {
-  sql.exec(`CREATE TABLE IF NOT EXISTS rest_places(id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0, tz TEXT NOT NULL DEFAULT '', dev_hash TEXT, dev_name TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', seen INTEGER NOT NULL DEFAULT 0, linked INTEGER NOT NULL DEFAULT 0);
+  sql.exec(`CREATE TABLE IF NOT EXISTS rest_places(id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0, tz TEXT NOT NULL DEFAULT '', dev_hash TEXT, dev_name TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', seen INTEGER NOT NULL DEFAULT 0, linked INTEGER NOT NULL DEFAULT 0, day_start INTEGER NOT NULL DEFAULT 0, totals_at INTEGER);
     CREATE INDEX IF NOT EXISTS rest_places_o ON rest_places(owner);
     CREATE UNIQUE INDEX IF NOT EXISTS rest_places_d ON rest_places(dev_hash);
     CREATE TABLE IF NOT EXISTS rest_members(place TEXT NOT NULL, user TEXT NOT NULL, role TEXT NOT NULL, added_by TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, PRIMARY KEY(place, user));
@@ -42,6 +42,7 @@ const num = v => { const n = typeof v === 'number' || typeof v === 'string' ? Nu
 const cnt = v => Math.max(0, Math.round(num(v)));
 const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(Date.parse(d)).toISOString().slice(0, 10) === d;
 const dayOf = t => new Date(t).toISOString().slice(0, 10);
+const cleanStart = v => { const n = Math.round(num(v)); return n >= 0 && n <= 720 ? n : 0; };   // minutes after midnight the business day starts
 const cleanVer = v => (/^[0-9A-Za-z.+-]{1,20}$/.test(String(v || '')) ? String(v) : '');
 const cleanTz = v => { const t = String(v || ''); if (!/^[A-Za-z0-9_+\-/]{1,40}$/.test(t)) return ''; try { new Intl.DateTimeFormat('en-US', { timeZone: t }); return t; } catch (e) { return ''; } };
 function named(o, max, len, empty, add) {   // { name: value } with clean names; names that become the same are added up
@@ -49,7 +50,8 @@ function named(o, max, len, empty, add) {   // { name: value } with clean names;
   for (const [k, v] of Object.entries(obj(o))) { const n = mask(text(k, len)); if (!n || (!m.has(n) && m.size >= max)) continue; m.set(n, add(m.has(n) ? m.get(n) : empty(), v)); }
   return Object.fromEntries(m);
 }
-/** One day as the PC sends it (contract "Day"). Every field is rebuilt here: anything unknown is dropped, text is cut and masked. null = not a day. */
+/** One day as the PC sends it. `sales` = the program's own dashboard figure: tax and service charges included, refunds taken off, no tips.
+ *  `types` and `pay` need not add up to it; `guests` = dine-in only; `top` = most sold by quantity. Every field is rebuilt here: anything unknown is dropped, text is cut and masked. null = not a day. */
 export function cleanRestDay(d) {
   if (!d || typeof d !== 'object' || !isDay(d.day)) return null;
   const type = k => { const t = obj(obj(d.types)[k]); return { n: cnt(t.n), sales: num(t.sales) }; }, rf = obj(d.refunds), hours = Array.isArray(d.hours) ? d.hours : [];
@@ -88,7 +90,8 @@ function placesOf(L, name) {
 export const restPlaces = (L, me) => placesOf(L, me.username).map(r => ({ id: r.id, name: r.name, role: r.role, status: r.real }));
 function showPlace(r) {   // an 'off' place shows its name and nothing else; 'reports' sees no PC status
   const pc = r.role !== 'reports' && r.real !== 'off';
-  return { id: r.id, name: r.name, role: r.role, status: r.real, linked: r.role !== 'reports' && !!r.dev_hash, seen: pc ? r.seen : 0, ver: pc ? r.ver : '', devName: pc && r.dev_hash ? r.dev_name : '', tz: r.real === 'off' ? '' : r.tz };
+  return { id: r.id, name: r.name, role: r.role, status: r.real, linked: r.role !== 'reports' && !!r.dev_hash, seen: pc ? r.seen : 0, ver: pc ? r.ver : '', devName: pc && r.dev_hash ? r.dev_name : '', tz: r.real === 'off' ? '' : r.tz,
+    dayStart: r.day_start, totalsAt: r.real === 'off' ? null : r.totals_at, everLinked: !!r.linked };   // everLinked: a PC was connected once, so it can't be removed any more
 }
 function canAdd(L, me) {
   if (!appOn(me, 'rest')) return 'no';
@@ -167,7 +170,8 @@ export async function restDevice(L, req, url, H, ip) {
     const days = b.days.map(cleanRestDay).filter(d => d && d.day >= first && d.day <= last);
     for (const d of days) L.sql.exec('INSERT OR REPLACE INTO rest_daily(place,day,data,at) VALUES(?,?,?,?)', pl.id, d.day, JSON.stringify(d), now);
     L.sql.exec('DELETE FROM rest_daily WHERE place=? AND day<?', pl.id, first);
-    L.sql.exec('UPDATE rest_places SET seen=?, tz=? WHERE id=?', now, tz, pl.id);
+    L.sql.exec('UPDATE rest_places SET seen=?, tz=?, day_start=? WHERE id=?', now, tz, cleanStart(b.dayStart), pl.id);
+    if (days.length) L.sql.exec('UPDATE rest_places SET totals_at=? WHERE id=?', now, pl.id);
     return j(200, { ok: true, saved: days.length });
   }
   L.sql.exec('UPDATE rest_places SET dev_hash=NULL WHERE id=?', pl.id); L.log('the restaurant PC disconnected itself from', pl.id);
@@ -195,7 +199,7 @@ export async function restUser(L, req, url, me, H, ip) {
     if (on) return j(400, { error: 'Restaurant Desk is already turned on for your account.' });
     const old = L.one('SELECT at FROM rest_ask WHERE user=?', my); if (old && old.at > now - DAY) return j(200, { ok: true });
     L.sql.exec('INSERT OR REPLACE INTO rest_ask(user,at) VALUES(?,?)', my, now); L.log(my, 'asked for Restaurant Desk');
-    mailAdmins(L, H, 'Restaurant Desk: ' + label(me) + ' is asking for it', label(me) + ' (' + (emailOf(me) || my) + ') asks for Restaurant Desk.\n\nTurn on "Restaurant POS" in My account > People and logins:\n' + SITE + '/account#people\n');
+    mailAdmins(L, H, 'Restaurant Desk: ' + label(me) + ' is asking for it', label(me) + ' (' + (emailOf(me) || my) + ') asks for Restaurant Desk.\n\nTurn on "Restaurant POS" here:\n' + SITE + '/account?tab=restaurant\n');
     return j(200, { ok: true });
   }
 
@@ -213,7 +217,7 @@ export async function restUser(L, req, url, me, H, ip) {
       L.sql.exec("INSERT INTO rest_members(place,user,role,added_by,created) VALUES(?,?,'owner',?,?)", id, my, my, now);
     });
     L.log(my, 'added restaurant', id, status);
-    if (status === 'pending') mailAdmins(L, H, 'Another restaurant is waiting for your OK: ' + name, label(me) + ' (' + (emailOf(me) || my) + ') asks to add another restaurant:\n\n' + name + (note ? '\n' + note : '') + '\n\nApprove or deny it here:\n' + SITE + '/restaurant/office/\n');
+    if (status === 'pending') mailAdmins(L, H, 'Another restaurant is waiting for your OK: ' + name, label(me) + ' (' + (emailOf(me) || my) + ') asks to add another restaurant:\n\n' + name + (note ? '\n' + note : '') + '\n\nApprove or deny it here:\n' + SITE + '/account?tab=restaurant\n');
     return j(200, { id, status });
   }
   if (!get && /^\/api\/rest\/place\/(rename|unlink|remove)$/.test(p)) {
@@ -267,8 +271,8 @@ export async function restUser(L, req, url, me, H, ip) {
     const list = placesOf(L, my).filter(x => x.real === 'active');
     if (list.reduce((s, x) => s + (L.one('SELECT SUM(length(data)) n FROM rest_daily WHERE place=? AND day>=? AND day<=?', x.id, from, to).n || 0), 0) > LIMITS.bigAnswer) return j(400, { error: 'That is too much at once. Pick a shorter time.' });
     return j(200, { places: list.map(x => {
-      const days = L.rows('SELECT data, at FROM rest_daily WHERE place=? AND day>=? AND day<=? ORDER BY day', x.id, from, to);
-      return { id: x.id, name: x.name, tz: x.tz, seen: x.role === 'reports' ? days.reduce((m, d) => Math.max(m, d.at), 0) : x.seen, days: days.map(d => JSON.parse(d.data)) };   // 'reports' sees when the numbers came, not the PC
+      const days = L.rows('SELECT data FROM rest_daily WHERE place=? AND day>=? AND day<=? ORDER BY day', x.id, from, to);
+      return { id: x.id, name: x.name, tz: x.tz, dayStart: x.day_start, totalsAt: x.totals_at, seen: x.role === 'reports' ? x.totals_at || 0 : x.seen, days: days.map(d => JSON.parse(d.data)) };   // 'reports' sees when the numbers came, not the PC
     }) });
   }
 
@@ -282,7 +286,7 @@ export async function restUser(L, req, url, me, H, ip) {
     if (!on) return j(403, NOTON);
     if (get) return j(200, { devName: r.dev_name, exp: r.exp, places: placesOf(L, my).filter(x => x.role === 'owner').map(showPlace) });
     const pl = owned(b.place); if (!pl) return j(404, GONE);
-    if (pl.real !== 'active') return j(409, { error: pl.real === 'pending' ? 'This restaurant is still waiting for approval. You can connect its PC after that.' : 'This restaurant is turned off.' });
+    if (pl.real !== 'active') return j(403, { error: pl.real === 'pending' ? 'This restaurant is still waiting for approval. You can connect its PC after that.' : 'This restaurant is turned off.' });
     const waiting = L.one('SELECT dev_name FROM rest_link WHERE place=? AND exp>?', pl.id, now);
     if ((pl.dev_hash || waiting) && b.replace !== true) return j(409, { error: pl.name + ' already has a PC connected' + (pl.dev_name || waiting ? ' (' + (waiting ? waiting.dev_name : pl.dev_name) + ')' : '') + '. If you connect this one, the other PC is disconnected.', code: 'replace' });
     L.sql.exec('DELETE FROM rest_link WHERE place=?', pl.id);
