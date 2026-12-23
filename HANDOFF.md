@@ -153,6 +153,69 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: what can be looked up is filed by itself, and "Done by the AI"
+- With the person's yes to "sort by myself", a payee the internet look-up explains goes straight to its category; only what cannot be worked out is asked. One answer files the other waiting lines of the same payee (message with Undo). Large purchases are filed and flagged. Payments the bank returned cancel their payment. Lines already waiting are looked at once more.
+- Still asked although looked up: a payee that mostly pays the company, "Insurance" when nothing found is about insurance, and names that look like a person's. Brand names that are ordinary words (Delta, Pilot) no longer count when another name stands beside them.
+- "Done by the AI" page (`aihistory.js`): everything filed by itself with the reason, filters, Worth a look, Looks right / Change / Put back.
+- `books-safety-e2e.mjs`: waits for a running look-up and presses Back before it undoes. Check unchanged.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: government payees and businesses that were taken for people
+- "KYGOV KYEMPLOYMT" (Kentucky unemployment tax) and other state unemployment or withholding payments go to Payroll Taxes by themselves; KYGOV and DORIS are known. Item fees for a bounced payment are bank fees. Several businesses (Sysco, Indeed, Mediacom, ...) are no longer taken for a person, so they can be looked up. Purchases on a credit card count as a business (payment apps and own names excepted), and a "Pay to ..." question has "It's a business: look it up" (kept in `S.notPerson`; sent to the server as `biz`). `payeeclean.js`, `payeelookup.js`, `cloud/src/payee-lookup.js`, `core.js` matchRule, `app.js` autoCategorize, `dobooks.js`, `dobooks-rules.js`.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: record the income for the year, and the AI gauge
+- Chat: "record the income for the whole year / through november / for october": a table of the deposits by kind (looks like sales, not sure, not income) and by month; recorded only on the button, never twice, exact Undo. `ledger/app/yearincome-rules.js`, `yearincome.js`.
+- Gauge at the top of the AI chat (Free / Busy / waiting / Off) with a panel; other people's work shows only as "another person". `ledger/app/gauge.js`, `cloud/src/ledger-load.js` (`GET /api/ai/load`). AI PC program version 3 adds the graphics numbers; the owner copies it by hand (optional).
+- Not tried: real phone, the real AI PC with version 3.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: money questions in the chat are answered from the books (live, owner said yes)
+- "How much did we pay X", "whats my profit in november", "did X get paid", "how much do we owe" and the like are counted by code and equal the reports; no AI. Questions, undo, yes, no and skip are no longer taken as the answer to an open question. New: `ledger/app/askbooks-rules.js`, `askbooks.js`, tests `ledger/test/askbooks*`. Goes live together with the three fixes in the entry below.
+- Known: `ledger/test/pdfstudio-recovery-e2e.mjs` still expects the recovery code screen the owner removed on Dec 15; the test is out of date, not the site.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: three fixes the owner found while doing his books
+- "Is everything done?" and "what is left" are counted from the books by code, never guessed by the AI (`leftchat.js`, `leftover-rules.js`).
+- Card payment questions name the card company the bank wrote, list the transactions with ticks, and can go to another card of the business, a personal card or another company's card. Every question lists its transactions. A card's company is also learned from its matched payments; matches with the wrong company are put right (Undo). `cardpay.js`, `cardpayui.js`, `dobooks.js`, `aichat.js`.
+- "What was done" replaces the page that could open empty: what the person answered (Put back) and what the AI did.
+- Tested: all ledger browser tests, 89 unit, 521 cloud. Not tried: real phone. Next round: branch `ledger-chat-qa` (plain questions in the chat, "how much did we pay X" by code).
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: two bugs from Do my books
+- A category made from a question ("Which tax was this?", "A worker") was saved with the kind "propose", so it was missing on the profit and loss. Fixed; books with such a category are repaired when they open (`migrate` in `app.js`).
+- "Payroll" was never offered when the books had "Payroll Taxes", so the AI answered Payroll Taxes. Fixed (`missing` in `dobooks-rules.js`). Words that name a category are taken as that category without the AI, and what is ruled out ("not taxes") is not offered (`named`, `allowed` in `checkchat-rules.js`), in Do my books and in the chat.
+
+- **2026-12-23, Claude (cloud)**: new workflow `testflight-link.yml` ("TestFlight public link"): shows an app's TestFlight groups and builds (beta review state) and, with enable ticked, turns on the external group's public link (anyone with the link installs via TestFlight, no e-mail invite). Owner asked for a public Hotel Desk iPhone link.
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: the checks are answered in the AI chat (live, owner approved the pictures)
+- "Go through the checks": one check at a time with its picture; the person types what it was for, the AI picks the category, nothing is filed before Yes. Pictures come from a bank PDF or a photo dropped in the chat and stay with the line. The old name box + category list for checks is gone.
+- New: `ledger/app/checkchat.js`, `checkchat-rules.js`, tests `ledger/test/checkchat*.mjs` (also run before publishing). Changed: `aichat.js`, `checks.js`, `scan.js`, `chatlist.js`, `chatlist-rules.js` ("show me the checks" now finds "On-Us Check"), `bridge.js`. Details in `ledger/README.md`.
+- Left: not tried with a real bank PDF, real handwriting, or on a real iPhone.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: many nameless checks (live, owner said yes Dec 23)
+- In "Do my books", checks now come last, "On-Us Check" counts as a check (never looked up), and a check card has "Skip all N checks for now" (3 or more left). Skipping changes nothing in the books.
+- Files: `ledger/app/dobooks.js`, `dobooks-rules.js`, `payeeclean.js`. Tested: dobooks e2e 108, cloud tests 500, payee look-up python 16.
+- NOT started: page to split a year's loan interest, and "record income for the year".
+
+- **Dec 23, 2:30 am (Claude): Ledger Desk, sorting by itself made stricter after trying it on the owner's real books (that run was undone in full).** The small AI on the PC alone never files any more (it was "sure" that a security company was Advertising): the internet look-up has to say the same, or be sure itself. Bank return-item fees are known as bank fees. A look-up that breaks off is tried again. After the publish the server part needed about 8 minutes to switch over (new routes said "Not found").
+
+- **Dec 23 (Claude): Ledger Desk is LIVE with: own menu order, card payments recognized, Look up payees, sorting by itself + "Do my books", learning from the past, government payees, and the chat's real tables (owner, 1:04 am: "finish everything and then go live").** Mac program 1.35.0 installed. An independent check fixed: a crash with stores, guesses booking money out as income, half-undone transfers, Undo removing later work, freezes on big books. Not built yet: loan payments waiting for the interest split, and "record the income for the year" (branch `ledger-year` is empty).
+
+### 2026-12-23 - Claude (cloud helper) - Ledger Desk AI chat: real tables for "show me those", NOT released (branch `ledger-chat`, made from `ledger-do-books`)
+- What: asking to see transactions now draws a table from the books (never written by the AI), with count, totals, Show all, Open in Transactions; cards on a phone. "Those / that / it" means the question card, last table or last answer. "Only September", "how much is that", "why is it there", "what is this", "put them under X" (asks first) work on it. Whole-word matching; bold and lists drawn properly. Details: ledger/README.md, "Show me those".
+- Tested: `chatlist.test.mjs` and `chatlist-e2e.mjs` (1280/820/390), direct-chat, followups, dobooks, autobooks, cardpay, phone, categorize, qa-phone, ai-consent, payee-lookup, payee-tax. (`categorize-e2e` failed one check once, also on `ledger-do-books` without this change, then passed on later runs; cause unknown.) No WebKit, no real phone, not tried with the real AI model.
+- `ledger-do-books` with the payee branch is merged into this branch; "what is this one" uses `window.LedgerPayeeAbout`.
+- NOT finished: not merged to main.
+
+- **Dec 23 (Claude): `ledger-do-books` joined with `ledger-payee`; NOT live.** Fixed: the rules for past choices now load before app.js (they could arrive late, and a payee with a mixed past was then guessed instead of asked); an Undo right after an accept no longer blames another device; the "sorted by itself" line sits at the top on a phone's chat so Send stays free.
+
+### 2026-12-23 — Claude (cloud) — Ledger Desk: knows tax offices by their bank wording, "what is <payee>" (branch `ledger-payee`, NOT released)
+- What: government payees (IRS, 50 states and DC, unemployment agencies, county treasurers, lodging tax, secretary of state) are recognized and the card asks which tax it was, past choice first with its count; fewer false "person's name"; `LedgerPayeeAbout()` and "what is <payee>" in the chat. No change in `home/`. Details in `ledger/README.md`.
+- Tested: website tests 461 pass (1 skipped), ledger unit tests, browser tests payee-lookup, dobooks, autobooks, direct-chat, ai-consent, followups, csv and the new payee-tax. `categorize-e2e` has one failing check ("Same as before for this payee") that also fails on `ledger-do-books` without this change.
+- Seen, not changed: on a phone the "sorted by itself" line lies over the chat's Send button until it is closed (from `ledger-do-books`).
+- NOT finished: not merged to main; built on `ledger-do-books`. Only a few states have a confirmed exact wording (list in `ledger/README.md`).
+
+### 2026-12-22 — Claude (cloud) — Ledger Desk: sorts new transactions by itself, "Do my books" for the rest (branch `ledger-do-books`, NOT released)
+- What: once the person says yes (asked once per company), new transactions are sorted as they arrive; only unsure ones are asked, one card at a time (Accept / Decline / Look up / Skip / own words). Learns from all past transactions. "What the AI did" with put back and undo. Details: ledger/README.md, last section.
+- Behaviour changes to know: after an import the page no longer jumps to the AI chat; a payee used in two ways, or a much bigger amount than usual, is no longer filed from memory at import.
+- Tested: new unit and browser tests, the other Ledger Desk browser tests and the website tests pass. `workspace-e2e` and `invite-email-e2e` fail the same way without this change. No WebKit and no real phone or iPad here.
+- NOT finished: not merged to main. The payee look-up fixes are merged in.
+
 - **Dec 22 (Claude helper): Store POS AI "like Hotel Desk". Branch `storepos-ai` only, NOT merged, NOT released, version not raised.**
   The "✨ Ask" box on the Windows register and Android / iPad (owner and managers), more questions (sales compared, by category / payment / hour / cashier, best and
   slow sellers, reorder, one item, refunds / voids / no-sales, tax), and "Read photo or PDF with AI" in Receive Invoice (fills the draft only). Mac only.
@@ -172,6 +235,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
   rebuilds the Windows installer and Android app, and `ios.yml` uploads new iPhone builds to TestFlight: hold the merge until that is wanted.
   PhoneVault Android (NAS password) has the eye in code but was **not built or tested** (no Android downloads in this workspace); needs a new app build.
   Tested: Hotel Desk 563 passed, website 409 passed / 1 skipped, terminal 60 + 51, totals 4, demo store 3, phone layout 18 groups; pictures in a browser.
+- **2026-12-22, Claude (cloud), Ledger Desk: "My menu".** Branch `ledger-my-menu` — **NOT on main, NOT live** (waiting for the owner to look at the pictures). "Edit menu" at the bottom of the left menu: each person moves pages and groups up and down or hides them; saved to the login, same in all his companies and devices. New `ledger/app/mymenu.js`, `cloud/src/my-menu.js` (`/api/me/menu`); one or two lines in `bridge.js` and `cloud/src/ledger.js`. Tested: new browser test (47 checks) and cloud test, Ledger phone, direct-chat, QA phone, workspace and all cloud tests pass. Not tried on a real phone.
+- **2026-12-22, Claude (cloud helper), Ledger Desk: credit card payments recognized by themselves.** Branch `ledger-card-payments` — **NOT on main, NOT live.** A payment on a card is matched with its bank line, or filed as paid from the bank remembered for that card, or asked about once per card on Transactions (never income or expense). Message with Undo, "Paid from <bank>", changeable in the card's account window. Rules only: `ledger/app/cardpay.js` + `cardpayui.js`; small edits in `app.js`, `aichat.js`, `bridge.js`, `style.css`. Tested with made-up data: 24 rule tests, `cardpay-e2e.mjs` at 1280 and 390, the other Ledger Desk browser tests, cloud tests (430 pass, 1 skipped). NOT done: not tried on the owner's real books; Ledger Desk has no closed/locked periods, so there was nothing to respect there; a waiting payment still counts inside the "Uncategorized" totals on reports until answered. See `ledger/README.md`.
+- **2026-12-22, Claude (cloud), Ledger Desk "Look up payees", screens half.** Branch `payee-lookup-ui` (has `payee-lookup-srv` merged in) — **NOT on main, NOT live**. New `ledger/app/payeelookup.js`; small hooks in `app.js`, `ai.js`, `aichat.js`, `aiconsent.js`, `bridge.js`. Consent words now name the town printed next to a name. Tested with `ledger/test/payee-lookup-e2e.mjs` (real website and Mac program, pretend search and model; computer, iPad sizes, phone, app form). NOT done: a real internet search and model, a real phone or iPad. Ledger Desk has no locked periods, so there was nothing to check there. To go live: merge, push main, update the Mac program.
+- **2026-12-22, Claude (cloud), Ledger Desk "Look up payees", engine half.** Branch `payee-lookup-srv` — **NOT on main, NOT live**. Website: new `cloud/src/payee-lookup.js` (routes, limits), a second per-company yes `lookup` in `ai-consent.js`, name cleaning in `ledger/app/payeeclean.js`. Mac program **1.35.0**: `payee_start/read/stop`. Screens are the other half (branch `payee-lookup-ui`). Tested only with a pretend search site and pretend model; a real internet search and a real model have NOT been tried. To go live: merge both, push main, then update the program on the Mac.
 - **Dec 22 (Claude): Ledger Desk direct AI chat is LIVE on main (owner said "Yes make it live" after the sample pictures, 7:30 pm).** "Ask the AI bookkeeper" card on the opening page and the Dashboard; Chat and Bookkeeper are one chat; other tools under More tools. One change after the helper's work: the Bookkeeper's card-payment check no longer runs just because the chat was opened, only once the person starts bookkeeping work there (adds files, Sort waiting). Not checked on a real phone keyboard or with the real AI PC.
 - **2026-12-22, Claude (cloud), Ledger Desk: talk to the AI right away.** Branch `ledger-direct-chat` — **NOT on main, NOT live** (the owner looks at the pictures first).
   New "Ask the AI bookkeeper" card at the top of the opening page (Chart of Accounts) and the Dashboard; the AI page's "Chat" and "Bookkeeper" tabs are now one chat with one box ("+", microphone, send), other tools under **More tools**.

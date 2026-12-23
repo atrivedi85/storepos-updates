@@ -238,7 +238,7 @@
       modal('<h2>Photo</h2>' + pages.map((p, i) => `<img class="scan-full" src="${p}" alt="Page ${i + 1}">`).join('') + '<div class="actions"><button class="btn" id="phClose">Close</button></div>', card => { card.querySelector('#phClose').onclick = closeModal; });
     } catch (e) { toast('Could not open the photo: ' + e.message); closeModal(); }
   }
-  window.ledgerPhotos = { view: viewPhotos };
+  window.ledgerPhotos = { view: viewPhotos, store: storePhotos, open: openPhotos };
 
   // ---------------- saving ----------------
   function cashAccount() {

@@ -76,7 +76,7 @@
       <div class="ph-title"><h1>${single ? esc(single.name) : 'Transactions'}</h1><span class="ph-muted">${rows.length}</span></div>
       <input type="search" id="fQ" data-input="fQ" placeholder="Search payee, category or amount" aria-label="Search transactions" value="${esc(st.q)}">
       <div class="ph-filters" role="group" aria-label="Filters">
-        ${chip('all', 'All', !st.uncat && !st.dir)}${chip('review', 'To review' + (waiting ? ' · ' + waiting : ''), !!st.uncat)}${chip('out', 'Money out', st.dir === 'out')}${chip('in', 'Money in', st.dir === 'in')}
+        ${chip('all', 'All', !st.uncat && !st.dir && !st.ai)}${chip('review', 'To review' + (waiting ? ' · ' + waiting : ''), !!st.uncat)}${chip('out', 'Money out', st.dir === 'out')}${chip('in', 'Money in', st.dir === 'in')}${st.ai || L.S.txns.some(t => t.auto && !t.ignored && !t.matchOf && t.auto.cat === t.categoryId) ? chip('ai', 'Done by the AI', !!st.ai) : ''}
         <select data-change="fAcct" aria-label="Account" class="ph-filter${single ? ' on' : ''}">${isCat ? `<option value="${single.id}" selected>${esc(single.name)}</option>` : ''}<option value="all">All accounts</option>${L.sortAccs(L.registers(true)).map(a => `<option value="${a.id}"${a.id === st.acct ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
         <select data-change="fRange" aria-label="Date range" class="ph-filter${st.range !== 'all' ? ' on' : ''}">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom dates</option></select>
       </div>
@@ -84,6 +84,7 @@
       <div class="ph-card ph-lines ph-rows">${shown.map(t => { const head = t.date !== day ? `<h3>${dayName(t.date)}</h3>` : ''; day = t.date; return head + (swipable(t) ? `<div class="ph-swipe"><span class="ph-behind" aria-hidden="true">Category</span>${row(t, amountOf(t))}</div>` : row(t, amountOf(t))); }).join('') ||
         `<p class="ph-empty">${st.uncat ? 'Nothing left to review.' : L.S.txns.length ? 'No transactions match.' : 'No transactions yet. Scan a receipt or import a statement with the + button.'}</p>`}</div>
       ${rows.length > shown.length ? `<button type="button" class="btn ph-wide" data-act="more">Show more (${rows.length - shown.length} left)</button>` : ''}
+      ${st.ai && window.LedgerAIHistoryRules ? '<button type="button" class="btn ph-wide" data-act="ahOpen">See them by payee</button>' : ''}
       <div class="ph-more">${waiting && canEdit() ? '<button type="button" class="btn" data-act="autoAll">Auto-categorize</button>' : ''}<button type="button" class="btn" data-act="phFull">Full table and bulk tools</button></div>
     </div>`;
   }
@@ -109,6 +110,7 @@
     }
     save(); render();
     toast(acc(id).name + (more.length ? ' · ' + more.length + ' similar too' : '') + (rule ? ' · rule saved' : ''));
+    if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id].concat(more.map(x => x.id)))) render();
   }
   function picker(t) {
     // money coming into a bank or card account is never income here
@@ -176,6 +178,7 @@
       const was = t.categoryId, why = t.why;
       delete t.why; t.categoryId = id; save(); render();
       toast(acc(id).name, 'Undo', () => { const now = L.S.txns.find(x => x.id === t.id); if (!now) return; now.categoryId = was; if (why) now.why = why; save(); render(); });
+      if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id])) render();   // the message is then the followers', with their Undo
     };
     wrap.after(strip);
     strip.querySelector('button').focus({ preventScroll: true });
@@ -253,7 +256,8 @@
     phInvoice: () => { if (acts.businessNewDoc) acts.businessNewDoc({ dataset: { record: 'invoice' } }); },
     phFilter: b => {
       const st = viewState.register, f = b.dataset.f;
-      if (f === 'all') { st.uncat = false; st.dir = ''; }
+      if (f === 'all') { st.uncat = false; st.dir = ''; st.ai = false; }
+      else if (f === 'ai') st.ai = !st.ai;
       else if (f === 'review') st.uncat = !st.uncat;
       else st.dir = st.dir === f ? '' : f;
       render();

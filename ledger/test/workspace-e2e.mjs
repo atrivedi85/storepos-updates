@@ -19,6 +19,7 @@ try {
   const books = path.join(publicDir, 'books');
   await fs.cp(path.join(root, 'ledger/app'), books, { recursive: true });
   await fs.copyFile(path.join(root, 'cloud/site/account-bar.js'), path.join(publicDir, 'account-bar.js'));
+  await fs.copyFile(path.join(root, 'cloud/site/pweye.js'), path.join(publicDir, 'pweye.js'));   // the show-password eye, on every page since Dec 22
   const indexFile = path.join(books, 'index.html');
   const index = await fs.readFile(indexFile, 'utf8');
   await fs.writeFile(indexFile, index.replace('</body>', '<script src="/account-bar.js" defer></script></body>'));

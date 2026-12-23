@@ -82,6 +82,8 @@
     return { text: m ? m[1] : t };
   }
   function stripNoise(s) {
+    // "the Best Buy one" is Best Buy ("Capital One" is a name)
+    const one = /^(?:the|that|this)\s+(.+?)\s+one$/i.exec(String(s || '')); if (one && !/\bcapital$/i.test(one[1])) s = one[1];
     return String(s || '').replace(/^(the|all|every|each|of|my|our)\s+/ig, '').replace(/^(transactions?|trasn?actions?|trasctions?|transcations?|charges?|payments?|deposits?|entries|ones)\s+/i, '')
       .replace(/\s+(transactions?|trasn?actions?|trasctions?|transcations?|charges?|payments?|deposits?|entries|ones)$/i, '').replace(/^(that|which)\s+(say|says|contain|contains)\s+/i, '').replace(/^["“”']|["“”']$/g, '').trim();
   }
@@ -124,7 +126,7 @@
   }
   const WHAT = { delete: 'Delete', ignore: 'Ignore', restore: 'Restore', cat: 'Change the category', store: 'Set the store', rename: 'Rename' };
   function describe(p) {
-    const f = `that say <b>${esc(p.text)}</b>${p.account ? ' on <b>' + esc(p.account.name) + '</b>' : ''}${p.dateLabel ? ' in <b>' + esc(p.dateLabel) + '</b>' : ''}`;
+    const f = p.ids ? 'from what we were looking at' : `that say <b>${esc(p.text)}</b>${p.account ? ' on <b>' + esc(p.account.name) + '</b>' : ''}${p.dateLabel ? ' in <b>' + esc(p.dateLabel) + '</b>' : ''}`;
     if (p.action === 'cat') return { ask: `Move them to <b>${esc(p.target.name)}</b>?`, btn: 'Move ' + '{n}' + ' to ' + p.target.name, f };
     if (p.action === 'store') return { ask: p.target.id ? `Set their store to <b>${esc(p.target.name)}</b>?` : 'Take them out of any store (back to the account\'s store)?', btn: 'Set store for {n}', f };
     if (p.action === 'rename') return { ask: `Rename the payee to <b>${esc(p.target.name)}</b>?`, btn: 'Rename {n}', f };
@@ -136,6 +138,7 @@
     const id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const ids = hits.map(t => t.id), out = hits.filter(t => t.amount < 0).reduce((a, t) => a - t.amount, 0), inn = hits.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0);
     TASKS[id] = { p, ids, done: false };
+    if (ST.matched && ids.length) ST.matched(ids);   // "show me those" means these (chatlist.js)
     const d = describe(p), accts = Array.from(new Set(hits.map(t => (acc(t.accountId) || {}).name).filter(Boolean)));
     const fromStmt = hits.filter(t => t.source === 'qbo' || t.source === 'pdf' || t.source === 'csv' || t.source === 'loan');
     const matched = hits.filter(t => t.transferWith || t.matchOf);
@@ -149,7 +152,7 @@
       ${warn ? `<div class="small" style="background:var(--warn-soft);padding:6px 8px;border-radius:6px;margin:6px 0">${warn}</div>` : ''}
       <div style="margin-top:6px">${d.ask}</div>
       <div class="bk-btns" data-k="${id}"><button class="btn sm ${p.action === 'delete' ? 'danger' : 'primary'}" data-act="taskGo" data-k="${id}">${esc(d.btn.replace('{n}', plural(hits.length, 'transaction')))}</button><button class="btn sm" data-act="taskNo" data-k="${id}">Cancel</button></div>`;
-    return { id, html, text: `Found ${hits.length} transactions that say ${p.text}. ${WHAT[p.action]}?` };
+    return { id, html, text: `Found ${hits.length} transactions ${p.ids ? 'we were looking at' : 'that say ' + p.text}. ${WHAT[p.action]}?` };
   }
   function say(html, text, err) { ST.chat.push({ n: ST.stamp(), role: 'assistant', html, text: text || html.replace(/<[^>]+>/g, ''), err: !!err }); }
   function scrollChat() { setTimeout(() => { const c = document.querySelector('#chat'); if (c) c.scrollTop = c.scrollHeight; }, 30); }
@@ -170,17 +173,28 @@
     L.render(); scrollChat();
     return true;
   }
+  // the same question for lines already being looked at ("put them under Utilities", chatlist.js)
+  ST.propose = (q, p, ids) => {
+    const set = new Set(ids), hits = S().txns.filter(t => set.has(t.id) && (p.action === 'restore' ? t.ignored : !t.ignored)).sort((x, y) => y.date.localeCompare(x.date));
+    const names = Array.from(new Set(hits.map(t => L.suggestMatch(t.payee))));
+    ST.chat.push({ n: ST.stamp(), role: 'user', text: q });
+    const el = document.querySelector('#askQ'); if (el) el.value = ''; ST.draft = '';
+    if (!hits.length) say(p.action === 'restore' ? 'None of those are ignored.' : 'Those lines are not in the books any more, or are ignored.');
+    else { const c = card(Object.assign(p, { ids: hits.map(t => t.id), text: names.length === 1 ? names[0] : '' }), hits, false); ST.chat.push({ n: ST.stamp(), role: 'assistant', html: c.html, text: c.text, task: c.id }); }
+    L.render(); scrollChat();
+  };
+
   // ---------------- doing it (only after the owner clicks) ----------------
   // once answered, the buttons on that card go away
   function closeCard(id) { const m = ST.chat.find(x => x.task === id); if (m) m.html = m.html.replace(new RegExp('<div class="bk-btns" data-k="' + id + '">[\\s\\S]*?</div>'), ''); }
   acts.taskNo = b => { const k = TASKS[b.dataset.k]; if (!k || k.done) return; k.done = true; closeCard(b.dataset.k); say('OK, nothing was changed.'); L.render(); scrollChat(); };
-  acts.taskShow = b => { const k = TASKS[b.dataset.k]; if (!k) return; Object.assign(L.viewState.register, { acct: 'all', q: k.p.text, range: 'all', from: '', to: '', uncat: false, showIgn: k.p.action === 'restore' }); L.go('register'); };
+  acts.taskShow = b => { const k = TASKS[b.dataset.k]; if (!k) return; if (k.p.ids && ST.openOnly) return ST.openOnly(k.ids); Object.assign(L.viewState.register, { acct: 'all', q: k.p.text, range: 'all', from: '', to: '', uncat: false, showIgn: k.p.action === 'restore' }); L.go('register'); };
   acts.taskGo = b => {
     const k = TASKS[b.dataset.k]; if (!k || k.done) return; k.done = true; closeCard(b.dataset.k);
     const p = k.p, set = new Set(k.ids), txns = S().txns.filter(t => set.has(t.id));
     let n = 0, skipped = 0, extra = '';
     if (p.action === 'delete') { n = txns.length; L.deleteTxns(k.ids); extra = ' Use <b>Undo</b> on the message at the bottom of the screen if that was a mistake.'; }
-    else if (p.action === 'ignore') { n = txns.length; L.ignoreTxns(k.ids, true); extra = ' They\'re still on file: tick "Show ignored" on Transactions to see them, or tell me "restore the ones that say ' + esc(p.text) + '".'; }
+    else if (p.action === 'ignore') { n = txns.length; L.ignoreTxns(k.ids, true); extra = ' They\'re still on file: tick "Show ignored" on Transactions to see them, or tell me "' + (p.ids ? 'restore them' : 'restore the ones that say ' + esc(p.text)) + '".'; }
     else if (p.action === 'restore') { n = txns.length; L.ignoreTxns(k.ids, false); }
     else {
       txns.forEach(t => {
@@ -192,7 +206,8 @@
         else if (p.action === 'rename') { if (!t.origPayee) t.origPayee = t.payee; t.payee = p.target.name.slice(0, 120); n++; }
       });
       L.save(); L.updateBadge();
-      if (p.action === 'cat' || p.action === 'store') extra = ` <button class="link" data-act="taskRule" data-k="${b.dataset.k}">Do this automatically for new ones too (make a Bank Rule)</button>`;
+      if (p.action === 'cat' && window.LedgerAutoBooks) window.LedgerAutoBooks.learn(txns.map(t => t.id));
+      if ((p.action === 'cat' || p.action === 'store') && p.text) extra = ` <button class="link" data-act="taskRule" data-k="${b.dataset.k}">Do this automatically for new ones too (make a Bank Rule)</button>`;
     }
     say(`Done: ${plural(n, 'transaction')} ${{ delete: 'deleted', ignore: 'ignored', restore: 'restored', cat: 'moved to ' + esc((p.target || {}).name), store: p.target && p.target.id ? 'set to ' + esc(p.target.name) : 'set back to their account\'s store', rename: 'renamed to ' + esc((p.target || {}).name) }[p.action]}.${skipped ? ' ' + skipped + (skipped === 1 ? ' was' : ' were') + ' skipped.' : ''}${extra}`);
     L.render(); scrollChat();

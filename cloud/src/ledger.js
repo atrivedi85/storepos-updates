@@ -21,7 +21,10 @@ import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, canAddHotel, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { myMenu } from './my-menu.js';
+import { aiLoadUser, loadAnswer } from './ledger-load.js';   // "How busy is the AI computer?" (Dec 23 2026)
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
+import { payeeLookupUser, payeeReady } from './payee-lookup.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
@@ -343,12 +346,12 @@ export class Ledger extends DurableObject {
 
   /* --- the AI PC (Ledger Desk AI connects here and answers AI requests) --- */
   aiSocket() { return this.ctx.getWebSockets('ai')[0] || null; }
-  async aiCall(path, body, timeout = 300e3) {
+  async aiCall(path, body, timeout = 300e3, from = {}) {   // from: { user, app } only for the busy gauge (ledger-load.js); memory only, never logged
     const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected right now. Try again later.');
     const id = rnd(8).toString('hex');
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);
-      this.ai.pending.set(id, { resolve, reject, to });
+      this.ai.pending.set(id, { resolve, reject, to, path, user: from.user || '', app: from.app || '', at: now(), conn: this.ai.conn || 0 });
       try { ws.send(JSON.stringify({ t: 'job', id, path, body })); }
       catch { clearTimeout(to); this.ai.pending.delete(id); reject(httpErr(503, 'The AI PC disconnected. Try again.')); }
     });
@@ -383,10 +386,11 @@ export class Ledger extends DurableObject {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
       this.ctx.waitUntil(flushForget(this).catch(() => {}));   // "delete what was learned" asked while the AI PC was off
-      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true, load: m.status?.load === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
+    if (m.t === 'load') { loadAnswer(this, m); return; }
     if (m.t === 'train-export') { await this.trainExport(ws, m); return; }
     if (m.t === 'done') { const w = this.ai.pending.get(m.id); if (!w) return; this.ai.pending.delete(m.id); clearTimeout(w.to); if (m.error) w.reject(httpErr(502, m.error)); else w.resolve(m.result); }
   }
@@ -418,7 +422,7 @@ export class Ledger extends DurableObject {
       if (!C.aiKeyHash || !/^[a-f0-9]{64}$/.test(k) || sha(k) !== C.aiKeyHash) return json(403, { error: 'Wrong AI PC key' });
       for (const w of this.ctx.getWebSockets('ai')) { try { w.close(4000, 'Another AI PC connected'); } catch (e) { /* gone */ } }
       const [client, server] = Object.values(new WebSocketPair());
-      this.ctx.acceptWebSocket(server, ['ai']); this.log('AI PC connected');
+      this.ctx.acceptWebSocket(server, ['ai']); this.log('AI PC connected'); this.ai.conn = (this.ai.conn || 0) + 1;
       return new Response(null, { status: 101, webSocket: client });
     }
     // TrivediAI for Restaurant Desk: a PC program with a "Restaurant Desk AI key" (ai-openai.js). Everything under /api/tai/v1/ is answered there and goes no further,
@@ -763,12 +767,15 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/import/')) return json(404, { error: 'Not available on the website' });
 
     // ----- AI (answered by the owner's AI PC) -----
+    { const r = await myMenu(this, req, p, me, H); if (r) return r; }   // each person's own order of the left-hand menu (my-menu.js)
     { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
     { const r = aiGate(this, req, p, me, H); if (r) return r; }
+    { const r = await aiLoadUser(this, req, url, me, H); if (r) return r; }   // the busy gauge: not AI use, sends nothing from the books
+    { const r = await payeeLookupUser(this, req, url, me, H); if (r) return r; }   // "Look up payees": internet look-up on the owner's Mac (payee-lookup.js)
     if (p === '/api/ai/status') {
-      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false } });
+      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
       const st = this.ai.status || { ok: true, hasText: true, hasVision: true };
-      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false } });
+      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
     }
     if (p === '/api/me/2fa') {
       const C = this.cfg();
@@ -814,7 +821,7 @@ export class Ledger extends DurableObject {
         return json(400, { error: 'Send one JPEG page and choose cleanup or extraction.' });
       }
       if (this.ai.pending.size) return json(409, { error: 'The AI PC is busy. Try again when its current job finishes.' });
-      return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3));
+      return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3, { user: me.username, app: 'pdf' }));
     }
     if (p === '/api/me/ai' && req.method === 'POST') return json(200, { ok: true, provider: 'local' });
     // The owner (in the browser, with the books unlocked) sends his own categorized transactions to HIS AI PC so it can learn his bookkeeping.
@@ -830,7 +837,7 @@ export class Ledger extends DurableObject {
       const file = String(b.file || ''), no = trainAllowed(this, me, file);
       if (no) return json(403, { error: no });
       trained(this, file);
-      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3);
+      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3, { user: me.username });
       this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
       return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
     }
@@ -844,7 +851,7 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/ai/') && req.method === 'POST') {
       const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' || p === '/api/ai/statement-page' ? 15e6 : 3e6);
       if (!['/api/ai/categorize', '/api/ai/ask', '/api/ai/check', '/api/ai/explain', '/api/ai/review', '/api/ai/document', '/api/ai/statement-page'].includes(p)) return json(404, { error: 'Not found' });
-      const out = await this.aiCall(p, b); out.by = 'local';
+      const out = await this.aiCall(p, b, undefined, { user: me.username }); out.by = 'local';
       return json(200, out);
     }
 

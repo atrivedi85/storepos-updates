@@ -411,3 +411,36 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   table:has([data-act="selAll"]) td select.cat { width: 150px; min-width: 0; max-width: 150px; }
   table:has([data-act="selAll"]) td .chip { white-space: normal; }
 }
+
+/* credit card payments (cardpayui.js) */
+.cp-ask { margin: 10px 0; border-color: var(--warn) !important; }
+.cp-ask h2 { margin: 0 0 4px; font-size: 1.02rem; }
+.cp-ask p { margin: 0 0 10px; }
+.cp-btns, .cp-owner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cp-btns .btn { white-space: normal; text-align: left; }
+.cp-owner { flex-basis: 100%; }
+.cp-done { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.cp-acts { display: flex; gap: 8px; }
+.why.cp-why { white-space: normal; max-width: 320px; }
+.cp-note { display: block; margin-top: 4px; }
+.cp-warn { margin: 8px 0 0 !important; color: var(--warn); }
+.cp-goes input { width: auto; margin-right: 6px; }
+
+/* the transactions inside a question card */
+.tl { margin: 8px 0 12px; min-width: 0; font-size: .875rem; line-height: 1.35; text-align: left; }
+.tl-rows { border: 1px solid var(--line); border-radius: 8px; }
+.tl-all .tl-rows { max-height: min(300px, 38vh); overflow-y: auto; overscroll-behavior: contain; }
+.tl-line + .tl-line { border-top: 1px solid var(--line); }
+.tl-line.tl-more { display: none; }
+.tl-all .tl-line.tl-more { display: block; }
+.tl-row { display: flex; gap: 10px; align-items: center; padding: 6px 10px; margin: 0; font: inherit; color: var(--ink); text-transform: none; letter-spacing: 0; }
+label.tl-row { cursor: pointer; min-height: 44px; }
+.tl-row input { flex: none; width: 18px; height: 18px; margin: 0; }
+.tl-main { flex: 1; min-width: 0; }
+.tl-words { display: block; overflow-wrap: anywhere; }
+.tl-sub { display: block; color: var(--muted); font-size: .8125rem; }
+.tl-amt { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-btn, .tl summary { display: flex; align-items: center; min-height: 40px; padding: 0 2px; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.tl summary { display: list-item; line-height: 40px; }
+.tl-btn:focus-visible, .tl summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tl-count { margin: 0 !important; color: var(--muted); font-size: .8125rem; }

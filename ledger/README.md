@@ -54,6 +54,12 @@ Open a saved company you own and choose **Company & Backup → Delete company**.
 - AI Bookkeeper (`aichat.js`): for transactions with no store (shared cards), the question card has a Store choice, pre-set to the
   store most used before for that payee (`storeGuess`); sure-of sorts fill that store too. A Bank Rule made there keeps the store.
 
+## My menu (Dec 22, 2026, `app/mymenu.js`)
+- **Edit menu** at the bottom of the left menu (and of the phone's More screen): drag by the handle or use Up / Down, move whole groups, hide pages with the eye; Done, Cancel, "Put back the usual order". Company & Backup can't be hidden. Hidden pages are still found by Quick search.
+- Each person has their own menu, the same in every company and on every device: `GET/POST /api/me/menu` (`cloud/src/my-menu.js`, kept in `usettings`, menu ids only). A copy in this browser (`ld-menu:<login>`) keeps the menu from jumping; the server copy wins. With no server the browser copy is all there is.
+- **Adding a new menu item:** add its button to `#nav` as before, from a script loaded before `mymenu.js` in `bridge.js`. People with their own order see it in its usual group. The item id is its `data-view` and a group's id comes from its heading, so renaming either puts it back in its usual place for them.
+- Tests: `cloud/test/my-menu.test.mjs`; browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/my-menu-e2e.mjs [screenshot-folder]`.
+
 ## Direct AI chat (Dec 22, 2026)
 - **The card** "Ask the AI bookkeeper" (`ST.card` in `ai.js`) is at the top of Chart of Accounts (the opening page) and the Dashboard, phone and computer. Before a yes for the company (or when AI is off) it shows only one line and **Turn it on**.
 - **One chat** (`ST.tabViews.chat` in `aichat.js`) replaces the old "Chat" and "Bookkeeper" tabs; the tab keys `ask` and `chat` both open it. Sort, Month-end, Summary, Problems, Receipts, Notes for the AI and Teach my AI PC are under **More tools**.
@@ -93,6 +99,14 @@ Import › **Upload PDF statement** (next to the .QBO button) reads a bank or ca
 shows the same review card as a .QBO file, and checks the transactions against the statement's beginning and ending balance.
 After the import, if the PDF has checks and the AI PC is on, `window.LedgerAfterPdfImport` (aichat.js) reads the check pictures and asks who each check was paid to.
 
+## Government payees, "what is this payee" (Dec 23 2026)
+`app/payeeclean.js` `gov(payee)` knows tax offices and other government payees as banks write them and answers `{ agency, what, kind }`. They are never searched: the card says who it is and asks which tax it was.
+`what` names a kind of tax only when the bank's text does. What was filed before is remembered by the agency (not by the first two words), so changing numbers behind the name do not matter.
+- Every state and DC: the general pattern (state name or code + DOR / Dept of Revenue / Revenue / Taxation / Tax Commission ...). Codes that are ordinary words (IN, OR, ME, OK, HI, OH, LA, PA ...) count only at the start of the line.
+- An exact bank wording was found only for: CT ("STATE OF CT DRS"), NY ("NYS DTF ...", "NYS DOL UI"), WA ("WA DEPT REVENUE"), WI unemployment ("Wisconsin UI Tax"), TX unemployment ("Texas Comptroller of Public Accounts"), IN (the owner's own statement), and TN / CA as given in the owner's request.
+  All other states have only the general pattern; most of their pages publish a company ID number, not the name a statement shows. A wording seen on a real statement can be added to `OWN_WORDS`.
+- `app/payeeabout.js`: `window.LedgerPayeeAbout(names)` (built-in lists, then `S.payeeInfo`, then the internet under the look-up consent, 5 names at most) and "what is <name>" in the chat.
+
 ## Auto-categorize: what "Same as before for this payee" remembers, and the name taken from the memo (Dec 2026)
 `autoCategorize` in `app/app.js` goes in this order: the owner's Bank Rules, then payees categorized before (`memorized()`), then the built-in merchant list.
 `memorized()` gives each payee (first two words, `C.normPayee`) the category of its newest categorized line, with two exceptions that are **never remembered**:
@@ -128,6 +142,16 @@ Import › **Choose .CSV file…** (or drop a `.csv`) reads a bank or card CSV /
 - **Opening balance for a new account** is offered only when the rows, the way they will be imported, follow the file's own running balance (`check.follows`): not after a swap, and not when there are too few rows to tell.
 - Limits: files with the date or the amount split over several columns, amounts with a decimal comma (`1.234,56`), several accounts but no account column, and card files whose balance column is neither "owed" nor negative-owed can come out wrong or refused. When the direction is only a guess the card says so; compare the first and last rows with the bank's page.
 - Tests: `node ledger/test/csvstmt.test.mjs` (ten layouts, unsigned amounts, ledger exports, loan lists and the edge cases); browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/csv-e2e.mjs`.
+
+## Look up payees (Dec 2026)
+Transactions, the AI card, the chat and More tools have **Look up payees (N)**: `app/payeelookup.js` (screens), `app/payeeclean.js`
+(what of a bank line may be searched), `cloud/src/payee-lookup.js` (website), and the owner's Mac does the searching. It needs the AI yes
+and a second yes for the company, whose words are: "Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent."
+- Only the cleaned names are searched. The company's name goes to the website on its own, to be taken out of the names a second time.
+- Nothing in the transactions changes before **Accept all ticked**, which works like "Category for all of them" and has one Undo.
+- What was found is kept in the books (`S.payeeInfo`), so a payee is not searched twice.
+- On a phone or iPad the look-up waits out a paused page or a lost connection; after a reload the page says that it stopped.
+- Test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/payee-lookup-e2e.mjs [screenshot-folder]`.
 
 ## Loan payment lists (Dec 2026)
 A CSV with Principal and Interest columns (the bank's list of a loan's payments) is read on the Import page and can be **entered with one click**. No AI and no guessing: every amount comes from the file or from the books, and nothing in the books changes until the owner clicks **Enter**.
@@ -194,3 +218,145 @@ Many banks send statements that are scans: every page is a picture, so `pdfstmt.
 Swipe a row left for three likely categories (with Undo); tap still opens the full picker. "Your companies" shows when each was last saved and last opened on this device, without opening its books.
 
 Browser test for these: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/followups-e2e.mjs [screenshot-folder]`.
+
+## Credit card payments (recognized by themselves, Dec 22, 2026; which card company, Dec 23)
+Paying a card from the bank moves the person's own money: never income, never an expense. Rules only (no AI, nothing sent).
+- Rules: `app/cardpay.js` (no DOM). Screen: `app/cardpayui.js`. The AI chat and Do my books use the same rules, question, reason and buttons (`title`, `why`, `choices`).
+- Runs inside `matchTransfers()` (after every import), when the books open and when Transactions is drawn. Not for view-only people.
+- **A card's company** (Chase, Citi ...): from its name, else from the bank name in a PDF statement's `ofxId`, else learned from its own matched bank lines
+  (3 or more that name a company, 80% or more the same one). A bank line naming another company is never matched with that card. If the company is not
+  known and the possible bank lines name different ones, nothing is guessed. OFX/QBO files leave no bank name on the account.
+- A match **the program made** with another company's line, when a line of the right company is also there, is swapped (balances and line count unchanged,
+  the wrong line becomes a question; in the message and Undo). Pairs the person made or changed and unmatched lines are left alone. Without a right line nothing is touched.
+- Order: the bank line in any bank account (exact amount, 7 days; 12 only for clearly worded lines with one candidate) → the bank remembered for the card,
+  only while that bank's statement does not cover the date → ask. Bank lines like "AMEX EPAYMENT" go to the only card of that company, else ask.
+- **The question for bank lines** is one for each bank and card company ("25 payments to Citi from Business Checking"), offers only that company's cards
+  (and cards whose company nobody knows), and says why. When those statements cover the dates without the payment, the first button is
+  "Another Citi card for this business (not in these books yet)" and the known card is last ("anyway", with a warning); otherwise the known card is first.
+  Also "A personal card (owner's draw)" and "Another company's card" (asset account "Paid for another company").
+- "Another card" makes a credit card account "Citi card (statement not added yet)" (`account.standIn`). Its statement can later be imported into it or into a new
+  account; either is matched. Later payments to that company from that bank that are not on the other statements go there by themselves (`S.cardPayOther`;
+  stopped in that card's Rename window).
+- **Every question card lists its transactions** (date, the bank's words and memo, amount; account if more than one; first 5, "Show all N"): one function,
+  `window.ledgerTxnList` in `cardpayui.js`, used on Transactions, Do my books (the sure list folds them away) and the chat. Card payment questions have a tick
+  per line: the answer is for the ticked ones, the rest stay a question and are never filed by themselves (`S.cardPayAsk`).
+- Books: `S.cardPayFrom` (card → bank or owner's money account; changeable in Chart of Accounts › Rename on the card), `S.cardPayOther`, `S.cardPayAsk`,
+  `S.cardPayNo` (unmatched or undone: never again by itself), `S.cardPaySkip` ("Not sure yet"), `S.cardPayLast` (message and Undo, also removes an account
+  an answer made), `t.cardAuto` (if the person changes the category after, the line is left alone; `by: 'you'` = never swapped).
+- Tests: `node --test ledger/test/cardpay.test.mjs` (GitHub runs it through `cloud/test/ledger-cardpay.test.mjs`), browser: `ledger/test/cardpay-e2e.mjs`.
+
+## Do my books, and sorting by itself (Dec 22, 2026)
+- `app/dobooks-rules.js` (no screen: learning from the past, card kinds, what is sure, undo records), `app/dobooks.js` (the question cards, "What was done"), `app/autobooks.js` (the run that starts by itself).
+  The plan and the owner's decisions are in the work notes `AUTOPILOT.md`; the rules that matter are here.
+- Asked once per company and person ("sort new transactions by myself?"); kept in the books as `S.auto.by`; switch in Company & Backup. Not asked or "No": nothing runs by itself. View-only: never.
+- With yes: starts after an import or a hand-added line, and when the books open with lines not looked at (`S.auto.seen`). One device at a time (`S.auto.lock`). Waits while a window is open or lines are ticked.
+- **What is filed without a question** (owner's rule, Dec 23 2026; only for a person who said yes and may edit; "No, show me first" keeps the old, stricter "I'm sure" list). Card payments that are certain and matched transfers, a Bank Rule, the built-in list of businesses, the person's own past, or the internet look-up (`dobooks-rules.js` `own`, `ownOk`):
+  - The look-up counts when it found the business, high or medium, has its own description, and that description is about this name. It wins over the AI's opinion. A standard expense category the books don't have is then made. The AI alone never files.
+  - Asked: not found, low, refused or look-up off; the past and the internet clearly disagreeing (the person's own newest answer wins); a split history that is not split by amount; people and payment apps, nameless checks, deposits, transfers, loans, owner's money, uncertain card payments, taxes whose kind the bank's text does not say. A bank "item fee" line is a bank fee, never the payee's category.
+  - A purchase over $2,500 is filed too, and flagged (`t.auto.big`, "Big purchase: check if it is something that lasts for years"). Never into an asset account by itself.
+  - Two usual sizes (say $1,000 lines under one category, $5,000 lines under another: two or more each, at least 1.5 times apart): a line follows the size within 1.5 times of it; in between, it is asked (`bySize`).
+- **One answer, the rest follow** (`autobooks.js` `learn`, `follow`): an answer in Do my books, the chat or on Transactions also files the other waiting lines of that payee and direction (store numbers ignored), big ones too, with "and 37 more ... payments → Payroll" and one Undo. Later imports follow. Never into a bank, card or asset account, never card payments, deposits or nameless checks. Lines the program filed and nobody confirmed teach nothing.
+- **Bounced payments** (`bounces`): money back into the same account, same amount, within 5 days, marked reversal or return, with the payee's words, goes into the same expense category so the two cancel.
+- When the rule changes, `RULE` in `autobooks.js` is raised: waiting lines are looked at once more when the books open (`S.auto.rule`), without searching again what was found before.
+- While it runs, a quiet line says what it is doing; a payee still being looked up is not counted as a question. At the end: "I sorted N by myself. M need you." with "See what was done", which opens "Done by the AI".
+- Each line filed by the program has `t.auto = { cat, why, src, at, run, conf, big?, made?, ok? }` (shown as "AI · reason" on Transactions, "Auto · " when filed at import). `cat` = where it was put; `src` = `web` | `past` | `list` | `rule` | `answer` | `bounce`; `at` = time in ms; `run` = the run (`'import'`, or `'a…'` for lines that followed an answer); `conf` = `high` | `medium`; `big` = over $2,500; `made` = the program made that category; `ok` = "Looks right" was pressed. A line filed by the program teaches nothing until it is moved or marked ok (`weight`). "The AI did by itself" on "What was done": change, put back, or undo the whole last run (only what changed is kept, in `S.auto.last`; earlier runs cannot be undone as a whole).
+- The past (`learn()`), used right after Bank Rules, also at import: every categorized line of this company, exact payee then the payee without store numbers, money in and out apart, per store.
+  Lines the app or the AI filed and nobody touched do not teach. High = 2 or more and 90% in one category, the last correction, or the person's newest answer for that very name. A person, check, tax or loan needs 3 the same, unless the person just answered. A split history (not split by amount): asked, with the past choices first. Much bigger than usual: asked, except that with "yes" a known business is filed and flagged as big. Past lines are never changed.
+- "What was done" (end screen, the dashboard's "See what was done", the quiet line) has two parts, each only when it has lines, no line twice. "You answered": every answer since the page was opened (in memory only, so empty after a reload), newest first; a line is listed only while it is still where the answer put it; "Put back" only when a trial run shows the books would go back exactly (and, for a card payment, the matching would not just redo it). "Show the transactions" opens date, bank's words and amount in place. With both parts empty there is no button, so it never opens empty.
+- Also asked although looked up: a payee that mostly pays the company (three deposits or more; only a fee is believed), and Insurance when nothing found is about insurance (`fits` in `dobooks-rules.js`). Brand names that are ordinary words (Delta, Pilot, United) count only when no other name stands beside them (`maybeOther` in `merchants.js`).
+- Names that look like a person's are never searched by themselves. Exceptions: a purchase on a credit card (not Square, PayPal and other payment apps, never the person's own names), and a name the person marks with "It's a business: look it up" (`S.notPerson`).
+- State unemployment tax and withholding tax are Payroll Taxes without a question when the bank's text says so (`gov().cat` in `payeeclean.js`); every other tax is still asked. A returned or paid item FEE is a bank fee whoever the payment was to, also against a Bank Rule on that name.
+- Do my books holds only the questions: Accept, Decline, Look up, Skip, category buttons, and "Answer in my own words" (one box, closed until pressed; the AI's reading of it is again Accept or Decline).
+- Tests: `node --test ledger/test/dobooks.test.mjs`; browser: `ledger/test/dobooks-e2e.mjs`, `autobooks-e2e.mjs` and `autofile-e2e.mjs` (what is filed and asked, one answer and the rest, bounced payments; run like the other browser tests).
+
+## Going through the checks in the chat (Dec 23, 2026)
+`app/checkchat-rules.js` (reads the typed words, no AI, `test/checkchat.test.mjs`) and `app/checkchat.js` (`test/checkchat-e2e.mjs`). The owner's wish: everything in the chat box, no category lists.
+- "Go through the checks" (or the chip): one check at a time, those with a picture first, then the biggest. Typed answers: what it was for, "paid to X for Y", a category name, yes, no, skip, skip all, undo.
+- The AI (`/api/ai/categorize` with the words, `ST.sayToAI`) only picks a category; nothing is filed before Yes. The name of a category needs no AI. A low guess is not shown.
+- Pictures: from a bank PDF (`checks.js`) or a photo of a check dropped in the chat; matched by number and amount. Kept with the line like receipts (`t.att`, locked) with what the AI read (`t.checkRead`, dropped once filed).
+- "Sort what's waiting" never groups or guesses checks; they come one by one at the end. Card payment questions can also be answered by typing the account's name or the button's words ("another citi card", "personal").
+
+## "Show me those" — tables and follow-ups in the AI chat (Dec 23, 2026)
+`app/chatlist-rules.js` (pure rules, tested by `test/chatlist.test.mjs`) and `app/chatlist.js` (screen, `test/chatlist-e2e.mjs`).
+- An amount typed without "$" ("80,000", "the 899 charge", "find 450", "pay 80000 to") is read as money where the words leave no doubt. With a check question open, a sentence that plainly asks something (also without "?": "did we pay…", "walmart total", "undo that") is not taken as the answer (`isQuestion` in `checkchat-rules.js`).
+- Asking to see transactions is understood without the AI: payee words, category, account (also last 4 digits), dates, amounts, money in / out, uncategorized, card payments, checks. The table is always drawn by code from the books.
+- Words match **whole words** (or the start of a word, 4+ letters). Opening balances, ignored lines and the hidden twin of a transfer are left out unless asked for.
+- **Subject** ("those", "that", "it"): the newest of the question card on screen, the last table, the last answer's matches, the Do my books card. With none, one question with buttons.
+- Changes ("put them under Utilities") go through `aitasks.js` (`ST.propose`): the list is shown and nothing changes until the button.
+- Harder requests: `/api/ai/ask` (same consent) may return only a filter as JSON from a fixed list, checked in `fromAI`.
+- The AI's answers are escaped, then bold and lists are drawn (`markdown`); the AI also gets the subject's lines and what is known about their payees.
+
+## "How busy is the AI computer?" (Dec 23, 2026)
+A chip at the top of the AI chat, all AI tabs: **AI: Free / Busy / Busy · 2 waiting / Off** with a ring (phones: ring and one word). Pressing it opens a panel:
+dial, one sentence, what is running and waiting (kinds only; other people's as "another person", never names or words), place in line, the model loaded,
+bars for graphics use, graphics memory, processor and memory, and whether "Look up payees" (the Mac) is ready, working or off. Same look as TrivediAI's gauge
+(`cloud/site/ai/gauge.js`), its own code and Ledger Desk colors (light and dark). Screen: `app/gauge.js`, styles at the end of `app/server.css`.
+- Server: `cloud/src/ledger-load.js`, `GET /api/ai/load?file=` (signed in, Ledger Desk on, the AI yes for that company; otherwise it only says AI is off).
+  Open jobs come from `this.ai.pending` in `ledger.js` (memory only, nothing logged; `aiCall`'s 4th argument says whose / which app). Looking is not an AI request.
+- AI PC: `{t:'load'}` is answered at once, outside the one-at-a-time line, 2 s limit (program version 3; it says `load: true` in its status). An older program is
+  never asked: Free / Busy / Off still work, the bars and model are just not there, and only the site owner sees a quiet note.
+- It asks every 15 s while the chip is on screen in a visible tab, every 5 s with the panel open. One question to the AI PC is shared by everyone for 3 s.
+- Tests: `test/gauge-e2e.mjs`, `cloud/test/ledger-load.test.mjs`, `cloud/test/ai-pc-load.test.mjs`.
+
+## "Is everything done?" is counted, never asked of the AI (Dec 2026)
+The small AI model guessed: it said "not everything is done" and then "nothing remains" about the same books. Questions like that,
+and "is October done?", are now answered in the chat from the books by code. No AI, no AI permission, and it works with the AI computer off.
+- Which words count: `app/leftover-rules.js` (`asked`). Every word has to be a known plain word, so "how much is left on the loan"
+  still goes to the AI. The list itself: `build`. Screen and counting: `app/leftchat.js` (loaded after `checkchat.js`, so it also answers while a question is open).
+- Counted: lines without a category (checks, card payments, others), the money still in "Bank Deposits (not income)" (skipped under $1),
+  banks and cards whose newest line is more than 6 days before the end of the last full month, possible double charges of the last
+  90 days (same as the Problems tab), and, under "Can wait", accounts named "... interest not split yet".
+- With a month, `monthCheck` is used, except: only banks and cards count as out of date, deposits are dropped once all are recorded,
+  and a card payment counts only when it is filed as income or an expense. A month that isn't over is not called out of date.
+- Buttons start the work (none for view-only people). With the AI off or not allowed, "Sort them" / "Match them" become "Show them".
+- "Show me those" then means the lines in the answer. The AI is given the same facts for questions worded some other way (`ST.ctxExtra`).
+- Tests: `test/leftover.test.mjs` (also run before publishing) and `test/leftover-e2e.mjs` (run like `checkchat-e2e.mjs`).
+
+## Money questions in the chat, answered from the books (Dec 23, 2026)
+`app/askbooks-rules.js` (reads the question and counts; `test/askbooks.test.mjs`, also run before publishing) and `app/askbooks.js`
+(screen, `test/askbooks-e2e.mjs`). No AI. The chat sees these words first, also while a question is open; the question stays open.
+- Answered: paid to / spent on a payee, category or card ("how much did we pay Duke Energy this year", "home depot how much",
+  "add up all the travel"), when last, how many times, "did Spectrum get paid this month", income, expenses, profit, deposits,
+  owed on a card, what is in the bank, which bank paid a card, double charges, "what was the 899 for".
+- Numbers are made the way Reports and account balances make them (`debits` / `natural` in `core.js`). No dates said:
+  paid = everything in the books (with first and last date); income, expenses and profit = this year. All stores together.
+- Profit and income say when bank deposits are not recorded as income yet, and when payments have no category.
+- A name that fits several things is asked (buttons). A name that fits nothing is said so. Only sentences of a known shape
+  are taken; "how much is a new roof", "how much did we spend on flour" (only a word inside one payee's name) go to the AI.
+- "Undo" (when no check is waiting to be undone) never claims anything: it shows the buttons that can take work back.
+  "All Home Depot is repairs" lists the lines with the Move button. "Why is Best Buy travel" gives the reason.
+- While a payee, receipt, card or check question is open, questions, "undo", "go back", yes, no and skip are never taken as
+  what it was for (one test: `short` and `isQuestion` in `checkchat-rules.js`).
+
+## Record the income for the year from the deposits (Dec 23, 2026)
+`app/yearincome-rules.js` (pure rules; `test/yearincome.test.mjs`, also run before publishing) and `app/yearincome.js` (screen;
+`test/yearincome-e2e.mjs`). No AI; it works with the AI off. The chat sees these words first, also while a question is open.
+- Words: "record the income for the whole year", "record income for 2026 / through November / for October", "put the deposits as income up to September",
+  "record this year's income". With no months said it asks. A question ("how much income this year") is not this. Also a **Record as income** button on the
+  deposits row of "what is left" and on the deposits account.
+- The table: one row per kind of deposit (card or booking company, or the name; per store), count, total, "Show the transactions", and totals by month.
+  **Looks like sales** (ticked): card and booking payouts, a name that comes in regularly (3 or more, in 2 or more months), a kind recorded as income before.
+  **I'm not sure** (not ticked): no name, checks, transfers, once or twice, much bigger than usual, bank interest. **Not income** (folded, not ticked):
+  reversed and returned payments, refunds, loan money, money put in, moves between own accounts, test deposits under $1, lines already typed as income into the bank.
+  It never just records the account's balance.
+- Recording keeps the house model: the bank lines stay, one `source: 'income'` line per kind per month (per store) on the deposits account, dated the month's last day
+  (the running month: its last deposit). The line carries `yearInc` = which deposit lines it covers and which hand-typed income was taken off.
+- Never twice: covered lines are left out; line-by-line income (Do my books) is matched by date, amount and name; hand-typed income cannot be tied to lines, so it is
+  listed and taken off month by month (can be unticked); never more than the deposits account holds, in all and by the end of the period.
+- Undo: the button under the answer, "undo" right after, "undo the income for 2026" any time. Deleting one such line by hand frees its deposits.
+- Once income was recorded this way, "what is left", the month-end check and the profit note no longer count covered lines or lines that are not income.
+- Not done: no split of sales tax, occupancy tax or processor fees (the table says it is what reached the bank). QuickBooks history that already has income
+  is left as it is (those deposits are not under Bank Deposits).
+- Browser test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/yearincome-e2e.mjs [picture-folder]`.
+
+## "Done by the AI" (Dec 23, 2026)
+`app/aihistory-rules.js` (no screen) and `app/aihistory.js` (the page `aihistory`): everything the program filed by itself, to go back over.
+- **What is listed:** lines with `t.auto` that are still in `t.auto.cat`, not ignored and not a hidden twin. A line the person moved is no longer the AI's. Lines from earlier runs are included (they only have `why`).
+- **Ways in:** "See everything the AI did" on "What was done"; "Done by the AI" in the AI chat's More tools; "show me what the ai did", "what did you do by yourself", "show me the automatic ones" typed in the chat; "undo what you did" offers it too. On Transactions, "Done by the AI" is a filter (also a chip on the phone) with "See them by payee".
+- **Worth a look** (only lines not checked): money out over $2,500 or `auto.big`; a payee whose every line was filed in one run (not from a Bank Rule, the past or an answer); medium or low confidence (`auto.conf`, or the look-up's for a looked-up payee); a category the program made (`auto.made`, the account's `auto` / `made` / `byAI`, or added by the last run); more than 3 times the usual amount and $200 over it (four lines or more of the payee).
+- **Looks right** sets `t.auto.ok` (a time) and changes no category. "What was done" takes the mark off before "Put back" and "Undo this whole run", so those stay exact.
+- **Change** moves every line the program filed for that payee and notes it in `S.payeeInfo`; the past learns it as a correction. A matched payment lets go of its other side first.
+- **Put back** makes the lines questions again and sets `S.auto.no`, `S.auto.seen` and `S.auto.ask`.
+- Every step on the page has an Undo (kept until the page is reloaded). View only: no buttons. No AI is used.
+- "This week" (from Sunday) and "This month" go by when a line was filed (`auto.at`, or the last run's time), else by the line's date.
+- Tests: `node --test ledger/test/aihistory.test.mjs`; browser: `ledger/test/aihistory-e2e.mjs` (run like the other browser tests).
