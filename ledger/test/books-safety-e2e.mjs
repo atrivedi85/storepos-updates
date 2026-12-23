@@ -34,7 +34,7 @@ ws.on('message', async raw => {
   const m = JSON.parse(raw); if (m.t !== 'job') return; AI.jobs++;
   if (AI.hold) await new Promise(r => AI.held.push(r));
   const body = m.body || m.data || {};
-  const results = (body.txns || []).map(t => ({ id: t.id, category: AI.say || pick(LIES), confidence: AI.say === 'no idea' ? 'low' : 'high', reason: pick(['ok', '<img src=x onerror=alert(1)>', 'y'.repeat(3000)]) }));
+  const results = (AI.say === 'silent' ? [] : body.txns || []).map(t => ({ id: t.id, category: AI.say || pick(LIES), confidence: AI.say === 'no idea' ? 'low' : 'high', reason: pick(['ok', '<img src=x onerror=alert(1)>', 'y'.repeat(3000)]) }));
   ws.send(JSON.stringify({ t: 'done', id: m.id, result: { results } }));
 });
 
@@ -247,7 +247,7 @@ try {
   }
 
   // what the person does while the internet is being searched is not part of the run
-  { AI.say = 'no idea'; mac.hold();
+  { AI.say = 'silent'; mac.hold();
     await small(true, [['OSPREY LANTERN SUPPLY LLC', -45], ['MORE THINGS MARKET', -12]]);
     const asked = mac.asked.length, t0 = Date.now(); while (mac.asked.length === asked && Date.now() - t0 < 30000) await sleep(100);
     ok(mac.asked.length > asked, 'the internet search is under way');

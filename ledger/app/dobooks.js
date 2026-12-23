@@ -77,6 +77,9 @@
     return entry;
   }
 
+  // What a search wrote in the books, and nothing else. The search takes minutes: whatever the person or another device does in
+  // the meantime must never become part of the run, or Undo would take it away.
+  const found = () => JSON.parse(JSON.stringify({ payeeInfo: S().payeeInfo }));
   // ---------------- the work it does by itself ----------------
   const paint = () => { if (dlg.open) draw(); };
   const step = (name, extra, r = run) => { r.at = Date.now(); r.working = R.STEPS.find(s => s[0] === name)[1] + (extra ? ' ' + extra : ''); if (r.onStep) r.onStep(); else paint(); };
@@ -159,11 +162,11 @@
     step('web', '', r);
     if (!r.quiet && AI() && !(await AI().ready(AI().use() === false) && on() && await AI().lookupReady())) { if (on()) { r.webNo = true; r.notes.web = 'I did not look anything up on the internet.'; } return; }
     if (!on()) return;
-    const before = copy();
+    const before = found();
     const res = await ST.lookup.run(keys, { extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name), tick: (d, total) => { if (on()) step('web', Math.min(total, d + 1) + ' of ' + total, r); } });
     keys.forEach(k => takeWeb(k, r));
     // what was found is kept in the books (so a payee is not searched twice): part of this run, so Undo takes it back too
-    const change = R.diff(before, copy()); if (change) { if (r.keep) r.keep(change); else r.journal.push({ change, auto: true }); }
+    const change = R.diff(before, found()); if (change) { if (r.keep) r.keep(change); else r.journal.push({ change, auto: true }); }
     if (res.phase === 'error') { r.failed = true; r.notes.web = res.error; } else if (res.refused) r.notes.web = 'The search site refused more searches for now.';
   }
   async function lookOne(item) {
@@ -172,11 +175,11 @@
     if (AI() && !(await AI().lookupReady())) return;
     if (run !== r || gen !== me) return;
     r.looking = item.id; paint();
-    const before = copy();
+    const before = found();
     let res;
     try { res = await ST.lookup.run([item.gk], { again: true, extra: R.missing(S().accounts, ['expense', 'equity']).map(x => x.name) }); } catch (e) { res = { phase: 'error', error: 'The connection dropped. Press Look up to try again.' }; }
     takeWeb(item.gk);
-    const change = R.diff(before, copy()); if (change) r.journal.push({ change, auto: true });
+    const change = R.diff(before, found()); if (change) r.journal.push({ change, auto: true });
     if (run !== r || r.looking !== item.id) return;
     r.looking = '';
     r.msg = res.phase === 'error' ? res.error : res.refused ? 'The search site refused for now. Try again later.' : '';
