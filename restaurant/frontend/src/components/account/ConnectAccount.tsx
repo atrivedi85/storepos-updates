@@ -27,7 +27,11 @@ export function ConnectAccount({
   answer,
   busy,
   run,
-}: { answer: AccountAnswer } & Pick<ReturnType<typeof useTrivediAccount>, 'busy' | 'run'>) {
+  wide = false,
+}: { answer: AccountAnswer; wide?: boolean } & Pick<
+  ReturnType<typeof useTrivediAccount>,
+  'busy' | 'run'
+>) {
   const t = useTranslations('trivediAccount');
   const tCommon = useTranslations('common');
   const tSettings = useTranslations('settings');
@@ -127,7 +131,7 @@ export function ConnectAccount({
       <Button
         type="button"
         size="lg"
-        className="min-h-14 min-w-40"
+        className={`min-h-14 min-w-40 ${wide ? 'w-full' : ''}`}
         disabled={busy || blocked !== null}
         data-testid="account-connect"
         onClick={() => void start()}

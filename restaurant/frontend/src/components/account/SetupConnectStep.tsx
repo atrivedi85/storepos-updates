@@ -45,7 +45,7 @@ export function SetupConnectStep({ authToken, onDone }: { authToken: string; onD
           {status.linked ? status.accountEmail : t('intro')}
         </p>
       </div>
-      {!status.linked && <ConnectAccount answer={answer} busy={busy} run={run} />}
+      {!status.linked && <ConnectAccount answer={answer} busy={busy} run={run} wide />}
       <div className="border-t border-border pt-4">
         <Button
           type="button"
