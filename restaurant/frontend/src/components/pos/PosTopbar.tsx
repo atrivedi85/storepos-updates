@@ -3,6 +3,7 @@
 import PrinterStatus from './PrinterStatus';
 import CustomerSearch from './CustomerSearch';
 import CustomerTopItems from './CustomerTopItems';
+import { AskAiButton } from '@/components/ai/AskAiButton';
 import {
   Banknote,
   CalendarClock,
@@ -104,6 +105,7 @@ export default function PosTopbar({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <AskAiButton />
           {showTableButton && (
             <button
               type="button"

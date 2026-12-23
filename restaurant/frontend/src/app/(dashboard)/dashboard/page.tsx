@@ -45,6 +45,7 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { isIsoDate } from '@/lib/iso-date';
 import { OrderTypesCard } from '@/components/dashboard/OrderTypesCard';
 import { ChannelSalesCard } from '@/components/dashboard/ChannelSalesCard';
+import { AskAiCard } from '@/components/dashboard/AskAiCard';
 import { TipsCard } from '@/components/dashboard/TipsCard';
 import { TopProductRow, type TopProduct } from '@/components/dashboard/TopProductRow';
 import { PriceExceptionsCard } from '@/components/dashboard/PriceExceptionsCard';
@@ -975,6 +976,8 @@ export default function DashboardPage() {
           </DropdownMenu>
         </div>
       </div>
+
+      <AskAiCard />
 
       <CashCloseModal
         model={cashClose}

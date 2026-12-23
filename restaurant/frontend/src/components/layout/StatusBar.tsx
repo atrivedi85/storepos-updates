@@ -764,23 +764,6 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
             {isDrawerOpen ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
           </button>
 
-          {!isElectron && pathname !== '/kds' && tenantCan(currentTenant, 'ai.use') && (
-            <>
-              <div className="h-3 w-px bg-border/70" aria-hidden="true" />
-              <button
-                type="button"
-                data-testid="btn-open-ai-assistant"
-                onClick={() => window.dispatchEvent(new Event('flo:open-ai-assistant'))}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted transition-colors"
-                title={tCommon('aiAssistant')}
-                aria-label={tCommon('aiAssistant')}
-              >
-                <Bot size={13} />
-                <span className="hidden sm:inline">{tCommon('aiAssistant')}</span>
-              </button>
-            </>
-          )}
-
           {showUpdateBadge && <UpdateBadge />}
         </div>
       </footer>
