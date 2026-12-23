@@ -16,16 +16,18 @@
   var isWeb = function () { return typeof WEB !== 'undefined' && !!WEB; };
   var MAX_CANDIDATES = 300, UNDO_MS = 10 * 60 * 1000;
   // The only questions there are. The server has the same list (cloud/src/pos-intent.js LOOKUPS); anything else is refused here too.
-  var LOOKUPS = ['best_sellers', 'worst_sellers', 'low_stock', 'reorder', 'sales', 'by_category', 'by_payment', 'by_hour', 'by_cashier', 'item', 'last_sale', 'refunds', 'voids', 'no_sales', 'tax'];
+  var LOOKUPS = ['best_sellers', 'worst_sellers', 'low_stock', 'reorder', 'sales', 'by_category', 'by_payment', 'by_hour', 'by_cashier', 'item', 'last_sale', 'refunds', 'voids', 'no_sales', 'tax', 'specials'];
   var EXAMPLES = [
     'Change the price of Marlboro Red carton to $89.99',
     'Raise all Juul pods by 50 cents',
     'We got 20 cases of Red Bull',
+    'Coca-Cola 2 for $5 through Sunday',
     'What sold most this week?',
     'What\u2019s low on stock?',
     'Sales this week compared with last week',
     'What should I reorder?',
-    'Sales by cashier today'
+    'Sales by cashier today',
+    'What specials are running?'
   ];
   var RANGE_NAME = { today: 'today', yesterday: 'yesterday', week: 'this week', lastweek: 'last week', month: 'this month', lastmonth: 'last month', year: 'this year', all: 'all time', day: '', custom: '' };
   var P = { open: false, busy: false, view: { type: 'intro' }, undo: null, undoTimer: null, text: '', session: 0, abort: null, toPages: null };
@@ -55,10 +57,14 @@
     if (u.acctRole) return u.acctRole !== 'cashier';
     return canChange() || can('reports_view');
   }
+  // Specials (mix & match and item deals): Owner or Manager AND "Manage promos & discounts", checked again at the moment of saving.
+  function canDeal() { return isBoss() && can('promos'); }
+  var NO_DEAL = 'Only an Owner or a Manager with \u201cManage promos & discounts\u201d can make or stop specials. Nothing was changed.';
   function canAsk() { return !!S.user && (isWeb() ? can('txn_view') || can('reports_view') || can('items_view') || canChange() : isBoss()); }
   // -> '' when this person may see that answer, or the words why not.
   function refused(ask) {
     var stockOnly = ask === 'low_stock' || ask === 'reorder';
+    if (ask === 'specials') return isWeb() || canDeal() || (isBoss() && can('items_view')) ? '' : 'Your sign-in may not see that in Store POS.';
     if (!isWeb()) {
       var need = stockOnly ? 'items_view' : ask === 'last_sale' ? (can('txn_view') ? 'txn_view' : 'reports_view') : ask === 'item' ? (can('items_view') ? 'items_view' : 'reports_view') : 'reports_view';
       return isBoss() && can(need) ? '' : 'Your sign-in may not see that in Store POS.';
@@ -71,12 +77,16 @@
   var STOP = new Set(('change the price prices of to a an all by cents cent dollar dollars bucks raise lower drop cut set increase decrease reduce add we got get have ' +
     'cases case boxes box packs units unit on for and what whats is are was sold most this week today yesterday month low stock in my store show me please make up down ' +
     'percent pct from new now each every item items about how many much best selling sellers seller sell sales sale running out of ' +
+    'special specials deal deals promo through thru until till monday tuesday wednesday thursday friday saturday sunday weekend tomorrow only stop start end cancel remove turn buy get ' +
     'compare compared with than before worst last year when did do does our by day date range between cashier hour payment category tax refund refunds void voids reorder order should drawer').split(/\s+/));
   function stem(w) { return w.length > 3 && w.slice(-1) === 's' && w.slice(-2) !== 'ss' ? w.slice(0, -1) : w; }
   function words(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).map(stem); }
+  // "Coca-Cola" and "Coke" are the same thing when looking for items
+  function itemWords(s) { return words(String(s || '').replace(/coca[\s-]*cola/gi, 'coke')); }
+  function hasWord(list, t) { return list.some(function (w) { return w === t || (t.length >= 3 && w.indexOf(t) === 0); }); }
   function tokens(text) {
     var seen = {}, out = [];
-    words(text).forEach(function (w) { if (w.length < 2 || /^\d+$/.test(w) && w.length < 4 || STOP.has(w) || STOP.has(w + 's') || seen[w]) return; seen[w] = 1; out.push(w); });
+    itemWords(text).forEach(function (w) { if (w.length < 2 || /^\d+$/.test(w) && w.length < 4 || STOP.has(w) || STOP.has(w + 's') || seen[w]) return; seen[w] = 1; out.push(w); });
     return out;
   }
   function pubItem(p) { return { id: String(p.sku), name: String(p.name || ''), price: r2(+p.price || 0), stock: +p.stock || 0, cat: String(p.cat || '') }; }
@@ -87,12 +97,11 @@
     }
     var scored = [];
     prods.forEach(function (p) {
-      var nameW = words(p.name).concat(words(p.label)), catW = words(p.cat), sku = String(p.sku).toLowerCase(), sc = 0;
+      var nameW = itemWords(p.name).concat(itemWords(p.label)), catW = itemWords(p.cat), sku = String(p.sku).toLowerCase(), sc = 0;
       toks.forEach(function (t) {
         var hit = false;
         if (sku === t || (t.length >= 4 && /^\d+$/.test(t) && sku.replace(/^0+/, '') === t.replace(/^0+/, ''))) hit = true;
-        else if (nameW.some(function (w) { return w === t || (t.length >= 3 && w.indexOf(t) === 0); })) hit = true;
-        else if (catW.some(function (w) { return w === t || (t.length >= 3 && w.indexOf(t) === 0); })) hit = true;
+        else if (hasWord(nameW, t) || hasWord(catW, t)) hit = true;
         if (hit) sc++;
       });
       if (sc) scored.push([sc, p]);
@@ -145,6 +154,8 @@
   }
   async function callAI(text, items) {
     var body = { text: text, storeName: String((S.settings && S.settings.storeName) || ''), items: items, cats: catNames() };
+    // the names of the running specials go along only when the sentence is about specials
+    if (canDeal() && /\b(stop|end|cancel|remove|turn off|take off|special|specials|deal|deals|promo|promos|promotion)\b/i.test(text)) body.deals = runningDeals().slice(0, 50).map(function (d) { return { id: d.id, name: (d.name + ' (' + dealHead(d.buy, d.amount) + ': ' + d.skus.slice(0, 3).map(itemName).join(', ') + ')').slice(0, 100) }; });
     if (!isWeb()) body.today = todayStr();
     var r = isWeb() ? await viaWeb('/api/tai/pos-intent', body, 130000) : await viaRegister('ask', body);
     if (r.fail) return r;
@@ -236,12 +247,274 @@
   }
   async function doUndo() {
     var u = P.undo; if (!u || P.busy) return;
+    if (u.deal) return undoDeal(u);
     if (!mayAll(u.rows) || Date.now() - u.time > UNDO_MS) { P.undo = null; draw(); return; }
     P.busy = true;
     var back = u.rows.map(function (r) { return { sku: r.sku, name: r.name, field: r.field, to: r.from, delta: r.delta != null ? -r.delta : null }; });
     var n = await applyRows(back, function () { return 'Undo of Ask Store POS: \u201c' + u.text.slice(0, 160) + '\u201d'; });
     P.busy = false; P.undo = null; clearTimeout(P.undoTimer);
     setView({ type: 'msg', cls: 'ok', reply: 'Undone. ' + n + (n === 1 ? ' item is' : ' items are') + ' back the way they were.' });
+  }
+
+  /* ---------- specials ----------
+     Everything here is the register's own deal engine (index.html calc / promoActive) and its own storage: a special made from the box is an
+     ordinary mix & match deal (S.mixmatch, saveKV('mixmatch')), so it is on Promos \u2192 Mix & Match like any other and reaches the other
+     registers the same way. Item deals (an item's Promo tab) are only listed, stopped or turned off to make room. No deal maths here. */
+  var DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var AGE_LINE = 'Check that specials on tobacco or vapes are allowed where your store is.';
+  function isoDay(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; var d = new Date(s + 'T12:00:00Z'); return isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s; }
+  function longDay(iso) { var d = new Date(iso + 'T12:00:00'), o = { weekday: 'long', month: 'long', day: 'numeric' }; if (iso.slice(0, 4) !== todayStr().slice(0, 4)) o.year = 'numeric'; return d.toLocaleDateString('en-US', o); }
+  function itemName(sku) { var p = findSku(sku); return p ? p.name : String(sku); }
+  function dealHead(buy, amount) { return buy > 1 ? buy + ' for ' + $$(amount) : $$(amount) + ' each'; }
+  function datesText(d) {
+    var t = todayStr(), from = d.start && d.start > t ? longDay(d.start) : 'today';
+    if (d.end) return d.end === t && from === 'today' ? 'Today only (' + longDay(t) + ')' : d.end === d.start ? longDay(d.end) + ' only' : 'From ' + from + ' through ' + longDay(d.end);
+    return d.start && d.start > t ? 'From ' + from + ', until you stop it' : 'Until you stop it';
+  }
+  function daysText(days) {
+    if (!days || !days.length || days.length > 6) return 'Every day of the week';
+    var n = days.slice().sort().map(function (i) { return DAY_NAMES[i] + 's'; });
+    return 'Only on ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]);
+  }
+  // Every special that is on and not over (one that starts later counts), mix & match first, then item deals.
+  function runningDeals() {
+    var t = todayStr(), out = [];
+    (S.mixmatch || []).forEach(function (m) {
+      if (!m || m.active === false || !(m.buy > 0) || !(m.skus || []).length || (m.end && m.end < t)) return;
+      out.push({ id: String(m.id), kind: 'mm', name: String(m.name || 'Deal'), buy: +m.buy, amount: +m.amount || 0, max: +m.max || 0, start: m.start || '', end: m.end || '', days: m.days || [], skus: m.skus.map(String) });
+    });
+    (S.products || []).forEach(function (p) {
+      var pr = p.promo; if (!pr || !pr.on || !(pr.buy > 0) || pr.active === false || (pr.end && pr.end < t)) return;
+      out.push({ id: 'item:' + p.sku, kind: 'item', name: String(p.name), buy: +pr.buy, amount: +pr.amount || 0, max: +pr.max || 0, start: pr.start || '', end: pr.end || '', days: pr.days || [], skus: [String(p.sku)] });
+    });
+    return out;
+  }
+  function overlaps(a, b) {   // could both be on at the same time?
+    var t = todayStr(), s1 = a.start > t ? a.start : t, s2 = b.start > t ? b.start : t;
+    if ((s1 > s2 ? s1 : s2) > ((a.end || '9999') < (b.end || '9999') ? (a.end || '9999') : (b.end || '9999'))) return false;
+    return !(a.days || []).length || !(b.days || []).length || a.days.some(function (d) { return b.days.indexOf(d) >= 0; });
+  }
+  // The deal the AI named, checked again on this device. -> the deal, or null.
+  function readDeal(a) {
+    var buy = +a.buy, amount = r2(+a.total), max = a.max == null || a.max === '' ? 0 : +a.max, start = a.start || '', end = a.end || '';
+    var days = Array.isArray(a.days) ? a.days.map(Number) : [];
+    if (!(Math.floor(buy) === buy && buy >= 1 && buy <= 100) || !(amount >= 0.01 && amount <= 100000) || !(Math.floor(max) === max && max >= 0 && max <= 1000)) return null;
+    if ((start && !isoDay(start)) || (end && !isoDay(end)) || (start && end && end < start) || (end && end < todayStr())) return null;
+    if (days.some(function (d) { return !(Math.floor(d) === d && d >= 0 && d <= 6); })) return null;
+    days = days.filter(function (d, i) { return days.indexOf(d) === i; }).sort(); if (days.length === 7) days = [];
+    return { buy: buy, amount: amount, max: max, start: start, end: end, days: days, name: String(a.name || '').replace(/[<>\u0000-\u001f]/g, ' ').trim().slice(0, 40) };
+  }
+  // Which items the words could mean: all that carry every word of the sentence that names one of the chosen items.
+  function sameWords(text, chosen) {
+    var have = []; chosen.forEach(function (p) { have = have.concat(itemWords(p.name), itemWords(p.label)); });
+    var toks = tokens(text).filter(function (t) { return hasWord(have, t); });
+    if (!toks.length) return [];
+    return S.products.filter(function (p) { if (p.discontinued) return false; var w = itemWords(p.name).concat(itemWords(p.label)); return toks.every(function (t) { return hasWord(w, t); }); });
+  }
+  function dealName(d, skus, text) {
+    if (d.name) return d.name;
+    var what = itemName(skus[0]);
+    if (skus.length > 1) {
+      var have = []; skus.forEach(function (s) { have = have.concat(itemWords(itemName(s))); });
+      var t = tokens(text).filter(function (w) { return hasWord(have, w); });
+      what = t.length ? t.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ') : what;
+    }
+    return (what.slice(0, 24).trim() + ' ' + dealHead(d.buy, d.amount)).slice(0, 40);
+  }
+  // Everything the card says about a deal, worked out from the store's data as it is now.
+  function dealInfo(d, skus) {
+    var items = skus.map(findSku).filter(Boolean), warns = [], conflicts = [];
+    var prices = items.map(function (p) { return r2(+p.price || 0); }), lo = r2(d.buy * Math.min.apply(null, prices)), hi = r2(d.buy * Math.max.apply(null, prices));
+    var forN = d.buy > 1 ? ' for ' + d.buy : '';
+    var list = function (ps) { return ps.slice(0, 3).map(function (p) { return p.name; }).join(', ') + (ps.length > 3 ? ' and ' + (ps.length - 3) + ' more' : ''); };
+    var noCut = items.filter(function (p) { return d.amount >= r2(d.buy * p.price) - 0.004; });
+    if (noCut.length === items.length) warns.push('This ' + (d.amount > hi + 0.004 ? 'costs MORE than' : 'is the same as') + ' the regular price (' + $$(hi) + forN + '), so the register would not change anything.');
+    else if (noCut.length) warns.push('Not cheaper than the regular price for: ' + list(noCut) + '. Those would ring up as usual.');
+    if (can('items_view') || can('items_edit')) {   // cost is only for people who may see items
+      var under = items.filter(function (p) { return +p.cost > 0 && d.amount < r2(d.buy * p.cost) - 0.004; });
+      if (under.length) warns.push('Below cost: ' + (under.length === 1 ? 'you pay ' + $$(d.buy * under[0].cost) + forN + ' of ' + under[0].name + '.' : 'you pay more than this for ' + list(under) + '.'));
+    }
+    if (items.some(function (p) { return p.price > 0 && d.amount < d.buy * p.price * 0.5 - 0.004; })) warns.push('Very big cut: more than half off the regular price. Check that the amount is right.');
+    if (d.end && d.days.length) {
+      var t = new Date((d.start && d.start > todayStr() ? d.start : todayStr()) + 'T12:00:00'), any = false;
+      for (var i = 0; i < 7; i++) { if (todayStr(t.getTime()) <= d.end && d.days.indexOf(t.getDay()) >= 0) any = true; t.setDate(t.getDate() + 1); }
+      if (!any) warns.push('None of those weekdays fall between those dates, so it would never be on.');
+    }
+    runningDeals().forEach(function (o) {
+      var both = o.skus.filter(function (s) { return skus.indexOf(s) >= 0; });
+      if (both.length && overlaps(d, o)) conflicts.push({ id: o.id, kind: o.kind, name: o.name, buy: o.buy, amount: o.amount, shared: both, rest: o.skus.length - both.length });
+    });
+    var save = lo === hi ? (d.amount < hi - 0.004 ? 'customer saves ' + $$(hi - d.amount) : '') : d.amount < lo - 0.004 ? 'customer saves ' + $$(lo - d.amount) + ' to ' + $$(hi - d.amount) : d.amount < hi - 0.004 ? 'customer saves up to ' + $$(hi - d.amount) : '';
+    return {
+      items: items, warns: warns, conflicts: conflicts, age: items.some(function (p) { return !!p.ageCheck; }),
+      regular: 'Regular price' + forN + ': ' + (lo === hi ? $$(hi) : $$(lo) + ' to ' + $$(hi)) + (save ? ' \u00b7 ' + save : ''),
+      sig: JSON.stringify([items.map(function (p) { return [p.sku, p.price, p.cost]; }), conflicts.map(function (c) { return [c.id, c.buy, c.amount, c.shared, c.rest]; })])
+    };
+  }
+  function dealCard(d, skus, text) {
+    d = Object.assign({}, d, { name: dealName(d, skus, text) });
+    return { type: 'deal', text: text, d: d, skus: skus, sig: dealInfo(d, skus).sig };
+  }
+  // The AI's answer about a special -> the card, the "which ones?" list, or a plain message. Nothing is saved here.
+  function startDeal(text, a, sentIds, picked, more) {
+    if (!canDeal()) { setView({ type: 'msg', cls: 'warn', text: text, reply: NO_DEAL }); return; }
+    var d = readDeal(a);
+    if (!d) { setView({ type: 'msg', cls: 'warn', text: text, reply: 'I did not understand that special. Say it like \u201cCoke 2 for $5 through Sunday\u201d. Nothing was changed.' }); return; }
+    var chosen = (Array.isArray(a.ids) ? a.ids : []).map(String).filter(function (id, i, all) { return sentIds.has(id) && all.indexOf(id) === i; }).map(findSku).filter(Boolean);
+    if (!chosen.length) { setView({ type: 'msg', cls: '', text: text, reply: 'I could not find that item. Say the product name again.' }); return; }
+    var skus = chosen.map(function (p) { return p.sku; });
+    var fits = chosen.slice(); if (!picked) sameWords(text, chosen).forEach(function (p) { if (skus.indexOf(p.sku) < 0) fits.push(p); });
+    var saidAll = /\b(all|every|any|mix)\b/i.test(text), view;
+    if (!picked && fits.length > 1 && !(saidAll && fits.length === chosen.length)) {
+      fits.sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); });
+      var sel = {}; if (saidAll) skus.forEach(function (s) { sel[s] = true; });
+      view = { type: 'which', text: text, d: d, options: fits.map(function (p) { return p.sku; }), sel: sel };
+    } else view = dealCard(d, skus, text);
+    view.more = more; setView(view);
+  }
+  function startStop(text, ids, more) {
+    if (!canDeal()) { setView({ type: 'msg', cls: 'warn', text: text, reply: NO_DEAL }); return; }
+    var list = runningDeals().filter(function (d) { return ids.indexOf(d.id) >= 0; });
+    if (!list.length) { setView({ type: 'msg', cls: '', text: text, reply: 'That special is not running any more. Nothing was changed.' }); return; }
+    var sel = {}; if (list.length === 1 || /\b(all|every)\b/i.test(text || '')) list.forEach(function (d) { sel[d.id] = true; });
+    setView({ type: 'stop', text: text, list: list, sel: sel, more: more });
+  }
+
+  /* saving: the same ways the Promos page and the item screen save */
+  async function itemDealOn(sku, on) {
+    var i = S.products.findIndex(function (p) { return p.sku === sku; }); if (i < 0 || !S.products[i].promo) return false;
+    var rec = clone(S.products[i]); rec.promo.on = on;
+    S.products[i] = rec; await DB.put('products', rec); reindex();
+    if (S.edit && S.editOrig === sku && S.edit.promo) S.edit.promo.on = on;
+    return true;
+  }
+  function dealLog(skus, reason) {   // the item's own history, where "via Ask Store POS" price changes are noted too
+    var now = Date.now(), u = (S.user && S.user.name) || '';
+    skus.forEach(function (s) { var p = findSku(s); if (p) S.invlog.push({ time: now, sku: p.sku, name: p.name, change: 0, reason: reason, user: u, before: p.stock, after: p.stock, cost: p.cost }); });
+    saveKV('invlog');
+  }
+  function dealsSaved() {
+    saveKV('mixmatch');
+    // a deal open on the Promos page (with nothing typed yet) must not put the old version back with its Save button
+    if (S.mmEdit && !S.mmDirty) { var m = S.mixmatch.filter(function (x) { return x.id === S.mmEdit.id; })[0]; S.mmEdit = m ? clone(m) : null; }
+    if (typeof quietRender === 'function') quietRender();
+  }
+  function keepUndo(u) {
+    clearTimeout(P.undoTimer); P.undo = u; u.time = Date.now();
+    P.undoTimer = setTimeout(function () { P.undo = null; if (P.view.type === 'done') draw(); }, UNDO_MS);
+  }
+  var NEED_EDIT = 'One of these is a deal on the item itself. Changing it needs \u201cAdd and edit items\u201d as well. Nothing was changed.';
+  async function doDeal() {
+    var v = P.view; if (v.type !== 'deal' || P.busy) return;
+    if (!canDeal()) { setView({ type: 'msg', cls: 'warn', reply: NO_DEAL }); return; }
+    var info = dealInfo(v.d, v.skus);
+    if (!info.items.length) { setView({ type: 'msg', cls: 'warn', reply: 'Those items are not in your list any more. Nothing was changed.' }); return; }
+    if (info.sig !== v.sig) { v.sig = info.sig; v.skus = info.items.map(function (p) { return p.sku; }); v.changed = true; draw(); return; }   // look again before saying Yes
+    if (info.conflicts.some(function (c) { return c.kind === 'item'; }) && !can('items_edit')) { setView({ type: 'msg', cls: 'warn', reply: NEED_EDIT }); return; }
+    P.busy = true;
+    var d = v.d, id = uid(), before = [], said = 'via Ask Store POS: \u201c' + v.text.slice(0, 160) + '\u201d';
+    for (var k = 0; k < info.conflicts.length; k++) {
+      var c = info.conflicts[k];
+      if (c.kind === 'item') { if (await itemDealOn(c.shared[0], false)) before.push({ kind: 'item', sku: c.shared[0] }); continue; }
+      var m = S.mixmatch.filter(function (x) { return String(x.id) === c.id; })[0]; if (!m) continue;
+      before.push({ kind: 'mm', id: c.id, active: m.active, skus: m.skus.slice() });
+      if (c.rest) m.skus = m.skus.filter(function (s) { return c.shared.indexOf(String(s)) < 0; }); else m.active = false;
+    }
+    S.mixmatch.push({ id: id, name: d.name, active: true, buy: d.buy, amount: d.amount, max: d.max, start: d.start, end: d.end, days: d.days.slice(), skus: info.items.map(function (p) { return p.sku; }) });
+    dealsSaved(); dealLog(v.skus, 'Special on: ' + dealHead(d.buy, d.amount) + ' \u2014 ' + said);
+    P.busy = false;
+    keepUndo({ deal: true, made: id, before: before, skus: v.skus, text: v.text });
+    setView({ type: 'done', title: d.start && d.start > todayStr() ? 'Done: the special is set' : 'Done: the special is on',
+      hint: dealHead(d.buy, d.amount) + ' \u00b7 ' + datesText(d) + '. It rings up by itself. You can see or change it under Promos \u2192 Mix & Match. It reaches your other registers the same way a save on that page does.' });
+  }
+  async function doStop() {
+    var v = P.view; if (v.type !== 'stop' || P.busy) return;
+    if (!canDeal()) { setView({ type: 'msg', cls: 'warn', reply: NO_DEAL }); return; }
+    var now = runningDeals(), list = v.list.filter(function (d) { return v.sel[d.id]; }).map(function (d) { return now.filter(function (x) { return x.id === d.id; })[0]; }).filter(Boolean);
+    if (!list.length) { setView({ type: 'msg', cls: '', reply: 'Nothing to stop. Nothing was changed.' }); return; }
+    if (list.some(function (d) { return d.kind === 'item'; }) && !can('items_edit')) { setView({ type: 'msg', cls: 'warn', reply: NEED_EDIT }); return; }
+    P.busy = true;
+    var before = [], skus = [], said = 'via Ask Store POS: \u201c' + String(v.text || 'Stop button').slice(0, 160) + '\u201d';
+    for (var k = 0; k < list.length; k++) {
+      var d = list[k];
+      if (d.kind === 'item') { if (await itemDealOn(d.skus[0], false)) { before.push({ kind: 'item', sku: d.skus[0] }); skus = skus.concat(d.skus); } continue; }
+      var m = S.mixmatch.filter(function (x) { return String(x.id) === d.id; })[0]; if (!m) continue;
+      before.push({ kind: 'mm', id: d.id, active: m.active, skus: m.skus.slice() }); m.active = false; skus = skus.concat(d.skus);
+    }
+    dealsSaved(); dealLog(skus, 'Special stopped \u2014 ' + said);
+    P.busy = false;
+    keepUndo({ deal: true, made: '', before: before, skus: skus, text: v.text || '' });
+    setView({ type: 'done', title: 'Done: ' + (before.length === 1 ? 'the special is stopped' : before.length + ' specials are stopped'), hint: 'Regular prices ring up again. A stopped special stays under Promos, turned off, so you can turn it on again.' });
+  }
+  async function undoDeal(u) {
+    if (!canDeal() || Date.now() - u.time > UNDO_MS) { P.undo = null; draw(); return; }
+    P.busy = true;
+    if (u.made) S.mixmatch = S.mixmatch.filter(function (x) { return x.id !== u.made; });
+    for (var k = 0; k < u.before.length; k++) {
+      var b = u.before[k];
+      if (b.kind === 'item') { await itemDealOn(b.sku, true); continue; }
+      var m = S.mixmatch.filter(function (x) { return String(x.id) === b.id; })[0];
+      if (m) { m.active = b.active; m.skus = b.skus.slice(); }
+    }
+    dealsSaved(); dealLog(u.skus, 'Undo of Ask Store POS: \u201c' + u.text.slice(0, 160) + '\u201d');
+    P.busy = false; P.undo = null; clearTimeout(P.undoTimer);
+    setView({ type: 'msg', cls: 'ok', reply: 'Undone. The specials are back the way they were.' });
+  }
+
+  /* the screens */
+  function tickRow(act, id, on, main, side) {
+    return '<button class="ap-opt ap-tick' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" data-ap="' + act + '" data-id="' + esc(id) + '"><i>' + (on ? '\u2713' : '') + '</i><b>' + esc(main) + '</b><span>' + esc(side) + '</span></button>';
+  }
+  function moreNote(v) { return v.more ? '<div class="ap-note">Only the special is on this card. Ask for the other changes separately.</div>' : ''; }
+  function dealHtml(v, said) {
+    if (v.type === 'which') {
+      var n = v.options.filter(function (s) { return v.sel[s]; }).length;
+      return said + '<p class="ap-reply"><b>Which ones should be ' + esc(dealHead(v.d.buy, v.d.amount)) + '?</b></p>' +
+        '<div class="ap-btns"><button class="ap-all" data-ap="dall">All of them (' + v.options.length + ')</button></div><p class="ap-hint" style="margin:12px 0 4px">Or tick the ones you want:</p>' +
+        '<div class="ap-list ap-ticks">' + v.options.map(function (s) { var p = findSku(s); return p ? tickRow('dtick', p.sku, v.sel[s], p.name, $$(p.price)) : ''; }).join('') + '</div>' +
+        '<div class="ap-btns ap-foot"><button class="ap-yes" data-ap="dnext"' + (n ? '' : ' disabled') + '>Next (' + n + ' ticked)</button><button class="ap-no" data-ap="cancel">Cancel</button></div>';
+    }
+    if (v.type === 'deal') {
+      var d = v.d, I = dealInfo(d, v.skus), c = I.conflicts;
+      return said + (v.changed ? '<div class="ap-note">Something changed while this was open. Please check the card again.</div>' : '') +
+        '<div class="ap-deal"><div class="ap-kicker">New special</div><div class="ap-big">' + esc(dealHead(d.buy, d.amount)) + '</div><div class="ap-reg-line">' + esc(I.regular) + '</div></div>' +
+        '<div class="ap-tot">' + (I.items.length === 1 ? '<b>1 item</b>' : '<b>' + I.items.length + ' items</b>, any mix counts' + (I.items.length > 4 ? '. Scroll to see all.' : '')) + '</div>' +
+        '<div class="ap-list ap-ditems">' + I.items.map(function (p) { return '<div class="ap-row"><b>' + esc(p.name) + '</b><span>' + $$(p.price) + '</span></div>'; }).join('') + '</div>' +
+        '<dl class="ap-facts"><dt>When</dt><dd>' + esc(datesText(d)) + '</dd><dt>Days</dt><dd>' + esc(daysText(d.days)) + '</dd>' + (d.max ? '<dt>Limit</dt><dd>' + d.max + (d.max === 1 ? ' time' : ' times') + ' per sale</dd>' : '') + '<dt>On receipt</dt><dd>' + esc(d.name) + '</dd></dl>' +
+        I.warns.map(function (w) { return '<div class="ap-warn">\u26a0 ' + esc(w) + '</div>'; }).join('') +
+        c.map(function (o) {
+          var who = o.shared.slice(0, 3).map(itemName).join(', ') + (o.shared.length > 3 ? ' and ' + (o.shared.length - 3) + ' more' : '');
+          return '<div class="ap-warn">\u26a0 ' + esc(who + (o.shared.length === 1 ? ' is' : ' are') + ' already in ' + (o.kind === 'item' ? 'a deal on the item' : '\u201c' + o.name + '\u201d') + ' (' + dealHead(o.buy, o.amount) + '). Replacing ' +
+            (o.kind === 'mm' && o.rest ? 'takes ' + (o.shared.length === 1 ? 'it' : 'them') + ' out of that deal; the deal stays on for its other items.' : 'turns that deal off.')) + '</div>';
+        }).join('') +
+        (I.age ? '<div class="ap-age">' + AGE_LINE + '</div>' : '') + moreNote(v) +
+        '<div class="ap-btns ap-foot"><button class="ap-yes" data-ap="yes">' + (c.length ? 'Yes, replace it' : 'Yes, start the special') + '</button><button class="ap-no" data-ap="cancel">Cancel</button></div>';
+    }
+    if (v.type === 'stop') {
+      var one = v.list.length === 1, ticked = v.list.filter(function (d2) { return v.sel[d2.id]; }).length;
+      return said + '<p class="ap-reply"><b>' + (one ? 'Stop this special?' : 'Which specials should stop?') + '</b></p>' +
+        (one ? specialHtml(v.list[0], false) : '<div class="ap-list ap-ticks">' + v.list.map(function (d2) { return tickRow('stick', d2.id, v.sel[d2.id], d2.name, dealHead(d2.buy, d2.amount)); }).join('') + '</div>') + moreNote(v) +
+        '<div class="ap-btns ap-foot"><button class="ap-yes ap-stop" data-ap="yes"' + (ticked ? '' : ' disabled') + '>' + (one || ticked < 2 ? 'Yes, stop it' : 'Yes, stop ' + ticked) + '</button><button class="ap-no" data-ap="cancel">Keep it</button></div>';
+    }
+    // specials: what is running
+    var list = runningDeals(), mayStop = canDeal();
+    return said + '<h3 style="margin:6px 0">Specials running now (' + list.length + ')</h3>' +
+      (list.length ? list.map(function (d3) { return specialHtml(d3, mayStop && (d3.kind === 'mm' || can('items_edit'))); }).join('') : '<p class="ap-hint">No specials are running.</p>') +
+      '<div class="ap-btns"><button class="ap-no" data-ap="again">Ask something else</button></div>';
+  }
+  function specialHtml(d, stopButton) {
+    var later = d.start && d.start > todayStr(), today = !later && (!d.days.length || d.days.indexOf(new Date().getDay()) >= 0);
+    return '<div class="ap-special"><div class="ap-ln"><b>' + esc(d.name) + '</b><span class="ap-how' + (today ? '' : ' wait') + '">' + (later ? 'Starts later' : today ? 'On today' : 'Not today') + '</span></div>' +
+      '<div class="ap-mid">' + esc(dealHead(d.buy, d.amount)) + (d.kind === 'item' ? ' <small>(set on the item)</small>' : '') + '</div>' +
+      '<div class="ap-names">' + d.skus.map(function (s) { return esc(itemName(s)); }).join(', ') + '</div>' +
+      '<div class="ap-ln"><small>' + esc(datesText(d) + ' \u00b7 ' + daysText(d.days)) + '</small>' + (stopButton ? '<button class="ap-small" data-ap="sstop" data-id="' + esc(d.id) + '">Stop</button>' : '') + '</div></div>';
+  }
+  function dealClick(a, t) {
+    var v = P.view;
+    if (a === 'dall' && v.type === 'which') { var c = dealCard(v.d, v.options.filter(findSku), v.text); c.more = v.more; setView(c); }
+    else if (a === 'dnext' && v.type === 'which') { var s = v.options.filter(function (x) { return v.sel[x] && findSku(x); }); if (s.length) { var c2 = dealCard(v.d, s, v.text); c2.more = v.more; setView(c2); } }
+    else if ((a === 'dtick' && v.type === 'which') || (a === 'stick' && v.type === 'stop')) { v.sel[t.dataset.id] = !v.sel[t.dataset.id]; redraw(); }
+    else if (a === 'sstop' && v.type === 'specials') startStop('', [t.dataset.id]);
   }
 
   /* ---------- questions, answered here from the store's own data (the same numbers as Reports) ---------- */
@@ -297,6 +570,7 @@
   async function answer(q) {
     if (LOOKUPS.indexOf(q.ask) < 0) return { type: 'msg', cls: '', reply: 'I don\u2019t know how to look that up yet.' };
     var no = refused(q.ask); if (no) return { type: 'msg', cls: 'warn', reply: no };
+    if (q.ask === 'specials') return { type: 'specials' };
     var money = canMoney(), P0 = period(q), name = P0.label;
 
     if (q.ask === 'low_stock') {
@@ -417,7 +691,7 @@
       if (my === P.session) setView({ type: 'msg', cls: 'warn', text: text, reply: 'Something went wrong on my side (' + (e && e.message || e) + '). Nothing was changed.' });
     } finally { if (my === P.session) { P.busy = false; draw(); } }
   }
-  async function handle(text, res, sentIds, items) {
+  async function handle(text, res, sentIds, items, picked) {
     var acts = res.actions || [], clar = acts.filter(function (a) { return a && a.kind === 'clarify'; })[0];
     if (clar) {
       var opts = (clar.options || []).map(function (id) { return findSku(String(id)); }).filter(Boolean).slice(0, 12);
@@ -428,10 +702,15 @@
       if (!canAsk()) { setView({ type: 'msg', cls: 'warn', reply: 'You are not allowed to see that.' }); return; }
       var mine = P.session;
       q = Object.assign({}, q, { ids: (Array.isArray(q.ids) ? q.ids : []).map(String).filter(function (id) { return sentIds.has(id); }) });   // only items we sent
-      try { var v = await answer(q); if (v.type !== 'msg') { v.reply = res.reply; v.text = text; } if (mine === P.session) setView(v); }
+      try { var v = await answer(q); if (v.type !== 'msg') { if (v.type !== 'specials') v.reply = res.reply; v.text = text; } if (mine === P.session) setView(v); }
       catch (e) { if (mine === P.session) setView({ type: 'msg', cls: 'warn', reply: 'I couldn\u2019t read the sales right now (' + (e && e.message || e) + '). Try again in a moment.' }); }
       return;
     }
+    // a special gets its own card (the AI's own words are not shown on it: the card is made from the store's data)
+    var deal = acts.filter(function (a) { return a && a.kind === 'deal'; }), stop = acts.filter(function (a) { return a && a.kind === 'deal_stop'; })[0];
+    var others = acts.filter(function (a) { return a && /^(price|stock|deal|deal_stop)$/.test(a.kind); }).length;
+    if (deal.length) { startDeal(text, deal[0], sentIds, picked, others > 1); return; }
+    if (stop) { startStop(text, (Array.isArray(stop.deals) ? stop.deals : []).map(String), others > 1); return; }
     var ch = buildChanges(acts, sentIds);
     if (ch.rows.length) { setView({ type: 'confirm', text: text, reply: res.reply, rows: ch.rows, notes: ch.notes, allowed: mayAll(ch.rows) }); return; }
     setView({ type: 'msg', cls: '', text: text, reply: res.reply || 'I didn\u2019t find anything to change.', notes: ch.notes });
@@ -444,7 +723,7 @@
       var items = [pubItem(p)], res = await callAI(orig + ' (I mean this item: ' + p.name + ')', items);
       if (my !== P.session) return;
       if (res.fail) { setView({ type: 'msg', cls: 'warn', reply: res.fail }); return; }
-      await handle(orig, res, new Set([String(p.sku)]), items);
+      await handle(orig, res, new Set([String(p.sku)]), items, true);
     } catch (e) { if (my === P.session) setView({ type: 'msg', cls: 'warn', reply: 'Something went wrong. Nothing was changed.' }); }
     finally { if (my === P.session) { P.busy = false; draw(); } }
   }
@@ -481,6 +760,16 @@
     '#askpos td{padding:8px;border-bottom:1px solid #1d2c49}#askpos td:not(:first-child),#askpos th:not(:first-child){text-align:right;white-space:nowrap}' +
     '#askpos .ap-opt{display:flex;justify-content:space-between;width:100%;background:#16243f;color:#fff;border:1px solid #2c4268;border-radius:12px;padding:14px;margin:6px 0;font-size:17px;min-height:56px;text-align:left}' +
     '#askpos .ap-dots{color:#93a4bf}' +
+    '#askpos .ap-deal{background:#12233f;border:1px solid #2c4268;border-radius:14px;padding:12px 16px;margin-bottom:10px;text-align:center}' +
+    '#askpos .ap-kicker{color:#93a4bf;font-size:14px;text-transform:uppercase;letter-spacing:.08em}#askpos .ap-big{font-size:38px;font-weight:800;color:#7ee0a8;line-height:1.15;margin:2px 0}#askpos .ap-reg-line{color:#cbd5e1;font-size:16px}' +
+    '#askpos .ap-list.ap-ditems{max-height:24vh}#askpos .ap-row b{min-width:0;overflow-wrap:anywhere}' +
+    '#askpos .ap-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0}#askpos .ap-facts dt{color:#93a4bf}#askpos .ap-facts dd{margin:0;font-weight:600}' +
+    '#askpos .ap-warn{background:#3b2a10;border:1px solid #a16207;color:#fde68a;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:16px}' +
+    '#askpos .ap-age{color:#cbd5e1;border-left:4px solid #64748b;padding:2px 10px;margin:8px 0;font-size:15px}' +
+    '#askpos .ap-all{width:100%;background:#2563eb;color:#fff;border:0;border-radius:14px;min-height:62px;font-size:20px;font-weight:800}' +
+    '#askpos .ap-list.ap-ticks{max-height:36vh;padding:0 8px}#askpos .ap-tick{justify-content:flex-start;align-items:center;gap:12px}#askpos .ap-tick b{flex:1;min-width:0}#askpos .ap-tick span{white-space:nowrap}' +
+    '#askpos .ap-tick i{flex:none;width:28px;height:28px;border:2px solid #64748b;border-radius:7px;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:20px}#askpos .ap-tick.on{border-color:#3b82f6;background:#1d3053}#askpos .ap-tick.on i{background:#16a34a;border-color:#16a34a}' +
+    '#askpos .ap-special{border:1px solid #243554;border-radius:12px;padding:10px 14px;margin:8px 0}#askpos .ap-special .ap-ln{align-items:center}#askpos .ap-mid{font-size:24px;font-weight:800;color:#7ee0a8}#askpos .ap-mid small{font-size:14px;color:#93a4bf;font-weight:400}#askpos .ap-names{color:#cbd5e1;font-size:15px;margin:2px 0 4px}#askpos .ap-how.wait{background:#334155;color:#e2e8f0}#askpos .ap-yes.ap-stop{background:#b91c1c}' +
     '@media(max-width:600px){#askpos{align-items:stretch}#askpos .ap-box{width:100vw;max-height:100vh;height:100%;border-radius:0;border:0}#askpos .ap-head{font-size:18px;padding:10px 14px}#askpos .ap-body{padding:12px 14px}#askpos .ap-in{padding:10px 14px 14px}#askpos .ap-list{max-height:40vh}#askpos .ap-yes,#askpos .ap-no{flex:1 1 100%}}' +
     '#apBtn{background:#2b3a8f!important}' +
     // on a register the box sits above the app's own windows but under its on-screen keyboard
@@ -508,7 +797,7 @@
     if (v.type === 'intro') {
       return '<p class="ap-hint">Type what you want in plain words (on a phone, tap the mic on your keyboard). I will show you what I understood, and nothing changes until you tap Yes.' +
         (canChange() ? '' : ' You can ask questions here. Only an Owner or a Manager can change things.') + (isWeb() ? '' : ' You can close this at any time and keep selling.') + '</p><div class="ap-ex">' +
-        EXAMPLES.map(function (e, i) { return '<button class="ap-chip" data-ap="ex" data-i="' + i + '">' + esc(e) + '</button>'; }).join('') + '</div>';
+        EXAMPLES.map(function (e, i) { return / for \$/.test(e) && !canDeal() ? '' : '<button class="ap-chip" data-ap="ex" data-i="' + i + '">' + esc(e) + '</button>'; }).join('') + '</div>';
     }
     if (v.type === 'thinking') return said + '<p class="ap-dots">Thinking\u2026</p>' + (isWeb() ? '' : '<p class="ap-hint">You can close this and keep selling.</p>');
     if (v.type.indexOf('inv-') === 0) return invoiceHtml(v);
@@ -535,8 +824,9 @@
         (v.allowed ? '<div class="ap-btns"><button class="ap-yes" data-ap="yes">Yes, change it</button><button class="ap-no" data-ap="cancel">Cancel</button></div>'
           : '<p class="ap-reply warn">' + (canChange() ? 'Your sign-in may not make these changes (prices need \u201cAdd and edit items\u201d, stock needs \u201cAdd / adjust inventory\u201d), so I can\u2019t apply them.' : 'Only an Owner or a Manager can make these changes, so I can\u2019t apply them for you.') + '</p><div class="ap-btns"><button class="ap-no" data-ap="cancel">OK</button></div>');
     }
+    if (v.type === 'which' || v.type === 'deal' || v.type === 'stop' || v.type === 'specials') return dealHtml(v, said);
     if (v.type === 'done') {
-      return '<p class="ap-ok">Done: ' + v.n + (v.n === 1 ? ' item' : ' items') + ' changed</p><p class="ap-hint">The change is saved and will reach your registers like a normal edit. Each one is noted in the stock log as \u201cvia Ask Store POS\u201d.</p>' +
+      return '<p class="ap-ok">' + esc(v.title || 'Done: ' + v.n + (v.n === 1 ? ' item' : ' items') + ' changed') + '</p><p class="ap-hint">' + esc(v.hint || 'The change is saved and will reach your registers like a normal edit. Each one is noted in the stock log as \u201cvia Ask Store POS\u201d.') + '</p>' +
         '<div class="ap-btns">' + (P.undo ? '<button class="ap-undo" data-ap="undo">Undo</button>' : '') + '<button class="ap-no" data-ap="again">Ask something else</button></div>' +
         (P.undo ? '<p class="ap-hint" style="margin-top:10px">Undo works for 10 minutes, or until you close this window.</p>' : '');
     }
@@ -564,7 +854,8 @@
       if (a === 'close') close();
       else if (a === 'send') send(ta.value);
       else if (a === 'ex') { ta.value = EXAMPLES[+t.dataset.i]; ta.focus(); }
-      else if (a === 'yes') doApply();
+      else if (a === 'yes') { if (P.view.type === 'deal') doDeal(); else if (P.view.type === 'stop') doStop(); else doApply(); }
+      else if (a === 'dall' || a === 'dnext' || a === 'dtick' || a === 'stick' || a === 'sstop') dealClick(a, t);
       else if (a === 'cancel') { setView({ type: 'msg', cls: '', reply: 'Cancelled. Nothing was changed.' }); }
       else if (a === 'undo') doUndo();
       else if (a === 'again') { ta.value = ''; setView({ type: 'intro' }); ta.focus(); }
