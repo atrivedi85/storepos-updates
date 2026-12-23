@@ -143,6 +143,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - **Voice to text on the AI PC (Dec 20 2026, website part LIVE; AI PC part being installed):** see the top Log entry. Needs the new `ledger-desk-ai.js` + `whisper_worker.py` on the AI PC and `ai-train/Get speech AI.cmd` run once.
 
 ## Log
+### 2026-12-22 — Claude helper: Math Quest graphics v2: UI + effects, branch `mq-ui2`, NOT live; art on `mq-art2`
+- **Why:** owner said the game looks "from the 80s" and asked for smoother, more realistic, 4K-like graphics.
+- **Where:** `cloud/site/math/style.css` (new glossy look), new `fx.js` (one effects canvas: hits, numbers, coins, confetti, chest, level up, flames, realm lights), small changes in `game.js`, `duel.js`, `index.html` (`?v=20261222v2`). `art.js` and `questions.js` not touched.
+- **Tested:** browser play-through (phone, tablet, desktop, 360 px) and the 12 Math Quest tests pass. Headless with no graphics chip: phone size holds 60 frames a second at 4x slowed CPU (a few long frames on an attack); desktop 1366x768 dips to about 30-60. Not tried on a real device.
+- **Left:** merge with `mq-art2` and look at the pictures again; owner to OK before it goes to `main`.
+
 ### 2026-12-22 — Claude helper (cloud): Math Quest, the new math game. Branch `math-quest`, NOT live
 - **What:** replaces the Kids Math page at trivedipos.com/math with a math adventure game (owner's request). No sign-in, account or codes: a child types a name, picks an age and a hero. Age picks the grade (6 or under = 1 ... 11+ = 6), with easier / harder in Settings. Progress is saved on the device only; the page makes no server calls.
 - **In it:** 3 realms of 8 stages with bosses, battles, treasure boxes, power-ups, shop, daily quests and gift, badges, 2-player duel on one device, sound and music made in the browser.

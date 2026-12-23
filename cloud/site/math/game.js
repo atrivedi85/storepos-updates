@@ -2,9 +2,10 @@
 (function () {
 'use strict';
 const C = window.MQCore, Q = window.MQQuestions, A = window.MQArt, S = window.MQSound;
+const F = window.MQFx;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
-const app = $('#app'), over = $('#over'), fx = $('#fx'), bg = $('#bg');
+const app = $('#app'), over = $('#over'), bg = $('#bg');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const store = (() => { try { return window.localStorage; } catch (e) { return null; } })() || { getItem: () => null, setItem() {} };
@@ -46,21 +47,50 @@ function setBg(realm) {
   const key = realm ? 'realm' + realm : 'menu';
   if (bg.dataset.key === key) return;
   bg.dataset.key = key;
-  bg.innerHTML = realm ? A.realmBackground(realm) : A.realmBackground(3);
+  const old = bg.firstElementChild;
+  const sky = layered(realm ? A.realmBackground(realm) : A.realmBackground(3));
+  bg.appendChild(sky);
+  if (old) { sky.classList.add('in'); setTimeout(() => { while (sky.previousElementSibling) sky.previousElementSibling.remove(); }, 600); }
+}
+/* Each depth of the scenery becomes its own sheet, so the graphics chip can slide them without repainting. */
+function layered(svg) {
+  const sky = document.createElement('div'); sky.className = 'sky'; sky.innerHTML = svg;
+  const whole = sky.firstElementChild, parts = $$(':scope > [class^="mq-layer-"]', whole);
+  if (parts.length < 2) return sky;
+  parts.forEach(part => {
+    const sheet = document.createElement('div'); sheet.className = 'lay ' + part.getAttribute('class').replace('mq-layer-', 'lay');
+    const shell = whole.cloneNode(false); shell.appendChild(part); sheet.appendChild(shell); sky.appendChild(sheet);
+  });
+  if (whole.childNodes.length) sky.querySelector('.lay svg').prepend(...whole.childNodes);   // shared gradients
+  whole.remove();
+  return sky;
 }
 function theme() { document.body.dataset.theme = me ? me.theme : 'twilight'; document.documentElement.classList.toggle('calm', !!calm()); }
 
 function show(name, html, opts) {
   opts = opts || {};
   scene++; timers.forEach(clearTimeout); timers = []; battle = null;
-  over.innerHTML = ''; fx.innerHTML = '';
+  over.innerHTML = '';
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   theme(); setBg(opts.realm || 0);
   S.music(opts.tune || 'menu');
+  document.body.dataset.screen = name;
+  document.body.dataset.realm = opts.realm || 0;
+  F.scene(opts.realm || 0);
   app.className = 'screen s-' + name;
   app.innerHTML = html;
   app.scrollTop = 0;
   const first = $('[data-first]', app); if (first) first.focus({ preventScroll: true });
+  tickWallet();
+}
+/* coins and gems count up (or down) from what was last shown for this player */
+const seen = {};
+function tickWallet() {
+  if (!me || !$('[data-coins]', app)) return;
+  const was = seen[me.id] || me;
+  F.count($('[data-coins]', app), was.coins, me.coins);
+  F.count($('[data-gems]', app), was.gems, me.gems);
+  seen[me.id] = { coins: me.coins, gems: me.gems };
 }
 
 /* ---------- mute button ---------- */
@@ -75,21 +105,12 @@ drawMute();
 muteBtn.addEventListener('click', () => { data.muted = !data.muted; S.set({ muted: data.muted }); drawMute(); C.save(store, data); });
 
 /* ---------- effects ---------- */
-function burst(x, y, color, n) {
-  if (calm()) return;
-  for (let i = 0; i < (n || 14); i++) {
-    const s = document.createElement('i'); s.className = 'spark';
-    const a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 80;
-    s.style.cssText = `left:${x}px;top:${y}px;background:${color || pick(['#ffc83d', '#ff6b6b', '#5ee6a8', '#7ab8ff', '#fff'])};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px`;
-    fx.appendChild(s); setTimeout(() => s.remove(), 800);
-  }
-}
+F.setup(() => !!calm());
+const burst = (x, y, color, n) => F.burst(x, y, color, n);
 function floatText(el, text, cls) {
   if (!el) return;
-  const r = el.getBoundingClientRect(), s = document.createElement('b');
-  s.className = 'float ' + (cls || ''); s.textContent = text;
-  s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height * 0.3 + 'px';
-  fx.appendChild(s); setTimeout(() => s.remove(), 1100);
+  const r = el.getBoundingClientRect();
+  F.float(r.left + r.width / 2, r.top + r.height * 0.3, text, cls);
 }
 const center = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 function pose(el, state, ms) {
@@ -113,7 +134,7 @@ function ask(title, text, yes, act, arg) {
 }
 
 /* ---------- shared pieces ---------- */
-const wallet = p => `<span class="pill">${icon('coin')}<b data-coins>${p.coins}</b></span><span class="pill">${icon('gem')}<b>${p.gems}</b></span>`;
+const wallet = p => `<span class="pill">${icon('coin')}<b data-coins>${p.coins}</b></span><span class="pill">${icon('gem')}<b data-gems>${p.gems}</b></span>`;
 const topBar = (title, back) => `<header class="top"><button class="round" data-act="${back || 'home'}" aria-label="Back">${A.icon('back')}</button><h1>${esc(title)}</h1><div class="wallet">${me ? wallet(me) : ''}</div></header>`;
 const backLink = '<a class="outlink" href="/">Back to trivedipos.com</a>';
 function playerCard(p) {
@@ -132,7 +153,7 @@ function title() {
   const h = heroList(), m = A.monsters;
   show('title', `
     <div class="titleWrap">
-      <h1 class="logo" aria-label="Math Quest"><span>MATH</span><span>QUEST</span></h1>
+      <h1 class="logo" aria-label="Math Quest">${['MATH', 'QUEST'].map(w => `<span class="word" data-t="${w}" aria-hidden="true"><b>${w}</b><i class="shine"><u>${w}</u></i></span>`).join('')}</h1>
       <p class="tag">Battle monsters. Win treasure. Get great at math.</p>
       <div class="cast" aria-hidden="true"><div class="is-idle">${h[0].svg({ size: 130 })}</div><div class="is-idle">${m.find(x => x.boss && x.realm === 1).svg({ size: 150 })}</div><div class="is-idle">${h[1].svg({ size: 130 })}</div></div>
       <button class="btn big gold" data-act="start" data-first>PLAY</button>
@@ -233,7 +254,7 @@ function fight(realm, stage, tutorial) {
     <header class="hud">
       <button class="round" data-act="pause" aria-label="Pause">II</button>
       <div class="side"><div class="name">${esc(me.name)}</div><div class="hearts" id="hearts"></div></div>
-      <div class="side right"><div class="name">${esc(monster.name)}</div><div class="bar hp"><i id="hp" style="width:100%"></i><span id="hpText"></span></div></div>
+      <div class="side right"><div class="name">${esc(monster.name)}</div><div class="bar hp"><s id="hpLag"></s><i id="hp"></i><span id="hpText"></span></div></div>
     </header>
     <div class="arena" id="arena">
       <div class="actor hero is-idle" id="hero">${heroSvg(me)}</div>
@@ -272,9 +293,15 @@ function drawHud() {
   const b = battle;
   $('#hearts').innerHTML = Array.from({ length: Math.max(b.maxHearts, b.hearts) }, (_, i) => `<i>${A.icon(i < b.hearts ? 'heart' : 'heart-empty')}</i>`).join('');
   $('#hearts').setAttribute('aria-label', b.hearts + ' hearts');
-  $('#hp').style.width = (100 * b.hp / b.info.hp) + '%'; $('#hpText').textContent = Math.ceil(b.hp) + ' HP';
+  setBar($('#hp'), $('#hpLag'), b.hp / b.info.hp); $('#hpText').textContent = Math.ceil(b.hp) + ' HP';
   $('#score').textContent = b.score;
   const c = $('#combo'); c.hidden = b.combo < 2; c.innerHTML = `${icon('flame')} <b>${b.combo}</b> in a row`;
+  F.flames(c, b.combo);
+}
+/* the bar slides down at once, and a pale trail follows a moment later */
+function setBar(fill, lag, part) {
+  const move = 'translateX(' + (100 * part - 100) + '%)';
+  fill.style.transform = move; if (lag) lag.style.transform = move;
 }
 function drawPowers() {
   const b = battle;
@@ -371,7 +398,7 @@ function answered(ok, chosen, timeout) {
     if (!b.tutorial) { me.stats.bestCombo = Math.max(me.stats.bestCombo, b.combo); C.bump(me, 'right', 1); C.bump(me, 'combo', b.combo); me.xp += 5; if (b.combo === 5) b.chainBonus = true; }
     S.play('right'); live('Right!');
     pose(hero, 'attack', 650);
-    later(220, () => { pose(foe, b.hp ? 'hit' : 'defeat', b.hp ? 450 : 0); S.play('hit'); floatText(foe, '-' + dmg, 'dmg'); burst(...center(foe)); if (!calm()) { arena.classList.remove('shake'); void arena.offsetWidth; arena.classList.add('shake'); } drawHud(); });
+    later(220, () => { pose(foe, b.hp ? 'hit' : 'defeat', b.hp ? 450 : 0); S.play('hit'); floatText(foe, '-' + dmg, 'dmg'); F.hit(...center(foe), 1); if (!b.hp) F.treasure(...center(foe), 'gold'); if (!calm()) { arena.classList.remove('shake'); void arena.offsetWidth; arena.classList.add('shake'); } drawHud(); });
     drawHud();
     later(b.hp ? 1100 : 1500, after);
   } else {
@@ -381,7 +408,7 @@ function answered(ok, chosen, timeout) {
     if (b.info.boss && b.info.realm === 1) { regrow = Math.min(C.HIT, b.info.hp - b.hp); b.hp += regrow; }
     S.play('wrong');
     pose(foe, 'attack', 650);
-    later(220, () => { pose(hero, b.hearts ? 'hit' : 'defeat', b.hearts ? 450 : 0); S.play('hurt'); floatText(hero, b.tutorial ? 'Oops' : '-1 heart', 'ouch'); if (regrow) floatText(foe, '+' + regrow, 'heal'); drawHud(); });
+    later(220, () => { pose(hero, b.hearts ? 'hit' : 'defeat', b.hearts ? 450 : 0); S.play('hurt'); F.hit(...center(hero), -1, '#ff5d74'); floatText(hero, b.tutorial ? 'Oops' : '-1 heart', 'ouch'); if (regrow) floatText(foe, '+' + regrow, 'heal'); drawHud(); });
     const right = nice(b.q.type === 'choice' ? b.q.options[b.q.correct] : b.q.answer);
     live((timeout ? 'Time is up. ' : 'Not quite. ') + 'The answer is ' + right);
     $('#powers').innerHTML = '';
@@ -408,6 +435,7 @@ function usePower(id) {
     if (b.q.type === 'choice') $$('.choice').map((el, i) => [el, i]).filter(x => x[1] !== b.q.correct).sort(() => Math.random() - 0.5).slice(0, 2).forEach(x => { x[0].disabled = true; x[0].classList.add('gone'); });
   }
   me.inv[id]--; me.stats.powers++; C.bump(me, 'powers', 1); S.play('power'); burst(...center($('#hero')), '#7ab8ff'); save();
+  F.ring(...center($('#hero')), '#8fd0ff'); F.twinkles(...center($('#hero')), 60, 10);
   if (id === 'skip') { b.locked = true; return nextQuestion(); }
   drawPowers();
 }
@@ -422,7 +450,7 @@ function win() {
   if (b.tutorial) {
     me.tutorial = true; save();
     modal(`<h2>You did it!</h2><p>Now the real adventure starts.</p><div class="row"><button class="btn gold" data-act="map" data-first>Go to the map</button></div>`, { cls: 'win' });
-    burst(innerWidth / 2, innerHeight / 3, null, 40);
+    F.confetti(80); burst(innerWidth / 2, innerHeight / 3, null, 30);
     return;
   }
   const { realm, stage, boss } = b.info, key = C.stageKey(realm, stage);
@@ -451,9 +479,10 @@ function result(r) {
   const nextKey = !r.won ? null : r.stage < C.STAGES ? C.stageKey(r.realm, r.stage + 1) : r.realm < 3 ? C.stageKey(r.realm + 1, 1) : null;
   show('result', `<div class="panel res ${r.won ? 'won' : 'lost'}">
       <h1>${r.won ? (r.stage === C.STAGES ? 'BOSS BEATEN!' : 'VICTORY!') : 'Good try!'}</h1>
+      ${r.won ? `<div class="wallet purse"><span class="pill">${icon('coin')}<b data-purse>${me.coins - r.coins}</b></span></div>` : ''}
       <div class="face big ${r.won ? 'is-idle' : 'is-hit'}">${heroSvg(me, { size: 150 })}</div>
       ${r.won ? `<div class="bigStars" aria-label="${r.stars} of 3 stars">${[1, 2, 3].map(k => `<i class="${k <= r.stars ? 'on' : ''}" style="--k:${k}">${A.icon(k <= r.stars ? 'star' : 'star-empty')}</i>`).join('')}</div>
-        <p class="gains">${icon('coin')} +${r.coins} &nbsp; XP +${r.xp} &nbsp; Score ${r.score}</p>`
+        <p class="gains"><span>${icon('coin')} +<b data-up="${r.coins}">${r.coins}</b></span> <span>XP +<b data-up="${r.xp}">${r.xp}</b></span> <span>Score <b data-up="${r.score}">${r.score}</b></span></p>`
       : `<p>You got ${r.right} right. Every try makes you stronger.</p>`}
       ${r.levelUp ? `<p class="levelUp">LEVEL UP! Level ${r.levelUp} ${C.rankName(r.levelUp)}</p>` : ''}
       <div id="chestSpot"></div>
@@ -461,8 +490,14 @@ function result(r) {
         <button class="btn ghost" data-act="map" data-arg="${r.realm}">Map</button>
         ${r.won ? (nextKey ? `<button class="btn gold" data-act="stage2" data-arg="${nextKey}">Next</button>` : '') : `<button class="btn gold" data-act="fight" data-arg="${C.stageKey(r.realm, r.stage)}" data-first>Try again</button>`}
       </div></div>`, { realm: r.realm });
-  if (r.won) { burst(innerWidth / 2, innerHeight / 4, null, 40); later(900, () => chestSpot()); }
-  if (r.levelUp) later(500, () => S.play('level'));
+  if (r.won) {
+    F.confetti(110);
+    $$('[data-up]', app).forEach(el => F.count(el, 0, +el.dataset.up, 1100));
+    later(650, () => { const from = $('.gains', app), to = $('.purse .pill', app); if (from && to) F.coins(...center(from), to, 12, () => F.count($('[data-purse]', app), me.coins - r.coins, me.coins)); });
+    later(350, () => $$('.bigStars i.on', app).forEach((el, i) => later(i * 220, () => F.twinkles(...center(el), 30, 6))));
+    later(900, () => chestSpot());
+  }
+  if (r.levelUp) later(500, () => { S.play('level'); const el = $('.levelUp', app); if (el) F.levelUp(...center(el)); });
 }
 function chestSpot() {
   const spot = $('#chestSpot'); if (!spot || !outcome) return;
@@ -481,10 +516,17 @@ function lootLine(l) {
 /* Shows one treasure box opening and gives what is inside. */
 function openBox(tier, into) {
   const loot = C.chestLoot(me, tier, cosmetics());
+  const had = me.coins;
   C.giveLoot(me, loot); me.stats.chests++; C.bump(me, 'chests', 1); save();
   S.play('chest');
   into.innerHTML = `<div class="chest open">${A.chest('open', tier)}</div><ul class="loot">${loot.map((l, i) => `<li style="--k:${i}">${lootLine(l)}</li>`).join('')}</ul>`;
-  burst(...center($('.chest', into)), '#ffc83d', 24);
+  const at = center($('.chest', into));
+  F.treasure(...at, tier);
+  const purse = $('[data-purse]', app) || $('[data-coins]', app);
+  if (purse && me.coins > had) {
+    F.coins(...at, purse.parentElement, 14, () => F.count(purse, had, me.coins));
+    if (seen[me.id]) seen[me.id].coins = me.coins;
+  }
 }
 function openChest() {
   if (!outcome || !outcome.chests.length) return;
@@ -577,6 +619,10 @@ function credits() {
 }
 
 /* ---------- what each button does ---------- */
+function flyCoins() {
+  const to = $('[data-coins]', app);
+  if (to) F.coins(innerWidth / 2, innerHeight / 2, to.parentElement, 12);
+}
 const ACT = {
   title, home, quests, leaders, settings, credits, close: closeModal,
   start: () => players(), newPlayer: then => newPlayer(then),
@@ -589,8 +635,8 @@ const ACT = {
   choice: i => choose(+i), key: k => typeKey(k), next: () => { if (battle && battle.locked) after(); }, say, power: usePower, pause,
   resume: () => { closeModal(); if (battle) { battle.paused = false; battle.last = performance.now(); } },
   openChest, moreChest: () => chestSpot(),
-  claim: id => { const before = C.levelInfo(me.xp).level; if (C.claimQuest(me, id)) { S.play(C.levelInfo(me.xp).level > before ? 'level' : 'coin'); save(); quests(); burst(innerWidth / 2, innerHeight / 2, '#ffc83d', 24); } },
-  streak: () => { const s = C.claimStreak(me); if (!s) return; save(); S.play('coin'); quests(); if (s.gold) openBox('gold', $('#giftSpot')); },
+  claim: id => { const before = C.levelInfo(me.xp).level; if (C.claimQuest(me, id)) { const up = C.levelInfo(me.xp).level > before; S.play(up ? 'level' : 'coin'); save(); quests(); flyCoins(); if (up) F.levelUp(innerWidth / 2, innerHeight / 2); } },
+  streak: () => { const s = C.claimStreak(me); if (!s) return; save(); S.play('coin'); quests(); flyCoins(); if (s.gold) openBox('gold', $('#giftSpot')); },
   shop: () => shop('powers'), shopTab: t => shop(t), buy,
   wear: arg => { const [kind, id] = arg.split('|'); if (!['hero', 'skin', 'theme'].includes(kind)) return; me[kind] = id; if (kind === 'hero') me.skin = ''; S.play('tap'); save(); shop(); },
   toggle, easier: () => level(-1), harder: () => level(1),
