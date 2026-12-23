@@ -1,7 +1,7 @@
 {
- "version": "1.28.4",
- "notes": "Phone back office: sales totals every 15 minutes, low-stock and big-refund alerts, and no-sale drawer opens are counted (also shown in Reports)",
- "url": "updates/StorePOS-Update-1.28.4.posupdate",
- "sha256": "0cbbc74386276e781eb116eb8336d4e83068337c0f86421176ae66540bdf452b",
+ "version": "1.28.5",
+ "notes": "Password boxes now have an eye button to show what you type (PIN boxes stay hidden)",
+ "url": "updates/StorePOS-Update-1.28.5.posupdate",
+ "sha256": "2e3bc997e2afdf17a650f7448ba6d2e50e323c920478e44ed2ded154407a9560",
  "cloudUrl": "https://trivedipos.com"
 }

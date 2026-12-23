@@ -34,6 +34,7 @@ function kiArm() {   // 2 minutes without a touch: start over. Waiting for the c
   KI.tick = setInterval(() => {
     if (!kiOn()) return clearInterval(KI.tick);
     const quiet = (Date.now() - KI.idle) / 1000, d = KI.d || {}, busy = d.pay === 'waiting' || KI.scanning;
+    if ($('#ki_pin') && quiet < 60) return;   // staff are typing the PIN: this clock must not clear their window (it did, every second)
     if (KI.step === 'find' && !d.last && !d.key) { const o = $('#kiover'); if (o) o.innerHTML = ''; return; }
     if (busy) { KI.idle = Date.now(); return; }
     const left = Math.ceil(KI.idleSec - quiet), o = $('#kiover'); if (o) o.innerHTML = left <= 20 && KI.step !== 'done' ? '<div class="kiwarn">Still there? Touch the screen to keep going (' + left + ')</div>' : '';

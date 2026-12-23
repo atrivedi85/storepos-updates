@@ -88,6 +88,7 @@
   }
   function add(box) {
     if (box.__pwEye || box.hasAttribute('data-no-eye') || box.type !== 'password') return;
+    if (box.getAttribute('inputmode') === 'numeric') return;   // a PIN: short, typed at a counter or a guest-facing tablet, so it always stays dots
     var par = box.parentNode; if (!par) return;
     box.setAttribute('data-pw-eye', '1');
     var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pw-eye'; btn.setAttribute('data-pw-eye-btn', '1'); btn.innerHTML = EYE + OFF;

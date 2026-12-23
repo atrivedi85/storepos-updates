@@ -33,6 +33,9 @@ targets:
           rm -rf "$DST"; mkdir -p "$DST/lib"
           cp "$SRC/index.html" "$SRC/package.json" "$SRC/android-shim.js" "$SRC/web-shim.js" "$SRC/icon.png" "$DST/"
           cp "$SRC/lib/pdf.js" "$SRC/lib/pdf.worker.js" "$DST/lib/"
+          # the eye on password boxes: cloud/site/pweye.js is the source; the Xcode zip only carries source/app, which holds the same file
+          EYE="$SRCROOT/../cloud/site/pweye.js"; [ -f "$EYE" ] || EYE="$SRC/pweye.js"
+          cp "$EYE" "$DST/pweye.js"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.storeposapp.pos

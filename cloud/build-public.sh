@@ -9,6 +9,7 @@ rm -rf public && mkdir -p public/pos/lib
 cp -r site/. public/
 cp ../source/app/index.html ../source/app/web-shim.js ../source/app/android-shim.js ../source/app/package.json ../source/app/icon.png ../source/app/askpos.js public/pos/
 cp ../source/app/lib/pdf.js ../source/app/lib/pdf.worker.js public/pos/lib/
+cp site/pweye.js public/pos/pweye.js   # the eye on password boxes (one source of truth: cloud/site/pweye.js)
 cp ../source/app/icon.png public/icon.png
 # Ledger Desk (trivedipos.com/books)
 mkdir -p public/books && cp -r ../ledger/app/. public/books/

@@ -82,6 +82,8 @@ async function checkBoxes(page, where, expect) {
   }
   ok(true, where + ' @' + w + ': eye works on ' + ids.join(', '));
 }
+// The owner's rule (Dec 22 2026): PIN boxes never get the eye.
+async function noEye(page, sel, where) { await sleep(400); assert.equal(await page.locator(sel).getAttribute('type'), 'password'); assert.equal(await page.locator(sel + ' + [data-pw-eye-btn]').count(), 0, where + ': a PIN box has no eye'); ok(true, where + ': PIN stays dots, no eye'); }
 const eyeOf = (page, sel) => page.locator(sel + ' + [data-pw-eye-btn]');
 
 /* ---------------- the Trivedi pages: the real website code ---------------- */
@@ -343,24 +345,24 @@ async function hotel(viewport, port) {
     await checkBoxes(page, 'Hotel channel sign-in');
     await gone(); await page.evaluate(() => { view.name = 'setup'; view.setup = 'cashier'; render(); });   // "My PIN" is on the Cashier rules page
     await page.locator('#ruPin').waitFor();
-    await checkBoxes(page, 'Hotel Setup My PIN', 1);
-    await page.locator('#ruPin').fill('4826'); await eyeOf(page, '#ruPin').click(); await page.locator('[data-ru=pinSet]').click(); await page.locator('#toast:has-text("PIN is saved")').waitFor();
-    ok(true, 'My PIN is saved with the eye used (' + w + ')');
+    await noEye(page, '#ruPin', 'Hotel Setup My PIN');
+    await page.locator('#ruPin').fill('4826'); await page.locator('[data-ru=pinSet]').click(); await page.locator('#toast:has-text("PIN is saved")').waitFor();
+    ok(true, 'My PIN is saved (' + w + ')');
     await gone(); await page.evaluate(() => { view.name = 'home'; render(); }); await page.evaluate(() => { window.__ak = ruAsk({ own: true }, 'Type your PIN to go on.'); });
-    await page.locator('#ak_pin').waitFor(); await checkBoxes(page, 'Hotel approval: your PIN', 1);
-    await page.locator('#ak_pin').fill('4826'); await eyeOf(page, '#ak_pin').click(); await page.locator('#ak_yes').click();
-    assert.equal((await page.evaluate(() => window.__ak)).pin, '4826'); ok(true, 'the approval window hands over the PIN typed with the eye used (' + w + ')');
-    await page.evaluate(() => { window.__ak = ruAsk({ pin: true }, 'A manager must approve.'); }); await page.locator('#ak_mpin').waitFor(); await checkBoxes(page, 'Hotel approval: manager PIN', 1); await page.locator('#ak_no').click();
+    await page.locator('#ak_pin').waitFor(); await noEye(page, '#ak_pin', 'Hotel approval: your PIN');
+    await page.locator('#ak_pin').fill('4826'); await page.locator('#ak_yes').click();
+    assert.equal((await page.evaluate(() => window.__ak)).pin, '4826'); ok(true, 'the approval window hands over the PIN (' + w + ')');
+    await page.evaluate(() => { window.__ak = ruAsk({ pin: true }, 'A manager must approve.'); }); await page.locator('#ak_mpin').waitFor(); await noEye(page, '#ak_mpin', 'Hotel approval: manager PIN'); await page.locator('#ak_no').click();
     await gone(); await page.evaluate(() => pvOpen()); await page.locator('#pv_pass').waitFor();   // Setup > Who can see my hotel
     await checkBoxes(page, 'Hotel privacy: own e-mail', 1);
     // kiosk: the manager PIN that leaves the guest screen
     await gone(); await page.evaluate(async () => { await op('kioskSet', { settings: { on: true, scan: 'off', photo: 'off', pay: 'ask' } }); await kiStart(); });
-    await page.locator('[data-ki=staff]').first().waitFor(); await sleep(1300); await page.evaluate(() => clearInterval(KI.tick));   // (the kiosk's own one-second tick empties this window on the first guest screen)
+    await page.locator('[data-ki=staff]').first().waitFor(); await sleep(1300);
     await page.locator('[data-ki=staff]').first().click();
-    await page.locator('#ki_pin').waitFor(); await checkBoxes(page, 'Hotel kiosk staff PIN', 1);
+    await page.locator('#ki_pin').waitFor(); await noEye(page, '#ki_pin', 'Hotel kiosk staff PIN'); await sleep(2500); assert.equal(await page.locator('#ki_pin').count(), 1, 'the kiosk clock leaves the staff PIN window alone');
     if (small) await shot(page, 'phone-6-kiosk-staff-pin');
-    await page.locator('#ki_pin').fill('4826'); await eyeOf(page, '#ki_pin').click(); await page.locator('[data-ki=pinok]').click(); await page.locator('#ki_pin').waitFor({ state: 'detached' });
-    ok(true, 'the kiosk is left with the PIN typed with the eye used (' + w + ')');
+    await page.locator('#ki_pin').fill('4826'); await page.locator('[data-ki=pinok]').click(); await page.locator('#ki_pin').waitFor({ state: 'detached' });
+    ok(true, 'the kiosk is left with the PIN (' + w + ')');
     await o.context.close(); await sc.close();
   } finally { server.kill(); }
 }
