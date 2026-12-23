@@ -152,6 +152,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### 2026-12-22 — Claude (cloud) — Ledger Desk: sorts new transactions by itself, "Do my books" for the rest (branch `ledger-do-books`, NOT released)
+- What: once the person says yes (asked once per company), new transactions are sorted as they arrive; only unsure ones are asked, one card at a time (Accept / Decline / Look up / Skip / own words). Learns from all past transactions. "What the AI did" with put back and undo. Details: ledger/README.md, last section.
+- Behaviour changes to know: after an import the page no longer jumps to the AI chat; a payee used in two ways, or a much bigger amount than usual, is no longer filed from memory at import.
+- Tested: new unit and browser tests, the other Ledger Desk browser tests and the website tests pass. `workspace-e2e` and `invite-email-e2e` fail the same way without this change. No WebKit and no real phone or iPad here.
+- NOT finished: not merged to main; merge the payee look-up helper's last fix from `payee-lookup-ui`.
+
 - **Dec 22 (Claude): the three eye-button branches joined on `pw-eye-web`. NOT live yet.** PIN boxes never get the eye (`pweye.js` skips number-only boxes). Store POS 1.28.5 rebuilt from the final file. Also fixed: the Hotel Desk kiosk's one-second clock wiped the staff PIN window while staff typed.
 
 ### 2026-12-22 - Claude (helper) - PdfStudio: eye button on every password box. NOT live, branch `pw-eye-pdf`

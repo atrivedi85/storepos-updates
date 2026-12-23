@@ -698,7 +698,7 @@
     const same = key === shown;
     const focused = same && dlg.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
     const box = document.activeElement && document.activeElement.id === 'dbWords' && dlg.contains(document.activeElement) ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-    dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
+    dlg.innerHTML = `<div class="db-top"><span>Do my books${x.name === 'card' ? ' · ' + x.left + ' to go' : ''}</span>${b(x.name === 'done' || x.name === 'did' ? 'Close' : 'Stop', close, { cls: 'quiet', attrs: ' data-top' })}</div>
       <div class="db-body">${net ? `<p class="db-msg" role="status">${net}</p>` : ''}${run.msg ? `<p class="db-msg" role="status">${esc(run.msg)}</p>` : ''}${last}<h2 id="dbTitle" tabindex="-1">${esc(x.title)}</h2>${x.body}${notes}${turnOn}${again}</div>
       <div class="db-foot">${x.foot}</div>`;
     dlg.dataset.screen = x.name;

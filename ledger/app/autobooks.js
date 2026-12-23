@@ -15,7 +15,7 @@
   const tab = (() => { try { let x = sessionStorage.getItem('ld-tab'); if (!x) sessionStorage.setItem('ld-tab', x = L.uid()); return x; } catch (e) { return L.uid(); } })();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const A = window.LedgerAutoBooks = { running: false, deferred: new Set(), retryEvery: 20000, saidOff: false };
-  let gen = 0, total = 0, sorted = 0, learnedSaid = false;
+  let gen = 0, total = 0, sorted = 0, learnedSaid = false, cur = null;
   D.busy = () => A.running;
 
   // lines that arrived and were not looked at yet
@@ -74,7 +74,7 @@
     try {
       if (!(await take())) return;
       const r = D.newRun(); r.auto = true; r.quiet = true; r.sureDone = true;
-      r.know = JSON.parse(JSON.stringify(box().known || {}));
+      r.know = JSON.parse(JSON.stringify(box().known || {})); cur = r;
       const fresh = () => { box().last = { id: L.uid(), at: Date.now(), changes: [], filed: [], learned: 0 }; };
       let started = false, offAI = false, offWeb = false;
       r.onStep = () => bar(); r.keep = change => box().last.changes.push(R.pack(change));
@@ -146,10 +146,10 @@
   const button = (k, label, cls) => `<button type="button" class="db-b${cls || ''}" data-a="${k}">${label}</button>`;
   function bar() {
     if (!A.running) return;
-    const done = Math.max(0, total - pending().length);
+    // how many have been looked at: everything but the lines still waiting for the AI's answer
+    const open = cur ? D.queue().items.reduce((n, x) => n + (D.needsAI(cur, x) ? x.n : 0), 0) : total;
     bars.running = true; el.hidden = false; el.setAttribute('aria-live', 'off');
-    el.innerHTML = `<span class="spin" aria-hidden="true"></span><p>Sorting your new transactions… ${Math.min(sorted, total).toLocaleString('en-US')} of ${total.toLocaleString('en-US')}</p>${button('stop', 'Stop')}`;
-    el.dataset.done = done;
+    el.innerHTML = `<span class="spin" aria-hidden="true"></span><p>Sorting your new transactions… ${Math.max(Math.min(sorted, total), total - open, 0).toLocaleString('en-US')} of ${total.toLocaleString('en-US')}</p>${button('stop', 'Stop')}`;
   }
   function finish(offAI, offWeb) {
     const need = D.count(), did = (((S().auto || {}).last || {}).filed || []).length, learnt = ((S().auto || {}).last || {}).learned;

@@ -117,6 +117,7 @@ try {
   await bringIn(MONTH);
   await pop().waitFor({ timeout: 15000 });
   ok(/From now on, sort new transactions by myself and only ask when I’m not sure\?/.test(await pop().innerText()), 'after the first import it asks one question');
+  await shot('1-popup');
   const start = await books();
   ok(aiJobs() === 0 && mac.searched.length === 0 && !start.txns.some(t => t.auto), 'nothing has run or been sent yet');
   AI.hold = true;

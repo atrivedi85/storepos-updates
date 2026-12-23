@@ -210,3 +210,16 @@ Paying a card from the bank moves the person's own money: never income, never an
 - Books: `S.cardPayFrom` (card → bank or owner's money account; changeable in Chart of Accounts › Rename on the card), `S.cardPayNo` (unmatched or undone: never again by itself),
   `S.cardPaySkip` ("Not sure yet"), `S.cardPayLast` (message and Undo), `t.cardAuto` (if the person changes the category after, the line is left alone).
 - Tests: `node --test ledger/test/cardpay.test.mjs` (GitHub runs it through `cloud/test/ledger-cardpay.test.mjs`), browser: `ledger/test/cardpay-e2e.mjs`.
+
+## Do my books, and sorting by itself (Dec 22, 2026)
+- `app/dobooks-rules.js` (no screen: learning from the past, card kinds, what is sure, undo records), `app/dobooks.js` (the question cards, "What the AI did"), `app/autobooks.js` (the run that starts by itself).
+  The plan and the owner's decisions are in the work notes `AUTOPILOT.md`; the rules that matter are here.
+- Asked once per company and person ("sort new transactions by myself?"); kept in the books as `S.auto.by`; switch in Company & Backup. Not asked or "No": nothing runs by itself. View-only: never.
+- With yes: starts after an import or a hand-added line, and when the books open with lines not looked at (`S.auto.seen`). One device at a time (`S.auto.lock`). Waits while a window is open or lines are ticked.
+- It files only: card payments and transfers, Bank Rules, the past, known businesses, and HIGH answers from the AI or the look-up (never high when the two disagree).
+  Always asked: people, checks, taxes (unless the past is clear), deposits, one purchase over $2,500, loans, owner's money, a new category, medium or low.
+- Each line filed by the run has `t.auto` (shown as "AI · reason" on Transactions). "What the AI did": change, put back, or undo the whole last run (only what changed is kept, in `S.auto.last`; earlier runs cannot be undone as a whole).
+- The past (`learn()`), used right after Bank Rules, also at import: every categorized line of this company, exact payee then the payee without store numbers, money in and out apart, per store.
+  Lines the app or the AI filed and nobody touched do not teach. High = 2 or more and 90% in one category, or the last correction. A person, check, tax or loan needs 3 the same. Much bigger than usual, or a split history: asked, with the past choices first. Past lines are never changed.
+- Do my books holds only the questions: Accept, Decline, Look up, Skip, category buttons, and "Answer in my own words" (one box, closed until pressed; the AI's reading of it is again Accept or Decline).
+- Tests: `node --test ledger/test/dobooks.test.mjs`; browser: `ledger/test/dobooks-e2e.mjs` and `ledger/test/autobooks-e2e.mjs` (run like the other browser tests).

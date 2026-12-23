@@ -159,7 +159,6 @@ try {
   ok(await pop.count() === 0 && await page.locator('#autoBar:visible').count() === 0, 'nothing pops up and nothing runs by itself');
   ok(/Do my books \(13\)/.test(await page.locator('.db-open').first().innerText()), 'the button says how many');
   for (const v of ['register', 'accounts', 'dashboard']) { await page.evaluate(v => window.ledgerDeskApp.go(v), v); ok(await page.locator('.db-open').count() >= 1, 'the button is on ' + v); }
-  await shot('1-button');
   await reset();
 
   // ---------- consent No ----------
