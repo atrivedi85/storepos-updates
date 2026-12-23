@@ -23,6 +23,7 @@
     var b = it.box, p = b.offsetParent;
     if (!p || !b.offsetWidth) { it.btn.style.display = 'none'; return; }
     if (it.btn.offsetParent !== p && it.btn.parentNode !== b.parentNode) return;
+    if ((it.btn.getAttribute('aria-pressed') === 'true') !== (b.type !== 'password')) draw(it);   // the page showed or hid it itself (a "Show password" tick box)
     var h = b.offsetHeight, size = Math.max(28, Math.min(44, h)), bp = it.btn.offsetParent || p, dx, dy;
     // the box's place measured from the button's own positioned parent
     var br = b.getBoundingClientRect(), pr = bp.getBoundingClientRect();
@@ -68,6 +69,7 @@
     scan();
     new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) { var t = ms[i].target; if (!(t.nodeType === 1 && t.hasAttribute && t.hasAttribute('data-pw-eye-btn')) && !(t.parentNode && t.parentNode.hasAttribute && t.parentNode.hasAttribute('data-pw-eye-btn'))) { later(); return; } } })
       .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'hidden', 'class', 'style', 'open'] });
+    addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.hasAttribute && e.target.hasAttribute('data-pw-eye-btn')) e.stopPropagation(); }, true);   // Enter on the eye presses the eye, not a dialog's main button
     addEventListener('resize', later); addEventListener('load', later); document.addEventListener('toggle', later, true);
     document.addEventListener('visibilitychange', function () { if (document.hidden) items.forEach(hide); });
     addEventListener('pagehide', function () { items.forEach(hide); });
