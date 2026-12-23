@@ -27,7 +27,7 @@ function start() {
   if (!ps[0] || !ps[1]) return;
   M.show('duel', `<div class="split ${flip ? 'flip' : ''}">${ps.map((p, i) => `
     <section class="half h${i}" aria-label="${esc(p.name)}">
-      <header><span class="face is-idle" id="face${i}">${M.heroSvg(p, { size: 72 })}</span><div class="grow"><b>${esc(p.name)}</b><div class="bar hp"><i id="dhp${i}" style="width:100%"></i><span id="dhpt${i}">${HP} HP</span></div></div></header>
+      <header><span class="face is-idle" id="face${i}">${M.heroSvg(p, { size: 72 })}</span><div class="grow"><b>${esc(p.name)}</b><div class="bar hp"><s id="dlag${i}"></s><i id="dhp${i}"></i><span id="dhpt${i}">${HP} HP</span></div></div></header>
       <div class="panel qbox" id="dq${i}"></div><div class="choices" id="da${i}"></div>
     </section>`).join('')}
     <button class="round quit" data-duel="quit" aria-label="Leave the duel">${A.icon('back')}</button></div>`, { realm: 2, tune: 'battle' });
@@ -61,8 +61,8 @@ function answer(i, k) {
     const dmg = Math.min(20, 12 + 2 * (s.combo - 1));
     o.hp = Math.max(0, o.hp - dmg);
     S.play('right'); M.pose(mine, 'attack', 450); M.pose(theirs, o.hp ? 'hit' : 'defeat', o.hp ? 450 : 0);
-    M.floatText(theirs, '-' + dmg, 'dmg'); M.burst(...M.center(theirs));
-    document.querySelector('#dhp' + (1 - i)).style.width = (100 * o.hp / HP) + '%';
+    M.floatText(theirs, '-' + dmg, 'dmg'); window.MQFx.hit(...M.center(theirs), i ? -1 : 1);
+    ['#dhp', '#dlag'].forEach(id => { document.querySelector(id + (1 - i)).style.transform = 'translateX(' + (100 * o.hp / HP - 100) + '%)'; });
     document.querySelector('#dhpt' + (1 - i)).textContent = o.hp + ' HP';
     if (!o.hp) { g.over = true; return M.later(1100, () => done(i)); }
     M.later(700, () => question(i));
@@ -79,7 +79,7 @@ function done(w) {
   M.show('result', `<div class="panel res won"><h1>${esc(win.p.name)} wins!</h1><div class="face big is-idle">${M.heroSvg(win.p, { size: 170 })}</div>
     <p>Great duel, ${esc(lose.p.name)}!</p><p class="gains">${esc(win.p.name)}: +20 coins &nbsp; ${esc(lose.p.name)}: +8 coins</p>
     <div class="row"><button class="btn ghost" data-act="home">Menu</button><button class="btn gold" data-duel="go" data-first>Rematch</button></div></div>`, { realm: 2 });
-  M.burst(innerWidth / 2, innerHeight / 3, null, 50);
+  window.MQFx.confetti(120); M.burst(innerWidth / 2, innerHeight / 3, null, 30);
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-duel]'); if (!el || el.disabled) return;
