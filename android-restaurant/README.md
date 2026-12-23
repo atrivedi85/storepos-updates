@@ -2,7 +2,7 @@
 
 A small app for the restaurant's Android tablets. The restaurant PC runs Restaurant Desk (`../restaurant/`). A tablet with this app is either a **Server tablet** (take orders at the table) or a **Kitchen screen** (show the orders to cook). It shows the PC's own screens, full screen; no orders or menus are stored in the app.
 
-App id `com.trivedipos.restaurant.tablet`, Android 7 or newer, version in `version.txt`. Plain Java, no outside libraries, no notifications, no tracking. **Not published anywhere** (no GitHub release, no Google Play).
+App id `com.trivedipos.restaurant.tablet`, Android 7 or newer, version in `version.txt`. Plain Java, no outside libraries, no notifications, no tracking. Not on Google Play. A test download is published only on purpose, see `restaurant/OUR-COPY.md`.
 
 ## How staff use it
 1. Open the app. It looks for the restaurant PC on the Wi-Fi. Tap the PC when it shows up, or type its address (like 192.168.1.20).

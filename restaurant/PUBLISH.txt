@@ -1,0 +1,12 @@
+# The switch that puts Restaurant Desk on the download page (GitHub releases).
+# Nothing is published unless one of the two lines below is CHANGED to the version that is
+# in the code, and pushed to the branch restaurant-pos. All checks must pass first.
+#
+#   windows: the version in restaurant/package.json
+#   tablet:  the version in android-restaurant/version.txt
+#
+# "no" publishes nothing. Raise the version in the code for every new download:
+# the same version with different contents is refused.
+
+windows: no
+tablet: no

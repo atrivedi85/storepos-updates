@@ -1,20 +1,85 @@
-name: Restaurant Desk installer (build and try, never published)
-# Builds the Windows installer, installs it on a clean Windows machine at GitHub, starts it and checks it.
-# It publishes NOTHING: the installer is under this run's "Artifacts".
+name: Restaurant Desk installer (build and try)
+# Runs all tests, builds the Windows installer, installs it on a clean Windows machine at GitHub, starts it and checks it.
+# It PUBLISHES NOTHING unless asked for on purpose, and then only after every check has passed:
+#   - change the "windows:" line in restaurant/PUBLISH.txt to the version in the code and push to restaurant-pos, or
+#   - "Run workflow" with publish ticked (GitHub shows that button only when this file is also on main).
+# The download goes to the release restaurant-windows-latest. The rules are in restaurant/scripts/ci/publish-switch.cjs.
+# Nothing is kept under "Artifacts" (that storage is full); the try-out pictures go to the branch ci-restaurant-windows.
 on:
   push:
     branches: [restaurant-pos]
     paths: ['restaurant/**', '.github/workflows/restaurant-windows.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the installer on the download page when all checks have passed
+        type: boolean
+        default: false
 permissions:
-  contents: write   # only to save the try-out pictures on the throw-away branch ci-restaurant-windows
+  contents: read
+# One group per commit: a later push never stops a run that is publishing.
 concurrency:
-  group: restaurant-windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: restaurant-windows-${{ github.sha }}-${{ github.event_name }}
+  cancel-in-progress: false
 jobs:
+  plan:
+    name: Publish or only try?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.switch.outputs.publish }}
+      version: ${{ steps.switch.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: switch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node restaurant/scripts/ci/publish-switch.cjs windows
+
+  tests:
+    name: Tests (part ${{ matrix.shard }} of 0-3)
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    defaults:
+      run:
+        working-directory: restaurant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            restaurant/package-lock.json
+            restaurant/frontend/package-lock.json
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npx @electron/rebuild -f -w better-sqlite3
+          npm --prefix frontend ci --no-audit --no-fund
+      - name: Lint and the checks that run before the tests
+        if: matrix.shard == 0
+        run: |
+          npm run lint
+          xvfb-run -a npm run pretest
+      - name: Tests
+        run: xvfb-run -a --server-args='-screen 0 1280x800x24' env SHARD_TOTAL=4 SHARD_INDEX=${{ matrix.shard }} node scripts/ci/run-test-shard.cjs
+
   build:
+    needs: [plan, tests]
+    # Without publishing, a failed test does not stop the try-out build; the run is red all the same.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.tests.result == 'success' || needs.plan.outputs.publish != 'yes') }}
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write   # the try-out pictures branch ci-restaurant-windows, and the release when asked for
     defaults:
       run:
         working-directory: restaurant
@@ -84,14 +149,12 @@ jobs:
           echo "run ${{ github.run_id }} commit ${{ github.sha }}" > info.txt
           git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "try-out ${{ github.run_number }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-restaurant-windows
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: RestaurantDesk-try
-          path: restaurant/try/*
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RestaurantDesk-Windows-installer
-          path: restaurant/release/restaurant-desk-*.exe
-          retention-days: 30
+      - name: Put the installer on the download page
+        if: ${{ needs.plan.outputs.publish == 'yes' && needs.tests.result == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cp release/restaurant-desk-"$VERSION"-win-*.exe RestaurantDesk-Setup.exe
+          bash scripts/ci/publish-release.sh restaurant-windows-latest "Restaurant Desk for Windows (test)" RestaurantDesk-Setup.exe restaurant-windows.json "$VERSION"

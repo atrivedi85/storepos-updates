@@ -1,20 +1,41 @@
 name: Restaurant Desk tablet app
 # Builds the tablet app (server order pad and kitchen screen) and tests it on an Android emulator against the real restaurant server with its made-up sample cafe.
-# Nothing is published: the app file is kept 30 days with the run (RestaurantDesk-tablet), and the newest one is on the throw-away branch ci-restaurant-tablet.
+# It PUBLISHES NOTHING unless asked for on purpose, and then only after the tablet test has passed:
+#   - change the "tablet:" line in restaurant/PUBLISH.txt to the version in android-restaurant/version.txt and push to restaurant-pos, or
+#   - "Run workflow" with publish ticked (GitHub shows that button only when this file is also on main).
+# The download goes to the release restaurant-tablet-latest. The rules are in restaurant/scripts/ci/publish-switch.cjs.
+# Nothing is kept under "Artifacts" (that storage is full): the app moves between the jobs in the cache, and the pictures, the log
+# and the newest app are on the throw-away branch ci-restaurant-tablet.
 on:
   push:
-    paths: ['android-restaurant/**', '.github/workflows/android-restaurant.yml']
+    paths: ['android-restaurant/**', '.github/workflows/android-restaurant.yml', 'restaurant/PUBLISH.txt']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the tablet app on the download page when all checks have passed
+        type: boolean
+        default: false
 permissions:
   contents: read
+# On restaurant-pos one group per commit, so a later push never stops a run that is publishing.
 concurrency:
-  group: android-restaurant-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-restaurant-${{ github.event_name }}-${{ github.ref == 'refs/heads/restaurant-pos' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/restaurant-pos' }}
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.switch.outputs.publish }}
+      version: ${{ steps.switch.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Publish or only try?
+        id: switch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node restaurant/scripts/ci/publish-switch.cjs tablet
       - name: Address, choosing and retry test (plain Java)
         run: sh android-restaurant/test/run-logic-test.sh
       - uses: actions/setup-java@v4
@@ -42,16 +63,16 @@ jobs:
           printf '{"version":"%s","build":%s,"signed":"%s","commit":"%s"}\n' "$VERSION_NAME" "${{ github.run_number }}" "$SIGNED" "${{ github.sha }}" > out/build.json
           cat out/build.json
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs out/RestaurantDesk-tablet.apk | grep -E 'DN|SHA-256' | tee out/signature.txt
-      - uses: actions/upload-artifact@v4
+      - name: A download needs the real signing key
+        if: steps.switch.outputs.publish == 'yes'
+        run: '[ "$SIGNED" = release ] || { echo "::error::The signing key is missing, so tablets could not update this app later"; exit 1; }'
+      # The cache, not an artifact: a full artifact storage must not stop a build.
+      - uses: actions/cache/save@v4
         with:
-          name: RestaurantDesk-tablet
-          path: out
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        with:
-          name: test-helper
-          path: helper
-          retention-days: 1
+          path: |
+            out
+            helper
+          key: restaurant-tablet-${{ github.run_id }}-${{ github.run_attempt }}
 
   tablet-test:
     needs: build
@@ -73,10 +94,14 @@ jobs:
           (cd node_modules/better-sqlite3 && npx --yes node-gyp rebuild --release)
           npm run build
           npm run build:frontend
-      - uses: actions/download-artifact@v4
-        with: { name: RestaurantDesk-tablet, path: apk }
-      - uses: actions/download-artifact@v4
-        with: { name: test-helper, path: helper }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            out
+            helper
+          key: restaurant-tablet-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: restaurant-tablet-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,20 +117,42 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
-          script: python3 android-restaurant/test/emulator_test.py apk/RestaurantDesk-tablet.apk helper/fakepc.apk restaurant tablet-test
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tablet-test
-          path: tablet-test
-          retention-days: 30
-          if-no-files-found: ignore
+          script: python3 android-restaurant/test/emulator_test.py out/RestaurantDesk-tablet.apk helper/fakepc.apk restaurant tablet-test
       - name: Put the pictures, the log and the app on the throw-away branch ci-restaurant-tablet
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p /tmp/ci && cp -r tablet-test apk /tmp/ci/ 2>/dev/null || true
+          mkdir -p /tmp/ci && cp -r tablet-test /tmp/ci/ 2>/dev/null || true
+          cp -r out /tmp/ci/apk 2>/dev/null || true
           cd /tmp/ci && echo "run ${{ github.run_number }} commit ${{ github.sha }} (made-up sample cafe data only)" > info.txt
           git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "tablet test ${{ github.run_number }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:ci-restaurant-tablet
+
+  publish:
+    needs: [build, tablet-test]
+    if: ${{ needs.build.outputs.publish == 'yes' && needs.build.result == 'success' && needs.tablet-test.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # only for the release restaurant-tablet-latest
+    concurrency:
+      group: restaurant-tablet-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            out
+            helper
+          key: restaurant-tablet-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: restaurant-tablet-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Put the tablet app on the download page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          bash restaurant/scripts/ci/publish-release.sh restaurant-tablet-latest "Restaurant Desk tablet app (test)" \
+            out/RestaurantDesk-tablet.apk restaurant-tablet.json "$VERSION" "\"build\":$(jq .build out/build.json)"

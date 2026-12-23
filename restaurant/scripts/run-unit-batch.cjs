@@ -30,6 +30,7 @@ const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/phone.test.ts',
   'tests/pos-catalog-sort.test.ts',
   'tests/pos-info-network-ranking.test.ts',
+  'tests/publish-switch.test.ts',
   'tests/receipt-column-width.test.ts',
   'tests/runtime-recovery.test.ts',
   'tests/startup-cache.test.ts',

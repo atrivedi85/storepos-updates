@@ -22,6 +22,17 @@ Changes from FloCafe so far:
   downloads and automatic updates. The test `npm run test:our-build-privacy` guards this.
 - FloCafe's `.github` folder (their build robots) is kept, switched off, in `upstream-github/`.
 
+Our version number is in `package.json` (and `package-lock.json`) and starts at `1.0.0-test.1`; it is not
+FloCafe's 3.19.5, which is kept as `UPSTREAM_BASE_VERSION` in `shared/our-build.ts` because tax packs ask for it.
+The tablet app has its own in `android-restaurant/version.txt`.
+
+How to put a new test download on GitHub (nothing is published by an ordinary push):
+1. Raise the version in the code (Windows: `package.json` and `package-lock.json`; tablet: `version.txt`) and push to `restaurant-pos`.
+2. Write the same version behind `windows:` or `tablet:` in `PUBLISH.txt` and push that to `restaurant-pos`.
+3. The build runs all tests, installs and starts the app, and only when everything passed puts it on the release
+   `restaurant-windows-latest` (`RestaurantDesk-Setup.exe`, `restaurant-windows.json`) or `restaurant-tablet-latest`
+   (`RestaurantDesk-tablet.apk`, `restaurant-tablet.json`). The same version from another commit is refused.
+
 How to run it for a look (any PC with Node 22):
 `npm ci`, `npm run build`, `npm run build:frontend`, then `node scripts/docs/demo-server.cjs`
 and open http://localhost:3101 (sample café, logins are printed on screen).
