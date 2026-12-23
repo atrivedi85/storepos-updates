@@ -54,14 +54,14 @@ export async function aiConsentUser(L, req, url, me, H) {
   if (p === '/api/me/ai-use') {
     const post = req.method === 'POST', b = post ? await H.jbody(2000) : {};
     const file = String((post ? b.file : url.searchParams.get('file')) || ''), a = L.access(me, file, { allowNew: true });
-    if (post) {   // { on } = the AI computer, { web } = the internet look-up; either or both
-      if (b.web !== undefined) L.setUsettings(me, { aiweb: { ...(L.usettings(me).aiweb || {}), [file]: b.web === true } });
-      if (b.web === undefined || b.on !== undefined) L.setUsettings(me, { ai: { ...(L.usettings(me).ai || {}), [file]: b.on === true } });
+    if (post) {   // { on } = the AI computer, { lookup } = the internet look-up; either or both
+      if (b.lookup !== undefined) L.setUsettings(me, { aiweb: { ...(L.usettings(me).aiweb || {}), [file]: b.lookup === true } });
+      if (b.lookup === undefined || b.on !== undefined) L.setUsettings(me, { ai: { ...(L.usettings(me).ai || {}), [file]: b.on === true } });
       if ((!mayUse(L, me, file) || !mayWeb(L, me, file)) && L.payee) L.payee.stopFor(me.username, file);
     }
-    const use = (L.usettings(me).ai || {})[file], web = (L.usettings(me).aiweb || {})[file], t = train(L, file);
+    const use = (L.usettings(me).ai || {})[file], lookup = (L.usettings(me).aiweb || {})[file], t = train(L, file);
     const withSiteOwner = Object.keys((a.keys && a.keys.members) || {}).some(n => n !== a.owner && (L.findUser(n) || {}).admin);
-    return H.json(200, { use: use === undefined ? null : !!use, web: web === undefined ? null : !!web, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
+    return H.json(200, { use: use === undefined ? null : !!use, lookup: lookup === undefined ? null : !!lookup, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
   }
   if ((p === '/api/companies/ai-training' || p === '/api/companies/ai-forget') && req.method === 'POST') {
     const b = await H.jbody(2000), a = L.access(me, String(b.file || ''));

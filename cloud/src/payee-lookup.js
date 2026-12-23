@@ -3,14 +3,16 @@
 // cleaned words go to the owner's Mac, which searches the internet and suggests a category (home/agent/trivedi_home.py, payee_*).
 // Kept here: a job in memory only (whose it is, and which of the Mac's numbers is which payee). Nothing is written down; the log gets counts.
 //
-//   GET  /api/ai/lookup-payees?file=              -> { payeeLookup, why, ai, web, canEdit, running: {id, total}|null }
+//   GET  /api/ai/lookup-payees?file=              -> { payeeLookup, why, ai, lookup, canEdit, running: {id, total}|null }
 //   POST /api/ai/lookup-payees { file, items: [{k, name, dir: 'out'|'in'}] (max 300), categories: [names], notes?, company? } -> { id, total }
 //                                                  company: the company's name, only used to take its words OUT of what is searched
 //   GET  /api/ai/lookup-payees?id=&from=N          -> { done, total, now: {k, step: 'search'|'read'|'think', site?}|null,
 //                                                  items: [{k, state: 'found'|'unsure'|'none', what, category|null, conf, why, link: {title,url}|null, skip?}],
 //                                                  next, note?, stopped?, error? }
+//     done = how many of `total` have been delivered (finished when done >= total). `error` comes only with the last of the items;
+//     a look-up the Mac gave up on has stopped: true and an error. `note` says why it is waiting.
 //   POST /api/ai/lookup-payees/stop { id }         -> { ok }
-// Errors are { error: plain words } with aiOff / webOff (not allowed yet), off (Mac or program not there), busy, gone (the job is lost).
+// Errors are { error: plain words } with aiOff / lookupOff (not allowed yet), off (Mac or program not there), busy, gone (the job is lost).
 import '../../ledger/app/payeeclean.js';
 import { studioRpc, studioOnline, studioInfo } from './studio.js';
 import { mayUse, mayWeb, OFF_TEXT, WEB_OFF_TEXT } from './ai-consent.js';
@@ -77,7 +79,7 @@ async function start(L, me, b, H) {
   const file = String(b.file || ''), a = L.access(me, file);
   if (a.role === 'view') return bad(403, 'You can only look at this company, so you cannot categorize its transactions.');
   if (!mayUse(L, me, file)) return bad(403, OFF_TEXT, { aiOff: true });
-  if (!mayWeb(L, me, file)) return bad(403, WEB_OFF_TEXT, { webOff: true });
+  if (!mayWeb(L, me, file)) return bad(403, WEB_OFF_TEXT, { lookupOff: true });
   if (!Array.isArray(b.items) || !b.items.length) return bad(400, 'There are no payees to look up.');
   if (b.items.length > LIMITS.items) return bad(413, 'That is too many at once: ' + LIMITS.items + ' payees at most.');
   const categories = [...new Set((Array.isArray(b.categories) ? b.categories : []).filter(c => typeof c === 'string' && c.trim() && c.length <= 120))].slice(0, 300);
@@ -130,10 +132,10 @@ async function read(L, me, url, H) {
   j.seen = Date.now();
   let allowed = false;
   try { allowed = L.access(me, j.file).role !== 'view' && mayUse(L, me, j.file) && mayWeb(L, me, j.file); } catch (e) { allowed = false; }
-  if (!allowed) { stop(L, j); M.jobs.delete(j.id); return H.json(403, { error: WEB_OFF_TEXT, webOff: true }); }
+  if (!allowed) { stop(L, j); M.jobs.delete(j.id); return H.json(403, { error: WEB_OFF_TEXT, lookupOff: true }); }
   const from = Math.max(0, Math.min(j.total, Math.floor(Number(url.searchParams.get('from')) || 0))), s = j.skipped.length;
-  const out = { done: true, total: j.total, now: null, items: j.skipped.slice(from), next: Math.max(from, s), ...(j.stopped ? { stopped: true } : {}) };
-  let count = s;
+  const out = { done: 0, total: j.total, now: null, items: j.skipped.slice(from), next: Math.max(from, s) };
+  let finished = true, count = s, error = '', stopped = j.stopped;
   if (j.mac) {
     const macFrom = Math.max(0, from - s);
     let d;
@@ -145,16 +147,21 @@ async function read(L, me, url, H) {
     const got = Array.isArray(d.items) ? d.items : [];
     out.items = out.items.concat(got.map(x => cleanItem(x, j)).filter(Boolean));
     out.next = s + macFrom + got.length;
-    out.done = !!d.done;
+    finished = !!d.done;
     count += Math.max(0, Math.min(j.keys.length, Number(d.count) || 0));
     const now = d.now;
     if (now && j.keys[now.i] !== undefined && ['search', 'read', 'think'].includes(now.step)) out.now = { k: j.keys[now.i], step: now.step, ...(/^[a-z0-9.-]{1,80}$/i.test(now.site || '') ? { site: now.site } : {}) };
     if (d.note) out.note = clip(d.note, 200);
-    if (d.error) out.error = clip(d.error, 200);
-    if (d.stopped) out.stopped = true;
+    if (d.error) error = clip(d.error, 200);
+    if (d.stopped) stopped = true;
   }
-  out.count = count;                                  // how many of `total` have an answer
-  if (out.done && out.next >= count && !j.doneAt) j.doneAt = Date.now();
+  out.done = Math.min(out.next, j.total);
+  if (stopped) out.stopped = true;
+  if (finished && out.next >= count) {                 // everything there is has been handed over
+    if (stopped && out.done < j.total) error = error || 'The look-up was stopped.';
+    if (error) out.error = error;
+    if (!j.doneAt) j.doneAt = Date.now();
+  }
   return H.json(200, out);
 }
 
@@ -174,5 +181,5 @@ export async function payeeLookupUser(L, req, url, me, H) {
   payeeSweep(L);
   const mine = [...mem(L).jobs.values()].find(j => j.user === me.username && j.file === file && !j.doneAt && !j.stopped);
   const u = L.usettings(me), yes = m => ((u[m] || {})[file] === undefined ? null : !!u[m][file]);
-  return H.json(200, { payeeLookup: ready.ok, why: ready.why, ai: yes('ai'), web: yes('aiweb'), canEdit: a.role !== 'view', running: mine ? { id: mine.id, total: mine.total } : null });
+  return H.json(200, { payeeLookup: ready.ok, why: ready.why, ai: yes('ai'), lookup: yes('aiweb'), canEdit: a.role !== 'view', running: mine ? { id: mine.id, total: mine.total } : null });
 }

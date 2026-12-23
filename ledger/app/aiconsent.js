@@ -57,10 +57,10 @@
     })().finally(() => { asking = null; }));
   }
   // A second yes, only for "Look up payees": names typed into an internet search. Off until this person says so for this company.
-  async function setLookup(on) { st = await send('/api/me/ai-use', { file: file(), web: on }); loading = Promise.resolve(st); }
+  async function setLookup(on) { st = await send('/api/me/ai-use', { file: file(), lookup: on }); loading = Promise.resolve(st); }
   async function lookupConsent() {
     const v = await sheet(`<h2>Look up payees on the internet for ${esc(coName())}?</h2>
-      <p>Payee names from these books will be typed into an internet search. Amounts, dates and account numbers are never sent.</p>
+      <p>Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent.</p>
       <p style="margin-top:10px">Checks, transfers, tax payments and names that look like a person are not searched.</p>
       <p style="margin-top:10px">You can change this any time in Company &amp; Backup.</p>
       <div class="actions"><button class="btn" data-v="no">Not now</button><button class="btn primary" data-v="yes">Allow</button></div>`);
@@ -70,7 +70,7 @@
   }
   async function lookupReady() {
     try { loading = null; await load(); } catch (e) { L.toast('Could not check the setting. Nothing was sent.'); return false; }
-    return st.web === true ? true : lookupConsent();
+    return st.lookup === true ? true : lookupConsent();
   }
   window.LedgerAI = { ready, lookupReady, isOff: () => !!st && st.use === false, use: () => (st ? st.use : undefined), OFF };
   // The last line of defence: no AI request leaves this browser without a yes, whichever screen made it.
@@ -90,7 +90,7 @@
     if (!box) { box = document.createElement('div'); box.id = 'aicBox'; box.className = 'panel'; box.style.marginTop = '16px'; main.appendChild(box); }
     box.innerHTML = `<h2>AI computer</h2>
       <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" class="check" id="aicUse"${st.use === true ? ' checked' : ''}> <span><b>Use the AI computer for my documents</b><br><span class="small muted">${st.use === true ? 'On' : 'Off'} for ${esc(coName())}. The AI computer is run by the person who runs this website. With this off, nothing from this company is sent to it.</span></span></label>
-      <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" class="check" id="aicLookup"${st.web === true ? ' checked' : ''}> <span><b>Look up payees on the internet</b><br><span class="small muted">${st.web === true ? 'On' : 'Off'} for ${esc(coName())}. Payee names from these books are typed into an internet search. Amounts, dates and account numbers are never sent.</span></span></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" class="check" id="aicLookup"${st.lookup === true ? ' checked' : ''}> <span><b>Look up payees on the internet</b><br><span class="small muted">${st.lookup === true ? 'On' : 'Off'} for ${esc(coName())}. Payee names from these books, and the town the bank prints next to them, will be typed into an internet search. Amounts, dates and account numbers are never sent.</span></span></label>
       ${st.askTrain ? `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" class="check" id="aicTrain"${st.trainOk ? ' checked' : ''}> <span><b>Let the site owner teach the AI computer from this company</b><br><span class="small muted">${st.trainOk ? 'On' : 'Off'}. If on, the site owner can send its categorized transactions (dates, payees, memos, amounts, account and category names) to be kept on the AI computer and learned from.</span></span></label>` : ''}
       ${st.role === 'owner' && st.taught ? '<p style="margin:14px 0 0"><button class="btn" id="aicForget">Delete what was learned from this company</button></p>' : ''}`;
     document.getElementById('aicUse').onchange = async e => {

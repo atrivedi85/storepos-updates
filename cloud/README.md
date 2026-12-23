@@ -62,6 +62,14 @@ Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()
 10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
 (`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
+## Ledger Desk "Look up payees" (Dec 22 2026, branch `payee-lookup-srv`)
+`src/payee-lookup.js` (the contract is written at its top): `GET/POST /api/ai/lookup-payees`, `POST /api/ai/lookup-payees/stop`.
+Needs the company's AI yes and a second yes, `lookup`, on `/api/me/ai-use` (off until given). Names are cleaned by
+`ledger/app/payeeclean.js` (shared with the browser; cases in `test/payee-clean-cases.json`), then searched by the Mac program
+(1.35.0, `payee_*` in `home/agent/trivedi_home.py`). Jobs are kept in memory only; the log gets counts, never names.
+Limits: 300 at once, 1,500 a day each, one running look-up each, 5 on the Mac. `test/payee-fake.mjs` is a pretend Mac
+(real program, pretend search and model) for tests and browser checks.
+
 ## TrivediAI for Restaurant Desk (Dec 22 2026, branch `tai-restaurant-bridge`, not live yet)
 
 A doorway in the "OpenAI" chat format so the assistant inside Restaurant Desk (a Windows PC in each restaurant) can use TrivediAI.
