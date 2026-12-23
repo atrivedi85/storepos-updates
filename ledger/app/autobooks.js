@@ -92,16 +92,18 @@
         const learnt = D.pastNow().teaching; box().last.learned = learnt;
         rec(() => { L.matchTransfers(); });
         const set = new Set(ids), asked = box().ask || {};
-        const by = { rule: [], memo: [] };
+        const ruled = [];
         rec(() => {
+          // only the person's own Bank Rules file here. What was filed before is judged by fileSure, which keeps the always-ask
+          // list; "same as last time for these two words" would file a person, a deposit or owner's money from one line.
           const memo = L.memorized(), waits = CP.waiter(S());
           D.waitingTxns().forEach(t => {
             if (!set.has(t.id) || waits(t) || asked[L.similarKey(t)]) return;
             const trial = Object.assign({}, t), how = L.autoCategorize(trial, memo);
-            if (how !== 'rule' && how !== 'memo') return;
-            Object.keys(t).forEach(k => { if (!(k in trial)) delete t[k]; }); Object.assign(t, trial); by[how].push(t.id);
+            if (how !== 'rule') return;
+            Object.keys(t).forEach(k => { if (!(k in trial)) delete t[k]; }); Object.assign(t, trial); ruled.push(t.id);
           });
-          mark(by.rule, t => t.why, 'rule'); mark(by.memo, t => t.why, 'past');
+          mark(ruled, t => t.why, 'rule');
         });
         D.listStep(r); fileSure(r); beat(); L.save(); redraw(); bar();
         // the AI, then the internet, for what is left
