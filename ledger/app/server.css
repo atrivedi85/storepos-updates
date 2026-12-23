@@ -126,3 +126,58 @@ html.ac-kb .shell { height: var(--ac-vvh); }
 html.inapp body:has(#askQ:focus) main:has(> .ac) { padding-bottom: calc(8px + max(var(--host-bottom-inset, 0px), var(--app-bottom-inset, 0px))); }
 @media (max-height: 520px) { .ac-status, .ac-note { display: none; } .ac > .chat { min-height: 4rem; } }
 @media print { .ac-card { display: none; } }
+/* "How busy is the AI computer?" (gauge.js): the look of TrivediAI's gauge (cloud/site/ai/gauge.css) in Ledger Desk's light and dark colours */
+.lg-chip, .lg-panel { --lg-green: #17663a; --lg-amber: #7a5200; --lg-red: #a32222; --lg-grey: #4d5a54; --lg-track: #d3d9d4; --lg-c: var(--lg-amber); --lg-b: #dfc98f; --lg-bg: #fbf2dc; }
+.lg-free { --lg-c: var(--lg-green); --lg-b: #a9d3b8; --lg-bg: #e8f5ed; }
+.lg-wait { --lg-c: var(--lg-red); --lg-b: #e2b0b0; --lg-bg: #fbeaea; }
+.lg-off { --lg-c: var(--lg-grey); --lg-b: var(--line); --lg-bg: var(--panel-2); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.lg-chip, .lg-panel) { --lg-green: #4ade80; --lg-amber: #f0b429; --lg-red: #f87171; --lg-grey: #a8b4ae; --lg-track: #2c3430; --lg-b: #3a3320; --lg-bg: #16140e; }
+  :root:not([data-theme="light"]) :is(.lg-chip, .lg-panel).lg-free { --lg-b: #24402f; --lg-bg: #101a14; }
+  :root:not([data-theme="light"]) :is(.lg-chip, .lg-panel).lg-wait { --lg-b: #4a2a2a; --lg-bg: #1c1213; }
+  :root:not([data-theme="light"]) :is(.lg-chip, .lg-panel).lg-off { --lg-b: var(--line); --lg-bg: var(--panel-2); }
+}
+:root[data-theme="dark"] :is(.lg-chip, .lg-panel) { --lg-green: #4ade80; --lg-amber: #f0b429; --lg-red: #f87171; --lg-grey: #a8b4ae; --lg-track: #2c3430; --lg-b: #3a3320; --lg-bg: #16140e; }
+:root[data-theme="dark"] :is(.lg-chip, .lg-panel).lg-free { --lg-b: #24402f; --lg-bg: #101a14; }
+:root[data-theme="dark"] :is(.lg-chip, .lg-panel).lg-wait { --lg-b: #4a2a2a; --lg-bg: #1c1213; }
+:root[data-theme="dark"] :is(.lg-chip, .lg-panel).lg-off { --lg-b: var(--line); --lg-bg: var(--panel-2); }
+.lg-slot { flex: none; display: inline-flex; }
+.lg-slot:empty { display: none; }
+.workspace main .lg-chip, .lg-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 4px 12px 4px 8px; border: 1px solid var(--lg-b); border-radius: 999px; background: var(--lg-bg); color: var(--ink); font: inherit; font-size: .8125rem; line-height: 1.2; cursor: pointer; white-space: nowrap; }
+.lg-chip b { color: var(--lg-c); font-weight: 600; }
+.lg-ring { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(var(--lg-c) 0 var(--p, 0%), var(--lg-track) 0); display: grid; place-items: center; flex: none; }
+.lg-off .lg-ring { background: var(--lg-track); }
+.lg-ring i { width: 18px; height: 18px; border-radius: 50%; background: var(--lg-bg); display: block; }
+.lg-word { display: none; }
+.lg-panel { position: fixed; z-index: 70; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.35); font-size: .9375rem; line-height: 1.45; }
+.lg-panel[hidden] { display: none; }
+.lg-panel h2 { margin: 0 0 2px; font-size: .9375rem; font-weight: 600; }
+.lg-panel p { margin: 0; }
+.lg-sub, .lg-panel .lg-sub { color: var(--muted); font-size: .8125rem; margin-bottom: 14px; }
+.lg-big { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.lg-dial { width: 92px; height: 92px; border-radius: 50%; background: conic-gradient(var(--lg-c) 0 var(--p, 0%), var(--lg-track) 0); display: grid; place-items: center; flex: none; }
+.lg-dial div { width: 68px; height: 68px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; font-size: 1.2rem; font-weight: 700; color: var(--lg-c); }
+.lg-t { font-size: 1.0625rem; font-weight: 600; }
+.lg-s { color: var(--muted); font-size: .8125rem; }
+.lg-row { display: flex; align-items: center; gap: 10px; margin: 9px 0; font-size: .8438rem; }
+.lg-row span { width: 7.6rem; flex: none; color: var(--muted); }
+.lg-bar { flex: 1; min-width: 0; height: 8px; border-radius: 99px; background: var(--lg-track); overflow: hidden; }
+.lg-bar i { display: block; height: 100%; border-radius: 99px; }
+.lg-row em { min-width: 4.6rem; font-style: normal; white-space: nowrap; text-align: right; }
+.lg-panel hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.lg-job { display: flex; justify-content: space-between; gap: 10px; margin: 7px 0; font-size: .8438rem; }
+.lg-job span:last-child { color: var(--muted); text-align: right; }
+.lg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.lg-panel p.lg-note { margin-top: 12px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); font-size: .8125rem; overflow-wrap: anywhere; }
+.lg-panel p.lg-quiet { margin-top: 8px; color: var(--muted); font-size: .75rem; }
+/* phones: the ring and one word, and the title row stays one row (the company name gives way) */
+@media (max-width: 600px) {
+  .lg-chip > .lg-full { display: none; }
+  .lg-chip .lg-word { display: inline; }
+  .workspace main .lg-chip, .lg-chip { gap: 5px; padding: 4px 8px 4px 5px; }
+  .ac-head:has(.lg-chip) { gap: 4px 6px; flex-wrap: nowrap; }
+  .ac-head:has(.lg-chip) .ac-co { flex: 1 1 0; }
+  .workspace .ac-head:has(.lg-chip) h1 { font-size: 1.05rem; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: no-preference) { .lg-ring, .lg-dial { transition: background .4s; } }
+@media print { .lg-slot, .lg-panel { display: none; } }

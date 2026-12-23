@@ -276,6 +276,18 @@ Paying a card from the bank moves the person's own money: never income, never an
 - Harder requests: `/api/ai/ask` (same consent) may return only a filter as JSON from a fixed list, checked in `fromAI`.
 - The AI's answers are escaped, then bold and lists are drawn (`markdown`); the AI also gets the subject's lines and what is known about their payees.
 
+## "How busy is the AI computer?" (Dec 23, 2026)
+A chip at the top of the AI chat, all AI tabs: **AI: Free / Busy / Busy · 2 waiting / Off** with a ring (phones: ring and one word). Pressing it opens a panel:
+dial, one sentence, what is running and waiting (kinds only; other people's as "another person", never names or words), place in line, the model loaded,
+bars for graphics use, graphics memory, processor and memory, and whether "Look up payees" (the Mac) is ready, working or off. Same look as TrivediAI's gauge
+(`cloud/site/ai/gauge.js`), its own code and Ledger Desk colors (light and dark). Screen: `app/gauge.js`, styles at the end of `app/server.css`.
+- Server: `cloud/src/ledger-load.js`, `GET /api/ai/load?file=` (signed in, Ledger Desk on, the AI yes for that company; otherwise it only says AI is off).
+  Open jobs come from `this.ai.pending` in `ledger.js` (memory only, nothing logged; `aiCall`'s 4th argument says whose / which app). Looking is not an AI request.
+- AI PC: `{t:'load'}` is answered at once, outside the one-at-a-time line, 2 s limit (program version 3; it says `load: true` in its status). An older program is
+  never asked: Free / Busy / Off still work, the bars and model are just not there, and only the site owner sees a quiet note.
+- It asks every 15 s while the chip is on screen in a visible tab, every 5 s with the panel open. One question to the AI PC is shared by everyone for 3 s.
+- Tests: `test/gauge-e2e.mjs`, `cloud/test/ledger-load.test.mjs`, `cloud/test/ai-pc-load.test.mjs`.
+
 ## "Is everything done?" is counted, never asked of the AI (Dec 2026)
 The small AI model guessed: it said "not everything is done" and then "nothing remains" about the same books. Questions like that,
 and "is October done?", are now answered in the chat from the books by code. No AI, no AI permission, and it works with the AI computer off.

@@ -508,14 +508,14 @@
       : !st.ok ? '<span class="ai-dot off"></span><b>The AI is not available.</b> ' + esc(st.reason) + (SV.me.admin ? ' Start <b>Ledger Desk AI</b> on your AI PC and make sure it is online.' : ' Ask the owner to check the AI PC.')
       : !st.hasText ? '<span class="ai-dot off"></span><b>The AI model is not downloaded yet.</b> ' + (SV.me.admin ? 'Ledger Desk AI on your AI PC is still downloading the model. It can take a while the first time.' : 'Ask the owner to finish the AI setup.')
       : window.LedgerAI && window.LedgerAI.isOff() ? '<span class="ai-dot off"></span><b>AI is turned off for this company.</b> <button class="link" data-act="aiTurnOn">Turn it on</button>'
-      : '<span class="ai-dot on"></span>Ready · runs on an AI computer run by the person who runs this website · only what each AI request needs is sent to it' + (st.busy ? ' · busy with ' + st.busy + ' request' + (st.busy === 1 ? '' : 's') : '');
+      : '<span class="ai-dot on"></span>Runs on an AI computer run by the person who runs this website · only what each AI request needs is sent to it';   // ready / busy is the gauge's job (gauge.js)
     if (isChatTab() && ST.tabViews && ST.tabViews.chat) return ST.tabViews.chat({ statusLine });
     const head = `${headRow('<button class="link ac-link" data-act="aiTab" data-tab="ask">Back to chat</button>')}<p class="sub small">${statusLine}</p>
       <div class="toolbar ac-tools">${toolButtons()}</div>
       <div class="tabs">${TABS.map(([k, n]) => `<button data-act="aiTab" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${n}${k === 'sort' && waiting ? ' (' + waiting + ')' : ''}</button>`).join('')}</div>`;
     return head + (TAB_VIEW[ST.tab] || TAB_VIEW.sort)();
   };
-  const headRow = right => `<div class="ac-head"><span class="ac-spark" aria-hidden="true">✦</span><h1>AI bookkeeper</h1><span class="ac-co">${esc(S().company)}</span>${right}</div>`;
+  const headRow = right => `<div class="ac-head"><span class="ac-spark" aria-hidden="true">✦</span><h1>AI bookkeeper</h1><span class="ac-co">${esc(S().company)}</span>${window.LedgerGauge ? window.LedgerGauge.slot() : ''}${right}</div>`;
   const toolButtons = () => `<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button>${SV.me && SV.me.admin ? `<button class="btn" data-act="aiTeachPc" title="Let your AI PC learn from this company's categorized transactions (owner only)"${ST.teaching ? ' disabled' : ''}>Teach my AI PC from these books</button>` : ''}`;
   ST.headRow = headRow; ST.toolButtons = toolButtons; ST.otherTabs = () => TABS.slice(1); ST.waiting = () => candidates().length;
 

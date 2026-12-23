@@ -11,6 +11,9 @@ Installed on the AI PC in `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\
 `config.json` (never in git) holds the AI PC key. The website only stores its SHA-256; make a new key with
 `POST /api/admin/ai-key` as the owner (this disconnects the old one). Log: `ledger-desk-ai.log` next to the script.
 
+**Version 3 (Dec 23, 2026), optional copy:** answers `{t:'load'}` for Ledger Desk's "How busy is the AI computer?" panel with graphics use and memory
+(`nvidia-smi`), processor, memory and the loaded model (Ollama `/api/ps`). Numbers only, at once, not in the job line, 2 s limit, silent without `nvidia-smi`.
+
 ## Updating this program (by hand)
 
 **The owner copies `ledger-desk-ai.js` onto the AI PC by hand** (his decision, Dec 21 2026). Self-update is built in but **OFF**: with no

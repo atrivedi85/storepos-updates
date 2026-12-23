@@ -105,16 +105,16 @@ export async function posPublic(L, req, url, H) {
       if (ai.deserializeAttachment()?.pdfstudioScan !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can read pictures.', update: true });
       const img = inp.image;
       if (typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
-      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3) });
+      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3, { app: 'hotel' }) });
     }
     if (kind === 'reply') {   // Guest Messages: Suggest reply (hotel-reply.js). An older AI PC program has no such job: say it needs updating.
       const convo = H.clip(inp.convo, 9000), facts = H.clip(inp.facts, 3000); if (!convo) return H.json(400, { error: 'Bad request.' });
       if (ai.deserializeAttachment()?.reply !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can suggest replies.', update: true });
-      L.log('hotel AI', hotel, 'reply'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/reply', { convo, facts }, 100e3) });
+      L.log('hotel AI', hotel, 'reply'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/reply', { convo, facts }, 100e3, { app: 'hotel' }) });
     }
     // the context was cut at 6000 until Dec 9: the Ask Hotel Desk tool list grew past it and its end was lost
     const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 12000); if (!q) return H.json(400, { error: 'Bad request.' });
-    L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3) });
+    L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3, { app: 'hotel' }) });
   }
   // Hotel Desk's Learning Center asks for the daily totals of the stores this person (by the e-mail of their Hotel Desk login) owns or manages.
   if (p === '/api/pos/internal/store-totals') {
