@@ -1892,6 +1892,17 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['account', 'user profile', 'my account', 'role', 'owner account', 'staff role'],
   },
   {
+    id: 'trivedi-account',
+    fallbackSectionId: 'account-details',
+    tab: 'account',
+    groupLabelKey: 'navGroupAccount',
+    tabLabelKey: 'account',
+    titleKey: 'trivediAccount:title',
+    hintKey: 'trivediAccount:intro',
+    keywords: ['trivedi', 'trivedipos', 'connect account', 'link this pc', 'disconnect', 'license'],
+    permission: 'isAdmin',
+  },
+  {
     id: 'account-contact-email',
     fallbackSectionId: 'account-details',
     tab: 'account',

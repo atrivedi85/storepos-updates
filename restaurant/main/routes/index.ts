@@ -77,6 +77,7 @@ import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
 import { aiMcpRoutes } from './ai-mcp';
 import { onlinePaymentRoutes } from './online-payments';
+import { trivediAccountRoutes } from './trivedi-account';
 
 const inlineCustomerLookupRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
@@ -191,6 +192,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/ai/mcp', aiMcpRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/online-payments', onlinePaymentRoutes);
+  app.use('/api/trivedi-account', trivediAccountRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and

@@ -172,6 +172,7 @@ import { isDemoSafeUrl } from './demo/network-guard';
 import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
 import { gatewayConnector } from './services/gateway/connector';
+import { trivediAccount } from './services/trivedi-account';
 import { connectConnector } from './services/connect/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
 import { isStoreBuild as detectStoreBuild, isUpdaterOff, reviewMenuItems } from './build-flavor';
@@ -1693,16 +1694,14 @@ async function initialize(): Promise<void> {
         startCloudBackup();
         startWebhooks();
       }
-      // Local only, so it runs in Demo mode too.
-      startChannelOrderSweep();
-      // Connects only once the owner has enrolled a gateway, and never in Demo or Offline mode.
+      startChannelOrderSweep(); // Local only, so it runs in Demo mode too.
+      trivediAccount().start(); // Does nothing in Demo mode.
+      // Each connects only once the owner has enrolled it, and never in Demo or Offline mode.
       if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') {
         gatewayConnector.start();
-        // Connects only after the owner turns FloConnect on, and never in Demo or Offline mode.
         connectConnector.start();
       }
       localBackup.start();
-
       console.log('[Flo] Starting KDS server on port 3002...');
       await startKdsServer();
       if (isShutdownRequested()) return;
@@ -2046,6 +2045,7 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'cloud sync', run: () => cloudSync.shutdown(), blocksDatabase: true },
     { name: 'channel orders', run: () => stopChannelOrderSweep(), blocksDatabase: true },
     { name: 'gateway', run: () => gatewayConnector.stop(), blocksDatabase: true },
+    { name: 'Trivedi account', run: () => trivediAccount().stop() },
     { name: 'connect', run: () => connectConnector.stop(), blocksDatabase: true },
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },

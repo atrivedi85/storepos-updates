@@ -1436,6 +1436,7 @@ async function testExtractedTabsRenderCatalogAnchors() {
           userEmail: 'owner@cafe.test',
           tenantRole: 'owner',
           isOwner: true,
+          canManage: true,
           cloudAccount: { email: 'owner@cafe.test', cloud_account_available: true, verified: true },
           cloudAccountAvailable: true,
           cloudAccountLoadFailed: false,

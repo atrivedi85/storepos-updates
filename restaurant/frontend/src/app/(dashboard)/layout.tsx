@@ -9,6 +9,7 @@ import BrowserTopBar from '@/components/layout/BrowserTopBar';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import StatusBar from '@/components/layout/StatusBar';
 import GlobalNotifications from '@/components/layout/GlobalNotifications';
+import { AccountBanner } from '@/components/account/AccountBanner';
 import TitleBar from '@/components/layout/TitleBar';
 import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
@@ -121,6 +122,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </span>
               )}
             </BrowserTopBar>
+            {pathname !== '/kds' && <AccountBanner key={userId ?? 'anon'} />}
             {!isPos && <GlobalNotifications />}
             <div
               data-tour="page-content"

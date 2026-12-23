@@ -41,6 +41,8 @@ import { CurrencySelect } from '@/components/CurrencySelect';
 import { useLocale, useTranslations, type AppConfig } from 'use-intl';
 import { LANGUAGES, getBrowserLanguage, type Language } from '@/lib/i18n';
 import { useConfirm } from '@/hooks/use-confirm';
+import { SetupConnectStep } from '@/components/account/SetupConnectStep';
+import { TermsLink } from '@/components/account/TermsLink';
 import { RESTORE_FROM_FILE_EVENT } from '@/components/layout/MenuActionHandler';
 
 type SetupProfile = 'empty' | 'express' | 'demo';
@@ -101,6 +103,7 @@ function hasSuspectEmailDomain(email: string): boolean {
 export default function SetupPage() {
   const { logout } = useAuthStore();
   const [step, setStep] = useState(1);
+  const [connectToken, setConnectToken] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -383,7 +386,7 @@ export default function SetupPage() {
         language,
       };
 
-      await api.post('/auth/setup/initialize', {
+      const { data } = await api.post('/auth/setup/initialize', {
         name: form.name,
         email: form.email,
         password: form.password,
@@ -405,7 +408,9 @@ export default function SetupPage() {
         product_analytics_level: analyticsLevel ?? undefined,
         ...countryPayload,
       });
-      completeSetup();
+      // Setup is saved. The last step, connecting the Trivedi account, can be skipped.
+      setConnectToken(String(data?.access_token || ''));
+      setStep(7);
     } catch {
       toast.error(t('errorGeneric'));
     } finally {
@@ -432,7 +437,7 @@ export default function SetupPage() {
         </div>
 
         <div className="flex justify-center gap-2 mb-6">
-          {[1, 2, 3, 4, 5, 6]
+          {[1, 2, 3, 4, 5, 6, 7]
             .filter((n) => cloudEnabled || n !== 5)
             .map((s) => (
               <div
@@ -446,7 +451,8 @@ export default function SetupPage() {
 
         <div
           data-testid="setup-restore-backup-callout"
-          className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/20 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+          hidden={step === 7}
+          className="mb-6 flex flex-col gap-3 rounded-xl border border-primary/20 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between [&[hidden]]:hidden"
         >
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -944,6 +950,7 @@ export default function SetupPage() {
                       {t('disclaimer')}.
                     </span>
                   </label>
+                  <TermsLink />
 
                   {cloudEnabled && (
                     <fieldset
@@ -1233,6 +1240,8 @@ export default function SetupPage() {
                 </Button>
               </div>
             )}
+
+            {step === 7 && <SetupConnectStep authToken={connectToken} onDone={completeSetup} />}
           </CardContent>
         </Card>
       </div>

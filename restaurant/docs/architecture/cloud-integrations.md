@@ -1035,6 +1035,42 @@ support ticket.
 
 **Demo mode.** Ticket submission is refused.
 
+## Trivedi account
+
+Restaurant Desk only. The owner links the counter PC to one restaurant in a Trivedi account, at the
+end of the first-time setup or in Settings, Account. The code is `main/services/trivedi-account/`:
+`state.ts` holds the rules, `service.ts` the connection and timers, and `device-client.ts` the only
+request function (`postDevice(name, body)`).
+
+- **Address.** `https://trivedipos.com/api/rest/device/...`, fixed. A development build may point
+  `RESTAURANT_DESK_ACCOUNT_URL` at a stand-in on this computer (loopback only). The browser is only
+  sent to `https://trivedipos.com/restaurant/...`.
+- **Connecting.** `POST /api/trivedi-account/connect` gets a code and a page address. The program
+  asks every 3 seconds, for at most 15 minutes, until the person presses Connect on that page. No
+  password is typed in the program.
+- **Token.** Kept in `trivedi-device.enc` with the same protected storage as the AI keys, bound to the
+  address that gave it. It is not in the database, so a restored backup does not unlink the PC. When
+  protected storage is not available, connecting is refused and the screen says why.
+- **Check-in.** At start and every 15 minutes: the program version and time zone. Without a clear
+  answer it tries again after 1, 2, 5 and 10 minutes.
+- **New orders** stop 14 days after the first start when no account was ever connected, 45 days after
+  the last good answer (a notice shows from day 30), or 72 hours after the website says the restaurant
+  is off or the PC is unlinked. Only those exact answers count; an error, a timeout or an unexpected
+  answer changes nothing.
+- **What stops.** `assertNewOrdersAllowed()` in `POST /api/orders` answers 409 with the code
+  `account_new_orders_stopped`. `assertItemsAllowed()` in `POST /api/orders/:id/items` still allows
+  additions to an order opened less than 24 hours ago, so a table mid-meal can order more; an older
+  order answers 409 with `account_order_too_old`. Every open order can be finished and paid, and
+  reports, backup and settings never ask.
+- **Clock changes.** Elapsed time is counted with the steady clock while the program runs. The time
+  the PC was off counts for at most 7 days a time (24 hours towards the 72), so one wrong clock cannot
+  stop orders. The totals are in `trivedi-account.json` in the data folder.
+
+Demo mode never starts the service. Every route needs `settings.manage`, except `GET
+/api/trivedi-account/notice`, which gives any signed-in user the phase and days left for the banner.
+`npm run test:trivedi-account` covers the rules, the connection and the order routes with a fake clock
+and `tests/helpers/mock-trivedi-account.cjs`.
+
 ## Error taxonomy and correlation
 
 [`shared/error-recovery.ts`](../../shared/error-recovery.ts) declares `FloErrorCode` and the

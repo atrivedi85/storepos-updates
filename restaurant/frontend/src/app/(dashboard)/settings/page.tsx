@@ -4665,6 +4665,7 @@ export default function SettingsPage() {
                 userEmail={user?.email}
                 tenantRole={currentTenant?.role}
                 isOwner={isOwner}
+                canManage={isAdmin}
                 cloudAccount={cloudAccount}
                 cloudAccountAvailable={cloudAccountAvailable}
                 cloudAccountLoadFailed={cloudAccountLoadFailed}
