@@ -204,8 +204,9 @@
   const needsStore = item => !!(L.stores() || []).length && item.kind !== 'cardq' && linesOf(item).some(t => !L.storeOf(t));
   function storeFor(item) {
     if (!needsStore(item)) return '';
-    if (run.store[item.id] === undefined) run.store[item.id] = (ST.storeGuess && ST.storeGuess(linesOf(item)[0])) || '';
-    return run.store[item.id];
+    const picked = run ? run.store : {};   // the run that starts by itself has no window, so nothing was picked
+    if (picked[item.id] === undefined) picked[item.id] = (ST.storeGuess && ST.storeGuess(linesOf(item)[0])) || '';
+    return picked[item.id];
   }
   // Another window or device saved first: the app takes its copy and our change is not in it. Say so and show the payee again.
   function verify(ids, entry) {
