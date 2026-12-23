@@ -1,6 +1,6 @@
-# Ask Store POS — the contract (Dec 21 2026)
+# Ask Store POS — the contract (Dec 21 2026; register and invoice pictures Dec 22 2026)
 
-In the Store POS back office (trivedipos.com/pos) the owner types or says "change the price of Marlboro Red carton to $89.99",
+In the Store POS back office (trivedipos.com/pos), and on the Windows register and Android/iPad app (owner and managers only), the owner types or says "change the price of Marlboro Red carton to $89.99",
 "raise all Juul pods by 50 cents", "we got 20 cases of Red Bull", "what sold most this week?", "what's low on stock?".
 
 **Rule: the server and the AI never get the store key.** Store data is end-to-end encrypted; only the signed-in browser/app reads and writes it.
@@ -8,7 +8,7 @@ The browser sends only the sentence and a SHORT list of items it matched by word
 The server asks the owner's own AI on his Mac (TrivediAI) to turn the sentence into actions and checks them. **Nothing is changed on the server.**
 The browser shows the change, asks "Apply?", and writes it itself with the store key. The owner/manager check is done in the browser.
 
-- Browser side: `source/app/askpos.js` (helper B). Server side: `cloud/src/pos-intent.js`, hooked in `cloud/src/ai.js`. Tests: `cloud/test/pos-intent.test.mjs`.
+- Browser side: `source/app/askpos.js` (helper B). Server side: `cloud/src/pos-intent.js`, hooked in `cloud/src/ai.js`. Tests: `cloud/test/pos-intent.test.mjs`, `pos-device.test.mjs`, `askpos.test.mjs`, `askpos-register.test.mjs`.
 - The Mac program needs NO change: it uses the normal chat path (`ai_start` / `ai_read`) with a strict "JSON only" system line.
 
 ## Route
@@ -33,7 +33,7 @@ Response (200): `{ "reply": "plain sentence", "actions": [ ... ] }`. `actions` m
 | `{ "kind":"price", "ids":[...], "pct": 5 }` | percent (-100 to 1000) |
 | `{ "kind":"stock", "ids":[...], "add": 240, "note":"20 cases x 12" }` | stock change in single units, -100000 to 100000, not 0; `note` optional |
 | `{ "kind":"stock", "ids":[...], "set": 30 }` | count is now this (0 to 100000) |
-| `{ "kind":"question", "ask":"best_sellers"|"low_stock"|"sales", "range":"today"|"yesterday"|"week"|"month" }` | the browser answers it from its own data |
+| `{ "kind":"question", "ask":<lookup>, "range":<range>, "from":"YYYY-MM-DD", "to":"YYYY-MM-DD", "compare":true, "ids":[id] }` | the device answers it from its own data (below) |
 | `{ "kind":"clarify", "question":"Which Marlboro: Red carton or Red pack?", "options":[ids] } ` | ask the person; `options` may be EMPTY (nothing in the list fit: ask for the product name) |
 
 Guarantees from the server:
@@ -47,6 +47,30 @@ Errors: `{ "error": "plain words" }`
 - 429 more than ~30 a minute
 - 502 the AI gave no usable answer twice (bad JSON is retried once), or could not answer
 - 503 `Your AI computer is not answering right now. Try again in a moment.` (Mac off, busy) , 504 took too long (over 2 minutes)
+
+## Questions
+The only lookups (`LOOKUPS`, checked on the server AND in `askpos.js`): best_sellers, worst_sellers, low_stock, reorder, sales, by_category, by_payment,
+by_hour, by_cashier, item, last_sale, refunds, voids, no_sales, tax. Ranges: today, yesterday, week, lastweek, month, lastmonth, year, all, day, custom
+(`from`/`to`). `compare` puts the period before next to it (a period still running is compared with the same part of the earlier one).
+`item` and `last_sale` take one item id. The body may carry `today` (YYYY-MM-DD, the device's date; the web sends it as header `x-pos-today`).
+The AI only names the lookup. It never sees sales, customers or employees. On a register the Reports permissions apply (`can(...)`).
+
+## On a register
+No sign-in or key is in the page. `posAPI.askAI(kind, body)`: the store PC (`main.js askAI`) posts with its account-link device token (header `x-pos-device`)
+to `POST /api/pos/device/ask` or `/api/pos/device/invoice` (`posDeviceAI`; these two routes only; 30 sentences and 10 pictures a minute per store; the
+linking account must still have Store POS). A tablet or linked PC asks the store PC on its `/ai` route (Wi-Fi or Cloud Sync), which refuses cashier and reports logins.
+Not linked: the box says how to link. `askpos.js` is loaded on the first tap, never at start. A store with no Windows store PC cannot use it from a tablet.
+
+## A vendor invoice from a picture (Receive Invoice)
+"Read photo or PDF with AI" (owner/manager with "Add / adjust inventory"). Asked once per store (`settings.aiInvoiceOk`). The device makes a JPEG (up to 5 PDF pages)
+and sends one page at a time: `POST /api/tai/pos-invoice` (web) or `/api/pos/device/invoice`, body `{ "image": "<base64 JPEG>" }` (max 2.6 million letters).
+Answer: `{ vendor, number, date, lines:[{code,name,qty,pack,cost,total}], subtotal, total, more }` (unreadable values are null). The picture is not stored or logged.
+It goes to the Mac's picture model on the normal chat path. NOTE: the Mac adds its web-search tools to every chat; the system line says never to use them,
+but only a Mac change (a "no web" flag) could switch them off.
+The device matches each line (barcode, vendor part #, exact name, very close name marked "check"), shows a card, and "Add" only fills the normal draft.
+Nothing is received until "Receive". New items are only suggested.
+
+Only the Mac is used for all of this, never the Windows PC (that one is for Ledger Desk).
 
 ## How the AI is asked
 The model sees the items as numbered lines (`3 | Juul Pod Mint | $18.00 | stock 6 | Vape`) and answers with those NUMBERS; the server turns them back into the real ids.

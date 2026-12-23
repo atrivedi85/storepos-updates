@@ -173,7 +173,7 @@ test('invoice: asks first (once per store), matches lines, warns about totals, a
   tap(p, '#askpos [data-ap=invok]'); assert.ok(p.w.eval('S').settings.aiInvoiceOk);
   await choose(p); assert.ok(await until(() => panel(p).querySelector('.ap-line')), txt(p));
   const lines = [...panel(p).querySelectorAll('.ap-line')].map(l => l.querySelector('.ap-how').textContent);
-  assert.deepEqual(lines, ['Barcode match', 'Vendor part # match', 'Not in your items']);
+  assert.deepEqual(lines, ['Barcode match', 'Vendor part # match', 'Not matched']);
   assert.match(txt(p), /3 × \$10\.00 = \$30\.00, but the invoice line says \$35\.00/);
   assert.match(txt(p), /lines add up to \$90\.00, but the invoice says \$200\.00/);
   assert.match(txt(p), /1 line is not matched/); assert.equal(panel(p).querySelector('[data-ap=invadd]').disabled, true);

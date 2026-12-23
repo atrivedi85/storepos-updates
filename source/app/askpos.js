@@ -712,7 +712,7 @@
   function lineState(l) {
     if (l.choice === 'skip') return { cls: 'out', text: 'Left out' };
     if (l.choice === 'new') return { cls: 'check', text: 'New item (suggested)' };
-    if (l.choice !== 'item') return { cls: 'none', text: 'Not in your items' };
+    if (l.choice !== 'item') return { cls: 'none', text: 'Not matched' };
     return { cls: l.sure ? '' : 'check', text: HOW[l.how] + (!l.sure && l.how !== 'similar' ? ' \u2014 check' : '') };
   }
   function lineWarn(l) {

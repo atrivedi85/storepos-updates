@@ -70,6 +70,11 @@ No internet: a plain message says to connect once or use the long key / license 
 `verifyKey` (`main.js`, `android-shim.js`) accepts a key signed by `LIC_PUB` (the License Maker on the NAS) **or** `LIC_PUB2` (the website's own key: licenses made on trivedipos.com/account,
 ids `W-0001`…, see `cloud/README.md`). Only public halves are in the code. Tested in Electron 37.6.0 with a stand-in second key: web-signed key accepted, unknown signer refused, computer lock still checked.
 
+## Ask Store POS and invoice pictures (`askpos.js`)
+One file for the web back office, the Windows register and the Android / iPad app. The web loads it at start; a register only when "✨ Ask" or
+"Read photo or PDF with AI" is tapped (owner and managers), so it can never slow or stop selling. Registers reach the AI through `posAPI.askAI`
+(store PC's account link; tablets through the store PC). No key or password in the page. A new file the builds must copy (see `docs/ask-store-pos.md`).
+
 ## Card terminal (PAX A35, `terminal.js`) — not released yet
 Windows app only. Settings are **per PC** (Settings → Card terminal → saved in that PC's `config.json`, never synced).
 When it is switched on, the Credit, Debit, EBT Food and EBT Cash buttons send the amount to the terminal over the store Wi-Fi instead of asking for the card's last 4.

@@ -34,6 +34,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 **Google Play uploads (owner's rule, Dec 20 2026):** an upload done through the Play Console page puts the app file on a temporary branch named `play-upload-...`. Right after the upload, delete it: on the Mac run `Documents/Trivedi AI/75 Delete upload branches on GitHub.command` (deletes every `play-upload-*` / `pv-play-upload*` branch with the Mac's Keychain GitHub key, nothing else). Don't leave them for the owner.
 
 **Store POS** (`source/`, Windows + Android tablet + web back office /pos)
+- **Dec 22 (NOT released, branch `storepos-ai`):** Ask on the register and tablets, more questions, and reading a vendor invoice picture are built and tested with a pretend Mac. Not merged, version not raised.
 - **Dec 20:** TrivediAI app connections can read Store POS sales, but the owner's login has NO store linked (`/api/my-access` stores empty), so TrivediAI shows no Store POS. Fix (owner, planned Dec 21): connect the Vape & Smoke Studio register to the cloud while signed in with his Trivedi login. No code change needed.
 - **1.25.0 (Dec 10): card terminal (PAX A35)** — Settings > Card terminal on each Windows register (off until ticked). Live $1 sale / void / refund passed Dec 10; PAX is the default type since 1.28.1.
 - **1.24.0 (Dec 10): licenses made on trivedipos.com/account** ("Store POS licenses" box, owner needs two-step sign-in on) are accepted; a second trusted public key is built in. Registers older than 1.24 only accept License Maker keys.
@@ -152,6 +153,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 22 (Claude helper): Store POS AI "like Hotel Desk". Branch `storepos-ai` only, NOT merged, NOT released, version not raised.**
+  The "✨ Ask" box on the Windows register and Android / iPad (owner and managers), more questions (sales compared, by category / payment / hour / cashier, best and
+  slow sellers, reorder, one item, refunds / voids / no-sales, tax), and "Read photo or PDF with AI" in Receive Invoice (fills the draft only). Mac only.
+  Tablets ask through the store PC, so a store with no Windows store PC can't use it. Details: `docs/ask-store-pos.md`.
+  Tested with a pretend Mac and pretend store PC (`pos-device.test.mjs`, `askpos-register.test.mjs`). NOT tried: the real Mac reading a real invoice, or a real register / iPad.
+  Merging to `main` publishes the website and starts the Windows and Android app builds; registers get it only with a version raise and an update file.
 - **Dec 22 (Claude): the three eye-button branches joined and put LIVE on main (owner said "yes", Dec 22, 10:30 pm).** PIN boxes never get the eye (`pweye.js` skips number-only boxes). Store POS 1.28.5 rebuilt from the final file. Also fixed: the Hotel Desk kiosk's one-second clock wiped the staff PIN window while staff typed.
 
 ### 2026-12-22 - Claude (helper) - PdfStudio: eye button on every password box. NOT live, branch `pw-eye-pdf`
