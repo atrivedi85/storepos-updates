@@ -1,5 +1,6 @@
 // Shared helper for the Ask Store POS test and pictures: builds a pretend web back office (the REAL source/app/index.html + askpos.js)
 // with a fake store, no network. Used by cloud/test/askpos.test.mjs.
+// opts.register = { askAI(kind, body), user: {name, role} | null, orders: [] } makes it a Windows REGISTER instead (not web; askPosRegister tests).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ export async function openPos(opts = {}) {
   const store = { products: new Map((opts.items || ITEMS).map(p => [p.sku, JSON.parse(JSON.stringify(p))])), kv: new Map() };
   store.kv.set('settings', { storeName: opts.storeName || 'Sample Smoke Shop', categories: ['Cigarettes', 'Juul Pods', 'Drinks', 'Accessories'].map(name => ({ name })), taxGroups: [], ebtSetup: 1, ebtItemOnly: 1, nextOrder: 1001 });
   const user = opts.user || { acctRole: 'owner', name: 'Pat Owner' };
+  const reg = opts.register || null, asked = [], scripts = [];
   const dom = new JSDOM(indexHtml.replace(/<script src="[^"]*"><\/script>/g, ''), {
     url: 'https://trivedipos.com/pos/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
@@ -57,13 +59,32 @@ export async function openPos(opts = {}) {
         getConfig: async () => ({}), printers: async () => [], comPorts: async () => [], scannerState: async () => ({}), licenseState: async () => null, stats: async () => null,
         lanState: async () => ({}), firstRunData: async () => null, historyState: async () => ({}),
       };
+      if (reg) {
+        const orders = () => reg.orders || [];
+        Object.assign(base, {
+          isWeb: false, acctInfo: undefined, openDrawer: async () => ({ ok: true }), print: async () => ({ ok: true }),
+          askAI: async (kind, body) => { asked.push({ kind, body: body ? JSON.parse(JSON.stringify(body)) : undefined }); return reg.askAI ? reg.askAI(kind, body) : { linked: true }; },
+          report: async (a, b) => { w.eval('S').orders = orders(); const R = w.report(a, b); w.eval('S').orders = []; return JSON.parse(JSON.stringify(R)); },
+          ordersQuery: async ({ a, b, sku, status, limit = 400 }) => {
+            const rows = orders().filter(o => (sku ? o.lines.some(l => l.sku === sku) : o.time >= a && o.time <= b) && (!status || status.includes(o.status))).sort((x, y) => y.time - x.time);
+            return { count: rows.length, total: 0, rows: JSON.parse(JSON.stringify(rows.slice(0, limit))), item: null };
+          },
+        });
+      }
       w.posAPI = new Proxy(base, { get: (t, k) => k in t ? t[k] : (typeof k === 'string' && /^on[A-Z]/.test(k) ? () => { } : async () => undefined) });
     },
   });
   const w = dom.window;
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   await until(() => w.document.querySelector('footer'), 4000);
-  w.eval(askJs);   // what the page does itself by adding the script tag (jsdom does not fetch it)
+  if (!reg) w.eval(askJs);   // what the page does itself by adding the script tag (jsdom does not fetch it)
+  else {
+    // a register must load nothing about the AI until the button is tapped; then stand in for the script file being read
+    const add = w.document.body.appendChild.bind(w.document.body);
+    w.document.body.appendChild = el => { add(el); if (el.tagName === 'SCRIPT' && /askpos\.js$/.test(el.src)) { scripts.push(el); setTimeout(() => { if (reg.noScript) el.onerror(); else { w.eval(askJs); el.onload(); } }, 0); } return el; };
+    w.eval('S').user = reg.user === null ? null : { id: 'u1', perms: null, ...(reg.user || { name: 'Pat Owner', role: 'admin' }) };
+    w.eval('S').screen = 'register'; w.render();
+  }
   await sleep(50);
-  return { w, dom, errors, calls, saved, store, close: () => dom.window.close() };
+  return { w, dom, errors, calls, saved, store, asked, scripts, close: () => dom.window.close() };
 }

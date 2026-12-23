@@ -533,7 +533,7 @@
         '<div class="ap-list">' + v.rows.map(function (r) { return '<div class="ap-row">' + rowText(r) + '</div>'; }).join('') + '</div>' +
         (v.notes || []).map(function (n) { return '<div class="ap-note">' + esc(n) + '</div>'; }).join('') +
         (v.allowed ? '<div class="ap-btns"><button class="ap-yes" data-ap="yes">Yes, change it</button><button class="ap-no" data-ap="cancel">Cancel</button></div>'
-          : '<p class="ap-reply warn">Only an Owner or a Manager can make these changes, so I can\u2019t apply them for you.</p><div class="ap-btns"><button class="ap-no" data-ap="cancel">OK</button></div>');
+          : '<p class="ap-reply warn">' + (canChange() ? 'Your sign-in may not make these changes (prices need \u201cAdd and edit items\u201d, stock needs \u201cAdd / adjust inventory\u201d), so I can\u2019t apply them.' : 'Only an Owner or a Manager can make these changes, so I can\u2019t apply them for you.') + '</p><div class="ap-btns"><button class="ap-no" data-ap="cancel">OK</button></div>');
     }
     if (v.type === 'done') {
       return '<p class="ap-ok">Done: ' + v.n + (v.n === 1 ? ' item' : ' items') + ' changed</p><p class="ap-hint">The change is saved and will reach your registers like a normal edit. Each one is noted in the stock log as \u201cvia Ask Store POS\u201d.</p>' +
