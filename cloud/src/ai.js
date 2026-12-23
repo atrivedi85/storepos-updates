@@ -151,6 +151,7 @@ export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   if (p === '/api/tai/keys' || p.startsWith('/api/tai/keys/')) return keyRoutes(L, req, p, me, H);   // Dec 22 2026: Restaurant Desk AI keys (ai-keys.js)
   if (p === '/api/tai/pos-intent') return posIntent(L, req, me, H);   // Dec 21 2026: needs Store POS on the login, not the TrivediAI box
+  if (p === '/api/tai/pos-invoice') return posIntent(L, req, me, H, 'invoice');   // Dec 22 2026: the web back office reads an invoice picture, same rule
   const media = !!me.admin || appOn(me, 'aimedia'), can = !!me.admin || appOn(me, 'ai') || media;
   const WHO = { who: me.username, admin: !!me.admin }, codeOk = !!me.admin || appOn(me, 'aicode'), deskOk = !!me.admin || appOn(me, 'aidesk');
   // The busy gauge (Dec 19 2026): anyone who can use TrivediAI sees how busy the Mac is; other people's jobs show only as "another person".

@@ -437,6 +437,17 @@
       } catch (e) { LINK = prev; saveLink(); return { ok: false, error: e.message }; }
     },
     linkSyncNow: async function () { await syncOnce(); return this.linkState(); },
+    // Ask Store POS (Dec 22 2026): a tablet has no account of its own. It asks the store PC it is linked to, which passes it on with its account link.
+    askAI: async function (kind, body) {
+      if (!linked()) return { notLinked: true, why: 'tablet' };
+      if (kind === 'status') return { linked: true };
+      try {
+        var r = await lanReq('/ai', { kind: kind, body: body }, kind === 'invoice' ? 420000 : 280000);
+        if (r.__queued || !r.ai) return { offline: 'The store PC is off or not online right now.' };
+        if (r.ai.notLinked) r.ai.why = 'hostpc';
+        return r.ai;
+      } catch (e) { return e.status === 404 ? { oldPc: true } : { offline: e.message }; }
+    },
     unlink: async function () { LINK = null; saveLink(); run('DELETE FROM outbox'); if (CW.ws) { try { CW.ws.close(); } catch (e) { } } return { ok: true }; }
   };
   var LOCALQ = {}; ['ordersQuery', 'orderGet', 'report', 'reportDaily', 'itemMonthly', 'stats'].forEach(function (m) { LOCALQ[m] = window.posAPI['_' + m]; });

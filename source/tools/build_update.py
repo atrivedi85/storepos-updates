@@ -9,7 +9,7 @@ eye = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'clou
 if os.path.exists(eye): shutil.copyfile(eye, os.path.join(app, 'pweye.js'))
 ver = json.load(open(os.path.join(app, 'package.json')))['version']
 names = ['package.json', 'main.js', 'preload.js', 'index.html', 'icon.png', 'icon.ico']
-names += [n for n in ['lib/pdf.js', 'lib/pdf.worker.js', 'android-shim.js', 'web-shim.js', 'acct.js', 'custdisplay.html', 'terminal.js', 'pweye.js'] if os.path.exists(os.path.join(app, n))]
+names += [n for n in ['lib/pdf.js', 'lib/pdf.worker.js', 'android-shim.js', 'web-shim.js', 'acct.js', 'custdisplay.html', 'terminal.js', 'pweye.js', 'askpos.js'] if os.path.exists(os.path.join(app, n))]
 if with_data: names += ['first-run-data.json', 'first-run-history.jsonl.gz', 'first-run-history.jsonl.gz.count']
 files = {}
 for n in names:

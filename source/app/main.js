@@ -917,6 +917,10 @@ function lanHandle(req, body) {
   if (!t) return { status: 401, error: 'This device is not allowed in any more. Link it again (or sign in again with your Trivedi account).' };
   t.lastSeen = Date.now(); t.ip = req.socket.remoteAddress;
   const role = req.acct ? req.acct.r : null;   // from the relay's stamp; null = paired with a code (full copy, as before). Anything but 'owner' gets no PINs or other credentials (acct.js filterFor)
+  if (url === '/ai') {   // Ask Store POS from a linked tablet or PC: passed on with this store PC's own account link (askAI below). Never for a cashier or reports login.
+    if (req.acct && !['owner', 'manager'].includes(req.acct.r)) return { status: 403, error: 'Only an owner or a manager can use Ask Store POS.' };
+    return askAI(String(body.kind || ''), body.body).then(ai => ({ ai }));
+  }
   if (url === '/api') {
     const ok = ['ordersQuery', 'orderGet', 'report', 'reportDaily', 'itemMonthly', 'stats'];
     if (!ok.includes(body.method)) return { status: 400, error: 'Unknown request' };
@@ -1097,6 +1101,24 @@ ipcMain.handle('acctUnlink', async () => {
   try { await ACCT.deviceUnlink(cloudUrl(), a.device); } catch (e) { /* the server forgets it anyway when someone unlinks there */ }
   delete cfg.cloud.acct; cfg.tablets = (cfg.tablets || []).filter(t => !t.acct); AC.pending = null; saveCfg(); send('lan', lanState()); return lanState();
 });
+/* --- Ask Store POS on the register (Dec 22 2026): the sentence, or one invoice picture, goes to the owner's AI computer through trivedipos.com
+   with the device token from the account link above (never a password or key on the screen). A PC linked to another store PC asks that PC.
+   Nothing here runs at start-up and nothing waits for it: selling never depends on it. kind: 'status' | 'ask' | 'invoice'. */
+async function askAI(kind, body) {
+  if (!['status', 'ask', 'invoice'].includes(kind)) return { offline: 'Unknown request' };
+  const a = cfg.cloud && cfg.cloud.acct;
+  if (linkCfg()) {
+    if (kind === 'status') return { linked: true };
+    try {
+      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : 280000);
+      return r.ai || { offline: 'The store PC is off or not online right now.' };
+    } catch (e) { return e.status === 404 ? { oldPc: true } : { offline: e.message }; }
+  }
+  if (!a) return { notLinked: true, why: 'pc' };
+  if (kind === 'status') return { linked: true };
+  return ACCT.deviceAI(cloudUrl(), a.device, kind, body);
+}
+ipcMain.handle('askAI', (e, kind, body) => askAI(String(kind || ''), body));
 // every few minutes while online: give waiting members their locked copy of the key, report devices, forget removed people's devices
 async function acctTick() {
   const a = cfg.cloud && cfg.cloud.acct; if (!a || !cloudOn()) return;

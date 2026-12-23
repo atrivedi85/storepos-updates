@@ -9,6 +9,7 @@
 // valid account session AND is a current member; removing a member closes their connections at once, and the store PC
 // only answers an account-made device token when the relay vouches for that same person on the same request.
 import * as SPEECH from './speech.js';
+import { posDeviceAI } from './pos-intent.js';   // Dec 22 2026: Ask Store POS from a register
 import { pushTables, validToken, cleanPrefs, prefsOf, pushReady, sendTo, widgetStore, pushAfterTotals, localParts, addDays } from './pos-push.js';
 const ROLES = ['owner', 'manager', 'cashier', 'reports'];
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -128,6 +129,7 @@ export async function posPublic(L, req, url, H) {
   const tok = req.headers.get('x-pos-device') || '';
   const st = /^[a-f0-9]{64}$/.test(tok) ? L.one('SELECT * FROM stores WHERE dev_hash=?', H.sha(tok)) : null;
   if (!st) return H.json(401, { error: 'This store PC is not linked to an account any more.' });
+  if (p === '/api/pos/device/ask' || p === '/api/pos/device/invoice') return posDeviceAI(L, req, p, st, H);   // Ask Store POS on a register (pos-intent.js): reads its own, larger body
   const b = req.method === 'POST' ? await H.jbody(60000) : {};
   if (p === '/api/pos/device/pending') {
     const out = [];

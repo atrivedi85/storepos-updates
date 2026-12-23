@@ -76,6 +76,15 @@ const deviceWrap = (base, tok, username, storeKeyB64, pub) => api(base, '/api/po
 const deviceHeartbeat = (base, tok, body) => api(base, '/api/pos/device/heartbeat', { device: tok, body });
 const deviceTotals = (base, tok, body) => api(base, '/api/pos/device/totals', { device: tok, body });
 const deviceUnlink = (base, tok) => api(base, '/api/pos/device/unlink', { device: tok, body: {} });
+/** Ask Store POS on a register (Dec 22 2026): a sentence ('ask') or one invoice picture ('invoice') to the Mac, with the store PC's device token.
+ *  -> { status, json }, or { offline } when trivedipos.com can't be reached. Reading a picture takes a while, so the wait is long. */
+async function deviceAI(base, tok, kind, body) {
+  const path = kind === 'invoice' ? '/api/pos/device/invoice' : '/api/pos/device/ask';
+  let r; try { r = await fetch(base + path, { method: 'POST', headers: { 'x-ld': '1', 'content-type': 'application/json', 'x-pos-device': tok }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(kind === 'invoice' ? 400000 : 260000) }); }
+  catch (e) { return { offline: 'Can\u2019t reach trivedipos.com. Check the internet and try again.' }; }
+  let json = {}; try { json = await r.json(); } catch (e) { /* not json */ }
+  return { status: r.status, json };
+}
 /** Wrap the store key for everyone who is waiting for it (called every few minutes while the PC is online). */
 async function approvePending(base, tok, storeKeyB64) {
   const { pending } = await devicePending(base, tok); let n = 0;
@@ -132,4 +141,4 @@ function guardOps(role, ops, readKv) {
   return { ops: out, skipped };
 }
 
-module.exports = { deviceAllowed, canWrite, filterFor, guardOps, ROLES, authFor, openWrap, newPersonKeys, wrapKeyFor, relayAuth, signIn, signIn2fa, emailCode, linkStore, devicePending, deviceWrap, deviceHeartbeat, deviceTotals, deviceUnlink, approvePending };
+module.exports = { deviceAllowed, canWrite, filterFor, guardOps, ROLES, authFor, openWrap, newPersonKeys, wrapKeyFor, relayAuth, signIn, signIn2fa, emailCode, linkStore, devicePending, deviceWrap, deviceHeartbeat, deviceTotals, deviceUnlink, approvePending, deviceAI };
