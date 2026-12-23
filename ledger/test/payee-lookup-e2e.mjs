@@ -235,7 +235,7 @@ async function main(width, height) {
 }
 
 // say yes to both without the windows, then press the button
-const yes = page => page.evaluate(async () => { const f = window.ledgerServer.current().file; await window.ledgerServer.post('/api/me/ai-use', { file: f, on: true }); await window.ledgerServer.post('/api/me/ai-use', { file: f, web: true }); }).then(async () => { await page.reload(); await ready(page); });
+const yes = page => page.evaluate(async () => { const f = window.ledgerServer.current().file; await window.ledgerServer.post('/api/me/ai-use', { file: f, on: true }); await window.ledgerServer.post('/api/me/ai-use', { file: f, lookup: true }); }).then(async () => { await page.reload(); await ready(page); });
 const startIt = async page => { await goTx(page); await page.locator('.pl-start').waitFor(); await press(page); await page.locator('.pl-row').first().waitFor(); };
 const alert = async page => { const a = page.locator('.pl-error'); await a.waitFor({ timeout: 40000 }); return a.innerText(); };
 

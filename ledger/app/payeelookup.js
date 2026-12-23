@@ -124,11 +124,11 @@
     LK.fails = 0;
     take(r.items || []);
     LK.next = typeof r.next === 'number' ? r.next : LK.next + (r.items || []).length;
-    LK.done = LK.batchDone + (r.count || 0);
+    // `done` is how many of `total` have been handed over. A look-up that was given up on ends with an error.
+    LK.done = LK.batchDone + (r.done || 0);
     LK.now = r.now || null; LK.note = String(r.note || '');
-    if (r.error) return finish('error', String(r.error));
-    if (r.stopped) return finish('stopped');
-    if (r.done && LK.next >= (r.count || 0)) {
+    if (r.error) return LK.refused ? finish('done') : finish('error', String(r.error));
+    if (r.done >= r.total) {
       LK.batchDone += LK.batch.size; LK.done = LK.batchDone; LK.now = null;
       LK.batch.forEach(x => { if (x.state === 'wait') x.state = 'none'; });
       // refused by the search site: stop there instead of sending it the next lot
