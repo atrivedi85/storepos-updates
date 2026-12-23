@@ -4,7 +4,7 @@
    Run with the Ledger Desk Server runtime:  ELECTRON_RUN_AS_NODE=1 "Ledger Desk Server.exe" ledger-desk-ai.js  (or any Node 18+). */
 'use strict';
 // Raise this number with EVERY change to this file that should reach the AI PC: the PC only takes a higher number (see "updating itself" below).
-const PROGRAM_VERSION = 2;
+const PROGRAM_VERSION = 3;
 const http = require('http'), https = require('https'), vm = require('vm'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
 // ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
@@ -68,9 +68,39 @@ async function aiStatus() {
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
     TAGS = new Set(have); tagsAt = Date.now();
-    return { ok: true, version: PROGRAM_VERSION, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
+    return { ok: true, version: PROGRAM_VERSION, load: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
       trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
-  } catch (e) { return { ok: false, reason: e.message, transcribe: whisperAvailable() ? true : undefined }; }
+  } catch (e) { return { ok: false, reason: e.message, load: true, transcribe: whisperAvailable() ? true : undefined }; }
+}
+
+// ---------------- how busy this PC is (the gauge in Ledger Desk, cloud/src/ledger-load.js) ----------------
+// Numbers only, answered at once when the website asks: never in the job line, loads no model, nothing is written to the log.
+const LOAD_LIMIT = 2000;
+// nvidia-smi comes with the NVIDIA driver. Missing, slow or odd: the graphics numbers are simply left out.
+function graphics() {
+  return new Promise(resolve => {
+    try {
+      cp.execFile('nvidia-smi', ['--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'], { timeout: LOAD_LIMIT, windowsHide: true }, (e, out) => {
+        const v = String((!e && out) || '').split('\n')[0].split(',').map(x => (/^\s*\d+(\.\d+)?\s*$/.test(x) ? Number(x) : null));
+        const gb = mib => (mib == null ? null : Math.round(mib / 102.4) / 10);
+        resolve({ gpu: v[0] == null ? null : v[0], vramUsedGB: gb(v[1]), vramTotalGB: gb(v[2]) });
+      });
+    } catch (e) { resolve({}); }
+  });
+}
+let cpuWas = null;
+const cpuTimes = () => os.cpus().reduce((a, c) => { const t = Object.values(c.times).reduce((n, x) => n + x, 0); return { idle: a.idle + c.times.idle, total: a.total + t, at: a.at }; }, { idle: 0, total: 0, at: Date.now() });
+async function processor() {   // share of time busy since the last look (a short look of its own when there is no recent one)
+  if (!cpuWas || Date.now() - cpuWas.at > 60e3) { cpuWas = cpuTimes(); await new Promise(r => setTimeout(r, 250)); }
+  const now = cpuTimes(), total = now.total - cpuWas.total, idle = now.idle - cpuWas.idle;
+  cpuWas = now;
+  return total > 0 ? Math.round(Math.max(0, Math.min(100, 100 - idle / total * 100))) : null;
+}
+const loadedModels = () => ollama('/api/ps', null, LOAD_LIMIT).then(r => (r.models || []).map(m => String(m.name || '')).filter(Boolean)).catch(() => null);
+async function loadReport() {
+  const [g, cpu, models] = await Promise.all([graphics(), processor().catch(() => null), loadedModels()]);
+  const gb = b => Math.round(b / 1024 ** 3 * 10) / 10;
+  return Object.assign({ cpu, ramUsedGB: gb(os.totalmem() - os.freemem()), ramTotalGB: gb(os.totalmem()), models }, g);
 }
 
 // ---------------- the AI jobs (same as Ledger Desk Server 2.0) ----------------
@@ -514,6 +544,7 @@ const logSafe = e => typeof e.code === 'number' || /^(The AI |Ollama sent)/.test
 async function onMessage(text) {
   let m; try { m = JSON.parse(text); } catch (e) { return; }
   if (m.t === 'train-data') { try { onTrainData(m); } catch (e) { log('train-data error', e.message); } return; }
+  if (m.t === 'load') { try { send({ t: 'load', id: m.id, data: await loadReport() }); } catch (e) { /* the gauge just shows no numbers */ } return; }
   if (m.t !== 'job' || !m.id) return;
   if (restarting) { send({ t: 'done', id: m.id, error: 'Your AI PC is restarting after an update. Try again in a minute.' }); return; }
   const fn = JOBS[m.path];
@@ -580,4 +611,4 @@ function start() {
 const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel', 'guestReplyModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
 if (require.main === module && process.argv.includes('--self-test')) { console.log(Object.keys(JOBS).every(k => typeof JOBS[k] === 'function') ? 'SELFTEST OK ' + PROGRAM_VERSION : 'SELFTEST FAILED'); process.exit(0); }
 else if (require.main === module) start();
-else module.exports = { PROGRAM_VERSION, checkForUpdate, updateStartup, updateHealthy, CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir };
+else module.exports = { PROGRAM_VERSION, checkForUpdate, updateStartup, updateHealthy, CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir, loadReport };

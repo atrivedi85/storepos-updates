@@ -54,7 +54,7 @@
     return { rest: t, period: p };
   }
   const PLAIN = new Set(('the my our your all of for up to as in into from on a and also now please it them that those these bank deposit deposits deposited money so far books ' +
-    'whole entire full year thanks ai can you we i have has need needs well too').split(' '));
+    'whole entire full year each every month months monthly by thanks ai can you we i have has need needs well too').split(' '));
   const LEAD = '(?:(?:please|ok|okay|now|also|and|so|hey|ai) )*(?:(?:can|could|would|will) you (?:please )?|i (?:will |am going to )?(?:want|need|would like|will|have)(?: you)? to |(?:you )?(?:need|have) to |lets |let us |go ahead and |help me )?';
   const clean = q => String(q || '').toLowerCase().replace(/[’']/g, '').replace(/[.!?,;:"“”()]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/ (?:please|thanks|thank you)$/, '');
   /* -> { kind: 'record', period } (period null = ask which) | { kind: 'undo', period } | null. Only sentences that are wholly understood. */

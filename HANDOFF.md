@@ -152,6 +152,11 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: record the income for the year, and the AI gauge
+- Chat: "record the income for the whole year / through november / for october": a table of the deposits by kind (looks like sales, not sure, not income) and by month; recorded only on the button, never twice, exact Undo. `ledger/app/yearincome-rules.js`, `yearincome.js`.
+- Gauge at the top of the AI chat (Free / Busy / waiting / Off) with a panel; other people's work shows only as "another person". `ledger/app/gauge.js`, `cloud/src/ledger-load.js` (`GET /api/ai/load`). AI PC program version 3 adds the graphics numbers; the owner copies it by hand (optional).
+- Not tried: real phone, the real AI PC with version 3.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: money questions in the chat are answered from the books (live, owner said yes)
 - "How much did we pay X", "whats my profit in november", "did X get paid", "how much do we owe" and the like are counted by code and equal the reports; no AI. Questions, undo, yes, no and skip are no longer taken as the answer to an open question. New: `ledger/app/askbooks-rules.js`, `askbooks.js`, tests `ledger/test/askbooks*`. Goes live together with the three fixes in the entry below.
 - Known: `ledger/test/pdfstudio-recovery-e2e.mjs` still expects the recovery code screen the owner removed on Dec 15; the test is out of date, not the site.

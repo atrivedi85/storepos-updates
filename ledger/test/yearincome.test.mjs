@@ -165,3 +165,8 @@ test('2,000 lines stay quick', () => {
   const t0 = Date.now(); const { c } = run(b); record(b, c); run(b); Y.waiting(b);
   assert.ok(Date.now() - t0 < 1500, Date.now() - t0 + ' ms');
 });
+
+test('month by month is the same request', () => {
+  const Y = globalThis.LedgerYearIncome;
+  for (const q of ['record income for each month this year', 'record the income by month for 2026', 'record this years income month by month']) assert.deepEqual(Y.parse(q, '2026-12-23'), { kind: 'record', period: Y.period(2026, 1, 12) }, q);
+});
