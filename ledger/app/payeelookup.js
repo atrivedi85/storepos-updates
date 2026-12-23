@@ -414,7 +414,7 @@
   .pl-badge{display:inline-block;border-radius:10px;padding:1px 9px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
   .pl-badge.high{background:var(--accent-soft);color:var(--pos);border-color:transparent}
   .pl-badge.low{background:var(--warn-soft);color:var(--warn);border-color:transparent}
-  .pl-row.needs{grid-template-columns:44px minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.5fr) 0}
+  @media (min-width:901px){.pl-row.needs{grid-template-columns:44px minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.6fr) 0}}
   .pl-bar{position:sticky;bottom:-48px;z-index:4;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 -6px 20px rgba(0,0,0,.2)}
   .pl-bar .btn:disabled{opacity:.5;cursor:default}
   .pl-pointer{position:absolute;left:0;top:0;z-index:3;pointer-events:none;display:flex;align-items:flex-start;gap:2px;transition:transform .6s cubic-bezier(.3,.7,.2,1)}
