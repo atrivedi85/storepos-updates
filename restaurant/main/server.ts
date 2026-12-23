@@ -36,6 +36,7 @@ import {
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
 import { startScheduledOrderSweep, stopScheduledOrderSweep } from './services/scheduled-orders';
 import { startDailySummaryScheduler, stopDailySummaryScheduler } from './services/ai/daily-summary';
+import { startTotalsSync, stopTotalsSync } from './services/trivedi-account/totals-sync';
 import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './services/posthog';
 import {
   billPrintCounterMiddleware,
@@ -488,6 +489,7 @@ export function startServer(): Promise<void> {
 
         startScheduledOrderSweep();
         startDailySummaryScheduler();
+        startTotalsSync();
 
         unsubscribeAiMcpDbReplaced?.();
         unsubscribeAiMcpDbReplaced = onDatabaseReplaced(() => {
@@ -538,6 +540,7 @@ export function stopServer(): Promise<void> {
   stopping = true;
   stopScheduledOrderSweep();
   stopDailySummaryScheduler();
+  stopTotalsSync();
   unsubscribeAiMcpDbReplaced?.();
   unsubscribeAiMcpDbReplaced = null;
   const rejectStart = startReject;
