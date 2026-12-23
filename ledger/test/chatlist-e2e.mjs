@@ -188,7 +188,10 @@ try {
   await fresh();
   await page.locator('[data-act="bkStart"]').click();
   await page.locator('#bkCard').waitFor({ timeout: 20000 });
+  // the card payment question and the payee question can come in either order: skip until the payee one is up
   await page.locator('#bkCard [data-act="bkSkip"]').click();
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 3 && !(await page.locator('#bkCard [data-act="bkPick"]').count()); i++) { await page.locator('#bkCard [data-act="bkSkip"]').click(); await page.waitForTimeout(300); }
   await page.locator('#bkCard [data-act="bkPick"]').waitFor();
   const open = (await page.locator('#bkCard b').first().innerText()).trim();
   await say('put them under Office Supplies');

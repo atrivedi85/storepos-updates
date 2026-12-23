@@ -211,7 +211,7 @@
     ["PAYPAL *AVERYQ","","p2p"],
     ["SQ *AVERY QUILL","","person"],
     ["CHECK 2210 PAYMENT","","check"],
-    ["ONLINE TRANSFER TO SAV ...9912","","transfer"],
+    ["ONLINE TRANSFER TO SAV ...2468","","transfer"],
     ["WIRE TO AVERY QUILL","","wire"],
     ["ATM WITHDRAWAL CCD","","cash"],
     ["PAYROLL AVERY QUILL PPD","","person"],

@@ -152,6 +152,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 23 (Claude): Ledger Desk is LIVE with: own menu order, card payments recognized, Look up payees, sorting by itself + "Do my books", learning from the past, government payees, and the chat's real tables (owner, 1:04 am: "finish everything and then go live").** Mac program 1.35.0 installed. An independent check fixed: a crash with stores, guesses booking money out as income, half-undone transfers, Undo removing later work, freezes on big books. Not built yet: loan payments waiting for the interest split, and "record the income for the year" (branch `ledger-year` is empty).
+
 ### 2026-12-23 - Claude (cloud helper) - Ledger Desk AI chat: real tables for "show me those", NOT released (branch `ledger-chat`, made from `ledger-do-books`)
 - What: asking to see transactions now draws a table from the books (never written by the AI), with count, totals, Show all, Open in Transactions; cards on a phone. "Those / that / it" means the question card, last table or last answer. "Only September", "how much is that", "why is it there", "what is this", "put them under X" (asks first) work on it. Whole-word matching; bold and lists drawn properly. Details: ledger/README.md, "Show me those".
 - Tested: `chatlist.test.mjs` and `chatlist-e2e.mjs` (1280/820/390), direct-chat, followups, dobooks, autobooks, cardpay, phone, categorize, qa-phone, ai-consent, payee-lookup, payee-tax. (`categorize-e2e` failed one check once, also on `ledger-do-books` without this change, then passed on later runs; cause unknown.) No WebKit, no real phone, not tried with the real AI model.
