@@ -40,6 +40,7 @@
     const D = window.LedgerDoBooks;
     if (D && D.hasDone && D.hasDone()) list.push('<button type="button" class="btn sm" data-act="dbDid">See what was done</button>');
     if ((BK.auto || []).some(a => S().txns.some(t => t.id === a.id && t.aiCat && t.categoryId === t.aiCat))) list.push('<button type="button" class="btn sm" data-act="bkShowAuto">See what the AI sorted</button>');
+    const history = ST.aiHistoryButton && ST.aiHistoryButton('btn sm'); if (history) list.push(history);   // aihistory.js
     const say = !canEdit() ? 'Nothing was changed: you can only view this company.'
       : list.length ? 'I haven’t undone anything yet. This is what can be undone from here:'
         : 'I haven’t undone anything, and I have nothing here that I can take back. To change a line, press it on Transactions, or tell me where it belongs, like “move all that say Best Buy to Supplies”.';

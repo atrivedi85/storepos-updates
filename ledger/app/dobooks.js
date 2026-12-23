@@ -746,7 +746,7 @@
       const t = by.get(id); if (!t || !t.auto || listed.has(id)) return;
       const k = L.similarKey(t) + '|' + t.categoryId;
       if (!rows.has(k)) rows.set(k, { id: 'did:' + k, gk: L.similarKey(t), payee: t.payee, dir: t.amount < 0 ? 'out' : 'in', ids: [], n: 0, total: 0, why: t.auto.why, catId: t.categoryId, changed: t.categoryId !== t.auto.cat });
-      const x = rows.get(k); x.ids.push(id); x.n++; x.total += t.amount;
+      const x = rows.get(k); x.ids.push(id); x.n++; x.total += t.amount; if (t.auto.ok) x.ok = (x.ok || 0) + 1;
     });
     return Array.from(rows.values());
   }
@@ -806,6 +806,8 @@
     return `<li><div><p class="db-row"><b>${esc(head)}</b> <span class="db-cat"><span aria-hidden="true">→ </span>${esc(where)}</span></p><p class="db-note">${esc(note)}</p>
       <div class="db-acts">${linesB(row)}${backPlan(row) ? b('Put back', () => putBackMine(row), { cls: 'chip', attrs: ` aria-label="Put back your answer for ${esc(row.payee)}"` }) : ''}</div>${linesList(row)}</div></li>`;
   }
+  // "Looks right" on "Done by the AI" notes t.auto.ok: taken off first, so that putting a line back stays exact
+  const unchecked = ids => { const set = new Set(ids); S().txns.forEach(t => { if (set.has(t.id) && t.auto) delete t.auto.ok; }); };
   function didScreen() {
     const mine = youRows(), rows = didRows(mine);
     if (run.sub && run.sub.type === 'change') {
@@ -817,11 +819,11 @@
     }
     const n = rows.reduce((a, x) => a + x.n, 0), learnt = ((S().auto || {}).last || {}).learned;
     const list = rows.map(row => `<li><div><p class="db-row"><b>${esc(row.payee)}</b> <span class="db-cat">${esc((acc(row.catId) || {}).name || '')}</span></p>
-      <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}</p>${govOf(row) ? about(row) : ''}
-      <div class="db-acts">${linesB(row)}${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => putBack(row), { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div>${linesList(row)}</div></li>`).join('');
+      <p class="db-note">${n_(row.n, 'transaction')} · ${money(Math.abs(row.total))} · ${esc(row.changed ? 'You changed this one' : row.why)}${!row.changed && row.ok === row.n ? ' · checked by you' : ''}</p>${govOf(row) ? about(row) : ''}
+      <div class="db-acts">${linesB(row)}${b('Change', () => pick('change', { row: row.id }), { cls: 'chip', attrs: ` aria-label="Change the category of ${esc(row.payee)}"` })}${b('Put back', () => { unchecked(row.ids); putBack(row); }, { cls: 'chip', attrs: ` aria-label="Put ${esc(row.payee)} back"` })}</div>${linesList(row)}</div></li>`).join('');
     const yours = mine.length ? `<section aria-labelledby="dbYou"><h3 id="dbYou">You answered</h3><ul class="db-list">${mine.map(youItem).join('')}</ul></section>` : '';
-    const theirs = rows.length ? `<section aria-labelledby="dbAI"><h3 id="dbAI">The AI did by itself</h3><p class="db-facts">${n_(n, 'transaction')} sorted by itself, newest first.${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p><ul class="db-list">${list}</ul>${b('Undo this whole run', undoAuto, { cls: 'wide' })}</section>` : '';
-    return { title: 'What was done', body: (yours || theirs ? oddLine() + yours + theirs : '<p>Nothing is left on this list.</p>'), foot: b('Done', close, { primary: true }) };
+    const theirs = rows.length ? `<section aria-labelledby="dbAI"><h3 id="dbAI">The AI did by itself</h3><p class="db-facts">${n_(n, 'transaction')} sorted by itself, newest first.${learnt ? ' I used ' + learnt.toLocaleString('en-US') + ' of your past transactions to learn.' : ''}</p><ul class="db-list">${list}</ul>${b('Undo this whole run', () => { unchecked(S().auto.last.filed); undoAuto(); }, { cls: 'wide' })}</section>` : '';
+    return { title: 'What was done', body: (yours || theirs ? oddLine() + yours + theirs : '<p>Nothing is left on this list.</p>'), foot: b('See everything the AI did', () => { close(); if (window.ledgerDeskApp.acts.ahOpen) window.ledgerDeskApp.acts.ahOpen(); }) + b('Done', close, { primary: true }) };
   }
 
   function screen() {

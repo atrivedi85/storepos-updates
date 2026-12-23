@@ -340,3 +340,15 @@ and "is October done?", are now answered in the chat from the books by code. No 
 - Not done: no split of sales tax, occupancy tax or processor fees (the table says it is what reached the bank). QuickBooks history that already has income
   is left as it is (those deposits are not under Bank Deposits).
 - Browser test: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/yearincome-e2e.mjs [picture-folder]`.
+
+## "Done by the AI" (Dec 23, 2026)
+`app/aihistory-rules.js` (no screen) and `app/aihistory.js` (the page `aihistory`): everything the program filed by itself, to go back over.
+- **What is listed:** lines with `t.auto` that are still in `t.auto.cat`, not ignored and not a hidden twin. A line the person moved is no longer the AI's. Lines from earlier runs are included (they only have `why`).
+- **Ways in:** "See everything the AI did" on "What was done"; "Done by the AI" in the AI chat's More tools; "show me what the ai did", "what did you do by yourself", "show me the automatic ones" typed in the chat; "undo what you did" offers it too. On Transactions, "Done by the AI" is a filter (also a chip on the phone) with "See them by payee".
+- **Worth a look** (only lines not checked): money out over $2,500 or `auto.big`; a payee whose every line was filed in one run (not from a Bank Rule, the past or an answer); medium or low confidence (`auto.conf`, or the look-up's for a looked-up payee); a category the program made (`auto.made`, the account's `auto` / `made` / `byAI`, or added by the last run); more than 3 times the usual amount and $200 over it (four lines or more of the payee).
+- **Looks right** sets `t.auto.ok` (a time) and changes no category. "What was done" takes the mark off before "Put back" and "Undo this whole run", so those stay exact.
+- **Change** moves every line the program filed for that payee and notes it in `S.payeeInfo`; the past learns it as a correction. A matched payment lets go of its other side first.
+- **Put back** makes the lines questions again and sets `S.auto.no`, `S.auto.seen` and `S.auto.ask`.
+- Every step on the page has an Undo (kept until the page is reloaded). View only: no buttons. No AI is used.
+- "This week" (from Sunday) and "This month" go by when a line was filed (`auto.at`, or the last run's time), else by the line's date.
+- Tests: `node --test ledger/test/aihistory.test.mjs`; browser: `ledger/test/aihistory-e2e.mjs` (run like the other browser tests).
