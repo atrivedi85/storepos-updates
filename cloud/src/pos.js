@@ -129,7 +129,7 @@ export async function posPublic(L, req, url, H) {
   const tok = req.headers.get('x-pos-device') || '';
   const st = /^[a-f0-9]{64}$/.test(tok) ? L.one('SELECT * FROM stores WHERE dev_hash=?', H.sha(tok)) : null;
   if (!st) return H.json(401, { error: 'This store PC is not linked to an account any more.' });
-  if (p === '/api/pos/device/ask' || p === '/api/pos/device/invoice') return posDeviceAI(L, req, p, st, H);   // Ask Store POS on a register (pos-intent.js): reads its own, larger body
+  if (p === '/api/pos/device/ask' || p === '/api/pos/device/invoice' || p === '/api/pos/device/voice') return posDeviceAI(L, req, p, st, H);   // Ask Store POS on a register (pos-intent.js): reads its own, larger body
   const b = req.method === 'POST' ? await H.jbody(60000) : {};
   if (p === '/api/pos/device/pending') {
     const out = [];

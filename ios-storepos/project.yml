@@ -75,3 +75,4 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSCameraUsageDescription: "Store POS uses the camera to scan barcodes and to take photos of invoices."
+        NSMicrophoneUsageDescription: "Store POS uses the microphone only when you tap the microphone button to say what you want the AI to do."

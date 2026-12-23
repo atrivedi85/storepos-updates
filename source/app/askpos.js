@@ -477,17 +477,18 @@
     if (v.type === 'deal') {
       var d = v.d, I = dealInfo(d, v.skus), c = I.conflicts;
       return said + (v.changed ? '<div class="ap-note">Something changed while this was open. Please check the card again.</div>' : '') +
-        '<div class="ap-deal"><div class="ap-kicker">New special</div><div class="ap-big">' + esc(dealHead(d.buy, d.amount)) + '</div><div class="ap-reg-line">' + esc(I.regular) + '</div></div>' +
-        '<div class="ap-tot">' + (I.items.length === 1 ? '<b>1 item</b>' : '<b>' + I.items.length + ' items</b>, any mix counts' + (I.items.length > 4 ? '. Scroll to see all.' : '')) + '</div>' +
-        '<div class="ap-list ap-ditems">' + I.items.map(function (p) { return '<div class="ap-row"><b>' + esc(p.name) + '</b><span>' + $$(p.price) + '</span></div>'; }).join('') + '</div>' +
-        '<dl class="ap-facts"><dt>When</dt><dd>' + esc(datesText(d)) + '</dd><dt>Days</dt><dd>' + esc(daysText(d.days)) + '</dd>' + (d.max ? '<dt>Limit</dt><dd>' + d.max + (d.max === 1 ? ' time' : ' times') + ' per sale</dd>' : '') + '<dt>On receipt</dt><dd>' + esc(d.name) + '</dd></dl>' +
+        '<div class="ap-deal' + (P.spoken ? ' ap-spoken' : '') + '"><div class="ap-kicker">' + (P.spoken ? 'New special \u00b7 check the price' : 'New special') + '</div><div class="ap-big">' + esc(dealHead(d.buy, d.amount)) + '</div><div class="ap-reg-line">' + esc(I.regular) + '</div></div>' +
         I.warns.map(function (w) { return '<div class="ap-warn">\u26a0 ' + esc(w) + '</div>'; }).join('') +
         c.map(function (o) {
           var who = o.shared.slice(0, 3).map(itemName).join(', ') + (o.shared.length > 3 ? ' and ' + (o.shared.length - 3) + ' more' : '');
           return '<div class="ap-warn">\u26a0 ' + esc(who + (o.shared.length === 1 ? ' is' : ' are') + ' already in ' + (o.kind === 'item' ? 'a deal on the item' : '\u201c' + o.name + '\u201d') + ' (' + dealHead(o.buy, o.amount) + '). Replacing ' +
             (o.kind === 'mm' && o.rest ? 'takes ' + (o.shared.length === 1 ? 'it' : 'them') + ' out of that deal; the deal stays on for its other items.' : 'turns that deal off.')) + '</div>';
         }).join('') +
-        (I.age ? '<div class="ap-age">' + AGE_LINE + '</div>' : '') + moreNote(v) +
+        (I.age ? '<div class="ap-age">' + AGE_LINE + '</div>' : '') +
+        '<dl class="ap-facts"><dt>When</dt><dd>' + esc(datesText(d)) + '</dd><dt>Days</dt><dd>' + esc(daysText(d.days)) + '</dd>' + (d.max ? '<dt>Limit</dt><dd>' + d.max + (d.max === 1 ? ' time' : ' times') + ' per sale</dd>' : '') + '</dl>' +
+        '<div class="ap-tot">' + (I.items.length === 1 ? '<b>1 item</b>' : '<b>' + I.items.length + ' items</b>, any mix counts' + (I.items.length > 4 ? '. Scroll to see all.' : '')) + '</div>' +
+        '<div class="ap-list ap-ditems">' + I.items.map(function (p) { return '<div class="ap-row"><b>' + esc(p.name) + '</b><span>' + $$(p.price) + '</span></div>'; }).join('') + '</div>' +
+        '<dl class="ap-facts"><dt>On receipt</dt><dd>' + esc(d.name) + '</dd></dl>' + moreNote(v) +
         '<div class="ap-btns ap-foot"><button class="ap-yes" data-ap="yes">' + (c.length ? 'Yes, replace it' : 'Yes, start the special') + '</button><button class="ap-no" data-ap="cancel">Cancel</button></div>';
     }
     if (v.type === 'stop') {
@@ -678,9 +679,15 @@
   }
 
   /* ---------- the flow: sentence -> AI -> card ---------- */
-  async function send(text) {
+  async function send(text, spoken) {
+    if (P.rec) return;
     text = String(text || '').trim(); if (!text || P.busy) return;
+    P.spoken = !!spoken;
     if (!canAsk()) { setView({ type: 'msg', cls: 'warn', reply: 'You are not allowed to use this.' }); return; }
+    // put the keyboard away: the answer card (and its warnings) needs the whole screen. The register keeps the cursor in the box when a
+    // button is tapped, so it has to be taken out by hand. A tap in the box brings the keyboard back.
+    var box = document.getElementById('ap_text'); if (box && document.activeElement === box) box.blur();
+    if (typeof oskHide === 'function' && !isWeb()) oskHide();
     var my = P.session; P.busy = true; P.text = text; setView({ type: 'thinking', text: text });
     try {
       var items = candidates(text), res = await callAI(text, items);
@@ -728,6 +735,151 @@
     finally { if (my === P.session) { P.busy = false; draw(); } }
   }
 
+  /* ---------- speaking instead of typing ----------
+     Tap the microphone, talk, tap again (it also stops by itself after about 2 seconds of quiet, and after 60 seconds at the most). The sound is
+     made into a small WAV here and read by the speech program on the owner's AI PC; the words come back into the box and are sent. What was heard
+     is always shown, and nothing changes without the Yes on the card. The sound is not kept anywhere. */
+  var NO_VOICE = 'Speaking is not available right now. You can type it.';
+  var PLUG_IN = 'To speak, plug in a USB microphone.';
+  var REC = { quietMs: 2000, maxMs: 60000 };   // the tests make these shorter
+  function hintWords() {   // brand names of this store, so they are spelled right
+    var n = {};
+    (S.products || []).forEach(function (p) { if (p.discontinued) return; var w = String(p.name || '').trim().split(/\s+/)[0]; if (w && w.length > 2 && !/^\d/.test(w)) { var k = w.toLowerCase(); (n[k] = n[k] || [w, 0])[1]++; } });
+    var list = Object.keys(n).sort(function (a, b) { return n[b][1] - n[a][1]; }).map(function (k) { return n[k][0]; }), s = 'Store register. Items: ';
+    for (var i = 0; i < list.length && s.length + list[i].length < 380; i++) s += (i ? ', ' : '') + list[i];
+    return s;
+  }
+  function wavB64(samples) {   // 16 kHz, 16 bit, one channel
+    var n = samples.length, v = new DataView(new ArrayBuffer(44 + n * 2)), o;
+    var str = function (at, s) { for (var i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (o = 0; o < n; o++) { var x = Math.max(-1, Math.min(1, samples[o])); v.setInt16(44 + o * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    var bytes = new Uint8Array(v.buffer), bin = '';
+    for (o = 0; o < bytes.length; o += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(o, o + 0x8000));
+    return btoa(bin);
+  }
+  async function toWav(blob) {
+    var AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, ctx = new AC(), dec;
+    try { var data = await blob.arrayBuffer(); dec = await new Promise(function (ok, bad) { var p = ctx.decodeAudioData(data, ok, bad); if (p && p.catch) p.catch(bad); }); }
+    finally { try { ctx.close(); } catch (e) { /* closed */ } }
+    var off = new OAC(1, Math.max(1, Math.ceil(Math.min(dec.duration, 60) * 16000)), 16000), src = off.createBufferSource();
+    src.buffer = dec; src.connect(off.destination); src.start(0);
+    return wavB64((await off.startRendering()).getChannelData(0));
+  }
+  // The microphone button is there only when this device has a microphone (index.html micCheck keeps looking); otherwise one small line.
+  function micUi() {
+    var box = document.querySelector('#askpos .ap-in'); if (!box) return;
+    var b = box.querySelector('.ap-mic'), on = !!P.rec, hint = document.querySelector('#askpos .ap-nomic');
+    if (P.hasMic && !b) { b = document.createElement('button'); b.className = 'ap-mic'; b.setAttribute('data-ap', 'mic'); box.insertBefore(b, box.querySelector('.ap-send')); }
+    if (!P.hasMic && b) { b.remove(); b = null; }
+    if (hint) hint.hidden = P.hasMic !== false;
+    if (!b) return;
+    b.classList.toggle('on', on); b.textContent = on ? '\u25a0 Stop' : '\ud83c\udfa4'; b.setAttribute('aria-label', on ? 'Stop listening' : 'Speak');
+    b.disabled = P.busy && !on;
+  }
+  function micChanged(has) {
+    P.hasMic = !!has;
+    if (!has && P.rec) { dropRecording(); setView({ type: 'intro' }); }   // unplugged while listening
+    micUi();
+  }
+  function voiceFail(why) { setView({ type: 'msg', cls: 'warn', reply: NO_VOICE + (why ? ' (' + why + ')' : '') }); }
+  function dropRecording() {   // stop the microphone and throw the sound away
+    var r = P.rec; if (!r) return; P.rec = null; r.cancelled = true; r.release();
+    try { if (r.media && r.media.state !== 'inactive') r.media.stop(); } catch (e) { /* stopped */ }
+  }
+  async function listen() {
+    if (P.rec) { stopListening(); return; }
+    if (P.busy || !P.hasMic || !canAsk() || !document.getElementById('askpos')) return;
+    var md = navigator.mediaDevices, AC = window.AudioContext || window.webkitAudioContext, my = P.session;
+    if (!AC) { voiceFail('this device cannot record'); return; }
+    var r = P.rec = { cancelled: false, release: function () { }, said: false };
+    setView({ type: 'listening' });
+    var stream;
+    try { stream = await md.getUserMedia({ audio: true }); }
+    catch (e) {
+      if (P.rec !== r) return; P.rec = null;
+      voiceFail(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'the microphone is not allowed' : 'the microphone did not start'); return;
+    }
+    var stopTracks = function () { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* stopped */ } };
+    if (P.rec !== r || my !== P.session) { stopTracks(); return; }   // cancelled while the question was on the screen
+    try {
+      var ctx = new AC(), an = ctx.createAnalyser(), chunks = [], t0 = Date.now(), last = t0, floor = 1, loud = 0;
+      an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an); if (ctx.resume) ctx.resume();
+      var buf = new Float32Array(an.fftSize);
+      r.media = new MediaRecorder(stream);
+      r.media.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      r.media.onstop = function () { r.release(); if (!r.cancelled) heard(new Blob(chunks, { type: r.media.mimeType || 'audio/webm' }), my); };
+      var tick = setInterval(function () {
+        an.getFloatTimeDomainData(buf);
+        var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        var level = Math.sqrt(sum / buf.length), now = Date.now();
+        floor = Math.min(floor, Math.max(level, 0.001));
+        if (level > Math.max(0.015, Math.min(floor * 3, 0.08))) { if (++loud >= 2) r.said = true; last = now; } else loud = 0;
+        var bar = document.querySelector('#askpos .ap-level i'); if (bar) bar.style.width = Math.min(100, Math.round(level * 500)) + '%';
+        var clk = document.querySelector('#askpos .ap-clock'); if (clk) { var s = Math.floor((now - t0) / 1000); clk.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+        if ((r.said && now - last >= REC.quietMs) || now - t0 >= REC.maxMs) stopListening();
+      }, 100);
+      r.release = function () { clearInterval(tick); stopTracks(); try { ctx.close(); } catch (e) { /* closed */ } r.release = function () { }; };
+      r.started = t0; r.media.start(); micUi();
+    } catch (e) { stopTracks(); P.rec = null; voiceFail('the microphone did not start'); }
+  }
+  function stopListening() {
+    var r = P.rec; if (!r || !r.media || r.media.state !== 'recording') return;
+    var ran = Date.now() - r.started;
+    if (!r.said && ran >= REC.maxMs) { dropRecording(); setView({ type: 'msg', cls: 'warn', reply: 'I did not hear anything. Tap the microphone and try again, or type it.' }); return; }
+    if (ran < 500) { dropRecording(); setView({ type: 'msg', cls: 'warn', reply: 'That was too short. Tap the microphone, speak, then tap it again.' }); return; }
+    r.media.stop();
+  }
+  async function heard(blob, my) {
+    P.rec = null; if (my !== P.session) return;
+    P.busy = true; setView({ type: 'writing' });
+    var mine = P.voice = (P.voice || 0) + 1, stale = function () { return my !== P.session || mine !== P.voice; };
+    try {
+      var body = { audio: await toWav(blob), hint: hintWords() };
+      if (stale()) return;
+      var res = isWeb() ? await viaWeb('/api/tai/pos-voice', body, 150000) : await viaRegister('voice', body);
+      if (stale()) return;
+      P.busy = false;
+      if (res.fail) { setView({ type: 'msg', cls: 'warn', reply: res.notLinked || /Too many|too long/i.test(res.fail) ? res.fail : NO_VOICE }); return; }
+      var text = String((res.json && res.json.text) || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      if (!text) { setView({ type: 'msg', cls: 'warn', reply: 'I did not catch any words. Try again, or type it.' }); return; }
+      var ta = document.getElementById('ap_text'); if (ta) ta.value = text;
+      send(text, true);
+    } catch (e) { if (!stale()) { P.busy = false; voiceFail('the recording could not be read'); } }
+    finally { if (!stale()) micUi(); }
+  }
+  function cancelVoice() { dropRecording(); P.voice = (P.voice || 0) + 1; P.busy = false; if (P.abort) { try { P.abort.abort(); } catch (e) { } P.abort = null; } setView({ type: 'intro' }); }
+
+  /* ---------- a barcode scanned while the box is open ----------
+     A scanner "types" very fast and ends with Enter. That must never land in the sentence box and be sent: it is taken out again and goes to the
+     register, which rings it up as usual. */
+  function scanGuard(d) {
+    var buf = '', t0 = 0, last = 0, before = '', idle = null;
+    var fast = function () { return (last - t0) / Math.max(1, buf.length - 1) < 35; };
+    var take = function (ta) { clearTimeout(idle); var code = buf; buf = ''; ta.value = before; if (typeof onScan === 'function') onScan(code); };
+    d.addEventListener('keydown', function (e) {
+      var ta = e.target; if (!ta || ta.id !== 'ap_text') return;
+      var now = Date.now();
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        clearTimeout(idle);
+        if (buf.length >= 4 && now - last < 100 && fast()) { e.preventDefault(); e.stopPropagation(); take(ta); }
+        buf = ''; return;
+      }
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (now - last > 60 || !buf) { buf = ''; t0 = now; before = ta.value; }
+      buf += e.key; last = now;
+      clearTimeout(idle); idle = setTimeout(function () { if (buf.length >= 6 && fast() && d.isConnected) take(ta); }, 180);   // a scanner with no Enter
+    }, true);
+  }
+  // index.html tells us after it handled a scan: say what happened, or get out of the way when it needs an answer (age check, unknown barcode)
+  function scanned(code) {
+    if (!P.open) return;
+    if (typeof modalOpen === 'function' && modalOpen()) { close(); return; }
+    var p = (S.screen === 'register' || S.screen === 'pay') && findSku(code);
+    if (p && typeof toast === 'function') toast('Added to the sale: ' + p.name);
+  }
+
   /* ---------- screen ---------- */
   var CSS = '#askpos{position:fixed;inset:0;z-index:9500;background:rgba(3,8,18,.78);display:flex;align-items:center;justify-content:center;font-family:inherit}' +
     '#askpos .ap-box{background:#0f1a2e;color:#e6edf7;border:1px solid #243554;border-radius:16px;width:min(720px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6)}' +
@@ -770,9 +922,13 @@
     '#askpos .ap-list.ap-ticks{max-height:36vh;padding:0 8px}#askpos .ap-tick{justify-content:flex-start;align-items:center;gap:12px}#askpos .ap-tick b{flex:1;min-width:0}#askpos .ap-tick span{white-space:nowrap}' +
     '#askpos .ap-tick i{flex:none;width:28px;height:28px;border:2px solid #64748b;border-radius:7px;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:20px}#askpos .ap-tick.on{border-color:#3b82f6;background:#1d3053}#askpos .ap-tick.on i{background:#16a34a;border-color:#16a34a}' +
     '#askpos .ap-special{border:1px solid #243554;border-radius:12px;padding:10px 14px;margin:8px 0}#askpos .ap-special .ap-ln{align-items:center}#askpos .ap-mid{font-size:24px;font-weight:800;color:#7ee0a8}#askpos .ap-mid small{font-size:14px;color:#93a4bf;font-weight:400}#askpos .ap-names{color:#cbd5e1;font-size:15px;margin:2px 0 4px}#askpos .ap-how.wait{background:#334155;color:#e2e8f0}#askpos .ap-yes.ap-stop{background:#b91c1c}' +
-    '@media(max-width:600px){#askpos{align-items:stretch}#askpos .ap-box{width:100vw;max-height:100vh;height:100%;border-radius:0;border:0}#askpos .ap-head{font-size:18px;padding:10px 14px}#askpos .ap-body{padding:12px 14px}#askpos .ap-in{padding:10px 14px 14px}#askpos .ap-list{max-height:40vh}#askpos .ap-yes,#askpos .ap-no{flex:1 1 100%}}' +
+    '#askpos .ap-mic{background:#3b4bab;color:#fff;border:0;border-radius:12px;min-height:54px;min-width:64px;font-size:26px;flex:none}#askpos .ap-mic.on{background:#b91c1c;font-size:17px;font-weight:800;padding:0 14px}#askpos .ap-mic:disabled{opacity:.5}#askpos .ap-nomic{color:#93a4bf;font-size:14px;margin:-8px 18px 12px}' +
+    '#askpos .ap-voice{text-align:center;padding:10px 0}#askpos .ap-listen{font-size:30px;font-weight:800;margin:6px 0 16px}#askpos .ap-level{height:18px;background:#091221;border:1px solid #33496f;border-radius:10px;overflow:hidden;max-width:420px;margin:0 auto}#askpos .ap-level i{display:block;height:100%;width:0;background:#22c55e;transition:width .1s linear}#askpos .ap-clock{color:#93a4bf;margin:8px 0;font-size:18px}#askpos .ap-voice .ap-btns{justify-content:center}#askpos .ap-voice .ap-yes,#askpos .ap-voice .ap-no{flex:0 1 220px}#askpos .ap-yes.ap-done{background:#b91c1c}#askpos .ap-deal.ap-spoken{border:2px solid #fbbf24}#askpos .ap-deal.ap-spoken .ap-big{font-size:52px}' +
+    '@media(max-width:600px){#askpos{align-items:stretch}#askpos .ap-in{gap:6px}#askpos .ap-send{padding:0 14px}#askpos .ap-mic{min-width:54px}#askpos .ap-box{width:100vw;max-height:100vh;height:100%;border-radius:0;border:0}#askpos .ap-head{font-size:18px;padding:10px 14px}#askpos .ap-body{padding:12px 14px}#askpos .ap-in{padding:10px 14px 14px}#askpos .ap-list{max-height:40vh}#askpos .ap-yes,#askpos .ap-no{flex:1 1 100%}}' +
     '#apBtn{background:#2b3a8f!important}' +
     // on a register the box sits above the app's own windows but under its on-screen keyboard
+    // a short register screen (768 high): tighter, so the price, warnings, dates and item names show above Yes
+    '@media(max-height:820px) and (min-width:601px){#askpos .ap-box{max-height:98vh}#askpos .ap-head{padding:7px 18px}#askpos .ap-body{padding:10px 18px}#askpos .ap-in{padding:8px 18px 10px}#askpos textarea{min-height:44px;height:54px;padding:6px 12px;font-size:16px;line-height:20px}#askpos .ap-said{margin:0 0 8px;padding:7px 12px}#askpos .ap-deal{padding:7px 12px;margin-bottom:8px}#askpos .ap-deal .ap-big{font-size:32px;line-height:1.15}#askpos .ap-deal.ap-spoken .ap-big{font-size:48px}#askpos .ap-facts{margin:6px 0}#askpos .ap-ditems .ap-row{padding-top:7px;padding-bottom:7px}#askpos .ap-list.ap-ditems{margin:6px 0;max-height:30vh}#askpos .ap-warn{margin:6px 0;padding:7px 12px}}' +
     '#askpos.ap-reg{z-index:70}body.osk-on #askpos{bottom:var(--oskh,330px);align-items:flex-start}body.osk-on #askpos .ap-box{max-height:100%}' +
     '#askpos .ap-tblwrap{overflow-x:auto}' +
     '#askpos .ap-pick{display:flex;flex-direction:column;gap:12px}#askpos .ap-file{display:flex;align-items:center;justify-content:center;min-height:66px;border-radius:14px;background:#2563eb;color:#fff;font-weight:800;font-size:19px;cursor:pointer}' +
@@ -793,7 +949,10 @@
 
   function setView(v) { P.view = v; draw(); }
   function bodyHtml() {
-    var v = P.view, said = v.text ? '<div class="ap-said">\u201c' + esc(v.text) + '\u201d</div>' : '';
+    var v = P.view, said = v.text ? '<div class="ap-said">' + (P.spoken ? 'I heard: ' : '') + '\u201c' + esc(v.text) + '\u201d</div>' : '';
+    if (v.type === 'listening') return '<div class="ap-voice"><div class="ap-listen">\ud83c\udfa4 Listening\u2026</div><div class="ap-level"><i></i></div><div class="ap-clock">0:00</div>' +
+      '<p class="ap-hint">Say it, then stop talking or tap Stop. For example: \u201cCoke, two for five dollars, through Sunday.\u201d</p><div class="ap-btns"><button class="ap-yes ap-done" data-ap="stopmic">\u25a0 Stop</button><button class="ap-no" data-ap="novoice">Cancel</button></div></div>';
+    if (v.type === 'writing') return '<div class="ap-voice"><div class="ap-listen">Writing it down\u2026</div><p class="ap-hint">This takes a few seconds.' + (isWeb() ? '' : ' You can close this and keep selling.') + '</p><div class="ap-btns"><button class="ap-no" data-ap="novoice">Cancel</button></div></div>';
     if (v.type === 'intro') {
       return '<p class="ap-hint">Type what you want in plain words (on a phone, tap the mic on your keyboard). I will show you what I understood, and nothing changes until you tap Yes.' +
         (canChange() ? '' : ' You can ask questions here. Only an Owner or a Manager can change things.') + (isWeb() ? '' : ' You can close this at any time and keep selling.') + '</p><div class="ap-ex">' +
@@ -817,7 +976,9 @@
       var np = v.rows.filter(function (r) { return r.field === 'price'; }).length, ns = v.rows.length - np, units = 0;
       v.rows.forEach(function (r) { if (r.field === 'stock') units += r.to - r.from; });
       var tot = [np ? np + (np === 1 ? ' price' : ' prices') : '', ns ? ns + ' stock ' + (ns === 1 ? 'count' : 'counts') + ' (' + (units >= 0 ? '+' : '') + num(units) + ' units in all)' : ''].filter(Boolean).join(' and ');
+      var big = P.spoken && np ? v.rows.filter(function (r) { return r.field === 'price'; }).map(function (r) { return $$(r.to); }).filter(function (x, i, a) { return a.indexOf(x) === i; }) : [];
       return said + (v.reply ? '<p class="ap-reply">' + esc(v.reply) + '</p>' : '') +
+        (big.length ? '<div class="ap-deal ap-spoken"><div class="ap-kicker">Check the new price</div><div class="ap-big">' + big.slice(0, 4).join(' \u00b7 ') + (big.length > 4 ? ' \u2026' : '') + '</div></div>' : '') +
         '<div class="ap-tot"><b>' + v.rows.length + (v.rows.length === 1 ? ' change' : ' changes') + '</b>: ' + tot + (v.rows.length > 25 ? '. Scroll the list to see all ' + v.rows.length + '.' : '') + '</div>' +
         '<div class="ap-list">' + v.rows.map(function (r) { return '<div class="ap-row">' + rowText(r) + '</div>'; }).join('') + '</div>' +
         (v.notes || []).map(function (n) { return '<div class="ap-note">' + esc(n) + '</div>'; }).join('') +
@@ -835,7 +996,8 @@
   function draw() {
     var el = document.getElementById('askpos'); if (!el) return;
     var b = el.querySelector('.ap-body'); if (b) b.innerHTML = bodyHtml();
-    var s = el.querySelector('.ap-send'); if (s) s.disabled = P.busy;
+    var s = el.querySelector('.ap-send'); if (s) s.disabled = P.busy || !!P.rec;
+    micUi();
   }
   // mode 'ask' (the sentence box) or 'invoice' (reading a vendor invoice: no sentence box)
   function shell(mode) {
@@ -844,7 +1006,7 @@
     var title = mode === 'invoice' ? '\u2728 Read a vendor invoice' : '\u2728 Ask Store POS';
     var d = document.createElement('div'); d.id = 'askpos'; d.className = isWeb() ? '' : 'ap-reg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', title.slice(2));
     d.innerHTML = '<div class="ap-box"><div class="ap-head"><b>' + title + '</b><button class="ap-x" data-ap="close" aria-label="Close">\u2715</button></div>' +
-      '<div class="ap-body"></div>' + (mode === 'invoice' ? '' : '<div class="ap-in"><textarea id="ap_text" rows="2" maxlength="500" placeholder="Type what you want, for example: raise all Juul pods by 50 cents"></textarea><button class="ap-send" data-ap="send">Send</button></div>') + '</div>';
+      '<div class="ap-body"></div>' + (mode === 'invoice' ? '' : '<div class="ap-in"><textarea id="ap_text" rows="2" maxlength="500" placeholder="Type what you want, for example: raise all Juul pods by 50 cents"></textarea><button class="ap-send" data-ap="send">Send</button></div><p class="ap-nomic" hidden>' + PLUG_IN + '</p>') + '</div>';
     document.body.appendChild(d); P.open = true; P.view = { type: 'intro' };
     // web back office: the app's own on-screen keyboard must not pop up, the phone's keyboard (with its mic) is used. A register keeps its own keyboard.
     if (isWeb()) d.addEventListener('focusin', function (e) { e.stopPropagation(); });
@@ -853,6 +1015,9 @@
       var a = t.dataset.ap, ta = document.getElementById('ap_text');
       if (a === 'close') close();
       else if (a === 'send') send(ta.value);
+      else if (a === 'mic') listen();
+      else if (a === 'stopmic') stopListening();
+      else if (a === 'novoice') cancelVoice();
       else if (a === 'ex') { ta.value = EXAMPLES[+t.dataset.i]; ta.focus(); }
       else if (a === 'yes') { if (P.view.type === 'deal') doDeal(); else if (P.view.type === 'stop') doStop(); else doApply(); }
       else if (a === 'dall' || a === 'dnext' || a === 'dtick' || a === 'stick' || a === 'sstop') dealClick(a, t);
@@ -862,20 +1027,30 @@
       else if (a === 'opt') pickOption(t.dataset.id);
       else if (a.indexOf('inv') === 0) invoiceClick(a, t);
     });
+    if (mode === 'ask') scanGuard(d);
     d.addEventListener('change', invoiceChange);
     d.addEventListener('input', invoiceInput);
     if (mode === 'ask') d.querySelector('#ap_text').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e.target.value); } if (e.key === 'Escape') close(); });
     return d;
   }
-  function open() {
+  function open(speak) {
     if (!S.user || !canAsk() || !shell('ask')) return;
-    draw(); setTimeout(function () { try { var ta = document.getElementById('ap_text'); if (ta && (isWeb() || !S.settings || S.settings.osk !== 'on')) ta.focus(); } catch (e) { } }, 30);
+    P.spoken = false; P.hasMic = undefined; draw();
+    var at = P.session;
+    // look for a microphone every time the box opens; the microphone button on the Register screen starts listening right away
+    Promise.resolve(typeof micCheck === 'function' ? micCheck() : false).then(function (has) {
+      if (at !== P.session) return;
+      micChanged(has);
+      if (speak && has) listen();
+    });
+    if (!speak) setTimeout(function () { try { var ta = document.getElementById('ap_text'); if (ta && !P.rec && (isWeb() || !S.settings || S.settings.osk !== 'on')) ta.focus(); } catch (e) { } }, 30);
     if (!isWeb()) {   // not linked: say how, before anyone types
       var my = P.session;
       viaRegister('status').then(function (r) { if (my === P.session && r.fail && P.view.type === 'intro') setView({ type: 'msg', cls: 'warn', reply: r.fail }); }, function () { });
     }
   }
   function close() {
+    dropRecording(); P.voice = (P.voice || 0) + 1;
     var el = document.getElementById('askpos'); if (el) el.remove();
     if (P.abort) { try { P.abort.abort(); } catch (e) { } P.abort = null; }
     P.session++; P.open = false; P.undo = null; clearTimeout(P.undoTimer); P.view = { type: 'intro' }; P.busy = false;   // closing drops the Undo
@@ -1113,8 +1288,8 @@
   window.askposBtn = function () {   // the web back office's button; a register's is drawn by index.html before this file is loaded
     return isWeb() && S.user && canAsk() ? '<button class="lock" id="apBtn" data-askpos-open="1" title="Ask Store POS">\u2728 Ask Store POS</button>' : '';
   };
-  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-askpos-open]'); if (b) { e.preventDefault(); open(); } });
-  window.AskPOS = { open: open, close: close, candidates: candidates, buildChanges: buildChanges, invoice: openInvoice, matchLine: matchLine, answer: answer, _state: P };
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-askpos-open]'); if (b) { e.preventDefault(); open(!!b.getAttribute('data-askpos-mic')); } });
+  window.AskPOS = { open: open, close: close, scanned: scanned, micChanged: micChanged, _rec: REC, candidates: candidates, buildChanges: buildChanges, invoice: openInvoice, matchLine: matchLine, answer: answer, _state: P };
   if (isWeb() && typeof render === 'function' && S && S.user) { try { render(); } catch (e) { /* the page draws it on the next change */ } }
   else if (isWeb() && typeof render === 'function') { setTimeout(function () { try { render(); } catch (e) { } }, 500); }
 })();

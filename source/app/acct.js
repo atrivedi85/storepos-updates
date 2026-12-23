@@ -79,8 +79,8 @@ const deviceUnlink = (base, tok) => api(base, '/api/pos/device/unlink', { device
 /** Ask Store POS on a register (Dec 22 2026): a sentence ('ask') or one invoice picture ('invoice') to the Mac, with the store PC's device token.
  *  -> { status, json }, or { offline } when trivedipos.com can't be reached. Reading a picture takes a while, so the wait is long. */
 async function deviceAI(base, tok, kind, body) {
-  const path = kind === 'invoice' ? '/api/pos/device/invoice' : '/api/pos/device/ask';
-  let r; try { r = await fetch(base + path, { method: 'POST', headers: { 'x-ld': '1', 'content-type': 'application/json', 'x-pos-device': tok }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(kind === 'invoice' ? 400000 : 260000) }); }
+  const path = kind === 'invoice' ? '/api/pos/device/invoice' : kind === 'voice' ? '/api/pos/device/voice' : '/api/pos/device/ask';
+  let r; try { r = await fetch(base + path, { method: 'POST', headers: { 'x-ld': '1', 'content-type': 'application/json', 'x-pos-device': tok }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(kind === 'invoice' ? 400000 : kind === 'voice' ? 150000 : 260000) }); }
   catch (e) { return { offline: 'Can\u2019t reach trivedipos.com. Check the internet and try again.' }; }
   let json = {}; try { json = await r.json(); } catch (e) { /* not json */ }
   return { status: r.status, json };

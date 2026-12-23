@@ -1103,14 +1103,14 @@ ipcMain.handle('acctUnlink', async () => {
 });
 /* --- Ask Store POS on the register (Dec 22 2026): the sentence, or one invoice picture, goes to the owner's AI computer through trivedipos.com
    with the device token from the account link above (never a password or key on the screen). A PC linked to another store PC asks that PC.
-   Nothing here runs at start-up and nothing waits for it: selling never depends on it. kind: 'status' | 'ask' | 'invoice'. */
+   Nothing here runs at start-up and nothing waits for it: selling never depends on it. kind: 'status' | 'ask' | 'invoice' | 'voice'. */
 async function askAI(kind, body) {
-  if (!['status', 'ask', 'invoice'].includes(kind)) return { offline: 'Unknown request' };
+  if (!['status', 'ask', 'invoice', 'voice'].includes(kind)) return { offline: 'Unknown request' };
   const a = cfg.cloud && cfg.cloud.acct;
   if (linkCfg()) {
     if (kind === 'status') return { linked: true };
     try {
-      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : 280000);
+      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : kind === 'voice' ? 170000 : 280000);
       return r.ai || { offline: 'The store PC is off or not online right now.' };
     } catch (e) { return e.status === 404 ? { oldPc: true } : { offline: e.message }; }
   }
@@ -1390,6 +1390,19 @@ function createWindow() {
   });
   win.once('ready-to-show', () => { win.show(); setTimeout(cdSync, 1500); });
   win.on('closed', cdClose);
+  // Speaking to Ask Store POS: the microphone is for our own screen only, sound only. Full screen stays as it was. Nothing else is given.
+  const own = require('url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+  const ours = (wc, url) => !!win && !win.isDestroyed() && wc === win.webContents && String(url || '').split(/[?#]/)[0] === own;
+  win.webContents.session.setPermissionRequestHandler((wc, permission, done, details) => {
+    const d = details || {};
+    if (permission === 'media') return done(ours(wc, d.requestingUrl) && Array.isArray(d.mediaTypes) && d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio');
+    done(permission === 'fullscreen' && !!win && wc === win.webContents);
+  });
+  win.webContents.session.setPermissionCheckHandler((wc, permission, origin, details) => {
+    const d = details || {};
+    if (permission === 'media') return ours(wc, d.requestingUrl || (wc && wc.getURL())) && d.mediaType !== 'video';
+    return permission === 'fullscreen';
+  });
   win.on('focus', () => { if (cfg.kiosk && !win.isKiosk()) win.setKiosk(true); }); // back from printer setup / file browser
   win.loadFile(path.join(__dirname, 'index.html'));
   // Keep cashiers inside the POS: block closing (Alt+F4) while in lock mode; Exit is in Settings (admin only).

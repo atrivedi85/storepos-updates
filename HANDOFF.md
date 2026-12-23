@@ -153,6 +153,13 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (subagent) - Store POS "Ask Store POS": specials by one Yes, big AI button, speaking. NOT LIVE (branch `storepos-ai-deals`)
+- "Coke 2 for $5 through Sunday" makes a Mix & Match deal (Promos page, same deal maths) after a card with Yes; "stop the Coke special" and "what specials are running?" work; Undo for 10 minutes. Owner/manager with Promos only.
+- A "✨ AI" button on the Register screen (search row) and a Home tile; a microphone button only on a PC/tablet that has a microphone. Speech is written down by the Whisper program on the owner's **Windows AI PC** (the same one Hotel Desk uses); typed sentences still use only the Mac.
+- `main.js` allows the microphone only for the app's own page. Android/iPad microphone permission added.
+- NOT released: no version raise, no update file, not on `main`. Before it reaches the shop: publish the website part, raise the Store POS version and build, and build new Android and iPad apps (Play's data safety answers may need "audio").
+- NOT tried: the real Mac AI, the real Whisper PC, a real register, tablet or iPad, real Electron. The Android Java was not compiled.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: what can be looked up is filed by itself, and "Done by the AI"
 - With the person's yes to "sort by myself", a payee the internet look-up explains goes straight to its category; only what cannot be worked out is asked. One answer files the other waiting lines of the same payee (message with Undo). Large purchases are filed and flagged. Payments the bank returned cancel their payment. Lines already waiting are looked at once more.
 - Still asked although looked up: a payee that mostly pays the company, "Insurance" when nothing found is about insurance, and names that look like a person's. Brand names that are ordinary words (Delta, Pilot) no longer count when another name stands beside them.

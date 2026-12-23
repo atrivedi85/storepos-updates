@@ -14,6 +14,7 @@ import { studioRpc, studioOnline } from './studio.js';
 import { appOn } from './accounts.js';
 import { models } from './ai.js';
 import { safeLists, modelFor } from './ai-safety.js';
+import * as SPEECH from './speech.js';
 
 export const MAX_ITEMS = 300, MAX_TEXT = 500, MAX_ACTIONS = 10, PER_MINUTE = 30, WAIT_MS = 120000;
 export const MAX_DEALS = 50, MAX_BUY = 100, MAX_PER_SALE = 1000;
@@ -303,11 +304,30 @@ async function readInvoice(L, who, image, H) {
 }
 const BODY_MAX = 400000, PICTURE_BODY = MAX_PICTURE + 4000;
 
+/* ---------- speaking instead of typing (Dec 23 2026) ----------
+   The register records a short sentence and this hands it to the speech reader on the owner's AI PC (speech.js, the same one Hotel Desk and
+   TrivediAI use). The words go back to the person, who sees them and the card before anything changes. The sound and the words are never
+   stored or logged. */
+export const VOICE_PER_MINUTE = 10, MAX_VOICE_SECONDS = 60;
+export const MAX_VOICE = Math.ceil((16000 * 2 * (MAX_VOICE_SECONDS + 1) + 44) / 3) * 4;   // 16 kHz, 16 bit, one channel
+const NO_VOICE = 'Speaking is not available right now. You can type it.';
+async function hearSentence(L, who, b, H) {
+  if (b && typeof b.audio === 'string' && b.audio.length > MAX_VOICE) return H.json(413, { error: 'That was too long. Say it in a shorter sentence.' });
+  try {
+    const out = await SPEECH.transcribe(L, who, { audio: b && b.audio, hint: b && typeof b.hint === 'string' ? b.hint : '', lang: 'en' });
+    return H.json(200, { text: clip(out.text, MAX_TEXT) });
+  } catch (e) {
+    if (e.off || e.update || !(e.code >= 400 && e.code < 500)) return H.json(503, { error: NO_VOICE });
+    return H.json(e.code, { error: e.message });
+  }
+}
+
 export async function posIntent(L, req, me, H, kind = 'ask') {
   if (req.method !== 'POST') return H.json(405, { error: 'POST only' });
   if (!me.admin && !appOn(me, 'pos')) return H.json(403, { error: 'Store POS is not turned on for your login.' });
-  if (tooMany(L, (kind === 'ask' ? '' : 'inv:') + me.username, kind === 'ask' ? PER_MINUTE : INVOICES_PER_MINUTE, H.now())) return H.json(429, { error: SLOW });
+  if (tooMany(L, (kind === 'ask' ? '' : kind === 'voice' ? 'voice:' : 'inv:') + me.username, kind === 'ask' ? PER_MINUTE : kind === 'voice' ? VOICE_PER_MINUTE : INVOICES_PER_MINUTE, H.now())) return H.json(429, { error: SLOW });
   try {
+    if (kind === 'voice') return await hearSentence(L, me.username, await H.jbody(MAX_VOICE + 4000), H);
     if (kind === 'invoice') return await readInvoice(L, me.username, cleanPicture(await H.jbody(PICTURE_BODY)), H);
     const b = await H.jbody(BODY_MAX);
     return await answerSentence(L, me.username, cleanRequest({ ...b, today: b && b.today || req.headers.get('x-pos-today') || '' }), H);
@@ -317,10 +337,11 @@ export async function posIntent(L, req, me, H, kind = 'ask') {
 // A register, through its store PC: pos.js has already checked the store PC's device token. These two things and nothing else.
 export async function posDeviceAI(L, req, path, store, H) {
   if (req.method !== 'POST') return H.json(405, { error: 'POST only' });
-  const invoice = path === '/api/pos/device/invoice', owner = L.findUser(store.owner);
+  const invoice = path === '/api/pos/device/invoice', voice = path === '/api/pos/device/voice', owner = L.findUser(store.owner);
   if (!owner || owner.disabled || (!owner.admin && !appOn(owner, 'pos'))) return H.json(403, { error: 'Store POS is not turned on for the account this store is linked to.' });
-  if (tooMany(L, (invoice ? 'inv-store:' : 'store:') + store.id, invoice ? INVOICES_PER_MINUTE : PER_MINUTE, H.now())) return H.json(429, { error: SLOW });
+  if (tooMany(L, (invoice ? 'inv-store:' : voice ? 'voice-store:' : 'store:') + store.id, invoice ? INVOICES_PER_MINUTE : voice ? VOICE_PER_MINUTE : PER_MINUTE, H.now())) return H.json(429, { error: SLOW });
   try {
+    if (voice) return await hearSentence(L, 'store ' + store.id, await H.jbody(MAX_VOICE + 4000), H);
     if (invoice) return await readInvoice(L, 'store ' + store.id, cleanPicture(await H.jbody(PICTURE_BODY)), H);
     return await answerSentence(L, 'store ' + store.id, cleanRequest(await H.jbody(BODY_MAX)), H);
   } catch (e) { return fail(H, e); }

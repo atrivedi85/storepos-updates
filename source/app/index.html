@@ -62,7 +62,9 @@ footer .lock,footer .fs{min-height:46px;padding:0 14px;border-radius:8px;backgro
 .grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));grid-auto-rows:78px;gap:5px;align-content:start}
 .pb{border-radius:8px;color:#fff;font-weight:500;font-size:14px;letter-spacing:.3px;text-shadow:0 1px 1px rgba(0,0,0,.28);padding:4px 6px;line-height:1.18;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;text-transform:uppercase;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);overflow:hidden}
 .pb small{font-weight:400;opacity:.95;margin-top:3px;font-size:12.5px}
-.gbar{display:flex;gap:6px}.gbar input,.gbar select{font-size:17px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);min-height:48px;background:#fff}.gbar input{flex:1;min-width:0}.gbar select{max-width:45%}
+.gbar{display:flex;gap:6px}.gbar input,.gbar select{font-size:17px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);min-height:48px;background:#fff}.gbar input{flex:1;min-width:0}.gbar select{max-width:45%}.gbar.ai select{max-width:30%}
+.gbar .aibtn,.gbar .aimic{flex:none;min-height:48px;min-width:52px;border:0;border-radius:8px;background:#2b3a8f;color:#fff;font-weight:800;font-size:18px;white-space:nowrap;cursor:pointer;padding:0 16px}.gbar .aimic{padding:0;width:52px;font-size:22px;background:#3b4bab}
+@media (max-width:600px){.gbar .aimic{display:none}.gbar .aibtn{padding:0 10px}}
 .quick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:60px;gap:5px}
 @media (orientation:portrait) and (max-width:820px){.qk{font-size:11px;letter-spacing:0;overflow-wrap:normal;word-break:normal;hyphens:auto}}
 .qk{border-radius:8px;background:#000;font-weight:500;font-size:12.5px;letter-spacing:.3px;padding:3px;overflow:hidden;overflow-wrap:anywhere;text-transform:uppercase;color:#fff;line-height:1.15}
@@ -516,7 +518,7 @@ let cartT;function saveCart(){clearTimeout(cartT);cartT=setTimeout(()=>DB.put('k
 /* home: every screen except the register lives here */
 const HOME_TILES=[['items','📦','Inventory','Items, purchase orders, receiving, vendors','items_view','#2563eb'],['orders','🧾','Transactions','Past sales, refunds and cash payouts','txn_view','#0f766e'],['reports','📊','Reports','Sales by day, category, item and payment','reports_view','#7c3aed'],['accounting','📒','Accounting','Profit and loss, expenses, payroll','accounting','#15803d'],['promos','🏷️','Promos','Discounts, mix & match deals, coupons','promos','#d97706'],['settings','⚙️','Settings','Store, tax, users, printers, backups','settings','#475569']];
 function renderHome(){const tiles=HOME_TILES.filter(t=>can(t[4]));
- return `<div class="home"><h2>${esc(S.settings.storeName||'Home')}</h2><div class="hint">Hi ${esc(S.user.name)} — pick where you want to go. Tap <b>Register</b> at the bottom to sell.</div><div class="hgrid">${tiles.map(([k,ic,n,d,,c])=>`<button class="htile" style="--hc:${c}" data-a="go" data-v="${k}"><i>${ic}</i><b>${n}</b><span>${d}</span></button>`).join('')||'<div class="hint">Nothing else is turned on for your PIN.</div>'}</div></div>`}
+ return `<div class="home"><h2>${esc(S.settings.storeName||'Home')}</h2><div class="hint">Hi ${esc(S.user.name)} — pick where you want to go. Tap <b>Register</b> at the bottom to sell.</div><div class="hgrid">${askOk()?`<button class="htile aitile" style="--hc:#4f46e5" ${askAttr()}><i>✨</i><b>AI</b><span>Type or say a price change, a special or a question</span></button>`:''}${tiles.map(([k,ic,n,d,,c])=>`<button class="htile" style="--hc:${c}" data-a="go" data-v="${k}"><i>${ic}</i><b>${n}</b><span>${d}</span></button>`).join('')||'<div class="hint">Nothing else is turned on for your PIN.</div>'}</div></div>`}
 function catColorTools(){const cs=S.settings.categories||[];const one=cs.length&&cs.every(c=>c.color===cs[0].color)?cs[0].color:'';const st=S.settings.catStyle||'stripe';
  return `<div class="sec ccol"><h4 style="margin-top:0">Category colors</h4><div class="hint" style="margin-bottom:6px">Make every category the same color:</div><div class="sw">${PALETTE.map(c=>`<button class="swb ${one===c?'on':''}" style="background:${c}" data-a="catAllColor" data-v="${c}" title="${c}"></button>`).join('')}<label class="btn sm" style="display:inline-flex;align-items:center;gap:6px">Any color <input type="color" id="catAnyCol" value="${esc(one||'#2563c9')}" style="width:40px;height:30px;border:0;padding:0;background:none"></label><button class="btn sm blue" data-a="catAllColor" data-v="pick">Use this color for all</button><button class="btn sm" data-a="catMixColors">🎨 Mixed colors (default)</button></div>
  <div class="hint" style="margin:10px 0 6px">Category buttons on the register:</div><div class="seg">${[['stripe','Color stripe on the side'],['fill','Fully colored']].map(([k,l])=>`<button class="${st===k?'on':''}" data-a="catStyle" data-v="${k}">${l}</button>`).join('')}</div>
@@ -525,7 +527,19 @@ function catColorTools(){const cs=S.settings.categories||[];const one=cs.length&
    button, and the file is loaded only when it is tapped, so nothing about the AI is in the way of starting or selling. */
 const askMgr=()=>!!S.user&&(S.user.acctRole?['owner','manager'].includes(S.user.acctRole):['admin','manager'].includes(S.user.role));
 const askReg=()=>!WEB&&!!(window.posAPI&&posAPI.askAI)&&askMgr();
-const askBtn=()=>WEB?(typeof askposBtn==='function'?askposBtn():''):askReg()?'<button class="lock" id="apBtn" style="background:#2b3a8f" data-a="askOpen" title="Ask Store POS">✨ Ask</button>':'';
+/* The big "✨ AI" button on the Register screen and on Home; the other screens keep the small one in the footer. */
+const askOk=()=>WEB?!!(window.askposBtn&&window.askposBtn()):askReg();
+const askAttr=mic=>WEB?`data-askpos-open="1"${mic?' data-askpos-mic="1"':''}`:`data-a="${mic?'askMic':'askOpen'}"`;
+/* Some registers have a microphone, some don't: without one there is no microphone button at all. Looked at again when one is plugged in or out. */
+let MIC=false;
+const micBtn=()=>`<button class="aimic" ${askAttr(1)} title="Say what you want" aria-label="Speak to the AI">🎤</button>`;
+async function micCheck(){let has=false;try{const md=navigator.mediaDevices;has=!!(window.MediaRecorder&&md&&md.getUserMedia)&&(await md.enumerateDevices()).some(d=>d.kind==='audioinput')}catch(e){}
+ if(has!==MIC){MIC=has;document.querySelectorAll('.gbar .aibtn').forEach(b=>{const m=b.parentNode.querySelector('.aimic');if(has&&!m)b.insertAdjacentHTML('afterend',micBtn());else if(!has&&m)m.remove()})}
+ if(window.AskPOS&&AskPOS.micChanged)AskPOS.micChanged(has);return has}
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',micCheck);
+micCheck();
+const aiFront=()=>askOk()&&!PH()?`<button class="aibtn" id="apBtn" ${askAttr()} title="Type or say what you want">✨ AI</button>${MIC?micBtn():''}`:'';
+const askBtn=()=>(S.screen==='register'&&!PH())||S.screen==='home'?'':WEB?(typeof askposBtn==='function'?askposBtn():''):askReg()?'<button class="lock" id="apBtn" style="background:#2b3a8f" data-a="askOpen" title="Ask Store POS">✨ Ask</button>':'';
 function loadAsk(then){if(window.AskPOS){then(window.AskPOS);return}const s=document.createElement('script');s.src='askpos.js';s.onload=()=>{if(window.AskPOS)then(window.AskPOS)};s.onerror=()=>{s.remove();toast('Ask Store POS is not available on this register',1)};document.body.appendChild(s)}
 function footer(){
  if(PH())return phFooter();
@@ -577,7 +591,7 @@ function renderRegister(){
  const subs=[...new Set(S.products.filter(p=>p.cat===S.cat&&p.sub&&p.show!==false&&!p.discontinued).map(p=>p.sub))].sort();
  return `<div class="reg"><section class="order">${orderPanel(c)}</section>
  <nav class="cats ${S.settings.catStyle==='fill'?'fill':''}">${cats.map(k=>`<button class="cat ${k.name===S.cat?'on':''}" style="--cc:${k.color}" data-a="cat" data-v="${esc(k.name)}">${esc(k.name)}</button>`).join('')}</nav>
- <section class="prods"><div class="gbar"><input id="gq" data-in="gq" data-enter="gq" placeholder="🔍 Search all items or scan…" value="${esc(S.gq)}" autocomplete="off"><button class="btn sm" data-a="gqClear" title="Clear search">✕</button>${subs.length>1&&!S.gq?`<select data-in="gsub"><option value="">All ${esc(S.cat)} (${subs.length} groups)</option>${subs.map(x=>`<option ${S.gsub===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:''}</div><div class="grid" id="grid">${gridHtml()}</div><div class="quick">${quickKeysHtml(false)}</div></section>
+ <section class="prods"><div class="gbar${askOk()?' ai':''}"><input id="gq" data-in="gq" data-enter="gq" placeholder="🔍 Search all items or scan…" value="${esc(S.gq)}" autocomplete="off"><button class="btn sm" data-a="gqClear" title="Clear search">✕</button>${subs.length>1&&!S.gq?`<select data-in="gsub"><option value="">All ${esc(S.cat)} (${subs.length} groups)</option>${subs.map(x=>`<option ${S.gsub===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:''}${aiFront()}</div><div class="grid" id="grid">${gridHtml()}</div><div class="quick">${quickKeysHtml(false)}</div></section>
  <aside class="side">${sideHtml()}</aside></div>`}
 function lineHtml(l,i,c){const d=c.lineDisc[i];return `<div class="line ${S.sel===i?'sel':''} ${l.qty<0?'neg':''}" data-a="selLine" data-i="${i}"><div><div class="ln-name">${esc(l.name)} ${l.qty!==1?`<span class="qty">× ${l.qty}</span>`:''}</div>${l.qty!==1?`<div class="ln-sub">@ $${money(l.price)}${l.qty<0?' · RETURN':''}</div>`:''}${c.lineNotes[i]?`<div class="ln-note">${esc(c.lineNotes[i])}</div>`:''}</div><div class="ln-amt">${money(l.price*l.qty)}${d>0.004?`<div class="ln-disc">-${money(d)}</div>`:''}</div></div>`}
 function orderPanel(c){const L=S.cart.lines;
@@ -676,7 +690,7 @@ async function openDrawer(){if(!DESK){printHtml(noSaleSlip());return}const m=S.c
 /* every "Open Drawer" press is kept (who and when) for Reports and the phone back office */
 function logNoSale(by){if(DESK&&(S.cfg.drawerMode||'raw')==='none')return;const who=S.user?S.user.name:'';S.nosales=[...(S.nosales||[]),{id:uid(),time:Date.now(),by:who,...(by&&by!==who?{approvedBy:by}:{})}].slice(-2000);saveKV('nosales')}
 const cleanScan=c=>String(c).replace(/[\x00-\x1f\x7f]/g,'').trim().replace(/^\][A-Za-z][0-9A-Za-z]/,'');
-function onScan(code){code=cleanScan(code);if(!code||S.termBusy)return;S.lastScan={code,time:Date.now()};const ls=$('#lastScan');if(ls){const p=findSku(code);ls.innerHTML=`<b>${esc(code)}</b> — ${p?'matches '+esc(p.name):'<span class="warn">not in your items</span>'}`}
+function onScan(code){code=cleanScan(code);if(!code||S.termBusy)return;if(window.AskPOS&&AskPOS._state.open)setTimeout(()=>AskPOS.scanned(code),0);S.lastScan={code,time:Date.now()};const ls=$('#lastScan');if(ls){const p=findSku(code);ls.innerHTML=`<b>${esc(code)}</b> — ${p?'matches '+esc(p.name):'<span class="warn">not in your items</span>'}`}
  if(!S.user||(modalOpen()&&!(S.screen==='po'&&DC.poPicker)))return;
  if(S.screen==='po'){if(DC.poPicker){DC.poPicker=0;closeModal()}poScanAdd(code);return}
  if(S.screen==='items'){const p=findSku(code);if(p)openItem(p.sku);else if(can('items_edit'))newItem(code);return}
@@ -1048,6 +1062,7 @@ const A={
  pinK(d){const k=d.k;if(k==='C')S.pin='';else if(k==='⌫')S.pin=S.pin.slice(0,-1);else if(S.pin.length<8)S.pin+=k;const el=$('#pinD');if(el)el.innerHTML='•'.repeat(S.pin.length)||'&nbsp;'},
  pinOk(){const u=S.users.find(u=>String(u.pin)===S.pin&&S.pin);S.pin='';if(!u){$('#pinD').innerHTML='&nbsp;';$('#pinMsg').textContent='Wrong PIN';beep(300,250);return}S.user=u;S.screen='register';render();if(can('items_edit')&&pcCount())setTimeout(()=>toast(`🔔 ${pcCount()} items need a price check — tap the bell at the bottom`),600);if(payOf(u).type==='hourly'&&!clockOpen(u))confirmBox(`Hi ${esc(u.name)} — clock in now?`,'⏱ Clock In',()=>clockToggle(u),{cancel:'Not now'})},
  askOpen(){if(askReg())loadAsk(a=>a.open())},
+ askMic(){if(askReg())loadAsk(a=>a.open(true))},
  aiInv(){if(askMgr()&&can('stock'))loadAsk(a=>a.invoice())},
  lock(){if(S.dirty){toast('Save or discard your item changes first',1);return}if(window.AskPOS)AskPOS.close();S.user=null;S.pin='';closeModal();render()},
  fullscreen(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})},

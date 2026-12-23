@@ -71,7 +71,7 @@ No internet: a plain message says to connect once or use the long key / license 
 ids `W-0001`…, see `cloud/README.md`). Only public halves are in the code. Tested in Electron 37.6.0 with a stand-in second key: web-signed key accepted, unknown signer refused, computer lock still checked.
 
 ## Ask Store POS and invoice pictures (`askpos.js`)
-One file for the web back office, the Windows register and the Android / iPad app. The web loads it at start; a register only when "✨ Ask" or
+One file for the web back office, the Windows register and the Android / iPad app. It also makes and stops specials (saved as Mix & Match deals, after a Yes), and takes speech where there is a microphone (the "✨ AI" button on the Register screen). The web loads it at start; a register only when "✨ AI" / "✨ Ask" or
 "Read photo or PDF with AI" is tapped (owner and managers), so it can never slow or stop selling. Registers reach the AI through `posAPI.askAI`
 (store PC's account link; tablets through the store PC). No key or password in the page. A new file the builds must copy (see `docs/ask-store-pos.md`).
 

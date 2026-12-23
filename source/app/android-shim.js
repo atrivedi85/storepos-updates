@@ -442,7 +442,7 @@
       if (!linked()) return { notLinked: true, why: 'tablet' };
       if (kind === 'status') return { linked: true };
       try {
-        var r = await lanReq('/ai', { kind: kind, body: body }, kind === 'invoice' ? 420000 : 280000);
+        var r = await lanReq('/ai', { kind: kind, body: body }, kind === 'invoice' ? 420000 : kind === 'voice' ? 170000 : 280000);
         if (r.__queued || !r.ai) return { offline: 'The store PC is off or not online right now.' };
         if (r.ai.notLinked) r.ai.why = 'hostpc';
         return r.ai;
