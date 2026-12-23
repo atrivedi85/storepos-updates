@@ -463,7 +463,8 @@
   ST.tabViews = ST.tabViews || {};
   ST.tabViews.chat = o => {
     if (ST.bkAutoStart && !BK.busy) { ST.bkAutoStart = false; setTimeout(acts.bkStart, 50); }
-    else if (!BK.cardChecked && !BK.busy) { BK.cardChecked = true; setTimeout(() => { if (fixCardPayments()) { BK.started = true; if (!BK.cur) next(); } draw(); }, 50); }
+    else if (BK.started && !BK.cardChecked && !BK.busy) { BK.cardChecked = true;   // Dec 22 2026: not on merely opening the chat (it is the front door now): only once the person has started bookkeeping work here
+      setTimeout(() => { if (fixCardPayments()) { BK.started = true; if (!BK.cur) next(); } draw(); }, 50); }
     const oldBox = document.querySelector('#askQ'), oldThread = document.querySelector('#chat'), oldMore = document.querySelector('.ac-more');
     if (oldBox) ST.draft = oldBox.value;
     was = oldThread ? { top: oldThread.scrollTop, bottom: oldThread.scrollHeight - oldThread.scrollTop - oldThread.clientHeight < 40, key: oldThread.dataset.key, typing: document.activeElement === oldBox } : null;

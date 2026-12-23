@@ -143,6 +143,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - **Voice to text on the AI PC (Dec 20 2026, website part LIVE; AI PC part being installed):** see the top Log entry. Needs the new `ledger-desk-ai.js` + `whisper_worker.py` on the AI PC and `ai-train/Get speech AI.cmd` run once.
 
 ## Log
+- **Dec 22 (Claude): Ledger Desk direct AI chat is LIVE on main (owner said "Yes make it live" after the sample pictures, 7:30 pm).** "Ask the AI bookkeeper" card on the opening page and the Dashboard; Chat and Bookkeeper are one chat; other tools under More tools. One change after the helper's work: the Bookkeeper's card-payment check no longer runs just because the chat was opened, only once the person starts bookkeeping work there (adds files, Sort waiting). Not checked on a real phone keyboard or with the real AI PC.
 - **2026-12-22, Claude (cloud), Ledger Desk: talk to the AI right away.** Branch `ledger-direct-chat` — **NOT on main, NOT live** (the owner looks at the pictures first).
   New "Ask the AI bookkeeper" card at the top of the opening page (Chart of Accounts) and the Dashboard; the AI page's "Chat" and "Bookkeeper" tabs are now one chat with one box ("+", microphone, send), other tools under **More tools**.
   Also fixed: a file dropped on the Bookkeeper used to open the Import page over it as well. No server change. Details in `ledger/README.md`; test `ledger/test/direct-chat-e2e.mjs`.
