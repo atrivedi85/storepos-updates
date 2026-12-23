@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
     }
 
     private WebView addWeb() {
-        WebView w = new WebView(this); w.setBackgroundColor(INK);
+        WebView w = new WebView(this); w.setBackgroundColor(Color.WHITE);   // plain pages have dark text and no color of their own
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);
         s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false);
