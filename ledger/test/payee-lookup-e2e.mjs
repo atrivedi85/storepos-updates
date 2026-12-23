@@ -320,6 +320,80 @@ async function troubles(width, height) {
   await close(w);
 }
 
+// the iPad both ways round, and the Trivedi app's web view on a phone (?inapp=1): touch only, pages put in the background and reloaded
+async function devices(width, height, inapp) {
+  console.log('--- touch ' + width + ' x ' + height + (inapp ? ' in the app' : '') + ' ---');
+  const w = await setup(width, height, { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, { delay: 300 });
+  const { page, mac, context } = w;
+  const hidden = v => page.evaluate(v => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  try {
+    if (inapp) { await page.evaluate(() => window.ledgerServer.flushed()); await page.waitForTimeout(500); await page.goto(w.h.url + '/books/?inapp=1'); await ready(page); await page.evaluate(() => document.documentElement.style.setProperty('--host-bottom-inset', '34px')); }
+    ok(!inapp || await page.evaluate(() => document.documentElement.classList.contains('inapp')), 'the page is in its app form');
+    await yes(page);
+    if (inapp) await page.evaluate(() => document.documentElement.style.setProperty('--host-bottom-inset', '34px'));
+    await goTx(page); await page.locator('.pl-start').waitFor();
+    ok(await noSideways(page), 'the button, no sideways scroll');
+    mac.hold();
+    await page.locator('.pl-start').tap();
+    await page.waitForFunction(() => document.querySelector('#plPointer'), null, { timeout: 30000 });
+    ok(await noSideways(page), 'running: no sideways scroll');
+
+    // ---------- the phone puts the page away and the network goes ----------
+    await hidden(true); await context.setOffline(true);
+    mac.letGo();
+    await page.waitForFunction(() => /No connection/.test(document.querySelector('#plNote').textContent), null, { timeout: 30000 });
+    await page.waitForTimeout(6000);
+    ok(await page.locator('#plBar').count() === 1 && await page.locator('.pl-error').count() === 0, 'with no network it waits, it does not give up');
+    await context.setOffline(false); await hidden(false);
+    await finished(page);
+    ok(w.posts.length === 1 && await page.locator('#plFound .pl-row').count() === 4, 'back again: the answers come from the same job, nothing is sent twice');
+
+    // ---------- touch and layout ----------
+    const small = await page.evaluate(() => [...document.querySelectorAll('.pl .pl-btn, .pl select, .pl-bar .btn, .pl-tick, .pl a, .pl-all, [data-act="plBack"]')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.outerHTML.slice(0, 60)));
+    ok(small.length === 0, 'everything to press is at least 44px ' + small.join(' '));
+    ok(await noSideways(page), 'results: no sideways scroll');
+    const clear = () => page.evaluate(inset => { const b = document.querySelector('#plAcceptBar .btn').getBoundingClientRect(), n = document.querySelector('#mobileNav').getBoundingClientRect(), floor = n.height ? n.top : innerHeight - inset;
+      return b.top > 0 && b.bottom <= floor + 1 && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === document.querySelector('#plAcceptBar .btn'); }, inapp ? 34 : 0);
+    ok(await clear(), 'the accept bar is on screen and clear of the bottom bar');
+    await page.evaluate(() => { document.querySelector('#main').scrollTop = 1e6; });
+    ok(await clear(), 'also scrolled to the end');
+    await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+    if (OUT && width === 820) await page.screenshot({ path: path.join(OUT, 'lookup-real-ipad.png') });
+    if (OUT && inapp) await page.screenshot({ path: path.join(OUT, 'lookup-real-app-phone.png') });
+
+    // ---------- a link opens outside; the results stay ----------
+    await context.route(/northstarsoftwareinc\.example|google\.com/, r => r.fulfill({ contentType: 'text/html', body: 'made-up page' }));
+    for (const link of [row(page, 'NORTHSTAR').locator('a.pl-link'), row(page, 'QUIET').getByRole('link', { name: 'Search myself' })]) {
+      const [other] = await Promise.all([context.waitForEvent('page'), link.tap()]);
+      ok(await other.evaluate(() => window.opener === null), 'it opens in its own window, with no way back into the books');
+      await other.close();
+    }
+    ok(await page.locator('#plFound .pl-row').count() === 4, 'the results are still there');
+
+    // ---------- accept, then a full reload in the middle of a look-up ----------
+    await page.locator('[data-act="plAccept"]').tap();
+    ok(await catOf(page, 'BRIGHTWAY') === 'Office Supplies', 'accepted by touch');
+    await page.evaluate(async () => { const L = window.ledgerDeskApp; delete L.S.payeeInfo; const c = L.S.txns[0];
+      L.S.txns.push({ ...c, id: 'new1', payee: 'HARBOR GLASS COMPANY', categoryId: L.sysAcc('uncatOut').id }); L.save(); await window.ledgerServer.flushed(); });
+    mac.hold();
+    await go(page, 'lookup'); await page.locator('[data-act="plGo"]').tap(); await page.locator('#plBar').waitFor(); await page.waitForTimeout(800);
+    await page.reload(); await ready(page);
+    ok(/reloaded/.test(await page.locator('#toast').innerText()), 'after a reload it says what happened');
+    await page.locator('#toastAct').tap();
+    ok(/reloaded while payees were being looked up/.test(await page.locator('.pl-reload').innerText()), 'and says it on the look-up page');
+    ok(await catOf(page, 'BRIGHTWAY') === 'Office Supplies' && await catOf(page, 'NORTHSTAR') === 'Software & Subscriptions', 'what was accepted is still there');
+    mac.letGo();
+    await page.locator('[data-act="plGo"]').tap();
+    await page.waitForFunction(() => !document.querySelector('#plBar') && !document.querySelector('[data-act="plGo"]') && !document.querySelector('.pl-reload'), null, { timeout: 40000 });
+    ok(await page.locator('.pl-error').count() === 0 && await row(page, 'HARBOR').count() === 1, 'and the look-up goes on');
+    ok(w.errors.length === 0, 'no errors on the page: ' + w.errors.join(' | '));
+  } catch (e) { console.log('FAIL ' + e.message); fails++; if (OUT) await page.screenshot({ path: path.join(OUT, 'failed-touch-' + width + '.png') }); }
+  await close(w);
+}
+
+await devices(820, 1180);
+await devices(1180, 820);
+await devices(390, 844, true);
 await main(1280, 860);
 await main(390, 844);
 await troubles(1280, 860);
