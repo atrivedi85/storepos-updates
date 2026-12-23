@@ -286,7 +286,7 @@
 
   const draw = () => {
     if (L.view === 'lookup') { const m = $('#main'), y = m.scrollTop; L.render(); m.scrollTop = y; }
-    else if (L.view === 'register') refreshButton();
+    else refreshButton();
   };
   // While it runs, only the rows that changed are redrawn, so an open list or the scroll position is not lost.
   function paint() {
