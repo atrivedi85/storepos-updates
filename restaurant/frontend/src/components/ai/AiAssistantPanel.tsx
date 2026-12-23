@@ -204,6 +204,7 @@ export default function AiAssistantPanel() {
       if (typeof draft === 'string' && draft) {
         // A question brought from another screen starts a conversation of its own.
         resetChat();
+        setKindChoice(null);
         setShowList(false);
         setMessage(draft);
       }
@@ -266,11 +267,11 @@ export default function AiAssistantPanel() {
     if (open && allowed) void refreshConfirmations(chat.conversationId);
   }, [open, allowed, chat.conversationId, refreshConfirmations]);
 
-  // Keep the newest text in view while the reader has not scrolled up.
+  // Keep the newest text, or the card with its buttons, in view while the reader has not scrolled up.
   useEffect(() => {
     const node = scrollRef.current;
     if (node && stickRef.current) node.scrollTop = node.scrollHeight;
-  }, [chat.messages, showList, open]);
+  }, [chat.messages, proposalState.proposals, confirmationState.items, showList, open]);
 
   if (!allowed) return null;
 
@@ -331,7 +332,7 @@ export default function AiAssistantPanel() {
       return;
     }
     setMessage(text);
-    // The first gap is selected, so the next keys typed replace it.
+    // The gap is selected, so the next keys typed replace it.
     requestAnimationFrame(() => {
       const box = textareaRef.current;
       const at = text.indexOf(EXAMPLE_GAP);

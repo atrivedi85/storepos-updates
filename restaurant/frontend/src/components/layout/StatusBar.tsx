@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState, useRef, useSyncExternalStore } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  Bot,
   User,
   PrinterCheck,
   PrinterX,
@@ -37,17 +36,12 @@ import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
 import { StatusBarAttentionChip, StatusBarServicesCard } from './StatusBarServicesCard';
 import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
-import { cn, normalizePathname } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { ElectronStatus } from '@/types/electron';
 import {
   resolvePrinterPrerequisiteMessageKey,
   showErrorRecoveryToast,
 } from '@/lib/error-recovery-ui';
-
-const subscribeToElectronCap = () => () => {};
-const getElectronCap = () =>
-  typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
-const getServerElectronCap = () => false;
 
 type StatusInfo = ElectronStatus;
 
@@ -69,13 +63,7 @@ async function printWebUsbAction(response: PrinterActionResponse): Promise<void>
 }
 
 export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?: boolean }) {
-  const pathname = normalizePathname(usePathname());
   const router = useRouter();
-  const isElectron = useSyncExternalStore(
-    subscribeToElectronCap,
-    getElectronCap,
-    getServerElectronCap,
-  );
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');

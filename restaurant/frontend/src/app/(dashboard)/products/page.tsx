@@ -61,6 +61,7 @@ import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
 import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { onAiCardSaved } from '@/store/ai-show-me';
 import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-context';
 import { Overlay } from '@/components/ui/overlay';
 import { usePendingAction } from '@/hooks/usePendingAction';
@@ -310,6 +311,10 @@ export default function ProductsPage() {
     }
   };
 
+  // A change confirmed on an assistant card shows in the lists at once.
+  const [aiChanges, setAiChanges] = useState(0);
+  useEffect(() => onAiCardSaved(() => setAiChanges((count) => count + 1)), []);
+
   useEffect(() => {
     const controller = new AbortController();
     const requests: Promise<{ data: Record<string, unknown> }>[] = [
@@ -358,7 +363,7 @@ export default function ProductsPage() {
       .catch(() => {});
     return () => controller.abort();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [aiChanges]);
 
   const selectCsvFile = (file: File | null) => {
     void csvCheck.check(file);

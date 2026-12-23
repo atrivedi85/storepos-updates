@@ -69,6 +69,15 @@ async function ask(dialog: ReturnType<Page['getByRole']>, text: string) {
 }
 
 test.describe('Copilot panel', () => {
+  // These specs script the replies, so the panel is told that a service is connected.
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/ai/status', (route) =>
+      route.fulfill({
+        json: { offline: false, capabilities: {}, ready: true, service: 'other', tools: [] },
+      }),
+    );
+  });
+
   test('streams a reply with tool chip, safe markdown table, usage and sent preview', async ({
     page,
   }) => {

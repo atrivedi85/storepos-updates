@@ -14,7 +14,7 @@ export type AiExample = {
   key: AiExampleKey;
   /** The tool that answers it. Without this tool the example is not offered to that person. */
   tool: string;
-  /** Has gaps ("…") the person fills in first, so it is typed into the box instead of sent. */
+  /** Has a gap ("…") the person fills in first, so it is typed into the box instead of sent. */
   fill?: true;
 };
 

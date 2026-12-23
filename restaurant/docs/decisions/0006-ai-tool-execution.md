@@ -32,7 +32,8 @@ and audit.
   MCP clients, so adding lookups cannot widen what an existing MCP token reads. Store lookups that
   return customer, order, payment or staff data are chat only and never return contact data,
   credentials, payment references or free-text notes.
-- Tier 1 proposals are applied through per-entity adapters (product, setting, category, customer, charge).
+- Tier 1 proposals are applied through per-entity adapters (product, setting, category, customer, charge,
+  add-on group, add-on).
   A create is one record, applied or skipped as a whole, written by the same function the
   products, categories and customers routes use, and reversed by the soft delete the UI uses, which
   refuses with `409` when the record changed or is referenced. A proposal touches at most 25
@@ -40,7 +41,9 @@ and audit.
   loyalty fields are never proposable, and there is no delete tool. The menu price of one
   existing product is proposable through its own switchable tool (`catalog.product.price`): the
   owner asked for price changes by conversation, the price is the figure the person stated, the
-  card shows before and after, and applying needs `catalog.manage` like the Products screen.
+  card shows before and after, and applying needs `catalog.manage` like the Products screen. Add-on
+  prices follow the same rule through `catalog.addon_group.add` and `catalog.addon.save`, written by
+  the functions the add-on routes use (`main/services/addon-writes.ts`).
   The one exception is the owner's charge definitions (`setup.propose`: service, packaging and
   other charges), because they are owner-configured settings with a reviewable before and after
   and the Settings > Charges validation. Charge proposals set no tax category, and tax settings,
@@ -70,6 +73,9 @@ and audit.
 
 ## Consequences
 
+- The TrivediAI service accepts at most 64 tools in one request (`AI_TOOLS_OFFERED_MAX`), and an owner
+  in the General topic is offered exactly that many. A further tool has to replace one, or extend an
+  existing one the way add-ons extend `catalog_search` and `catalog_product_get`.
 - Adding a tool is one definition in the domain file; validation, permissions, caps and audit come
   with it.
 - Synchronous SQLite work cannot be interrupted, so the time cap on that path discards a late

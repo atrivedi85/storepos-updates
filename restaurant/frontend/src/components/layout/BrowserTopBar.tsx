@@ -24,7 +24,7 @@ export default function BrowserTopBar({
   return (
     <div
       className={cn(
-        'flex shrink-0 items-center border-b border-border bg-card px-2 py-1',
+        'flex shrink-0 items-center border-b border-border bg-card px-2 py-0.5',
         !showAsk && 'md:hidden',
       )}
     >
