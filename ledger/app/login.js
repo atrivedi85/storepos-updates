@@ -15,8 +15,11 @@
   const DEFNEXT = SERVERPC ? '/' : '/account';
   const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite)|sign(in|up))/.test(n) ? n : DEFNEXT; })();
   // The card always says Trivedi. A small line under it says which app opens next, when the person came from one.
-  const TOAPP = [['books', 'Ledger Desk'], ['pdfstudio', 'PdfStudio'], ['hotel', 'Hotel Desk'], ['pos', 'Store POS'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['flyfast', 'FlyFast'], ['ai', 'TrivediAI']]
+  const TOAPP = [['books', 'Ledger Desk'], ['pdfstudio', 'PdfStudio'], ['hotel', 'Hotel Desk'], ['pos', 'Store POS'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['flyfast', 'FlyFast'], ['ai', 'TrivediAI'], ['restaurant', 'Restaurant POS']]
     .reduce((found, [dir, name]) => found || (new RegExp('^/' + dir + '([/?]|$)').test(NEXT) ? name : ''), '');
+  // Restaurant Desk (Dec 23 2026): /signup?app=restaurant, or "Create an account" pressed on the way to a /restaurant page. The owner then sees "Wants: Restaurant POS".
+  const RESTAURANT = params.get('app') === 'restaurant' || TOAPP === 'Restaurant POS';
+  if ($('toApp') && !TOAPP && RESTAURANT) { $('toApp').textContent = 'to open Restaurant POS'; $('toApp').hidden = false; }
   if ($('toApp') && TOAPP) { $('toApp').textContent = 'to open ' + TOAPP; $('toApp').hidden = false; }
   const code = location.pathname === '/books/invite' ? params.get('code') || '' : '';
   const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-LD': '1' }, body: JSON.stringify(body) })
@@ -59,14 +62,14 @@
   const HEAD = sub => `<div class="brand"><img class="tv-mark" src="/trivedi-icon.png" alt="" width="44" height="44"><div><div class="brand-name">Trivedi account</div><div class="brand-co">${esc(sub)}</div></div></div>`;
   const rawKey = async dek => { const b = new Uint8Array(await crypto.subtle.exportKey('raw', dek)); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
   const keepCopy = async dek => { try { await post('/api/me/escrow', { dek: await rawKey(dek) }); } catch (e) { /* tried again next time */ } };
-  const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : '') + '">Back to sign in</a>';
+  const backLink = () => '<a href="' + LOGINPATH + (NEXT !== DEFNEXT ? '?next=' + encodeURIComponent(NEXT) : RESTAURANT ? '?app=restaurant' : '') + '">Back to sign in</a>';
 
   // ----- new account: email + password; the owner approves it -----
   function showSignup() {
     mode = 'recover';
     $('f').innerHTML = HEAD('Create your account') + `
-      <h1 style="font-size:19px">Create your Trivedi account</h1>
-      <p class="muted small" style="margin:6px 0 0">One account for the Trivedi POS apps. After you confirm your email, the owner approves your account and turns on the apps you need.</p>
+      <h1 style="font-size:19px">Create your Trivedi account${RESTAURANT ? ' for Restaurant POS' : ''}</h1>
+      <p class="muted small" style="margin:6px 0 0">${RESTAURANT ? 'With this account you download Restaurant Desk and connect your restaurant\'s PC. After you confirm your email, the owner approves your account and turns on Restaurant POS.' : 'One account for the Trivedi POS apps. After you confirm your email, the owner approves your account and turns on the apps you need.'}</p>
       <label class="field">Your name<input type="text" id="sName" autocomplete="name" maxlength="80"></label>
       <label class="field">Email (this is your sign-in name)<input type="email" id="sEmail" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="100"></label>
       <label class="field">Password (at least 10 characters)<input type="password" id="sPw" autocomplete="new-password"></label>
@@ -92,7 +95,7 @@
       $('go').disabled = true; $('go').textContent = 'Making your account…';
       try {
         const nv = await V.newVault(pw);
-        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek), friend: friend || undefined });
+        const r = await post('/api/signup', { name, email, auth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nv.recovery), vault: nv.vault, dek: await rawKey(nv.dek), friend: friend || undefined, wants: RESTAURANT && !friend ? 'rest' : undefined });
         if (r.ready) return showRecovery(nv.recovery, email, 'Your account is ready.', 'Your account is ready. Sign in with <b>' + esc(email) + '</b> and the password you just chose.<br><br><a class="btn primary" style="display:block;text-align:center;text-decoration:none" href="/pdfstudio/app/">Open PdfStudio in this browser</a><br><a class="btn" style="display:block;text-align:center;text-decoration:none;color:inherit" href="/pdfstudio/">Download PdfStudio for Windows</a>', 'You\'re all set');
         showRecovery(nv.recovery, email, 'Your account is made.', r.sent
           ? 'Next: open the link we just emailed to <b>' + esc(email) + '</b> to confirm your address (check spam if you don\'t see it). The owner then approves your account and you get an email.'
