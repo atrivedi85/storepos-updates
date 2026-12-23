@@ -56,12 +56,18 @@
   function fileSure(r) {
     D.pastNow();
     const asked = box().ask || {}, no = box().no || {};
-    D.queue().items.forEach(item => {
+    // one record for all of them: copying and comparing the whole books once for each payee froze the page on big books
+    rec(() => D.queue().items.forEach(item => {
       if (asked[item.gk] || !D.sure(item, r)) return;
       const s = D.suggest(item, r), ids = D.stillWaiting(item.ids).map(t => t.id).filter(id => !no[id]);
-      if (!ids.length) return;
-      rec(() => mark(D.file(Object.assign({}, item, { ids }), s.catId, D.storeFor(item) || '', r), s.why, s.from));
-    });
+      if (ids.length) mark(D.file(Object.assign({}, item, { ids }), s.catId, D.storeFor(item) || '', r), s.why, s.from);
+    }));
+  }
+  // notes nobody needs any more: answers for payees that are no longer waiting, and marks on lines that were deleted
+  function tidy() {
+    const b = box(), waiting = new Set(D.queue().items.map(i => i.gk)), lines = new Set(S().txns.map(t => t.id));
+    Object.keys(b.known || {}).forEach(k => { if (!waiting.has(k)) delete b.known[k]; });
+    [b.seen, b.no].forEach(m => Object.keys(m || {}).forEach(id => { if (!lines.has(id)) delete m[id]; }));
   }
   function keep(r) {
     const known = box().known || (box().known = {});
@@ -125,7 +131,7 @@
         beat(); L.save(); redraw();
       }
       if (!started) return;
-      box().lock = null; L.save(); redraw();
+      tidy(); box().lock = null; L.save(); redraw();
       A.running = false; redraw(); finish(offAI, offWeb);
     } finally {
       if (mine()) { A.running = false; if (((S().auto || {}).lock || {}).who === tab) { box().lock = null; L.save(); } if (bars.running) hideBar(); }

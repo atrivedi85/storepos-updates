@@ -139,7 +139,7 @@
       try {
         const res = await H().categorize(batch.map(x => x.t), extra);
         const by = new Map((res.results || []).map(x => [x.id, x]));
-        batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: x.reason } : {}; });
+        batch.forEach(({ item, t }) => { const x = by.get(t.id), k = r.know[item.gk] || (r.know[item.gk] = {}); k.ai = x ? { name: x.category, conf: x.confidence, why: String(x.reason || '').slice(0, 200) } : {}; });   // kept on every line it files
         if (r.onBatch && on()) await r.onBatch(batch.map(x => x.item));
       } catch (e) { if (on()) { r.failed = true; r.notes.ai = e.status ? 'The AI stopped: ' + e.message : 'The connection dropped while asking the AI.'; } return; }
     }

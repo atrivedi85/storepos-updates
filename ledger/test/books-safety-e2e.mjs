@@ -168,7 +168,9 @@ try {
   await consent(true, true);
   let t0 = Date.now();
   await reset(START, true);
-  await finished(); await saved();
+  if (process.env.PERF) await page.evaluate(() => { window.__long = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__long.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); });
+  await finished(page, process.env.PERF ? 500000 : 240000); await saved();
+  if (process.env.PERF) console.log('longest freezes ms', JSON.stringify(await page.evaluate(() => window.__long.sort((a, b) => b - a).slice(0, 6))), 'total frozen', await page.evaluate(() => window.__long.reduce((a, b) => a + b, 0)));
   let S = await books();
   console.log('run took', Date.now() - t0, 'ms;', S.txns.filter(t => t.auto).length, 'filed;', AI.jobs, 'AI jobs;', mac.searched.length, 'searches; S.auto', JSON.stringify(S.auto).length, 'bytes');
   check(S0, S, 'after the run');
@@ -183,6 +185,21 @@ try {
   ok(S.accounts.length === S0.accounts.length, 'no category is made by itself');
   ok(mac.searched.every(q => q.length < 120 && !/\d{4}|MARIA|RAMESH|JOHNSMITH|Made Up Motel/i.test(q)), 'only cleaned names go to the internet');
   const RUN = JSON.stringify(S);
+
+  ok(filed.every(t => String(t.why || '').length <= 260), 'a long-winded AI reason is not copied onto the lines');
+  if (process.env.PERF) {   // timing on big books, and what 50 runs leave behind
+    const size = () => page.evaluate(() => { const a = window.ledgerDeskApp.S.auto || {}; return Object.assign({ books: JSON.stringify(window.ledgerDeskApp.S).length }, ...Object.keys(a).map(k => ({ [k]: JSON.stringify(a[k] || null).length }))); });
+    console.log('after the first run', JSON.stringify(await size()));
+    for (let i = 1; i <= 50; i++) {
+      await page.evaluate(i => { const L = window.ledgerDeskApp, S = L.S, sys = S.accounts.find(a => a.sys === 'uncatOut').id;
+        for (let j = 0; j < 10; j++) S.txns.push({ id: 'n' + i + '-' + j, date: '2026-12-20', payee: 'NEWCOMER ' + 'ABCDEFGHIJ'[j] + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i % 26] + 'QZ'[i > 25 ? 1 : 0] + ' SUPPLY LLC', amount: -7, accountId: S.txns[1].accountId, categoryId: sys, source: 'qbo' });
+        if (i % 5 === 0) S.txns = S.txns.filter(t => !t.id.startsWith('n' + (i - 4) + '-'));   // some get deleted
+        L.save(); }, i);
+      await page.waitForFunction(i => { const S = window.ledgerDeskApp.S; return !window.LedgerAutoBooks.running && !(S.auto || {}).lock && (S.auto.seen || {})['n' + i + '-0'] !== undefined; }, i, { timeout: 60000, polling: 200 });
+      if (i % 10 === 0) console.log('after run', i, JSON.stringify(await size()));
+    }
+    throw new Error('PERF done');
+  }
 
   // ---------- undo the whole run ----------
   await openDid(); await press('Undo this whole run'); await saved();
