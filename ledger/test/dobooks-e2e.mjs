@@ -1,0 +1,401 @@
+// Browser check of "Do my books": the whole run by clicks only, at computer, phone, iPad and in-app sizes.
+// The AI computer and the Mac that searches the internet are pretend; all companies, people and numbers are made up.
+// Run (from the repo root):
+//   bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/dobooks-e2e.mjs [screenshot-folder]
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { start } from '../../cloud/test/harness.mjs';
+import { startPayeeMac } from '../../cloud/test/payee-fake.mjs';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const { chromium } = require('playwright');
+const WebSocket = require('ws');
+globalThis.window = globalThis;
+await import('../app/vault.js'); const V = globalThis.LDVault;
+const OUT = process.argv[2] || ''; if (OUT) fs.mkdirSync(OUT, { recursive: true });
+const PW = 'correct horse battery';
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const h = await start(); await fetch(h.url + '/api/setup-needed');
+const ledger = h.inst('ledger|main');
+{ const nv = await V.newVault(PW), u = { username: 'pat@example.com', email: 'pat@example.com', name: 'Test Innkeeper', admin: true, created: new Date().toISOString(), vault: nv.vault };
+  ledger.setPw(u, await V.authFor(u.username, PW)); ledger.setRec(u, await V.recAuthFor(u.username, nv.recovery)); ledger.saveUser(u); }
+const AIKEY = crypto.randomBytes(32).toString('hex');
+{ const C = ledger.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); ledger.setCfg(C); }
+
+// the pretend AI computer
+const AI = { jobs: [], hold: false, held: [], ws: null };
+const ANSWER = { 'ZQX SERVICES LLC': ['Utilities', 'high', 'Monthly service bill'], 'QUARTZ RIDGE SUPPLY': null };
+const startAI = async () => {
+  const ws = AI.ws = new WebSocket(h.url.replace('http', 'ws') + '/api/ai-pc?key=' + AIKEY);
+  await new Promise(r => ws.on('open', () => { ws.send(JSON.stringify({ t: 'status', status: { ok: true, hasText: true, hasVision: true } })); setTimeout(r, 200); }));
+  ws.on('message', async raw => {
+    const m = JSON.parse(raw); if (m.t !== 'job') return; AI.jobs.push(m.path);
+    if (AI.hold) await new Promise(r => AI.held.push(r));
+    const body = m.body || m.data || {};
+    const results = (body.txns || []).filter(t => ANSWER[t.payee] !== null).map(t => { const a = ANSWER[t.payee] || ['Office Supplies', 'low', 'a guess']; return { id: t.id, category: a[0], confidence: a[1], reason: a[2] }; });
+    ws.send(JSON.stringify({ t: 'done', id: m.id, result: { results } }));
+  });
+};
+const stopAI = async () => { AI.ws.close(); await sleep(400); };
+await startAI();
+
+const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const errors = [], typed = [];
+// every change to the flow's own screens is looked at: there must never be anything to type in
+const GUARD = () => {
+  const look = () => document.querySelectorAll('#db, #dbPop, dialog.aic').forEach(box => {
+    const bad = box.querySelector('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (bad || box.matches('[contenteditable]')) window.__typed(box.id || box.className, (bad || box).outerHTML.slice(0, 120));
+  });
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
+};
+async function device(opts) {
+  const context = await browser.newContext(Object.assign({ colorScheme: 'dark', viewport: { width: 1280, height: 860 } }, opts));
+  await context.exposeFunction('__typed', (where, what) => typed.push(where + ' ' + what));
+  await context.addInitScript(GUARD);
+  await context.route('https://*.example/**', r => r.fulfill({ contentType: 'text/html', body: '<title>made up</title>' }));
+  await context.route('https://reviews.example/**', r => r.fulfill({ contentType: 'text/html', body: 'x' }));
+  return context;
+}
+let context, page, studioKey, mac, SEED;
+const watch = p => { p.on('pageerror', e => errors.push(e.message)); return p; };
+const ready = (p = page) => p.waitForFunction(() => window.ledgerDeskApp && window.LedgerAI && window.ledgerDesk && window.ledgerDesk.ready && window.ledgerDeskApp.viewState.ai.doBooksButton, null, { timeout: 30000 });
+async function signIn(p, q = '') {
+  await p.goto(h.url + '/books/login?next=/books/');
+  await p.locator('#user').fill('pat@example.com'); await p.locator('#pw').fill(PW); await p.locator('#go').click();
+  await ready(p);
+  if (q) { await p.goto(h.url + '/books/' + q); await ready(p); }
+}
+const books = (p = page) => p.evaluate(() => JSON.parse(JSON.stringify(window.ledgerDeskApp.S)));
+const saved = (p = page) => p.evaluate(() => window.ledgerServer.flushed());
+// puts the made-up books back as they were and opens the page afresh (the pop-up is then free to show)
+async function reset(p = page, extra) {
+  await p.evaluate(async ([seed, extra]) => {
+    const L = window.ledgerDeskApp, d = document.getElementById('db'); if (d.open) d.querySelector('[data-top]').click();
+    Object.keys(L.S).forEach(k => delete L.S[k]); Object.assign(L.S, JSON.parse(seed), extra || {});
+    L.save(); await window.ledgerServer.flushed(); localStorage.clear();
+  }, [SEED, extra || null]);
+  await p.reload(); await ready(p);
+}
+const db = (p = page) => p.locator('#db');
+const title = (p = page) => p.locator('#dbTitle').innerText();
+const btn = (name, p = page) => db(p).locator('.db-b', { hasText: name }).first();
+const press = async (name, p = page) => btn(name, p).click();
+const screenIs = (s, p = page) => p.waitForFunction(s => { const d = document.getElementById('db'); return d.open && d.dataset.screen === s; }, s, { timeout: 40000 });
+const notWorking = (p = page) => p.waitForFunction(() => { const d = document.getElementById('db'); return d.open && d.dataset.screen !== 'work'; }, null, { timeout: 40000 });
+// opens the flow with the button and waits for the first screen
+async function openFlow(p = page) { await p.evaluate(() => window.ledgerDeskApp.go('dashboard')); await p.locator('.db-open').first().click(); await notWorking(p); }
+// skips cards until the one asked for
+async function cardFor(re, p = page) {
+  if (await db(p).getAttribute('data-screen') === 'sure') await press('Look one by one', p);
+  for (let i = 0; i < 20; i++) { if (re.test(await title(p) + ' ' + await db(p).locator('.db-body').innerText())) return true; if (!(await btn('Skip', p).count())) break; await press('Skip', p); }
+  return false;
+}
+const cat = (S, payee) => S.txns.filter(t => t.payee === payee).map(t => (S.accounts.find(a => a.id === t.categoryId) || {}).name);
+const bal = S => Object.fromEntries(S.accounts.filter(a => a.detail === 'bank' || a.detail === 'credit').map(a => [a.name, Math.round(S.txns.filter(t => !t.ignored && !t.matchOf).reduce((n, t) => n + (t.accountId === a.id ? t.amount : t.categoryId === a.id ? -t.amount : 0), 0) * 100) / 100]));
+// no sideways scroll; every button is big enough, on the screen and not under anything
+const fits = (p = page) => p.evaluate(async () => {
+  const bad = [], d = document.getElementById('db'), body = d.querySelector('.db-body');
+  if (document.documentElement.scrollWidth > innerWidth) bad.push('page scrolls sideways');
+  if (body.scrollWidth > body.clientWidth) bad.push('the screen scrolls sideways');
+  const r = d.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) bad.push('window off screen');
+  for (const b of d.querySelectorAll('.db-b')) {
+    b.scrollIntoView({ block: 'nearest' });
+    const x = b.getBoundingClientRect(), hit = document.elementFromPoint(x.x + x.width / 2, x.y + x.height / 2);
+    if (x.height < (b.classList.contains('chip') ? 36 : 47.5)) bad.push('small: ' + b.textContent);
+    if (!hit || hit.closest('.db-b') !== b) bad.push('covered: ' + b.textContent);
+  }
+  body.scrollTop = 0;
+  return bad;
+});
+const shot = async (name, p = page) => { if (!OUT) return; await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(OUT, 'books-real-' + name + '.png') }); };
+
+try {
+  context = await device(); page = watch(await context.newPage());
+  await signIn(page);
+  studioKey = await page.evaluate(async () => (await window.ledgerServer.post('/api/studio/key', {})).key);
+  mac = await startPayeeMac(h, studioKey, { fallback: null, answers: { 'BLUE HERON LLC': { category: 'Legal & Accounting', what: 'An accounting firm for small inns.', confidence: 'high' } } });
+  SEED = await page.evaluate(async () => {
+    const L = window.ledgerDeskApp, S = L.S, id = n => S.accounts.find(a => a.name === n).id;
+    S.company = 'Sample Inn LLC';
+    S.accounts.push({ id: 'amex', name: 'Amex 1001', type: 'liability', detail: 'credit', sys: '' });
+    const d = new Date(), day = n => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() - n)).toISOString().slice(0, 10);
+    const bank = id('Business Checking'); let n = 0;
+    const t = (ago, payee, amount, o = {}) => S.txns.push(Object.assign({ id: 'x' + (n++), date: day(ago), payee, amount, accountId: bank, categoryId: id(amount < 0 ? 'Uncategorized Expense' : 'Uncategorized Money In'), source: 'qbo' }, o));
+    t(70, 'Opening balance', 20000, { categoryId: id('Opening Balance Equity'), source: 'opening' });
+    for (let i = 0; i < 3; i++) t(3 + i, 'SHELL OIL 57441', -(40 + i));
+    for (let i = 0; i < 2; i++) t(4 + i * 30, 'COMCAST CABLE', -110);
+    for (let i = 0; i < 2; i++) t(5 + i, 'ZQX SERVICES LLC', -(60 + i));
+    t(6, 'BLUE HERON LLC', -450);
+    t(7, 'QUARTZ RIDGE SUPPLY', -333);
+    t(8, 'ZELLE PAYMENT TO RAMESH PATEL', -600);
+    t(9, 'CHECK #1042', -275, { checkNum: '1042' });
+    t(10, 'IRS USATAXPYMT', -990);
+    t(11, 'NORTHSTAR FURNISHINGS LLC', -3400);
+    t(12, 'MOBILE DEPOSIT', 812);
+    t(13, 'ONLINE TRANSFER TO SAV 4410', -200);
+    for (let i = 0; i < 2; i++) t(40 + i, 'CITY WATER DEPT', -(80 + i), { categoryId: id('Utilities') });
+    t(2, 'CITY WATER DEPT', -85);
+    t(14, 'MOBILE PAYMENT - THANK YOU', 500, { accountId: 'amex', categoryId: id('Uncategorized Money In') });
+    // empty settings the app's own AI and tax pages add by themselves
+    S.aiLog = []; S.tax = { form: '', map: {}, state: 'IN' };
+    L.save(); await window.ledgerServer.flushed();
+    return JSON.stringify(S);
+  });
+  await page.reload(); await ready();
+
+  // ---------- the pop-up ----------
+  const pop = page.locator('#dbPop');
+  await pop.waitFor({ timeout: 15000 });
+  ok(/payees are waiting\. Do them now\?/.test(await pop.innerText()) && await pop.locator('button').count() === 2, 'the pop-up asks, with two buttons');
+  await shot('1-popup');
+  await pop.getByRole('button', { name: 'Not now' }).click();
+  await page.reload(); await ready(); await sleep(3000);
+  ok(await pop.count() === 0, 'after "Not now" it stays quiet, also after a reload');
+  ok(await page.locator('.db-open').first().isVisible(), 'the button "Do my books" is still there');
+  for (const v of ['register', 'accounts']) { await page.evaluate(v => window.ledgerDeskApp.go(v), v); ok(await page.locator('.db-open').count() >= 1, 'the button is on ' + v); }
+  await reset();
+  await pop.waitFor({ timeout: 15000 });
+  ok(true, 'with nothing remembered it comes back');
+  await page.evaluate(() => document.getElementById('modal').hidden = false); await sleep(900);
+  ok(await pop.count() === 0, 'it goes away while another window is over the page');
+  await page.evaluate(() => document.getElementById('modal').hidden = true);
+  await reset();
+
+  // ---------- consent No ----------
+  const before = await books();
+  await pop.getByRole('button', { name: 'Yes, do my books' }).click();
+  await page.locator('dialog.aic [data-v="no"]').click();
+  await notWorking();
+  ok(AI.jobs.length === 0 && mac.searched.length === 0, 'consent "Not now": nothing was sent to the AI or searched');
+  ok(/did not ask the AI/.test(await db().innerText()), 'and it says that step was skipped');
+  await press('Stop');
+  await reset();
+
+  // ---------- consent Yes, the whole run by clicks ----------
+  await page.evaluate(async () => { await window.ledgerServer.post('/api/me/ai-use', { file: window.ledgerServer.current().file, on: true }); });
+  await page.reload(); await ready();
+  await pop.waitFor({ timeout: 15000 }); await pop.getByRole('button', { name: 'Yes, do my books' }).click();
+  await page.locator('dialog.aic [data-v="yes"]').click();   // the internet, asked on its own
+  await screenIs('sure');
+  ok(/I’m sure about 3 payees/.test(await title()), 'the sure screen: ' + await title());
+  const sure = await db().locator('.db-list').innerText();
+  ok(/SHELL OIL[\s\S]*Auto & Fuel/.test(sure) && /COMCAST/.test(sure) && /ZQX/.test(sure) && !/BLUE HERON|RAMESH|QUARTZ|NORTHSTAR|CHECK|IRS|DEPOSIT/.test(sure), 'only the sure ones are on it');
+  let S = await books();
+  ok(cat(S, 'CITY WATER DEPT').every(c => c === 'Utilities'), 'the remembered payee was filed by itself, as always');
+  ok(cat(S, 'SHELL OIL 57441').every(c => /Uncategorized/.test(c)) && cat(S, 'ZQX SERVICES LLC').every(c => /Uncategorized/.test(c)), 'nothing else is filed before a click');
+  ok(mac.searched.every(q => !/RAMESH|1042|IRS|\$|\d{4}/.test(q)), 'no person, check, tax or number was searched: ' + mac.searched.join(' | '));
+  ok((await fits()).length === 0, 'computer: everything fits and can be pressed ' + (await fits()).join('; '));
+  await shot('2-sure');
+  await db().getByRole('checkbox', { name: /COMCAST/ }).click();
+  ok(await btn('Accept 2 ticked').count() === 1, 'a tick can be taken off');
+  await press('Accept 2 ticked');
+  await screenIs('card');
+  S = await books();
+  ok(cat(S, 'SHELL OIL 57441').every(c => c === 'Auto & Fuel') && cat(S, 'ZQX SERVICES LLC').every(c => c === 'Utilities') && cat(S, 'COMCAST CABLE').every(c => /Uncategorized/.test(c)), 'the ticked ones are filed, the other is not');
+
+  // each kind of card
+  const seen = [];
+  for (let i = 0; i < 20 && await db().getAttribute('data-screen') === 'card'; i++) {
+    const t = await title(), bad = await fits(); if (bad.length) { ok(false, t + ': ' + bad.join('; ')); }
+    if (/Which bank account did you pay Amex 1001/.test(t)) { seen.push('card'); await press('Business Checking'); }
+    else if (/big purchase/.test(t)) { seen.push('big'); await press('It lasts for years'); ok(/Make a new category “Furniture & Equipment”\?/.test(await title()), 'big purchase: a new category is asked about first'); await press('Yes'); }
+    else if (/RAMESH/.test(t)) { seen.push('person'); for (const w of ['A worker', 'A contractor', 'To me', 'A loan', 'Something else']) if (!await btn(w).count()) ok(false, 'person card lacks ' + w); await press('A contractor'); }
+    else if (/Which tax/.test(t)) { seen.push('tax'); await press('Payroll Taxes'); await press('Yes'); }
+    else if (/Check 1042/.test(t)) { seen.push('check'); await press('More…'); ok(await db().locator('h3').count() >= 3, 'More shows every category in groups'); await press('Repairs & Maintenance'); }
+    else if (/Money came in/.test(t)) { seen.push('deposit'); ok(/Is this sales money\?/.test(await db().innerText()), 'deposit card asks if it is sales money'); await press('Just a deposit (not income)'); }
+    else if (/Money moved/.test(t)) { seen.push('transfer'); await press('It was something else'); await press('Leave it out'); }
+    else if (/BLUE HERON/.test(t)) {
+      seen.push('web');
+      const link = db().locator('.db-about a');
+      ok(await link.getAttribute('target') === '_blank' && /noopener/.test(await link.getAttribute('rel')), 'the link opens outside, without a way back into the page');
+      const other = context.waitForEvent('page'); await link.click(); await (await other).close();
+      ok(await db().isVisible() && await title() === t, 'after opening the link the run is where it was');
+      ok(/Make a new category “Legal & Accounting”/.test(await db().innerText()), 'a new standard category is proposed');
+      await shot('3-card');
+      await press('Yes, make it');
+    } else if (/QUARTZ/.test(t)) {
+      seen.push('unsure');
+      ok(/I’m not sure what this is/.test(await db().innerText()), 'an unknown payee says it is not sure');
+      const sent = [], hear = r => { if (r.method() === 'POST' && /lookup-payees$/.test(r.url())) sent.push(r.postDataJSON().items.map(i => i.name)); };
+      page.on('request', hear); await press('Look up'); await sleep(500); await page.waitForFunction(() => !document.querySelector('#db .spin')); page.off('request', hear);
+      ok(sent.length === 1 && sent[0].join() === 'QUARTZ RIDGE SUPPLY' && /QUARTZ/.test(await title()), '"Look up" searches that one payee and comes back to it: ' + JSON.stringify(sent));
+      await press('It’s personal');
+    } else if (/COMCAST/.test(t)) {
+      seen.push('declined'); await press('Decline');
+      ok(await db().locator('.db-grid').first().locator('.db-b').count() >= 3 && !(await db().locator('.db-grid').first().innerText()).split('\n').includes('Utilities'), 'Decline shows other likely categories');
+      await shot('4-decline');
+      await press('More…'); await press('Phone & Internet');
+    } else { ok(false, 'unexpected card ' + t); await press('Skip'); }
+  }
+  ok(['card', 'big', 'person', 'tax', 'check', 'deposit', 'transfer', 'web', 'unsure', 'declined'].every(k => seen.includes(k)), 'every kind of card came: ' + seen.join(', '));
+  await screenIs('done');
+  ok(await title() === 'Done. 16 sorted, 0 skipped.', 'the end: ' + await title());
+  await shot('5-done');
+  S = await books();
+  ok(cat(S, 'ZELLE PAYMENT TO RAMESH PATEL')[0] === 'Contract Labor' || cat(S, 'ZELLE PAYMENT TO RAMESH PATEL')[0] === 'Contractors', 'person filed as a contractor');
+  ok(cat(S, 'QUARTZ RIDGE SUPPLY')[0] === "Owner's Draw" && cat(S, 'IRS USATAXPYMT')[0] === 'Payroll Taxes' && cat(S, 'NORTHSTAR FURNISHINGS LLC')[0] === 'Furniture & Equipment', 'personal, tax and big purchase filed as pressed');
+  ok(S.accounts.filter(a => /legal|accounting/i.test(a.name)).length === 1 && !S.txns.some(t => t.source === 'income'), 'one new category, and the deposit was not made income');
+  const bb = bal(before), ab = bal(S);
+  // the card payment (-500 from checking, as pressed) and the left-out transfer (+200) are the only things that move a balance
+  ok(Math.abs(ab['Business Checking'] - bb['Business Checking'] - (-300)) < 0.005 && ab['Amex 1001'] === bb['Amex 1001'], 'balances change only by what was accepted: ' + JSON.stringify([bb, ab]));
+  await press('Undo everything from this run');
+  await saved();
+  const back = await books();
+  assert(back, before, 'undo everything restores the books exactly');
+  await press('Close');
+  await page.reload(); await ready();
+  assert(await books(), before, 'and they are saved that way');
+
+  // ---------- one by one, undo one, skip, stop and continue, keyboard only ----------
+  await reset();
+  await openFlow(); await press('Look one by one');
+  const first = await title();
+  await page.keyboard.press('s'); ok(await title() !== first, 'keyboard: S skips');
+  await page.keyboard.press('u'); ok(await title() === first, 'keyboard: U undoes the skip');
+  ok(await cardFor(/COMCAST/), 'the Comcast card');
+  await page.keyboard.press('d'); ok(/Where should it go/.test(await title()), 'keyboard: D declines');
+  await page.keyboard.press('Escape'); ok(/COMCAST/.test(await title()), 'keyboard: Escape goes back');
+  await page.keyboard.press('Tab'); ok(await page.evaluate(() => !!document.activeElement.closest('#db')), 'keyboard focus stays inside');
+  await db().locator('#dbTitle').focus(); await cardFor(/SHELL OIL/);
+  const b1 = await books();
+  await page.keyboard.press('Enter'); await saved();
+  ok(cat(await books(), 'SHELL OIL 57441').every(c => c === 'Auto & Fuel'), 'keyboard: Enter accepts');
+  await page.keyboard.press('u'); await saved();
+  assert(await books(), b1, 'undo one restores exactly');
+  await cardFor(/SHELL OIL/); await page.keyboard.press('a'); await saved();
+  await page.keyboard.press('Escape'); ok(!(await db().isVisible()), 'keyboard: Escape stops');
+  ok(cat(await books(), 'SHELL OIL 57441').every(c => c === 'Auto & Fuel'), 'what was accepted stays');
+  const jobs = AI.jobs.length;
+  await openFlow();
+  ok(!/SHELL OIL/.test(await db().innerText()) && ['sure', 'card'].includes(await db().getAttribute('data-screen')), 'coming back continues with what is left');
+  await press('Stop');
+
+  // ---------- reload in the middle ----------
+  await reset(); await openFlow();
+  await press('Accept all'); await saved();
+  const afterAccept = await books();
+  await page.reload(); await ready();
+  await pop.waitFor({ timeout: 15000 });
+  ok(/You were doing your books[\s\S]*saved/.test(await pop.innerText()) && await pop.getByRole('button', { name: 'Continue' }).count() === 1, 'after a reload mid-run it says so and offers Continue');
+  await pop.getByRole('button', { name: 'Continue' }).click(); await notWorking();
+  assert(await books(), afterAccept, 'accepted work is there once, not done twice');
+  await press('Stop');
+
+  // ---------- the app is left, and comes back ----------
+  await reset(); AI.hold = true;
+  await openFlowNoWait();
+  await page.waitForFunction(() => /Asking the AI/.test(document.getElementById('db').textContent));
+  const n1 = AI.jobs.length;
+  await page.evaluate(() => {
+    const set = v => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); };
+    set(true); const real = Date.now; Date.now = () => real() + 120000; set(false); Date.now = real;
+  });
+  await sleep(1500);
+  AI.hold = false; AI.held.splice(0).forEach(r => r());
+  await notWorking();
+  ok(AI.jobs.length > n1 && await db().getAttribute('data-screen') === 'sure', 'left for a long time in the middle of the work: it starts the work again and finishes');
+  await press('Stop');
+
+  // ---------- the network goes away ----------
+  await reset(); await openFlow(); await press('Look one by one'); await cardFor(/SHELL OIL/);
+  await context.setOffline(true);
+  await press('Accept');
+  await page.waitForFunction(() => /No internet connection|Not saved yet/.test(document.getElementById('db').textContent), null, { timeout: 10000 });
+  ok(true, 'offline: the screen says it is not saved yet');
+  await context.setOffline(false);
+  await saved();
+  await page.waitForFunction(() => !/No internet connection|Not saved yet/.test(document.getElementById('db').textContent), null, { timeout: 40000 }).catch(async () => ok(false, 'the warning stays: ' + await page.evaluate(() => [navigator.onLine, window.ledgerServer.saveOk(), document.querySelector('#db .db-body').textContent.slice(0, 200)].join(' | '))));
+  await press('Stop'); await page.reload(); await ready();
+  ok(cat(await books(), 'SHELL OIL 57441').join() === 'Auto & Fuel,Auto & Fuel,Auto & Fuel', 'it was saved when the network came back, once');
+  await reset();
+  await page.route('**/api/ai/categorize', r => r.abort('internetdisconnected'));
+  await openFlow();
+  ok(/connection dropped/i.test(await db().innerText()) && await btn('Try again').count() === 1, 'the AI could not be reached: it says so, with "Try again"');
+  await page.unroute('**/api/ai/categorize');
+  await press('Try again'); await screenIs('sure');
+  ok(/ZQX/.test(await db().innerText()), '"Try again" finishes the job');
+  await press('Stop');
+
+  // ---------- another device changed the line meanwhile ----------
+  await reset(); await openFlow(); await press('Look one by one'); await cardFor(/SHELL OIL/);
+  const other = await device(), two = watch(await other.newPage()); await signIn(two);
+  await two.evaluate(async () => { const L = window.ledgerDeskApp, u = L.S.accounts.find(a => a.name === 'Travel').id; L.S.txns.filter(t => t.payee === 'SHELL OIL 57441').forEach(t => { t.categoryId = u; }); L.save(); await window.ledgerServer.flushed(); });
+  await other.close(); await page.bringToFront();
+  if (await btn('Accept').count() && /SHELL/.test(await title())) await press('Accept');
+  await sleep(2500);
+  S = await books();
+  ok(cat(S, 'SHELL OIL 57441').every(c => c === 'Travel'), 'what the other device did stays');
+  ok(!/SHELL OIL/.test(await title()), 'and the card moves on');
+  await press('Stop');
+
+  // ---------- stores ----------
+  await reset(page, { stores: [{ id: 's1', name: 'North Inn' }, { id: 's2', name: 'South Inn' }] });
+  await openFlow(); await press('Look one by one'); await cardFor(/SHELL OIL/);
+  ok(await db().locator('.db-stores').count() === 1, 'with stores, an unknown store is asked with buttons');
+  await press('South Inn'); await press('Accept'); await saved();
+  ok((await books()).txns.filter(t => t.payee === 'SHELL OIL 57441').every(t => t.store === 's2'), 'the store pressed is the one kept');
+  await press('Stop');
+
+  // ---------- AI and Mac off ----------
+  await reset(); await stopAI(); await mac.stop();
+  await openFlow();
+  const off = await db().innerText();
+  ok(/AI computer is off/.test(off) && /searches the internet is off/.test(off), 'AI and internet off: each is said in plain words');
+  ok(await db().getAttribute('data-screen') === 'sure' && /SHELL OIL/.test(off), 'the built-in list still works');
+  await press('Accept all'); await cardFor(/QUARTZ/);
+  ok(await btn('Look up').count() === 0, 'no "Look up" button when nothing can search');
+  await press('Stop');
+  await startAI(); mac.start(); await mac.ready();
+
+  // ---------- view-only ----------
+  await reset();
+  await page.evaluate(() => { const sv = window.ledgerServer, was = sv.current; sv.current = () => Object.assign({}, was(), { role: 'view' }); window.ledgerDeskApp.go('dashboard'); });
+  await sleep(2500);
+  ok(await page.locator('.db-open').count() === 0 && await pop.count() === 0, 'view-only: no button and no pop-up');
+  await context.close();
+
+  // ---------- phone, iPad and inside the app ----------
+  const touch = { hasTouch: true, deviceScaleFactor: 2 };
+  for (const [name, w, hgt, q, phone] of [['phone 390', 390, 844, '', true], ['phone in the app', 390, 844, '?inapp=1', true], ['iPad upright', 820, 1180, '', false], ['iPad sideways', 1180, 820, '', false], ['iPad in the app', 820, 1180, '?inapp=1', false]]) {
+    context = await device(Object.assign({ viewport: { width: w, height: hgt }, isMobile: phone }, touch)); page = watch(await context.newPage());
+    await signIn(page, q); await reset();
+    if (q) ok(await page.evaluate(() => document.documentElement.classList.contains('inapp')), name + ': the page knows it is in the app');
+    const p = page.locator('#dbPop'); await p.waitFor({ timeout: 15000 });
+    ok(await page.evaluate(() => { const nav = document.querySelector('#mobileNav').getBoundingClientRect(), floor = nav.height && nav.top > innerHeight / 2 ? nav.top : innerHeight; return [...document.querySelectorAll('#dbPop button')].every(b => { const r = b.getBoundingClientRect(); return r.bottom <= floor && r.height >= 47.5 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }); }), name + ': the pop-up’s buttons are clear of the bottom bar');
+    await p.getByRole('button', { name: 'Yes, do my books' }).tap();
+    await notWorking();
+    await screenIs('sure');
+    let bad = await fits(); ok(!bad.length, name + ': sure screen fits ' + bad.join('; '));
+    await btn('Accept all').tap(); await screenIs('card');
+    bad = await fits(); ok(!bad.length, name + ': card fits ' + bad.join('; '));
+    if (name === 'phone 390') await shot('phone-card');
+    if (name === 'iPad upright') await shot('ipad');
+    for (let i = 0; i < 4 && !await btn('Decline').count(); i++) await btn('Skip').tap();
+    await btn('Decline').tap(); bad = await fits(); ok(!bad.length, name + ': decline screen fits ' + bad.join('; '));
+    await btn('More…').tap(); bad = await fits(); ok(!bad.length, name + ': all categories fit ' + bad.join('; '));
+    await db().locator('.db-grid .db-b').first().tap(); await saved();
+    for (let i = 0; i < 20 && await db().getAttribute('data-screen') === 'card'; i++) await btn('Skip').tap();
+    await screenIs('done'); bad = await fits(); ok(!bad.length, name + ': the end fits ' + bad.join('; '));
+    await btn('Undo everything from this run').tap(); await saved();
+    await btn('Close').tap();
+    if (q) ok(await page.evaluate(() => document.documentElement.classList.contains('inapp')), name + ': still in-app at the end');
+    await context.close();
+  }
+  ok(typed.length === 0, 'there was never anything to type in: ' + typed.slice(0, 3).join(' | '));
+  ok(errors.length === 0, 'no errors on the page: ' + errors.join(' | '));
+} catch (e) { console.log('FAIL ' + e.stack); fails++; if (OUT && page) await page.screenshot({ path: path.join(OUT, 'failed.png') }).catch(() => {}); }
+await browser.close(); if (mac) mac.close(); AI.ws.close(); h.close();
+console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0);
+
+// the whole of the books, key order aside
+function assert(a, b, m) {
+  const flat = v => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, flat(v[k])])) : v);
+  const x = flat(a), y = flat(b), same = JSON.stringify(x) === JSON.stringify(y);
+  ok(same, m);
+  if (!same) new Set(Object.keys(x).concat(Object.keys(y))).forEach(k => { if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) console.log('  differs: ' + k + ' ' + String(JSON.stringify(x[k])).slice(0, 900) + '\n  was: ' + String(JSON.stringify(y[k])).slice(0, 900)); });
+}
+async function openFlowNoWait() { await page.evaluate(() => window.ledgerDeskApp.go('dashboard')); await page.locator('.db-open').first().click(); }

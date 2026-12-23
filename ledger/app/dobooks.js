@@ -300,7 +300,8 @@
   const dlg = document.createElement('dialog');
   dlg.id = 'db'; dlg.setAttribute('aria-labelledby', 'dbTitle');
   document.body.appendChild(dlg);
-  let btns = [], shown = '', drawnAt = 0;
+  let btns = [], shown = '', drawnAt = 0, drawnNet = '';
+  const netNow = () => navigator.onLine + '|' + SV.saveOk();
   // every button is made here: what it does is kept beside it
   const b = (label, fn, o = {}) => `<button type="button" class="db-b${o.primary ? ' primary' : ''}${o.cls ? ' ' + o.cls : ''}" data-i="${btns.push(fn) - 1}"${o.k ? ` data-k="${o.k}" aria-keyshortcuts="${o.k === 'a' ? 'Enter A' : o.k.toUpperCase()}"` : ''}${o.attrs || ''}>${label}</button>`;
   const spin = text => `<p class="db-working" role="status"><span class="spin" aria-hidden="true"></span><span>${esc(text)}</span></p>`;
@@ -486,7 +487,7 @@
     return { title: 'Done. ' + sorted.toLocaleString('en-US') + ' sorted, ' + waiting.toLocaleString('en-US') + ' skipped.',
       body: `<p class="db-facts">${n_(sorted, 'transaction')} ${sorted === 1 ? 'has' : 'have'} a category now${left ? ', ' + left + ' left out' : ''}.${waiting ? ' The skipped ones are on Transactions, and here next time.' : ''}</p>` + monthLine(),
       foot: b('See my profit and loss', () => { close(); L.go('reports', { tab: 'pl' }); }, { primary: true, k: 'a' }) +
-        (run.journal.some(e => e.change) ? b('Undo everything from this run', undoRun) : '') + undoB() + b('Close', close, { cls: 'quiet' }) };
+        (run.journal.some(e => e.change) ? b('Undo everything from this run', undoRun, { cls: 'wide' }) : '') + undoB() + b('Close', close, { cls: 'quiet' }) };
   }
 
   function screen() {
@@ -511,6 +512,7 @@
     const last = run.last && !run.working && x.name !== 'sure' ? `<div class="db-last"><span>${esc(run.last.text)}</span>${run.last.catId && !(S().rules || []).some(r => r.match.toLowerCase() === L.suggestMatch(run.last.payee).toLowerCase()) && !C.isBankWording(run.last.payee) ? b('Always do this', always, { cls: 'chip' }) : ''}</div>` : '';
     const notes = !run.working ? Object.values(run.notes).map(n => `<p class="db-note">${esc(n)}</p>`).join('') : '';
     const turnOn = !run.working && run.notes.ai && AI() && AI().use() === false ? b('Turn the AI on', async () => { if (await AI().ready()) work(); }, { cls: 'chip' }) : '';
+    drawnNet = netNow();
     const net = !navigator.onLine ? 'No internet connection. What you accept is saved when it comes back, so keep this open until then.'
       : SV.saveOk() ? '' : 'Not saved yet. Trying to reach the server again, so keep this open.';
     const again = !run.working && !run.looking && run.failed && !run.done ? b('Try again', () => { if (!run.oneByOne) run.sureDone = false; work().catch(failed); paint(); }, { cls: 'chip' }) : '';
@@ -574,11 +576,10 @@
   const mark = on => { try { if (on) localStorage.setItem(runKey(), L.today()); else localStorage.removeItem(runKey()); } catch (e) { /* the usual pop-up */ } };
   const interrupted = () => { try { return !!localStorage.getItem(runKey()); } catch (e) { return false; } };
   // another window or device saved while a card was open, or the connection came or went: show what is true now
-  let seen = '', net = '';
+  let seen = '';
   setInterval(() => {
     if (!dlg.open || !run) return;
-    const conn = navigator.onLine + '|' + SV.saveOk();
-    const turned = net && conn !== net; net = conn;
+    const turned = netNow() !== drawnNet;
     if (run.working || run.looking) { if (turned) draw(); return; }
     const now = waitingTxns().map(t => t.id).join(',');
     if (turned || (!run.done && seen && now !== seen)) draw();
@@ -695,6 +696,7 @@
   .db-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 22px;border-top:1px solid var(--line);background:var(--panel)}
   .db-foot .db-b{flex:1 1 120px}
   .db-foot .db-b.primary{flex:2 1 200px}
+  .db-foot .db-b.wide{flex:2 1 260px}
   #dbPop{position:fixed;right:20px;bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--host-bottom-inset,0px)));z-index:14;width:min(380px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:14px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
   #dbPop p{margin:0 0 12px;font-size:16px}
   #dbPop div{display:flex;gap:8px;flex-wrap:wrap}
