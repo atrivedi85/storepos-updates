@@ -286,7 +286,7 @@ async function troubles(width, height) {
     mac.letGo();
     mac.answers['METRO WATER WORKS'] = 'refuse';
     await page.getByRole('button', { name: /Look up the rest/ }).click();
-    await finished(page);
+    await page.locator('.pl-error').filter({ hasText: /search site/i }).waitFor({ timeout: 40000 }).catch(() => {});
     const said = await alert(page);
     ok(/search site refused/i.test(said), 'search refused: said, not guessed' + (/search site refused/i.test(said) ? '' : ': ' + said));
     ok(await page.getByRole('button', { name: /Look up \d more/ }).count() === 1, 'the refused ones can be tried again');
