@@ -84,3 +84,46 @@ body.home main p{text-wrap:pretty}
   .h-pic,.h-prod.flip .h-pic{padding:0 0 0 24px}.h-prod.flip .h-pic img{border-radius:14px 0 0 0}.h-txt{padding:28px 24px}
   .h-more{grid-template-columns:1fr 1fr}.h-why{padding:30px 24px;gap:24px}.h-acct{padding:28px 24px}}
 @media(max-width:560px){.h-w{padding:0 16px}.h-launch{grid-template-columns:1fr 1fr;padding:16px 16px 4px}.h-more,.h-why ul{grid-template-columns:1fr}.h-lead{font-size:18px}.h-cta .h-btn{flex:1 1 100%}}
+
+/* AI built in (Dec 23 2026): the "what you can ask" bubbles, the AI badge, and the product pages (/store-pos/, /hotel-desk/, /restaurant/), which share this look */
+body.home{--rest:#2456d6}
+.h-launch{grid-template-columns:repeat(7,1fr)}
+.h-ai{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:700 14px var(--font);color:#5c4300;background:var(--h-sun);border-radius:999px;padding:6px 13px 6px 9px}
+.h-ai svg{width:17px;height:17px;fill:currentColor}
+.h-ai.on-night{margin:0 0 18px}
+.h-says{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;justify-items:start}
+.h-says li,.p-ask .q{background:var(--c);color:#fff;font-weight:600;font-size:16px;line-height:1.35;padding:10px 15px;border-radius:18px 18px 18px 5px;margin:0}
+.h-txt p.h-ok{font-size:15.5px;margin-bottom:22px}.h-ok b{color:var(--h-ink)}
+.h-prod .h-pic{align-items:center}.h-prod .h-pic,.h-prod.flip .h-pic{padding:34px 0 34px 34px}.h-prod.flip .h-pic{padding:34px 34px 34px 0}
+.h-prod .h-pic img{border-radius:14px 0 0 14px}.h-prod.flip .h-pic img{border-radius:0 14px 14px 0}
+.h-why{margin:44px 0 0}.h-why b svg{stroke:var(--h-sun)}
+.h-prod .h-txt{padding:30px 34px}.h-prod .h-txt h3{margin-top:12px}.h-says{gap:6px;margin-bottom:12px}.h-prod .h-ok{margin-bottom:18px}
+.h-why{padding:36px 40px;gap:40px}.h-why ul{gap:18px 34px}
+#ask{padding-top:60px}#ask .h-sub{margin-bottom:26px}.h-all{padding-top:52px}.h-all .h-sub{margin-bottom:22px}.h-all .h-more a{padding:16px 18px}.h-all+.h-acct{margin-top:36px;margin-bottom:52px;padding:28px 36px}
+/* first screen: the assistant panel (top right of the big picture) stays uncovered */
+.h-w1{left:auto;right:-90px;top:0;width:640px}.h-w2{left:-6px;right:auto;top:270px;width:350px;rotate:-1.4deg}.h-ph{left:auto;right:14px;bottom:-110px;width:158px;rotate:3deg}
+.p-hero{padding:56px 0 0;text-align:left}
+.p-hero h1{font-weight:800;font-size:clamp(38px,5.4vw,66px);line-height:1;letter-spacing:-.035em;margin:0 0 18px;max-width:14em}
+.p-hero .h-lead{max-width:37em}
+.p-test{margin:20px 0 0;color:#c3cdf0;font-size:16px;max-width:40em}.p-test b{color:#fff}.p-test a{color:var(--h-sun)}
+.p-shot{margin:44px auto -2px;max-width:1100px}
+.p-shot img{display:block;width:100%;height:auto;border-radius:16px 16px 0 0;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 -10px 80px rgba(0,0,10,.45)}
+.p-page .h-sec{padding-top:64px;padding-bottom:0}
+.p-page .h-sec>h2{font-size:clamp(28px,3.4vw,40px)}
+.p-page .h-sub{margin-bottom:26px}
+.p-ask{display:grid;grid-template-columns:1fr 1fr;gap:26px 34px;margin:0 0 34px}
+.p-ask .q{display:inline-block}
+.p-ask .r{margin:10px 0 0;color:var(--h-mut);max-width:34em}.p-ask .r b,.p-fig b{color:var(--h-ink)}
+.p-two{display:flex;gap:26px;align-items:flex-start}
+.p-fig{margin:0;flex:1 1 0;min-width:0}.p-fig.ph{flex:0 0 240px}
+.p-fig img{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 0 0 1px rgba(16,26,54,.12),0 20px 44px -16px color-mix(in srgb,var(--c) 45%,#000)}
+.p-fig figcaption{color:var(--h-mut);font-size:15px;margin-top:10px}
+.p-note{color:var(--h-mut);font-size:15.5px;max-width:46em;margin:26px 0 0}
+.p-cells{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 28px;margin:30px 0 0}
+.p-cells dt{font:700 19px var(--disp);padding-top:12px;border-top:4px solid var(--c)}.p-cells dd{margin:4px 0 0;color:var(--h-mut);font-size:15.5px}
+@media(max-width:1200px){.h-w1{right:-20px;width:560px}}
+@media(max-width:1080px){.h-w1{width:500px}.h-w2{width:290px}.h-ph{width:130px}.h-launch{grid-template-columns:repeat(4,1fr)}.h-tile.all{grid-column:span 2}}
+@media(max-width:900px){.h-w1{left:auto;right:-14px;width:96%;top:0}.h-w2{left:0;width:58%;top:46%}.h-ph{right:6px;left:auto;width:24%;bottom:-40px}
+  .h-prod .h-pic,.h-prod.flip .h-pic{padding:0 0 22px 18px}.h-prod.flip .h-pic img{border-radius:14px 0 0 14px}
+  .p-hero{padding-top:34px}.p-shot{margin-top:30px}.p-page .h-sec{padding-top:48px}.p-two{flex-direction:column}.p-fig{flex:none;width:100%}.p-fig.ph{flex:none;width:min(280px,100%)}.p-cells{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.h-launch{grid-template-columns:1fr 1fr}.h-pc,.h-chips{display:none}.h-prod .h-txt{padding:22px 18px 18px}.h-more{grid-template-columns:1fr 1fr;gap:10px}.h-all .h-more a{padding:13px 14px;font-size:14px;line-height:1.4}.h-more b{font-size:17px}.h-more i{display:none}.h-why{padding:26px 22px}.h-acct .h-btn{flex:1 1 auto}.h-says li{font-size:15px;padding:9px 13px}.p-ask,.p-cells{grid-template-columns:1fr}.h-ai{margin-left:0}.h-pill{margin-right:8px}.h-sec{padding-top:54px}}
