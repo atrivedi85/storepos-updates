@@ -40,6 +40,9 @@ async function boot() {
   localStorage.setItem('ff.co', CO);
   B = await get('boot');
   $('#menu').hidden = false;
+  AskKit.mount({ api, title: 'Ask FlyFast', examples: boss() ? ['What is waiting?', "Today's booking and collection", 'Who owes us TBB?', '10 boxes cloth from Raj Traders to Mehta Stores, to pay 500'] : ['What is waiting?', "Today's booking", 'To Pay not collected', 'Trucks on the way'],
+    saved: () => route(),
+    fill: o => { FILL = o.fill; location.hash = '#/book?pay=' + o.pay + '&t=' + Date.now(); } });
   const coSel = ME.companies.length > 1 ? '<select id="coSel">' + ME.companies.map(c => '<option value="' + c.co + '"' + (c.co === CO ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>' : '';
   $('#who').innerHTML = 'Welcome <b>' + esc(ME.me.name) + '</b> · ' + esc(B.co.name) + ' · ' + (B.role === 'clerk' ? esc(bname(B.branch)) + ' branch' : esc(B.role)) + coSel + ' · <span id="clock"></span>';
   if ($('#coSel')) $('#coSel').onchange = e => { CO = Number(e.target.value); localStorage.setItem('ff.co', CO); location.hash = '#/'; boot(); };
@@ -48,7 +51,7 @@ async function boot() {
   route();
 }
 function firstRun() {
-  $('#menu').hidden = true; $('#who').innerHTML = 'Welcome <b>' + esc(ME.me.name) + '</b>';
+  $('#menu').hidden = true; AskKit.unmount(); $('#who').innerHTML = 'Welcome <b>' + esc(ME.me.name) + '</b>';
   if (!ME.canCreate) { main.innerHTML = '<div class="card"><h1>FlyFast</h1><p>You are not in a FlyFast company yet. Ask the owner to add you (Masters → People) with your Trivedi account email.</p></div>'; return; }
   main.innerHTML = '<div class="card" style="max-width:620px"><h1>Set up your transport company</h1><p class="muted">One time only. You can add more branches and people afterwards in Masters.</p>' +
     '<div class="row"><label class="f w"><span>Company name</span><input id="nName" placeholder="Flyfast Transport"></label></div>' +
@@ -100,7 +103,17 @@ ROUTES.home = async () => {
 };
 
 /* ---------- booking (new LR, or change one that is not loaded yet) ---------- */
-let PLIST = new Map();
+let PLIST = new Map(), FILL = null;   // FILL: what "✨ Ask" read from a sentence, for the booking form
+function applyFill(f, calc) {
+  const set = (sel, v, ev = 'change') => { const x = $(sel); if (x && v !== undefined) { x.value = v; x.dispatchEvent(new Event(ev, { bubbles: true })); } };
+  set('#bFrm', f.frm); set('#bDest', f.dest);
+  for (const [k, id] of [['cnor', 'cn'], ['cnee', 'ce']]) { const p = f[k]; if (!p) continue; $('#' + id + 'N').dataset.id = p.id || ''; $('#' + id + 'P').value = p.phone || ''; $('#' + id + 'G').value = p.gst || ''; set('#' + id + 'N', p.name, 'input'); }
+  const row = $('#items').rows[0];
+  if (f.qty) row.querySelector('.iq').value = f.qty; row.querySelector('.ip').value = f.packing || 'Box'; row.querySelector('.is').value = f.said || '';
+  if (f.freight) document.querySelector('.chg[data-k=freight]').value = f.freight;
+  calc();
+  $('#payTabs').insertAdjacentHTML('beforebegin', '<div class="card filled" role="status">Filled from what you asked. Check every box, then press <b>Save</b>. Nothing is booked yet.' + (f.notes || []).map(n => '<div class="todo">• ' + esc(n) + '</div>').join('') + '</div>');
+}
 function partyList() { PLIST = new Map(); return '<datalist id="plist">' + B.parties.filter(p => p.active).map(p => { const label = p.name + (p.phone ? ' · ' + p.phone : '') + (p.city ? ' · ' + p.city : ''); PLIST.set(label, p); return '<option value="' + esc(label) + '">'; }).join('') + '</datalist>'; }
 function partyBox(id, title, v) {
   return '<div class="card" style="margin:0"><h2 style="margin-top:0">' + title + '</h2><div class="row"><label class="f w"><span>Name</span><input id="' + id + 'N" list="plist" autocomplete="off" value="' + esc(v.name || '') + '" data-id="' + (v.id || '') + '"></label></div>' +
@@ -148,6 +161,7 @@ ROUTES.book = async (_, q) => {
   $('#items').onclick = e => { if (e.target.classList.contains('ix') && $('#items').rows.length > 1) e.target.closest('tr').remove(); };
   wireParty('cn'); wireParty('ce'); setPay(pay);
   if (!lr) setTimeout(() => $('#bDest').focus(), 50);
+  if (!lr && FILL) { applyFill(FILL, calc); FILL = null; }
   const body = () => ({ pay, frm: $('#bFrm') ? Number($('#bFrm').value) : frm, dest: Number($('#bDest').value), cnor: partyVal('cn'), cnee: partyVal('ce'),
     items: [...$('#items').rows].map(r => ({ qty: r.querySelector('.iq').value, packing: r.querySelector('.ip').value, said: r.querySelector('.is').value })),
     weight: $('#bW').value, chWeight: $('#bCW').value, wtRate: $('#bWR').value, value: $('#bV').value, invNo: $('#bInv').value, ewb: $('#bEwb').value, privateMark: $('#bPm').value,

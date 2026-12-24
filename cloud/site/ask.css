@@ -1,0 +1,42 @@
+/* "✨ Ask" button and panel (ask.js). Each program sets the --ask-* colours in its own style.css, so it keeps that program's look. */
+.ask-open{position:fixed;right:16px;bottom:16px;z-index:900;min-height:52px;padding:12px 22px;border-radius:30px;border:0;background:var(--ask-btn);color:var(--ask-btn-ink);font-size:17px;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer}
+.ask-panel{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:2147483600;display:flex;flex-direction:column;background:var(--ask-bg);color:var(--ask-ink);border-left:1px solid var(--ask-line);box-shadow:-10px 0 40px rgba(0,0,0,.3);font-size:16px}
+.ask-panel[hidden],.ask-open[hidden],.ask-mic[hidden]{display:none!important}
+.ask-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 10px 18px;background:var(--ask-head);color:var(--ask-head-ink);font-size:18px}
+.ask-panel .ask-x{min-width:46px;min-height:46px;background:transparent;border:0;color:inherit;font-size:20px;padding:0;cursor:pointer}
+.ask-out{flex:1;overflow:auto;padding:16px 18px;overscroll-behavior:contain}
+.ask-out h3{margin:0 0 10px;font-size:18px;line-height:1.3}
+.ask-out p{margin:0 0 10px}
+.ask-soft{color:var(--ask-soft);font-size:14px}
+.ask-note{font-size:14px;border-left:4px solid var(--ask-btn);padding-left:10px}
+.ask-bad{color:var(--ask-bad);font-weight:700}
+.ask-ok{color:var(--ask-ok);font-weight:800}
+.ask-panel .ask-ex{display:block;width:100%;text-align:left;min-height:48px;margin:0 0 8px;padding:10px 14px;background:var(--ask-card);color:var(--ask-ink);border:1px solid var(--ask-line);border-radius:10px;font-weight:600;cursor:pointer}
+.ask-rows{margin:0 0 12px}
+.ask-rows>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--ask-line)}
+.ask-rows dt{color:var(--ask-soft);white-space:pre-wrap}
+.ask-rows dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ask-tbl{overflow-x:auto;margin:0 0 12px;border:1px solid var(--ask-line);border-radius:8px}
+.ask-panel .ask-tbl table{width:100%;border-collapse:collapse;font-size:13px;background:var(--ask-card);color:var(--ask-ink)}
+.ask-panel .ask-tbl th,.ask-panel .ask-tbl td{padding:8px 6px;border-bottom:1px solid var(--ask-line);text-align:left;vertical-align:top;background:transparent;color:var(--ask-ink);font-size:13px;position:static;text-transform:none;letter-spacing:0}
+.ask-panel .ask-tbl th{color:var(--ask-soft);font-weight:700}
+.ask-panel .ask-tbl .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ask-panel .ask-tbl tfoot td{font-weight:800}
+.ask-link{display:inline-block;padding:10px 0;color:var(--ask-link);font-weight:700}
+.ask-panel .ask-tbl .ask-link{padding:0}
+.ask-card{border:2px solid var(--ask-btn);border-radius:12px;padding:14px 16px;background:var(--ask-card)}
+.ask-card.saved{border-color:var(--ask-ok)}
+.ask-msg:empty{display:none}
+.ask-acts{display:flex;gap:10px;flex-wrap:wrap}
+.ask-panel .ask-yes,.ask-panel .ask-no{min-height:52px;border-radius:10px;font-weight:800;font-size:16px;padding:10px 18px;cursor:pointer}
+.ask-panel .ask-yes{flex:1;background:var(--ask-btn);border:1px solid var(--ask-btn);color:var(--ask-btn-ink)}
+.ask-panel .ask-no{min-width:90px;background:transparent;border:1px solid var(--ask-line);color:var(--ask-ink)}
+.ask-panel button:disabled{opacity:.5;cursor:default}
+.ask-form{display:flex;gap:8px;align-items:stretch;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--ask-line)}
+.ask-panel .ask-form textarea{flex:1;min-width:0;resize:none;border:1px solid var(--ask-line);border-radius:10px;padding:10px 12px;background:var(--ask-card);color:var(--ask-ink);font:inherit;font-size:16px}
+.ask-panel .ask-mic,.ask-panel .ask-go{min-width:54px;min-height:54px;border-radius:10px;font-size:17px;font-weight:800;cursor:pointer;padding:0 14px}
+.ask-panel .ask-mic{background:var(--ask-card);border:1px solid var(--ask-line);color:var(--ask-ink);font-size:22px}
+.ask-panel .ask-mic.on{background:#c0392b;border-color:#c0392b;color:#fff}
+.ask-panel .ask-go{background:var(--ask-btn);border:1px solid var(--ask-btn);color:var(--ask-btn-ink)}
+@media(max-width:600px){.ask-panel{width:100vw;border-left:0}}
+@media print{.ask-open,.ask-panel{display:none!important}}

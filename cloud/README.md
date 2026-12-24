@@ -136,6 +136,8 @@ Which restaurants a Trivedi account has, the counter PC of each, and the daily t
 
 ## FlyFast (`/flyfast`, Dec 13 2026)
 
+- **"✨ Ask"** (also in the Back Office, `/office`): type or speak a question or a payment. See `docs/ask-flyfast-backoffice.md`.
+
 Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.
 - **Server:** `src/flyfast.js`, inside the Ledger object (same sign-in). Endpoints `/api/ff/*`; the page sends the company in the `x-ff-co` header.
   Who can open it: app switch `fly` (owner: always), or being a member of a FlyFast company. Roles per company: owner, manager (all branches), clerk (one branch; the server forces their branch).
