@@ -324,10 +324,10 @@ export const DO = {
   changestay: { need: 'extend', ask: 'Sure. Which room, and what should change? Like “108 two more nights” or “move 112 to 115”.' }, payment: { need: 'take_payment', ask: 'Sure. Which room, how much, and how did they pay? Like “108 $60 cash”.' },
   refund: { need: 'refund', ask: 'Sure. Which room, how much, and how does the money go back? Like “108 $40 to the Visa”.' }, charge: { need: 'post_charge', ask: 'Sure. Which room, how much, and what is it for? Like “214 $10 pet fee”.' },
   housekeeping: { need: 'room_status', ask: 'Sure. Which rooms, and are they clean or dirty? Like “214 and 215 clean”.' }, ooo: { need: 'out_of_order', ask: 'Sure. Which room, for how many days, and what is wrong? Like “301 for 3 days, leak”.' },
-  'ota-online': { need: 'ota', boss: true, ask: 'Sure. Which room is for the OTAs only? Like “105 OTA only” or “all kings OTA and walk-in”.' },
+  'ota-online': { need: 'ota', boss: true, ask: 'Sure. Which room, and where is it sold? Like “105 OTA only”, “107 website only” or “all kings everywhere”.' },
   'ota-walkin': { need: 'ota', boss: true, ask: 'Sure. Which room is for walk-ins only? Like “106 walk-in only”.' },
-  'ota-price': { need: 'ota', boss: true, ask: 'Sure. Like “OTA price for kings $79 on saturday” or “OTA prices 15 percent above walk-in”.' },
-  'ota-stop': { need: 'ota', boss: true, ask: 'Sure. Say “stop all OTA sales”, or “open online again”.' },
+  'ota-price': { need: 'ota', boss: true, ask: 'Sure. Like “OTA price for kings $79 on saturday”, “website price for kings $69 tonight” or “OTA prices 15 percent above walk-in”.' },
+  'ota-stop': { need: 'ota', boss: true, ask: 'Sure. Say “stop all OTA sales”, “stop the website bookings” or “open online again”.' },
   walkin: { open: 'walkin' }, newres: { open: 'newres' }, aicheckin: { open: 'ai' } };
 // Is it an order to DO something that this chat cannot do (it only looks things up)? "check them in for the NK", "refund room 202"
 const words = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';

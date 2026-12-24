@@ -996,18 +996,25 @@ Tabs: Rooms to sell, Rates, Rules, Bookings, Connections (the older Channels scr
 - Tests: `hotel/test/otarooms.test.mjs` (inside `api.test.mjs`).
 
 ## Say what is sold online (branch `hotel-join`, NOT live)
-In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "110 walk-in only", "take 110 off the OTA", "all kings OTA and walk-in",
-"second floor walk-in only", "OTA price for kings 79 on saturday", "minimum 2 nights on OTA for new years eve", "stop selling kings online tomorrow",
-"stop all OTA sales", "which rooms are OTA only", "what do the OTAs see tonight", "why is king sold out online".
+Three places, any mix: the booking sites (OTA), the hotel's own website, walk-in (front desk and phone). "Online" means OTA and website.
+In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "107 website only", "110 walk-in only", "take 110 off the OTA",
+"add 105 to our website", "all kings everywhere", "website price for kings 59 this weekend", "make our website 10 percent cheaper than
+expedia", "website same as walk-in", "minimum 2 nights on OTA for new years eve", "stop the website bookings", "we are full, close
+everything online", "which rooms are website only", "what does our website show tonight".
 
-- Our own rules read it (`cloud/src/hotel-otachat.js`), so it works without the AI and in a private hotel. Only a sentence that names OTA, online,
-  a booking site or walk-in only is taken; a price without such a word is a front desk price.
+- "OTA and walk-in" is just those two. With website booking switched on the card says "Not on your own website" and has a button
+  "Website too". With it switched off, the website part of the room is left as it was and the website is not mentioned.
+- "Block it for OTA" / "take it off the website" change only that place. Leaving no place: it asks who may rent the room.
+- "Both" means the two places named last; if there are none it asks (website off: OTA and walk-in).
+- Our own rules read it (`cloud/src/hotel-otachat.js`), so it works without the AI and in a private hotel. Only a sentence that names OTA, website,
+  online, a booking site or walk-in only is taken; a price without such a word is a front desk price.
 - Always a card first. "Yes, do it" saves with the ordinary operations (`roomSell`, `ariBulk`, `otaStop`); "Undo" puts back what was there.
 - Follow-ups right after a card: "no, 110 not 109", "same for 111", "actually walk-in only", "undo".
 - Front desk logins cannot change anything; they can ask. When AI is allowed and the rules did not understand, the AI PC may only name one
   of the fixed requests, which the code checks against the words typed.
 - The "Just say it" box (`hotel/app/otachat.js`) sits at the top of the OTA page.
-- An OTA price for named days is typed into the '@ota' rate (the price the sites show). Without a day ("15 percent above walk-in",
+- An OTA price for named days is typed into the '@ota' rate, a website price into '@web' (what each shows). "Cheaper than expedia" is worked
+  out from the OTA price of each night. Without a day ("15 percent above walk-in",
   "add $10 on OTA prices") it is the page's "walk-in price plus ..." setting (`otaPrice`). The walk-in price never changes.
 - Counting is the one in `hotel-ari.js`, so the card and answers match what the channels get.
 - Tests: `hotel/test/otachat.test.mjs` (also run by `api.test.mjs`).

@@ -69,10 +69,10 @@ Words used below. **Chat** = it shows a card and the person presses the button. 
 ## Selling online, messages, reports
 | Job | Chat | Note |
 |---|---|---|
-| Who may rent a room: OTA only, walk-in only, both (`roomSell`) | Added | "105 OTA only", "all kings walk-in only" (`hotel-otachat.js`); Undo on the card |
-| OTA price, amount added to the walk-in price, minimum stay (`ariBulk`, `otaPrice`) | Added | only a sentence that says OTA/online; a front desk price never changes the OTA price and the other way round |
-| Stop / start OTA sales (`otaStop`, `ariBulk`) | Added | owner or manager |
-| Questions: what is sold online, why is it sold out | Added | read only |
+| Where a room is sold: booking sites (OTA), the hotel's own website, walk-in, any mix (`roomSell`) | Added | "105 OTA only", "107 website only", "take 110 off the website", "all kings everywhere" (`hotel-otachat.js`); Undo on the card |
+| OTA and website price, amount added to the walk-in price, minimum stay (`ariBulk`, `otaPrice`) | Added | only a sentence that says OTA, website or online (= both); "make our website 10 percent cheaper than expedia"; a front desk price never changes them and the other way round |
+| Stop / start OTA sales, website bookings, or both (`otaStop`, `ariBulk`) | Added | owner or manager |
+| Questions: what is sold on the OTAs or the website, why is it sold out | Added | read only |
 | Channel settings, mapping, connecting a booking site (`sellSave`, `ch*`) | Person | on the OTA page and in Setup |
 | Booking requests, channel connection (`chx*`, feeds, `media*`) | Person | |
 | Message to staff (`chatPost`) | Added | the words after the colon are copied, never obeyed |

@@ -153,6 +153,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-24, Claude (branch `hotel-join`, NOT live).** The talk-to-it OTA part now knows three places: OTA, the hotel's own website, walk-in (any mix) - rooms, prices, minimum stay, stop/start, questions, undo (`cloud/src/hotel-otachat.js`, tests `hotel/test/otachat.test.mjs`). Nothing on main, nothing deployed; waits for the owner's OK.
 - **Dec 24 2026, Claude (branch hotel-web3-site, not live):** new "Hotel website" tab (`hotel/app/website.js`, `website.css`, test `hotel/test/website.test.mjs`): on/off, confirm or ask, tonight, stop today, website price, booking link and "Book now" button code, guest page settings. NOT finished: the OTA page must draw it for tab `web` (`case 'web': setTimeout(webTabStart, 0); return webTab();` in `channels.js`); Help topic `webbook` wording still names the old checkbox.
 
 - **Dec 24 2026, Claude (cloud): Hotel Desk, OTA and "do everything in the chat" joined on branch `hotel-join`. NOT LIVE** (not merged into

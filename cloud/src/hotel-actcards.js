@@ -7,7 +7,7 @@ import { liveTypes } from './hotel-types.js';
 import { DNR_CATEGORIES } from './hotel-dnr.js';
 import * as RP from './hotel-reports.js';
 import { money, cap } from './hotel-actwords.js';
-import { sellOf, sellRank, isOnlineRes } from './hotel-ari.js';
+import { placesOf, sellRank, placeOf } from './hotel-ari.js';
 
 const nights = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -64,9 +64,9 @@ export function find(core, c, x, statuses) {
 /* ---------- helpers for rooms and prices ---------- */
 const occupied = core => new Set(core.activeRes().filter(r => r.status === 'inhouse').map(r => r.room));
 // `online` = the stay is a booking site's: walk-in only rooms are not offered; for a front desk guest, OTA only rooms are not.
-export function freeRooms(core, c, type, from, to, now, online) {
+export function freeRooms(core, c, type, from, to, now, at = 'walkin') {
   const st = core.roomState(), inh = now ? occupied(core) : new Set(), dirty = no => (st[no] || {}).cond === 'D' ? 1 : 0;
-  return c.rooms.filter(r => r.type === type && sellOf(r) !== (online ? 'walkin' : 'ota') && !inh.has(r.no) && !core.roomProblem(c, r.no, from, to, 0)).sort((a, b) => dirty(a.no) - dirty(b.no) || sellRank(a, online) - sellRank(b, online) || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
+  return c.rooms.filter(r => r.type === type && placesOf(r).includes(at) && !inh.has(r.no) && !core.roomProblem(c, r.no, from, to, 0)).sort((a, b) => dirty(a.no) - dirty(b.no) || sellRank(a, at) - sellRank(b, at) || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
 }
 const nightPrices = (core, c, type, from, to) => { const n = nights(from, to), out = []; for (let d = from, i = 0; d < to; d = addDays(d, 1), i++) out.push(core.rateFor(c, type, d, n, i)); return out; };
 const priceLine = (list, typed) => { const p = typed ? list.map(() => typed) : list, total = p.reduce((s, v) => s + v, 0), same = p.every(v => v === p[0]); return (same ? money(p[0]) + ' a night' : money(Math.min(...p)) + ' to ' + money(Math.max(...p)) + ' a night') + ', ' + money(total) + ' for ' + plural(p.length, 'night') + ' before tax' + (typed ? ' (the price you said)' : ''); };
@@ -169,7 +169,7 @@ const CARDS = {
   },
   assign_room(core, c, me, x) {
     const f = find(core, c, { ...x, room: '' }, ['reserved', 'inhouse']); if (f.out) return f.out; const r = f.r;
-    if (!x.to) { const free = freeRooms(core, c, r.type, r.arrive > c.bdate ? r.arrive : c.bdate, r.depart, r.arrive <= c.bdate, isOnlineRes(r)).slice(0, 8); return ask(x, 'Which room for ' + nm(r) + '?', free.map(z => chip('Room ' + z.no, z.no)), 'to'); }
+    if (!x.to) { const free = freeRooms(core, c, r.type, r.arrive > c.bdate ? r.arrive : c.bdate, r.depart, r.arrive <= c.bdate, placeOf(r)).slice(0, 8); return ask(x, 'Which room for ' + nm(r) + '?', free.map(z => chip('Room ' + z.no, z.no)), 'to'); }
     const to = c.rooms.find(z => z.no === x.to), p = core.roomProblem(c, to.no, r.arrive > c.bdate ? r.arrive : c.bdate, r.depart, r.id);
     if (r.room === to.no) return say(nm(r) + ' already has room ' + to.no + '.');
     const out = K(x, 'Give room ' + to.no + ' to ' + nm(r), [day(r.arrive) + ' to ' + day(r.depart), 'Room now: ' + (r.room || 'none'), 'New room: ' + to.no + ' (' + typeName(c, to.type) + ')'], 'resSave', { id: r.id, room: to.no }, 'Assign the room', { resId: r.id });

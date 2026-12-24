@@ -10,7 +10,7 @@
 // The date of birth IS read (so the desk can check the guest's age); sex, height, weight, eyes, hair, donor, veteran, race, organ and plain "age" are dropped before anything else is done with the answer.
 import { addDays, clip, now, err, dobOk } from './hotel-rules.js';
 import { priceNights } from './hotel-rulesrun.js';
-import { typeInfoOf, sellOf, sellRank } from './hotel-ari.js';
+import { typeInfoOf, sellKey, placesOf, sellRank } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
 import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
@@ -166,7 +166,7 @@ export function plan(core, c, q) {
   const type = typeOf(c, q.type), nights = intOr(q.nights, 1, 365); if (!type) throw err(400, 'Pick a room type.'); if (!nights) throw err(400, 'Type how many nights (1 to 365).');
   const arrive = c.bdate, depart = addDays(arrive, nights), ty = c.types.find(t => t.code === type), adults = intOr(q.adults, 1, 20) || 1, children = intOr(q.children, 0, 20);
   const inh = new Set(core.activeRes().filter(r => r.status === 'inhouse' && r.room).map(r => r.room)), state = core.roomState();
-  const rooms = c.rooms.filter(r => r.type === type && !inh.has(r.no) && !core.roomProblem(c, r.no, arrive, depart, 0)).map(r => ({ no: r.no, cond: (state[r.no] || {}).cond || 'R', accessible: !!r.accessible, rentLast: !!r.rentLast, ...(sellOf(r) === 'both' ? {} : { sell: sellOf(r) }) }))
+  const rooms = c.rooms.filter(r => r.type === type && !inh.has(r.no) && !core.roomProblem(c, r.no, arrive, depart, 0)).map(r => ({ no: r.no, cond: (state[r.no] || {}).cond || 'R', accessible: !!r.accessible, rentLast: !!r.rentLast, ...(sellKey(placesOf(r)) ? { sell: sellKey(placesOf(r)) } : {}) }))
     .sort((a, b) => (sellRank(a, false) === 2) - (sellRank(b, false) === 2) || (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || sellRank(a, false) - sellRank(b, false) || COND_RANK[a.cond] - COND_RANK[b.cond] || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
   const room = rooms.some(r => r.no === q.room) ? q.room : (rooms[0] || {}).no || '';
   const typed = q.rate != null && q.rate !== '' && Number.isFinite(Number(q.rate)) && Number(q.rate) >= 0, rates = {};
