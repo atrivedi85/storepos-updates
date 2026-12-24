@@ -100,4 +100,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.g
     + '@media (max-width:700px){.wnpop{right:8px;left:8px;bottom:8px;width:auto}.wnbody{max-height:40vh}}@media (prefers-reduced-motion:reduce){.wnpop{animation:none}}';
   document.head.appendChild(s);
 })();
-if (!window.__noWnTimer) setInterval(wnCheck, 2500);   // the page keeps drawing itself, so this only looks (cheaply) whether the box is due
+// Looked at often (it is cheap), so the box is there as soon as Home is free, not a few seconds later just as the person is about to tap something.
+if (!window.__noWnTimer) setInterval(wnCheck, 200);
