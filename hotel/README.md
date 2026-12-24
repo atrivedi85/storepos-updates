@@ -955,3 +955,17 @@ opening the hotel. The rules, the consent and what can still be learned: `docs/h
 - Tests: `hotel/test/setuphelp.test.mjs` (runs with `api.test.mjs`) and `cloud/test/hotel-setuphelp.test.mjs` (real Worker).
   **Adding a set-up chat action? It is refused in a setup visit until you add it to `ALLOW`.**
 
+## Say what is sold online (branch `hotel-ota-chat`, NOT live)
+In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "110 walk-in only", "take 110 off the OTA", "all kings OTA and walk-in",
+"second floor walk-in only", "OTA price for kings 79 on saturday", "minimum 2 nights on OTA for new years eve", "stop selling kings online tomorrow",
+"stop all OTA sales", "which rooms are OTA only", "what do the OTAs see tonight", "why is king sold out online".
+
+- Our own rules read it (`cloud/src/hotel-otachat.js`), so it works without the AI and in a private hotel. Only a sentence that names OTA, online,
+  a booking site or walk-in only is taken; a price without such a word is a front desk price.
+- Always a card first. "Yes, do it" saves with the ordinary operations (`roomSell`, `ariBulk`, `otaStop`); "Undo" puts back what was there.
+- Follow-ups right after a card: "no, 110 not 109", "same for 111", "actually walk-in only", "undo".
+- Front desk logins cannot change anything; they can ask. When AI is allowed and the rules did not understand, the AI PC may only name one
+  of the fixed requests, which the code checks against the words typed.
+- `otaSayBox()` (`hotel/app/otachat.js`) is a "Just say it" box for the OTA page (not placed on a page yet).
+- Tests: `hotel/test/otachat.test.mjs` (also run by `api.test.mjs`).
+

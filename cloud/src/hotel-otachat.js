@@ -682,7 +682,7 @@ const recall = (core, me) => { const x = core.kv(ctxKey(me), null); return x && 
 export const forget = (core, me) => { if (core.kv(ctxKey(me), null)) core.sql.exec('DELETE FROM kv WHERE k=?', ctxKey(me)); };
 const remember = (core, me, v) => core.setKv(ctxKey(me), { ...v, at: now() });
 const say = (summary, extra) => ({ ok: true, understood: true, tool: 'ota', summary, ...(extra || {}) });
-const asking = x => say(x.text, { problem: !x.nothing, ...(x.choices.length ? { choices: x.choices, need: { action: 'ota' } } : {}) });
+const asking = x => say(x.text, { problem: !x.nothing && !x.choices.length, ...(x.choices.length ? { choices: x.choices, need: { action: 'ota' } } : {}) });
 
 // The card for one order (nothing is changed). Remembered for ten minutes so "no, 110 not 109" or "undo" can follow.
 function present(core, c, me, order, notes) {
@@ -692,10 +692,10 @@ function present(core, c, me, order, notes) {
   if (!mayDo(me, p.role)) { forget(core, me); return say(ONLY_BOSS, { problem: true }); }
   remember(core, me, { last: o, orders: true, shown: now() });
   core.log(me.username, 'Ask Hotel Desk prepared an online selling change');
-  return say(p.title, { card: { action: 'ota', title: p.title, lines: [...p.lines, ...(notes || [])], warnings: p.warnings, op: 'otaChat', args: { act: 'apply', order: o, stamp: stamp(p) }, label: 'Yes, do it' } });
+  return say('Check this first. Nothing is saved yet.', { card: { action: 'ota', title: p.title, lines: [...p.lines, ...(notes || [])], warnings: p.warnings, op: 'otaChat', args: { act: 'apply', order: o, stamp: stamp(p) }, label: 'Yes, do it' } });
 }
 const lastUndo = (core, me) => [...core.kv('otachat_undo', [])].reverse().find(u => u.who === me.username && now() - u.at < 864e5);
-const undoCard = u => say('Undo the last change', { card: { action: 'ota', title: 'Undo', lines: ['Put back how it was before:', ...u.lines], warnings: [], op: 'otaChat', args: { act: 'undo', id: u.id }, label: 'Yes, undo it' } });
+const undoCard = u => say('Check this first. Nothing is saved yet.', { card: { action: 'ota', title: 'Undo', lines: ['Put back how it was before:', ...u.lines], warnings: [], op: 'otaChat', args: { act: 'undo', id: u.id }, label: 'Yes, undo it' } });
 
 // Ask Hotel Desk: is this sentence about selling online? -> the answer to show (with .unsure when the AI may try), or null (not ours).
 export function handle(core, c, me, text) {
