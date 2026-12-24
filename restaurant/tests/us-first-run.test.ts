@@ -58,6 +58,29 @@ async function run() {
   assert.equal(getChecklistSteps(false, owner('US'))[0].id, 'set_sales_tax');
   assert.equal(getChecklistSteps(false, owner('DE')), LIVE_CHECKLIST_STEPS);
 
+  // PDFs: US Letter paper, in the save window and in the page's own rule.
+  const { useAuthStore } = require('../frontend/src/store/auth');
+  const { exportHtmlDocumentAsPdf } = require('../frontend/src/lib/export-pdf');
+  const savedPdfs: { html: string; pageSize: string }[] = [];
+  (globalThis as any).window = {
+    electronAPI: {
+      saveHtmlAsPdf: async (input: any) => {
+        savedPdfs.push(input);
+        return { success: true };
+      },
+    },
+  };
+  const page = '<style>@page { size: A4 landscape; margin: 10mm; }</style>';
+  for (const country of ['US', 'DE']) {
+    useAuthStore.setState({ currentTenant: { country } });
+    await exportHtmlDocumentAsPdf({ html: page, filename: 'x.pdf' });
+  }
+  delete (globalThis as any).window;
+  assert.equal(savedPdfs[0].pageSize, 'Letter');
+  assert.match(savedPdfs[0].html, /size: Letter landscape;/);
+  assert.equal(savedPdfs[1].pageSize, 'A4');
+  assert.equal(savedPdfs[1].html, page);
+
   // Bills: with tax added at the bottom, a line is the menu price and the lines add up to the subtotal.
   const burger = { product_name: 'Burger', quantity: 1, unit_price: 12.5, total: 13.53 };
   const taxed = { ...burger, tax_amount: 1.03, tax_type: 'exclusive' };
