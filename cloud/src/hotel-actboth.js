@@ -11,14 +11,17 @@ const HK = ['hk', 'hks'];
 // words that are only copied (a note, a message): never cut, never read as an online-selling order
 const freeText = t => /:\s|\b(that says|saying)\b|^\s*(please )?(tell|message|remind|post)\b|\b(add|put|make|leave|write)\b.{0,20}\bnote\b|\bwork ?order\b/i.test(t);
 const words = s => OC.tokens(s).w;
-const marked = s => words(s).some(w => w === 'xota' || w === 'xwalk' || w === 'xboth' || w === 'xsite');
-const ctxOf = c => ({ rooms: c.rooms.map(r => ({ no: String(r.no), type: r.type, floor: r.floor, sell: r.sell })), types: c.types.map(t => ({ code: t.code, name: t.name })), today: c.bdate });
+const MARKS = ['xota', 'xweb', 'xonl', 'xwalk', 'xboth', 'xall', 'xsite'], ONLINE = ['xota', 'xweb', 'xonl', 'xsite'];
+const marked = s => words(s).some(w => MARKS.includes(w));
+const ctxOf = OC.ctxOf;
 // ("no, ..." and "ok, ..." at the start of a follow-up are not jobs)
 const deskOrder = (core, c, s) => { if (/^\s*(no|nope|yes|yeah|ok|okay|sorry|actually|wait|please|hey|hi|so|and|thanks|thank you)?\s*[.!]*\s*$/i.test(s)) return false; const said = plain(s, c), x = MORE.parse(said, c, core); return x ? !x.drop : !!(ACT.parseLocal(said, c) || named(core, c, said)); };
 const otaOrder = (c, s) => { const x = OC.read(s, ctxOf(c)); return x && x.k !== 'unsure' ? x : null; };
 
 const VERB = /^\s*(?:please |pls |plz )?(?:also |then )?(check|book|walk|stop|start|open|close|block|unblock|make|mark|set|keep|put|sell|rent|move|cancel|charge|post|take|refund|extend|clean|new|add|print|e-?mail|send|remind|note|void|assign|raise|lower|change|show|run|tell|give|reserve)\b/i;
 const BARE = /^\s*(?:please |pls )?(?:block|stop|make|mark|put|set|sell|rent|keep|close|open|reserve|hold|save)\s+(?:rooms?\s+)?#?[a-z]?\d{1,4}[a-z]?(?:(?:\s*,|\s+and)?\s+#?[a-z]?\d{1,4}[a-z]?)*\s*$/i;
+// "... OTA and walk-in both": "walk-in" there is a way of selling, not the desk's walk-in verb
+const WAYONLY = /^\s*walk[\s-]*ins?(\s+(both|only|too|also|as well))*\s*[.!]*\s*$/i;
 const CUT = /(\s*(?:,|;|\.(?=\s|$)|\band then\b|\bthen\b|\band\b|\bplus\b)\s*|\s+(?=(?:make|stop|check ?out|check ?in|book)\s))/i;   // the last one: said with no "and"
 
 // -> [{ kind: 'ota'|'desk', text }] when the sentence holds both kinds, else null
@@ -30,7 +33,7 @@ export function split(core, c, text) {
   for (let i = 1; i + 1 < bits.length; i += 2) {
     const sep = bits[i], p = bits[i + 1], cur = segs[segs.length - 1];
     if (!p.trim()) continue;
-    const verb = VERB.test(p), mc = marked(cur.text), mp = marked(p);
+    const verb = VERB.test(p) && !WAYONLY.test(p), mc = marked(cur.text), mp = marked(p);
     let cut = verb && complete(cur.text);
     if (!cut && mc !== mp && !(!verb && /^\s*#?\d/.test(p) && BARE.test(cur.text)))
       cut = mc ? deskOrder(core, c, p) : deskOrder(core, c, cur.text) && (mp || deskOrder(core, c, p));
@@ -73,16 +76,16 @@ export function mixed(core, c, me, text) {
 export function ota(core, c, me, text) {
   if (freeText(text)) return null;
   // "two queens at 89 for the desk only" is a front desk price (online not said): the desk's reader has it
-  if (MORE.deskPrice(plain(text, c), c) && !words(text).some(w => w === 'xota' || w === 'xsite' || w === 'xboth')) { OC.forget(core, me); return null; }
+  if (MORE.deskPrice(plain(text, c), c) && !words(text).some(w => w !== 'xwalk' && MARKS.includes(w))) { OC.forget(core, me); return null; }
   const x = OC.handle(core, c, me, text);
-  if (x && x.unsure && !words(text).some(w => w === 'xota' || w === 'xsite' || w === 'only') && deskOrder(core, c, text)) { OC.forget(core, me); return null; }
+  if (x && x.unsure && !words(text).some(w => w === 'only' || ONLINE.includes(w)) && deskOrder(core, c, text)) { OC.forget(core, me); return null; }
   return x;
 }
 // A desk card made from a sentence that also asked for an online-selling change which could not be cut out: say so.
 export function guard(out, text) {
   if (!out || !(out.card || out.cards) || freeText(text)) return out;
   const w = words(text);
-  if (!w.some(x => x === 'xota' || x === 'xsite') || !w.some(x => /^(only|stop|block|close|open)$/.test(x))) return out;
+  if (!w.some(x => ONLINE.includes(x)) || !w.some(x => /^(only|stop|block|close|open)$/.test(x))) return out;
   return { ...out, problem: true, summary: out.summary + ' Nothing was done about online (OTA) selling: say that part on its own.', ...(out.card ? { card: { ...out.card, warnings: [...(out.card.warnings || []), 'Nothing is done here about online (OTA) selling: say that part on its own.'] } } : {}) };
 }
 // Is this sentence handled here or by the online-selling reader? (the how-to guide then stays out of it)

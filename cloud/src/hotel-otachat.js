@@ -39,6 +39,7 @@ export function normal(s) {
   let t = ' ' + String(s || '').slice(0, 400).toLowerCase().replace(/[\u2018\u2019']/g, '') + ' ';
   t = t.replace(/\bbooking ?\. ?com\b|\bbooking com\b|\bbookingcom\b|\bexpedia\b|\bagoda\b|\bair ?bnb\b|\bhotels ?\. ?com\b|\bpriceline\b|\bvrbo\b|\btrivago\b/g, m => { sites.push(SITE_NAMES[m.replace(/[^a-z]/g, '')] || m); return ' xsite '; });
   t = t.replace(/\bxsite +(web ?sites?|web ?pages?|sites?|apps?|pages?|listings?)\b/g, ' xsite ');   // "on the booking.com website" is Booking.com
+  t = t.replace(/\b(websit|wesbite|websites?ite|webiste|websight|webstie|wbsite|wesite)\b/g, ' website ');
   t = t.replace(/\bo[\s.\-]*t[\s.\-]*a(?:[\s.\-]*s)?\b\.?/g, ' xota ').replace(/\boh? tee (?:ay|eh|a)s?\b/g, ' xota ');
   t = t.replace(/\b(\d{1,2})\/(\d{1,2})\b/g, (m, a, b) => +a >= 1 && +a <= 12 && +b >= 1 && +b <= 31 ? MON[+a - 1] + ' ' + b : m);
   t = t.replace(/\b(twenty|thirty)[\s-](first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g, (m, a, b) => ((a === 'twenty' ? 20 : 30) + ORDW.indexOf(b) + 1) + 'th');
@@ -48,6 +49,7 @@ export function normal(s) {
   t = t.replace(/\b(every ?where|anywhere|all (three|3)( (places|ways|of (them|these)))?|three (places|ways)|(all|every) (channels?|places?|ways))\b/g, ' xall ');
   t = t.replace(/\b(open|sell|available|rent)( (it|them|that|those))? (for|to) (all|everyone|everybody|anyone|anybody)\b(?! (of |the )*(rooms?|kings?|queens?|doubles?|suites?|\d))/g, '$1$2 xall ');
   t = t.replace(/\b(on[\s-]?line )?(travel )(agencies|agency|sites?)\b|\b(on[\s-]?line )?(travel|third[\s-]party|internet) ?(sites?|websites?|web ?pages?|channels?|apps?|companies)\b|\bthird[\s-]party\b/g, ' xota ');
+  t = t.replace(/\b(open|sell|available|rent)((?: (?:it|them|that|those|everything|room|rooms|\d{2,4}))*) (for|to) (all|everyone|everybody|anyone|anybody)\b(?! (of |the )*(rooms?|kings?|queens?|doubles?|suites?|\d))/g, '$1$2 xall ').replace(/\b(\d{2,4}) for (everyone|everybody|anyone)\b/g, '$1 xall ');
   // the hotel's own website
   t = t.replace(/\b((my|our|the hotels?|the motels?|hotels?|motels?)( very)?( own)?|own) (on[\s-]?line )?(booking |direct )?(web ?site|web ?page|booking ?page|web|page|site)\b(?! of)/g, ' xweb ');
   t = t.replace(/\b(book(ing|ed)? direct(ly)?|direct (bookings?|reservations?|guests?|customers?|only|website|site)|booking page)\b/g, m => / only$/.test(m) ? ' xweb only ' : ' xweb ');
@@ -59,7 +61,7 @@ export function normal(s) {
   t = t.replace(/\b(the )?(front[\s-]?desk|frontdesk|desk|counter)\b|\bin[\s-]person\b|\b(over|on|by) (the )?phone\b|\bphone (bookings?|calls?)\b|\bphone(?= (only|and\b))|\b(walk|wlak|wakl|waik|wak)[\s-]*(ins?|ings?|een)\b(?!\s+(cooler|closet|shower|tub))|\bwalking\b|\bwalk[\s-]?ons?\b|\bwalkins?\b|\bwalkers\b/g, ' xwalk ');
   t = t.replace(/\bon (?=xwalk)/g, ' for ').replace(/\bboth (ways|places)\b/g, ' xboth ').replace(/\bboth\b/g, ' xboth ');
   // "walk-in guests", "online customers", "OTA bookings": the guests / bookings word says nothing more
-  for (let i = 0; i < 3; i++) t = t.replace(/(x(?:ota|web|onl|walk|site)) +(guests?|customers?|people|folks|bookings?|sales|business|travell?ers)\b/g, '$1');
+  for (let i = 0; i < 3; i++) t = t.replace(/(x(?:ota|web|onl|walk|site)) +(guests|customers|people|folks|bookings?|sales|business|travell?ers)\b/g, '$1');
   return { t, sites: uniq(sites) };
 }
 export function tokens(s) { const n = normal(s); return { w: spoken(words(n.t)), sites: n.sites }; }
@@ -139,9 +141,9 @@ const floorOf = r => { const f = parseInt(r.floor, 10); if (Number.isFinite(f)) 
 
 /* ============================================================ reading ============================================================ */
 // Sentences about guests, money, cleaning, repairs or setting rooms up are never ours.
-const NOT_MINE = /\b(check(ed|ing|s)?|re ?check|charge[sd]?|pay|pays|paid|payment|deposit|refund|cash|visa|master ?card|amex|balance|folio|reservations?|reserved|arrivals?|departures?|arriving|arrived|leaving|staying|stayed|stays|extend|cancel(led|ling)?|clean(ed|ing)?|dirty|inspected|ready|broken|repair|leak(ing|s)?|maintenance|work order|out of order|ooo|wifi|wi fi|password|not working|is here|in house|inhouse|who|whos|tax(es)?|login|add (a |the )?rooms?|rename|renumber|report|revenue|adults?|named|mister|mr|mrs|smoking|nonsmoking|handicap|how (do|to|can|should|would)|where (do|can))\b/;
+const NOT_MINE = /\b(check(ed|ing|s)?|re ?check|charge[sd]?|pay|pays|paid|payment|deposit|refund|cash|visa|master ?card|amex|balance|folio|reservations?|reserved|arrivals?|departures?|arriving|arrived|leaving|staying|stayed|stays|extend|cancel(led|ling)?|clean(ed|ing)?|dirty|inspected|ready|broken|repair|leak(ing|s)?|maintenance|work order|out of order|ooo|wifi|wi fi|password|not working|is here|in house|inhouse|who|whos|tax(es)?|login|add (a |the )?rooms?|rename|renumber|report|revenue|adults?|named|mister|mr|mrs|smoking|nonsmoking|handicap|how (do|to|can|should|would)|where (do|can)|how much (did|do|does|have|has)|receipt|link|address|is slow|is down|went down|company|towels?|domain|build|built)\b/;
 const CHANGE_NEG = /\b(dont|do not|never|should not|shouldnt|must not|not to|willnot|cannot)\s+(\w+\s+){0,2}?(change|make|put|set|open|block|take|remove|add|move|switch|touch|mark|stop)\b/;
-const FILL = new Set(('could would u ya pls plz kindly the a an to for on in of at it its is are be will should shall can please sell selling sold rent renting rental rented make set put keep mark list listed show offer allow allowed enable disable open opened close closed block blocked stop start started take taken remove removed turn turned back again too also as well only just and , . then so that this these those them they room rooms number numbers no not dont do never off without with from by available availability bookable booking book we i want need needs would like let lets now ok okay hey hi yes thanks thank you your my our me us new way exclusively strictly solely reserve save hold hide be being one ones able ability option instead actually wait um uh well alright go ahead change switch anymore longer any more forever always status setting here there down up out away but going forward today use get have has').split(' '));
+const FILL = new Set(('add could would u ya pls plz kindly the a an to for on in of at it its is are be will should shall can please sell selling sold rent renting rental rented make set put keep mark list listed show offer allow allowed enable disable open opened close closed block blocked stop start started take taken remove removed turn turned back again too also as well only just and , . then so that this these those them they room rooms number numbers no not dont do never off without with from by available availability bookable booking book we i want need needs would like let lets now ok okay hey hi yes thanks thank you your my our me us new way exclusively strictly solely reserve save hold hide be being one ones able ability option instead actually wait um uh well alright go ahead change switch anymore longer any more forever always status setting here there down up out away but going forward today use get have has').split(' '));
 const NEG = /^(not|no|dont|never|stop|block|blocked|off|remove|removed|without|disable|close|closed|hide|willnot|cannot|nobody)$/;
 const ADD = /^(too|also|again|back|open|opened|add|allow|allowed|enable|start|started|well)$/;
 const PLAINVERB = /^(sell|selling|rent|renting|list|listed|offer|show|put|available|bookable)$/;
@@ -164,7 +166,7 @@ function WAY(key, webOn) {
   let p = listPlaces(key); if (!webOn) p = p.filter(x => x !== 'web');
   if (!p.length) return 'website only';
   if (p.length === 1) return PW[p[0]] + ' only';
-  if (p.length === 3) return 'everywhere (OTA, website and walk-in)';
+  if (p.length === 3) return 'everywhere';
   return p.map(x => PW[x]).join(' and ');
 }
 // the same words typed back to me
@@ -187,7 +189,7 @@ export function read(sentence, ctx) {
   if (!named && !has('xboth') && !has('xall')) return null;
   const rooms = ctx.rooms || [], types = ctx.types || [], nos = new Map(rooms.map(r => [String(r.no).toLowerCase(), r]));
   const low = raw.toLowerCase().replace(/[\u2018\u2019']/g, '').replace(/^\s*(ok(ay)?|hey|hi|so|and|please|pls)[\s,]+/, '');
-  if (/\bhow (do|to|can|should|would|does)\b|\bwhere (do|can)\b/.test(low)) return null;
+  if (/\bhow (do|to|can|should|would|does)\b|\bwhere (do|can)\b|^\s*should\b/.test(low)) return null;
   const polite = /^(can|could|would|will) (you|u|ya)\b/.test(low);
   if (!polite && isQuestion(low)) return question(w, j, ctx);
   if (/\bwho\b/.test(j)) return null;
@@ -348,7 +350,8 @@ function roomOrder(w0, ctx, sites) {
     if (v.webOff) webOff = true;
     for (const n of list) { const to = v.of(n); if (want.has(n) && want.get(n) !== to) return ask('You said two different things about room ' + n + '. Which is it?', whichWay(n, ctx)); want.set(n, to); }
   }
-  if (!want.size) { if (noRooms && said.length) return { k: 'again', way: said[said.length - 1] }; return ask('Which rooms? Say the room numbers or a kind, like “all kings”.', []); }
+  if (!want.size) { if (noRooms && said.length && (w.includes('only') || /\b(it|them|those|these|that|same)\b/.test(w0.join(' ')))) return { k: 'again', way: said[said.length - 1] };
+    if (noRooms && !/\b(rooms?|sell|rent|make|set|block)\b/.test(w0.join(' '))) return null; return ask('Which rooms? Say the room numbers or a kind, like “all kings”.', []); }
   const out = { k: 'rooms', want: Object.fromEntries(want), notes, named: uniq(w.filter(x => ['ota', 'web', 'walk'].includes(MARK[x])).map(x => MARK[x])), ...(webOff ? { webOff } : {}) };
   if (d) notes.push('A room’s setting has no dates: it stays like this until you change it.');
   if (sites.length) {
@@ -707,7 +710,7 @@ export function plan(core, c, order) {
     if (!changes.length) return { nothing: 'Nothing to change: ' + already() + '.' };
     for (const [key, l] of Object.entries(group(changes, r => order.want[r.no] + '|' + now_(r)))) {
       const [to, was] = key.split('|'), who = roomsWord(l.map(r => r.no)) + (l.length > 3 ? ' (' + l.length + ' rooms)' : ''), p = listPlaces(to), it = l.length === 1 ? 'it' : 'them';
-      const tail = !p.includes('walkin') ? '. ' + (l.length === 1 ? 'It is' : 'They are') + ' not for walk-ins.'
+      const tail = !p.includes('walkin') ? '. ' + (to === 'web' ? 'The booking sites will not sell ' + it + ', and ' : '') + (to === 'web' ? (l.length === 1 ? 'it is' : 'they are') : l.length === 1 ? 'It is' : 'They are') + ' not for walk-ins.'
         : to === 'walkin' ? '. The booking sites ' + (webOn ? 'and your website ' : '') + 'will not sell ' + it + '.'
           : !p.includes('ota') ? '. The booking sites will not sell ' + it + '.' : webOn && !p.includes('web') ? '. Not on your own website.' : '';
       lines.push(who + ': ' + WAY(to, webOn) + ' (was ' + WAY(was, webOn) + ')' + tail);
@@ -862,7 +865,7 @@ function answer(core, c, x) {
 }
 
 /* ============================================================ inside the hotel's object ============================================================ */
-const ctxOf = c => ({ webOn: !!c.selling.enabled, rooms: c.rooms.map(r => ({ no: String(r.no), type: r.type, floor: r.floor, sell: r.sell })), types: c.types.map(t => ({ code: t.code, name: t.name })), today: c.bdate });
+export const ctxOf = c => ({ webOn: !!c.selling.enabled, rooms: c.rooms.map(r => ({ no: String(r.no), type: r.type, floor: r.floor, sell: r.sell })), types: c.types.map(t => ({ code: t.code, name: t.name })), today: c.bdate });
 const ctxKey = me => 'otachat_ctx:' + me.username;
 const recall = (core, me) => { const x = core.kv(ctxKey(me), null); return x && now() - x.at < KEEP_MS ? x : null; };
 export const forget = (core, me) => { if (core.kv(ctxKey(me), null)) core.sql.exec('DELETE FROM kv WHERE k=?', ctxKey(me)); };

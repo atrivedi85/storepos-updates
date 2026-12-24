@@ -106,6 +106,57 @@ await t('look-alikes and dangerous sentences change nothing: ' + QUIET.length, (
 });
 
 
+/* ---------- three places (the hotel has its own website): OTA, website, walk-in ---------- */
+const ON = { ...CTX, webOn: true };
+const where = r => !r ? '-' : r.k === 'price' || r.k === 'min' || r.k === 'stop' ? brief(r) + ' @' + r.places.join('+') : r.k === 'all' ? brief(r) + ' @' + r.where
+  : r.k === 'q' ? brief(r) + (r.place === 'web' || r.way === 'web' ? ' @web' : '') : r.k === 'markup' ? 'markup ' + (r.site || 'ota') + ' ' + r.kind + ' ' + r.value : brief(r);
+const onSaid = s => where(OC.read(s, ON));
+const all = (list, v) => list.map(s => [s, v]);
+const PLACE = [
+  ...all(['105 website only', '105 hotel website only', 'make 105 our website only', '105 only on our website', '105 my own site only', '105 is for direct booking only', '105 book direct only', '105 booking page only',
+    'sell room 105 on our own website only', 'room 105 just for the hotel website', '105 direct bookings only', 'only our website for 105', 'keep 105 for our website only', '105 web site only', '105 websit only', '105 wesbite only'], '105:web'),
+  ['one oh five website only', '105:web'], ['room two oh one our site only', '201:web'], ['205 direct only', '205:web'],
+  ...all(['105 OTA only', 'sell 105 on the booking sites only', '105 third party sites only'], '105:ota'),
+  ...all(['105 walk-in only', '105 front desk only', '105 phone only', '105 phone and walk in only', '105 walk in and phone only', '105 not online'], '105:walkin'),
+  ...all(['105 online only', '105 internet only', '105 OTA and website', '105 OTA and our website only', '105 online and our website'], '105:ota+web'),
+  ...all(['105 everywhere', 'make 105 everywhere', 'open 105 for all', '105 all three', 'sell 105 in all three places', '105 on all channels', '105 open it for all', '105 for everyone', '105 OTA, website and walk-in', '105 OTA website and walkin', '105 online and walk-in'], '105:all'),
+  ...all(['105 OTA and walk-in both', '105 OTA and walk-in', '105 walk in and OTA'], '105:ota+walkin'),
+  ...all(['105 website and walk-in', '105 website and walk in only'], '105:web+walkin'),
+  ...all(['block it for OTA room 109'], '109:web+walkin'), ...all(['take 110 off the OTA', 'remove 110 from the booking sites', '110 not on OTA'], '110:web+walkin'),
+  ...all(['take 110 off the website', 'take 110 off our website', 'remove 110 from our website', 'dont sell 110 on our website'], '110:ota+walkin'),
+  ...all(['105 not on our site', '105 not on the website', 'no website for 105', 'turn off the website for 105', 'no longer sell 105 on the website'], '105:ota+walkin'),
+  ['turn off OTA for 105', '105:web+walkin'], ['take 110 off online', '110:walkin'], ['uncheck website for 108', '108:ota+walkin'], ['block 108 from our website', '108:ota+walkin'], ['dont sell 110 to walk ins', '110:ota+web'],
+  ['105 OTA only, 106 website only, 107 walk in only', '105:ota 106:web 107:walkin'], ['105 website only and 106 OTA only', '106:ota 105:web'], ['101 to 104 website only', '101..104:web'], ['all kings website only', '101..106,201..204:web'],
+  ['all suites everywhere', '301,302:all'], ['second floor website and walk-in', '201..208:web+walkin'], ['301 and 302 OTA and website', '301,302:ota+web'], ['open everything for all', '*:all'], ['all rooms everywhere', '*:all'],
+  ['kings online only and suites walk in only', '301,302:walkin 101..106,201..204:ota+web'], ['105 walk in and OTA only, 106 both', '105,106:ota+walkin'],
+  // one short question
+  ...all(['105 online', '105 website', 'set 105 to the website', '105 both', 'all rooms both', 'block 109 for walk ins', 'take 110 off everywhere', 'keep 105 for expedia guests', '105 on booking.com only', '105 on the booking.com website', '105 OTA only and 106 both'], 'ask'),
+  ...all(['110 website too', 'add 105 to our website', 'add 105 to the website', 'put 105 on our website too', 'add OTA to 105', 'sell 105 on our website'], 'ask'),   // already there
+  // prices, minimum stay, stop and start
+  ['website price for kings 59 this weekend', 'price K =59 12-25..12-26 @web'], ['our website price for suites $99 tonight', 'price STE =99 12-24..12-24 @web'], ['hotel website price kings 65 tomorrow', 'price K =65 12-25..12-25 @web'],
+  ['direct booking price for two queens 70 on saturday', 'price QQ =70 12-26..12-26 @web'], ['OTA price for kings 79 tonight', 'price K =79 12-24..12-24 @ota'], ['online prices for all rooms 70 tonight', 'price K+QQ+STE =70 12-24..12-24 @ota+web'],
+  ['online price for kings 80 tomorrow', 'price K =80 12-25..12-25 @ota+web'], ['raise website prices 10 percent this weekend', 'price ' + EVERY + ' +10% 12-25..12-26 @web'], ['lower our website prices $5 for kings tomorrow', 'price K -5$ 12-25..12-25 @web'],
+  ['website back to normal price', 'price ' + EVERY + ' clear ever @web'], ['website same as walk-in', 'markup web pct 0'], ['website 10 percent below walk-in', 'markup web pct -10'], ['OTA prices 10 percent above walk-in', 'markup ota pct 10'],
+  ['online prices 5 dollars above walk-in', 'markup online amt 500'], ['website 10% cheaper than booking.com', 'ask'],
+  ['minimum 2 nights on our website for new years eve', 'min ' + EVERY + ' 2 12-31..12-31 @web'], ['minimum 2 nights on OTA for new years eve', 'min ' + EVERY + ' 2 12-31..12-31 @ota'], ['minimum 3 nights online this weekend', 'min ' + EVERY + ' 3 12-25..12-26 @ota+web'],
+  ['stop selling kings on our website tonight', 'stop K 12-24..12-24 @web'], ['stop selling kings online tonight', 'stop K 12-24..12-24 @ota+web'], ['stop selling kings on OTA tonight', 'stop K 12-24..12-24 @ota'], ['start selling suites on our website again', 'start STE ever @web'],
+  ['stop OTA sales', 'stopall @ota'], ['stop the website bookings', 'stopall @web'], ['stop our website', 'stopall @web'], ['stop website sales', 'stopall @web'], ['we are full close everything online', 'stopall @all'], ['close everything online', 'stopall @all'], ['stop all online sales', 'stopall @all'],
+  ['open the website again', 'openall @web'], ['open OTA sales again', 'openall @ota'], ['open online again', 'openall @all'],
+  // questions
+  ['is 105 on our website', 'q room 105 @web'], ['is 105 on the website', 'q room 105 @web'], ['which rooms are website only', 'q list web @web'], ['which rooms are OTA only', 'q list ota'], ['which rooms are on our website', 'q list @web'],
+  ['what does our website show tonight', 'q see @web'], ['what do the booking sites see tomorrow', 'q see 12-25'], ['why is king sold out on the website', 'q why K @web'], ['why is king sold out online', 'q why K'],
+];
+await t('three places: ' + PLACE.length + ' sentences', () => { const bad = PLACE.map(([s, want]) => [s, want, onSaid(s)]).filter(x => x[1] !== x[2]); assert.deepEqual(bad, []); });
+const WEB_QUIET = ['send him the website link', 'send sam the website link', 'what is our website', 'wifi website', 'the wifi website is down', 'what is the website for the wifi', 'change our website address', 'our website is down', 'the website is slow',
+  'open our website', 'show me our website', 'a guest booked on our website', 'cancel the website reservation for 105', 'check in the direct booking guest', 'who booked on the website today', 'put our website on the receipt',
+  'email the website booking to sam@example.com', 'how do I put a room on our website', 'do not take 105 off the website', 'should we stop the website bookings', 'if we are full stop the website', 'build us a website', 'website password reset',
+  'the website guest in 105 wants towels', 'website', 'direct', 'everywhere', '105 everywhere is dirty', 'call the website company about room 105'];
+await t('look-alikes with the website change nothing: ' + WEB_QUIET.length, () => {
+  const bad = WEB_QUIET.map(s => [s, OC.read(s, ON)]).filter(([, r]) => r && !['ask', 'msg', 'unsure', 'q'].includes(r.k)).map(([s, r]) => [s, brief(r)]);
+  assert.deepEqual(bad, []);
+});
+
+
 /* ---------- whole talks against the real server, the way the screen does it ---------- */
 async function hotel(opts) {
   const site = opts && opts.site || await makeSite(repo, opts);
@@ -328,6 +379,61 @@ await t('Channex hears it: a room made OTA only or walk-in only, a typed OTA pri
   await talk(['stop all OTA sales', /for tonight/, 'YES'], C); await push(); assert.deepEqual([avail('K'), avail('QQ'), avail('STE')], [0, 0, 0]); assert.ok(avail('K', 1) > 0, 'tomorrow is still on sale');
   assert.ok((await C.state()).config.otaStop); assert.ok((await C.call('GET', '/ota', null, C.o)).json.stop, 'the OTA page shows it');
   await talk(['open online again', 'YES'], C); await push(); assert.equal(avail('K'), k0); assert.equal(avail('QQ'), 1);
+});
+
+/* ---------- three places: whole talks, with the hotel's website booking switched on ---------- */
+const W = await hotel();
+assert.equal((await W.op(W.o, 'sellSave', { online: { enabled: true, mode: 'instant' } })).status, 200);
+const wsells = async () => { const l = (await W.state()).config.rooms; return ['ota', 'web', 'walkin', 'ota+web', 'ota+walkin', 'web+walkin'].map(x => { const n = l.filter(r => r.sell === x).map(r => r.no).sort(); return n.length ? (n.length === ROOMS.length ? '*' : nos(n)) + ':' + x : ''; }).filter(Boolean).join(' '); };
+const wreset = async () => { later += 61e3; await W.op(W.o, 'otaStop', { on: false }); await W.op(W.o, 'roomSell', { nos: ROOMS.map(r => r.no), places: ['ota', 'web', 'walkin'] }); await W.call('POST', '/help/act', { q: 'hello' }, W.o); };
+async function wtalk(steps) {   // like talk(), but [state] is the website hotel's rooms
+  let last = null, saved = null;
+  for (const s of steps) {
+    if (s === 'YES') { assert.ok(last && last.card, 'no card to press: ' + JSON.stringify(last)); const r = await W.op(W.o, last.card.op, last.card.args); assert.equal(r.status, 200, JSON.stringify(r.json)); saved = r.json; }
+    else if (s === 'UNDO') { const r = await W.op(W.o, 'otaChat', { act: 'undo', id: saved.undo }); assert.equal(r.status, 200, JSON.stringify(r.json)); }
+    else if (Array.isArray(s)) assert.equal(await wsells(), s[0], 'after: ' + JSON.stringify(last && (last.card || last.summary)));
+    else if (s instanceof RegExp) assert.match(JSON.stringify(last), s);
+    else last = await sayIt(W, W.o, s, last && last.need && !last.card ? last.need : null);
+  }
+  return last;
+}
+const WEB_TALKS = {
+  'website only, and undo': ['105 website only', /Room 105: website only \(was everywhere\)\. The booking sites will not sell it, and it is not for walk-ins/, 'YES', ['105:web'], 'UNDO', ['']],
+  'OTA and walk-in is literal, with a button for the website': ['105 OTA and walk-in both', /Not on your own website/, /Website too/, [''], 'YES', ['105:ota+walkin'], '105 everywhere', 'YES', ['']],
+  'website too before saving': ['105 OTA only', 'website too', 'YES', ['105:ota+web']],
+  'off the OTA keeps the website': ['take 110 off the OTA', /website and walk-in/, 'YES', ['110:web+walkin']],
+  'off the website keeps the rest': ['take 110 off the website', 'YES', ['110:ota+walkin'], 'add 110 to our website', 'YES', ['']],
+  'not OTA as a follow-up': ['105 OTA and website', 'not OTA', 'YES', ['105:web']],
+  'both follows the two places named last': ['105 website and walk-in', 'YES', '105 OTA only', 'YES', 'no, both', /./],
+  'no, 110 not 109, website': ['109 website only', 'no, 110 not 109', 'YES', ['110:web']],
+  'same for another room': ['105 website only', 'YES', 'same for 106', 'YES', ['105,106:web']],
+  'questions about the website': ['105 website only', 'YES', 'which rooms are website only', /Website only: 105 \(1\)/, 'is 105 on our website', /It is sold on your website/, 'is 105 sold on OTA', /booking sites do not sell it/, 'what does our website show tonight', /Website on/],
+  'leaving no place asks': ['105 website only', 'YES', 'take 105 off the website', /nobody could rent room 105/, ['105:web']],
+};
+for (const [name, steps] of Object.entries(WEB_TALKS)) await t('website talk: ' + name, async () => { await wreset(); await wtalk(steps); });
+const wsee = async (who, when = 'tonight') => { const r = await sayIt(W, W.o, 'what ' + (who === 'web' ? 'does our website show ' : 'do the OTAs see ') + when); return Object.fromEntries(r.doc.blocks[0].rows.map(x => [x[0], { n: x[1], price: x[2] }])); };
+await t('website talk: a website price leaves the OTA price alone; "online" sets both; cheaper than expedia is worked out per night', async () => {
+  await wreset(); const o0 = (await wsee('ota')).King.price, desk = (await W.state()).config.types.map(x => x.rate).join();
+  await wtalk(['website price for kings 59 tonight', /on your website/, 'YES']); assert.equal((await wsee('web')).King.price, 5900); assert.equal((await wsee('ota')).King.price, o0);
+  await wtalk(['online price for kings 70 tonight', 'YES']); assert.equal((await wsee('web')).King.price, 7000); assert.equal((await wsee('ota')).King.price, 7000);
+  await wtalk(['make our website 10 percent cheaper than expedia tonight', /\$63\.00/, /Booking sites: \$70\.00/, 'YES']); assert.equal((await wsee('web')).King.price, 6300); assert.equal((await wsee('ota')).King.price, 7000);
+  await wtalk(['OTA kings back to normal price', 'YES', 'website back to normal price', 'YES']); assert.equal((await wsee('web')).King.price, 6000); assert.equal((await wsee('ota')).King.price, 6000);
+  await wtalk(['website 10 percent below walk-in', /Your website/, 'YES']); assert.equal((await wsee('web')).King.price, 5400); assert.equal((await wsee('ota')).King.price, 6000);
+  await wtalk(['website same as walk-in', 'YES']); assert.equal((await wsee('web')).King.price, 6000); assert.equal((await W.state()).config.types.map(x => x.rate).join(), desk);
+});
+await t('website talk: stop the website only, everything, and a kind; starting one place keeps the other stopped', async () => {
+  await wreset();
+  await wtalk(['stop the website bookings', /Your own|your own website/, 'YES']); assert.equal((await wsee('web')).King.n, 0); assert.ok((await wsee('ota')).King.n > 0);
+  await wtalk(['open the website again', 'YES']); assert.ok((await wsee('web')).King.n > 0);
+  await wtalk(['we are full close everything online', 'YES']); assert.equal((await wsee('web')).King.n, 0); assert.equal((await wsee('ota')).King.n, 0);
+  await wtalk(['open the website again', 'YES']); assert.ok((await wsee('web')).King.n > 0); assert.equal((await wsee('ota')).King.n, 0);
+  await wtalk(['open OTA sales again', 'YES']); assert.ok((await wsee('ota')).King.n > 0);
+  await wtalk(['stop selling kings on our website tonight', 'YES']); assert.equal((await wsee('web')).King.n, 0); assert.ok((await wsee('ota')).King.n > 0);
+  await wtalk(['start selling kings on our website again', 'YES']); assert.ok((await wsee('web')).King.n > 0);
+  await wtalk(['stop selling suites online tonight', 'YES', 'start selling suites on our website tonight', 'YES']); assert.ok((await wsee('web')).Suite.n > 0); assert.equal((await wsee('ota')).Suite.n, 0);
+  await wtalk(['start selling suites on OTA tonight', 'YES']); assert.ok((await wsee('ota')).Suite.n > 0);
+  const a = await wtalk(['minimum 2 nights on our website for new years eve', 'YES']); assert.ok(a);
+  await wtalk(['minimum 2 nights on our website for new years eve', /already 2 nights/, 'minimum 2 nights on OTA for new years eve', /at least 2 nights/]);
 });
 
 Date.now = realNow;
