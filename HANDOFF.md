@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 24 2026 (Claude, claude.ai app) — Hotel Desk: website bookings say WEB.** The little badge beside a guest's name said "OTA" for bookings made on the hotel's own website. It now says a green **WEB** (guest lists, Tape Chart and its color guide, phone view). Booking.com (B), Expedia (E), Airbnb (A) and other booking sites (OTA) are the same as before. Only the label changed. Files: `hotel/app/app.js` (`otaOf`), `style.css`, `index.html`; new test `hotel/test/webtag-ui.test.mjs`. Tested: 768 api tests and the new browser test.
+
 ### 2026-12-24 — Claude (cloud) + helpers: Gujarati world inside the kids' game, now called Kid Quest. LIVE on main (owner said yes)
 - **What:** owner asked to teach Gujarati inside the kids' math game, with games. New "Gujarati" button on the Math Quest home: 23 lessons (letters, vowels, numbers, words, colors), tap-to-hear cards, and 8 games (Trace It, Letter Hunt, Kite Festival, Mango Basket, Memory Match, Word Builder, Barakhadi Train, Monster Battle). Stars, coins and XP go to the same player; saved on the device only, no server calls.
 - **Where:** `cloud/site/math/guj*.js`, `guj.css`; small hooks in `game.js` (`fight(..., guj)`), `core.js` (`guj` in the save), `index.html`; font `cloud/site/fonts/baloo-bhai-gujarati.woff2` (open licence beside it).

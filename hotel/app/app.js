@@ -571,10 +571,11 @@ function vStats() {
 /* ---------- Tape chart ---------- */
 let UREG = null;   // the last /account/users answer (Setup > Logins)
 const TAPEH = {};   // Tape Chart history per start day
-// Booking site badge on tape chart bars (Dec 10): B = Booking.com, E = Expedia group, A = Airbnb, OTA = any other booking site.
+// Booking site badge on tape chart bars (Dec 10): B = Booking.com, E = Expedia group, A = Airbnb, WEB = the hotel's own website, OTA = any other booking site.
 function otaOf(r) {
   if (!r || !(r.channel || r.market === 'OTA')) return null;
   const n = String(r.otaName || r.source || '').trim(), t = n.toLowerCase();
+  if (r.channel === 'web') return { k: 'wb', s: 'WEB', n: 'Hotel website' };
   if (/booking/.test(t)) return { k: 'bk', s: 'B', n: 'Booking.com' };
   if (/expedia|hotels\.com|vrbo|orbitz|travelocity|hotwire/.test(t)) return { k: 'ex', s: 'E', n: n || 'Expedia' };
   if (/airbnb/.test(t)) return { k: 'ab', s: 'A', n: 'Airbnb' };
@@ -610,7 +611,7 @@ function vTape() {
     <div class="lgt">Guest bars (on the dates)</div>
     <div class="lg"><span class="tbar sw inhouse">Smith</span>Guest is staying (in house)</div><div class="lg"><span class="tbar sw reserved">Jones</span>Booked, not arrived yet</div><div class="lg"><span class="tbar sw due">Lee</span>Leaving today</div><div class="lg"><span class="tbar sw out">Patel</span>Already checked out</div><div class="lg"><span class="tbar sw ooo">Out of order</span>Room out of order</div>
     <div class="lgt">Booking sites (badge on the bar)</div>
-    <div class="lg"><i class="ota bk">B</i><span>Booking.com</span></div><div class="lg"><i class="ota ex">E</i><span>Expedia, Hotels.com, Vrbo</span></div><div class="lg"><i class="ota ab">A</i><span>Airbnb</span></div><div class="lg"><i class="ota ot">OTA</i><span>Other booking site</span></div>
+    <div class="lg"><i class="ota bk">B</i><span>Booking.com</span></div><div class="lg"><i class="ota ex">E</i><span>Expedia, Hotels.com, Vrbo</span></div><div class="lg"><i class="ota ab">A</i><span>Airbnb</span></div><div class="lg"><i class="ota wb">WEB</i><span>Hotel website</span></div><div class="lg"><i class="ota ot">OTA</i><span>Other booking site</span></div>
     <div class="lgt">Room cleaning (next to the room number)</div>
     <div class="lg">${condChipStatic('C')}<span>Clean – ready to rent</span></div><div class="lg">${condChipStatic('D')}<span>Needs cleaning</span></div>
     <p class="hint">Tip: click an empty day to book that room.</p>
