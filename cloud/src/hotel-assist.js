@@ -200,7 +200,7 @@ export async function run(core, task, aiFn, fail) {
     catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, f); }
   }
   // An order ("check out 202", "refund $40 on 108", "214 clean"): plain rules read it and a CARD comes back; nothing changes until Confirm (hotel-act.js).
-  const asking = /^\s*(who|which|what|whats|is|are|was|were|how|does|did|do|when|where|show|list|find|any)\b/i.test(task.q) || /\?\s*$/.test(task.q);
+  const asking = /^\s*(who|which|what|whats|is|are|was|were|how|does|did|do|when|where|show|list|find|any|has|have|had|why|should|if)\b/i.test(task.q) || /\?\s*$/.test(task.q);
   // The answer to "How did the guest pay?" / "Tell me the room number": the half-done order (task.need, checked again by fromAi) gets the new piece.
   const prevNeed = task.need ? ACT.fromAi(task.need, c) : null, own = !asking && ACT.parseLocal(task.q, c);
   const px = own || (prevNeed && ACT.fill(task.q, prevNeed, c));

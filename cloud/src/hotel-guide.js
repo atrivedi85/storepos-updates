@@ -37,7 +37,8 @@ export function act(core, c, me, b, req, limited) {
   const prev = b.prev && typeof b.prev === 'object' && !Array.isArray(b.prev) && JSON.stringify(b.prev).length <= 20000 ? b.prev : null;
   const more = MORE.handle(core, c, me, q, { need: b.need, prev });
   if (more) { core.log(me.username, 'Ask Hotel Desk prepared ' + (more.card ? more.card.action : more.cards ? 'several jobs' : 'an answer')); return { status: 200, json: { ...more, matched: true } }; }
-  const x = ACT.parseLocal(q, c) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
+  const asked = /^\s*(has|have|had|why|should|if)\b/i.test(q);   // a question, not an order
+  const x = (!asked && ACT.parseLocal(q, c)) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
   core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...MORE.actCard(core, c, me, x), matched: true } };
 }
 

@@ -13,7 +13,7 @@ import { low, cap, dates, amountOf, PHONE, EMAIL, nameRun, roomsIn, NUMW, numOf 
 
 const CARDNO = /(?:\d[ -]?){13,19}/;
 const POLITE = /^\s*(?:(?:hey|hi|ok|okay)[, ]+)?(?:please\s+|pls\s+|plz\s+)?(?:(?:can|could|will|would) (?:you|u) (?:please )?|go ahead and |i (?:need|want|would like) (?:you )?to |i'd like (?:you )?to |we need to |let's |lets )?(?:please\s+)?/i;
-const QUESTION = /^(who|what|whats|which|how|why|when|where|whos|is|are|was|were|does|did|do|has|have|had|any|if|should)\b/i;
+const QUESTION = /^(?!do not (?:disturb|rent))(who|what|whats|which|how|why|when|where|whos|is|are|was|were|does|did|do|has|have|had|any|if|should)\b/i;
 // a card number typed with an order (or by itself). A question that happens to contain one is answered as before, with the number masked.
 const cardTyped = s => { const t = String(s || ''); return (CARDNO.test(t) || t.includes('[removed]')) && /^\s*(\d|(please |pls )?(charge|take|run|swipe|post|refund|pay|use|put|add|book|save|check|process|card|visa|master ?card|amex|the card|his card|her card|their card|credit card|debit card|my card)\b)/i.test(t); };
 const strip = s => String(s || '').trim().replace(POLITE, '').replace(/[\s.!?]+$/, '').trim();
@@ -97,9 +97,9 @@ export function parse(text, c, core) {
   const raw0 = String(text || '').trim(); if (!raw0) return null;
   const raw = strip(raw0), t = low(raw), polite = raw.length < raw0.replace(/[\s.!?]+$/, '').length;
   if (cardTyped(raw0)) return { say: 'Do not type card numbers in the chat. Take the card on the card terminal, or type it only in the payment window. Nothing was done.' };
+  if (!/^ do not (disturb|rent)\b/.test(t) && /^ (don'?t|do not|never ?mind|forget (it|that|about)|leave it|cancel that|scratch that|no thanks|nah)\b|^ stop $|^ no $/.test(t)) return { say: 'OK. Nothing was changed. If a card is still open, just do not press its button.', drop: true };
   if (QUESTION.test(raw) || (!polite && /\?\s*$/.test(raw0))) return null;
   const free = after(raw), head = low(free ? raw.slice(0, raw.toLowerCase().lastIndexOf(free.toLowerCase())) : raw);
-  if (/^ (don'?t|do not|never ?mind|forget (it|that|about)|leave it|cancel that|scratch that|no thanks|nah)\b|^ stop $|^ no $/.test(t)) return { say: 'OK. Nothing was changed. If a card is still open, just do not press its button.', drop: true };
   let m, x;
   // ---- messages, notes and lists: the words after the colon are only copied
   if ((m = /^ (?:tell|message|let) (?:the )?(staff|team|everyone|everybody|front desk|housekeeping|night auditor)\b(?: know)?(?: that)?/.exec(t)) || (m = /^ (?:post|send|write|put) (?:this |a message )?(?:in|to|on) (?:the )?(staff chat|staff|team)\b(?: that)?/.exec(t)) || (m = /^ (?:staff|team) (?:message|chat)\b/.exec(t)))
@@ -184,7 +184,7 @@ export function parse(text, c, core) {
   // ---- out of order with dates, back in order
   const rm = roomsIn(t, c);
   if (rm.length && (/\bback (in|into) (order|service)\b|^ unblock\b|\bremove (the )?(block|out of order)\b|\bend (the )?block\b|\b(is|are) (fixed|repaired)\b/.test(t) || /\btake .* off out of order\b/.test(t))) return { a: 'unblock', rooms: rm };
-  if (rm.length && /\b(out of order|ooo)\b|^ (block|close) /.test(t) && !/^ (block|hold|reserve) \d+ [a-z]/.test(t) && !amountOf(t)) {
+  if (rm.length && /\b(out of order|ooo)\b|^ (block|close) /.test(t) && !/^ (block|hold|reserve) \d+ (kings?|queens?|rooms?|doubles?|suites?|two|accessible)\b/.test(t) && !amountOf(t)) {
     const d = dates(t, c.bdate); if (d.from || d.to) { const why = (/\b(?:for|because|reason)\s+([a-z][a-z ,'-]{2,60})$/.exec(d.rest.trim()) || [])[1] || ''; return { a: 'block_dates', rooms: roomsIn(d.rest, c), from: d.from, to: d.to, nights: nightsOf(t), reason: why }; }
     if (/^ (block|close) /.test(t)) return { a: 'block_dates', rooms: rm, nights: nightsOf(t) || 1, reason: (/\bfor ([a-z][a-z ,'-]{2,60})$/.exec(t.trim()) || [])[1] || '' };
   }
@@ -194,9 +194,9 @@ export function parse(text, c, core) {
   if (rm.length && (m = /^ (?:assign|give) (?:rooms? )?[\d ,#a-z-]*?\d[a-z]? to ([a-z]+(?: [a-z]+)?) $/.exec(t))) { const n = nameRun(m[1]); if (n && !knownName(' ' + m[1] + ' ', core)) return { a: 'hk_assign', rooms: rm, name: n }; }
   if (rm.length && (m = /^ assign ([a-z]+) (?:to )?(?:rooms?|clean) /.exec(t)) && nameRun(m[1])) return { a: 'hk_assign', rooms: rm, name: m[1] };
   // ---- settings (only without a guest or a room in it)
-  const st = setting(t, c); if (st) return st;
+  const st = !/\b(and|also|plus)\b|[,;]/.test(t.replace(/\b(lost and found|and check[ -]?out)\b/g, ' ')) && setting(t, c); if (st) return st;   // several settings in one sentence: Set it up by chat does those
   // ---- companies, members, grocery
-  if (/^ (add|new|create|set up) (a |the )?(company|travel agent)\b/.test(t)) { const ph = PHONE.exec(raw), n = clip((/\b(?:company|travel agent)\b(?: called| named)?[ :]+(.+?)(?:,| phone| e-?mail|$)/i.exec(raw) || [])[1] || '', 80); return { a: 'company_add', name: n.toLowerCase(), phone: ph ? ph[0] : '', email: mail ? mail[0].toLowerCase() : '' }; }
+  if (/^ (add|new|create|set up) (a |the )?(company|travel agent)\b/.test(t)) { const ph = PHONE.exec(raw), n = clip((/\b(?:company|travel agent)\b(?: called| named)?[ :]+(.+?)(?:,| phone| e-?mail|$)/i.exec(raw.replace(ph ? ph[0] : '¦', '').replace(mail ? mail[0] : '¦', '').replace(/[\s,]+(phone|e-?mail)?[\s,:]*$/i, '')) || [])[1] || '', 80).trim(); return { a: 'company_add', name: n.toLowerCase(), phone: ph ? ph[0] : '', email: mail ? mail[0].toLowerCase() : '' }; }
   if (/\b(paid|pays|payment from|received .* from)\b/.test(t)) { const co = core.companies().find(k => k.name && t.includes(' ' + k.name.toLowerCase().replace(/[^a-z0-9$%@_.#'&/:,;+ -]+/g, ' ') + ' ')); if (co) return { a: 'company_pay', id: co.id, amount: amountOf(t) || Math.round(parseFloat((/\b(?:paid|pays) (\d+(?:\.\d\d)?)\b/.exec(t) || [0, 0])[1]) * 100), method: payCode(t, c) }; }
   if ((m = /^ (?:give|add|award) (?:member )?(.*?)\b(\d{2,7}) (?:reward )?points?\b(.*)$/.exec(t)) || (m = /^ (?:take|remove|deduct) (\d{1,7}) (?:reward )?points? (?:off|from) (.*)$/.exec(t))) {
     const off = /^ (take|remove|deduct)/.test(t), rest = off ? m[2] : m[1] + ' ' + m[3], pts = off ? -m[1] : +m[2], no = (/\bmember (?:number )?#?([a-z]*-?\d{2,})\b/.exec(t) || [])[1] || '';
@@ -207,7 +207,7 @@ export function parse(text, c, core) {
   // ---- group blocks
   if (/^ (release|end|cancel|drop|remove) (the )?(.*\b(group|block|wedding)\b)/.test(t) && !rm.length) { const n = nameRun(t.replace(/^ (release|end|cancel|drop|remove) (the )?/, '').replace(/\b(group|block|wedding|for|rooms?)\b.*$/, '').trim()) || nameRun((/\bfor (?:the )?([a-z' ]+?)(?: group| wedding|$)/.exec(t.trim()) || [])[1] || ''); return { a: 'group_end', name: n }; }
   if (/^ group \d+ /.test(t)) return { a: 'group_end', id: +/\d+/.exec(t)[0] };
-  if ((m = new RegExp('^ (?:block|hold|reserve|book|set aside)(?: off)? ' + NUMW + ' (?!nights?\\b)(.*)$').exec(t)) && (/\b(rooms|kings|queens|doubles|suites)\b/.test(t) || /\b(group|wedding)\b/.test(t)) && numOf(m[1]) > 1) {
+  if ((m = new RegExp('^ (?:block|hold|reserve|book|set aside)(?: off)? ' + NUMW + ' (?!nights?\\b)(.*)$').exec(t)) && (/\b(rooms|kings|queens|doubles|suites)\b/.test(t) || /\b(group|wedding)\b/.test(t)) && numOf(m[1]) > 1 && (!/^ (book|reserve)\b/.test(t) || /\b(rooms|group|wedding|reunion|team)\b/.test(t))) {
     const d = dates(t, c.bdate), g = /\bfor (?:the )?([a-z][a-z' &-]*?)(?=(?: group| wedding| party| team| reunion| family)?(?:$|,| from| on| at| ¦| friday| saturday| sunday| monday| tuesday| wednesday| thursday| this| next| tonight| tomorrow))/.exec(' ' + d.rest.trim() + ' '), kind = (/\b(wedding|group|party|team|reunion|family)\b/.exec(t) || [])[1];
     const at = /\bat \$?(\d{2,4}(?:\.\d\d)?)\b/.exec(t), gn = g ? g[1].trim() : '';
     return { a: 'group_new', count: numOf(m[1]), type: typeOf(d.rest, c), name: gn ? gn + (kind ? ' ' + kind : '') : '', from: d.from, to: d.to, nights: nightsOf(t), amount: amountOf(t) || (at ? Math.round(parseFloat(at[1]) * 100) : 0) };
@@ -228,7 +228,7 @@ function stay(a, raw, t, c, core) {
   const amount = amountOf(s) || (/\b(?:at|rate|price) \$?(\d{2,4}(?:\.\d\d)?)\b/.exec(s) ? Math.round(parseFloat(/\b(?:at|rate|price) \$?(\d{2,4}(?:\.\d\d)?)\b/.exec(s)[1]) * 100) : 0);
   const adults = new RegExp('\\b' + NUMW + ' (?:adults?|people|persons|guests)\\b').exec(s);
   const d = dates(s, c.bdate), room = (/\broom #?([a-z]?\d{1,4}[a-z]?)\b/.exec(s) || [])[1], rm = room ? roomsIn(' ' + room + ' ', c)[0] : '';
-  let n = nameRun((/\bfor (?!\d)(?:the )?((?:(?!tonight|tomorrow|one |two |three |a ).)*)/.exec(d.rest) || [])[1] || '');
+  let n = nameRun((/\bfor (?!\d)(?:the )?((?:(?!\b(?:tonight|tomorrow|one|two|three|a)\b).)*)/.exec(d.rest) || [])[1] || '');
   if (!n) n = nameRun(d.rest.replace(/^ (book|reserve|make (a |an )?(new )?(reservation|booking)( for)?|new (reservation|booking)( for)?|create (a |an )?(new )?(reservation|booking)( for)?|add (a |an )?(new )?(reservation|booking)( for)?|new |add )?/, ' ').replace(/^ *(check ?in )?(a |the )?walk[- ]?in( for)?/, ' ').trim());
   if (!n) { const m = /,\s*(?:name(?: is)?\s+)?([a-z][a-z' -]+?)\s*(?:,|$)/g; let z; while (!n && (z = m.exec(d.rest.trim()))) { const w = nameRun(z[1]); if (w && !typeOf(w, c)) n = w; } }
   const nights = nightsOf(s); let from = d.from, to = d.to; if (a === 'walk_in') { if (d.from && !to && d.from > c.bdate) to = d.from; from = ''; }
@@ -263,7 +263,7 @@ function change(raw, t, c, core) {
   if ((m = /^ (?:change|update|correct|fix|set|add)\b.*?\b(phone|number|e-?mail|vehicle|car|plate|license plate)\b/.exec(t)) || (m = /\b(phone|e-?mail)\b.* (?:is|should be) /.exec(t))) {
     const field = /mail/.test(m[1]) ? 'email' : /vehicle|car|plate/.test(m[1]) ? 'vehicle' : 'phone';
     const val = field === 'email' ? (mail ? mail[0].toLowerCase() : '') : field === 'phone' ? (ph ? ph[0] : '') : (/\b(?:to|is)\s+(.+)$/i.exec(raw) || [])[1] || '';
-    let s = t; if (mail) s = s.replace(mail[0].toLowerCase(), ' '); if (ph) s = s.replace(ph[0].toLowerCase(), ' '); const w = about(s.replace(/\b(phone|number|e-?mail|vehicle|car|license plate|plate)\b.*?\b(to|is)\b.*$/, ' ').replace(/\b(phone|number|e-?mail|vehicle|plate)\b/g, ' '), core, c);
+    let s = t; if (mail) s = s.replace(mail[0].toLowerCase(), ' '); if (ph) s = s.replace(ph[0].toLowerCase(), ' '); const w = about(s.replace(/\b(to|is|should be)\b[^']*$/, ' ').replace(/\b(phone|number|e-?mail|vehicle|car|license plate|plate)\b( (on|for|of))?/g, ' for '), core, c);
     if (w.room || w.name || w.id) return { a: 'res_field', field, ...w, text: clip(val, 100) };
   }
   if ((m = /^ (?:change|correct|fix|update) (?:the )?name (?:on|of|for) (.+?) to (.+) $/.exec(t)) || (m = /^ rename (.+?) to (.+) $/.exec(t))) { const w = about(' ' + m[1] + ' ', core, c), v = (/\bto\s+(.+)$/i.exec(raw) || [])[1] || m[2]; if ((w.room || w.name) && nameRun(m[2])) return { a: 'res_field', field: 'name', ...w, text: clip(v, 80) }; return null; }
@@ -300,6 +300,7 @@ function many(text, c, core) {
   const CO = /\bcheck(ed|ing|s)?[ -]?out\b|\bcheckouts?\b/.test(t), CI = /\bcheck(ed|ing|s)?[ -]?in\b/.test(t), rooms = roomsIn(t, c), all = /\b(all|every|everyone|everybody)\b/.test(t), dueWords = /\b(due ?outs?|due out|departures|departing|leaving)\b/.test(t), m = /\b(clean|dirty|ready|inspected)\b/.exec(t);
   const byRes = (action, list, label) => list.length ? { list: list.slice(0, 40).map(r => ({ action, id: r.id, room: r.room || '', name: r.last + ' ' + (r.first || '') })), label } : { say: 'There is nobody ' + label + '.' };
   if (all && dueWords && m) { const l = due.map(r => r.room); return l.length ? { one: { action: 'room_status', rooms: l, cond: m[1] === 'dirty' ? 'D' : m[1] === 'clean' ? 'C' : 'R' } } : { say: 'No room is due out today.' }; }
+  if (rooms.length > 1 && m && /^ (mark|set|make) [\d ,#a-z-]*(clean|dirty|inspected|ready) $/.test(t) && !CO && !CI) return { one: { action: 'room_status', rooms, cond: m[1] === 'dirty' ? 'D' : m[1] === 'clean' ? 'C' : 'R' } };
   if (all && m && !rooms.length && /\brooms?\b/.test(t) && !CO && !CI) {
     const occ = new Set(inh.map(r => r.room)), st = core.roomState();
     let l = c.rooms.map(r => r.no); if (/\bvacant|empty\b/.test(t)) l = l.filter(n => !occ.has(n)); if (/\boccupied\b/.test(t)) l = l.filter(n => occ.has(n)); if (/\bdirty rooms\b/.test(t) && m[1] !== 'dirty') l = l.filter(n => (st[n] || {}).cond === 'D');
