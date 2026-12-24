@@ -125,7 +125,7 @@ await t('at least 80 sentences that must do nothing, ask, or refuse; nothing in 
 
 /* ---------- whole talks ---------- */
 // what the screen sends back with the next sentence
-const talk = (role = 'owner') => { let last = null; const say = q => { const o = H.ask(q, last ? { need: last.need, prev: last.prev } : {}, role); const k = o && (o.card || (o.cards || []).at(-1)); last = o ? { need: o.need, prev: k && k.again ? { again: JSON.parse(JSON.stringify(k.again)), done: false } : last && last.prev } : last; if (last && last.need) last.need = JSON.parse(JSON.stringify(last.need)); return o; }; say.done = () => { if (last && last.prev) last.prev.done = true; }; return say; };
+const talk = (role = 'owner', X = H) => { let last = null; const say = q => { const o = X.ask(q, last ? { need: last.need, prev: last.prev } : {}, role); const k = o && (o.card || (o.cards || []).at(-1)); last = o ? { need: o.need, k: k || (last && last.k), prev: k && k.again ? { again: JSON.parse(JSON.stringify(k.again)), done: false } : last && last.prev } : last; if (last && last.need) last.need = JSON.parse(JSON.stringify(last.need)); return o; }; say.done = async () => { await X.confirm(last.k); if (last.prev) last.prev.done = true; }; return say; };
 let talks = 0; const T = fn => { talks++; fn(talk()); };
 await t('at least 30 whole talks: one question at a time, corrections, "same for", "undo"', async () => {
   const before = snapshot();
@@ -145,15 +145,6 @@ await t('at least 30 whole talks: one question at a time, corrections, "same for
   T(s => { s('post $20 pet fee on ' + a); assert.equal(s('make it $30').card.args.amount, 3000); });
   T(s => { s('take $50 cash on ' + a); assert.equal(s('actually visa').need.method, 'VI'); assert.equal(s('4242').card.args.code, 'VI'); });
   T(s => { s('check out ' + a); assert.match(s('undo').summary, /Nothing was done yet/); });
-  T(s => { s('check out ' + a); s.done(); assert.ok(s('undo'), 'undo after a check-out answers'); });
-  T(s => { s('mark ' + d + ' dirty'); s.done(); assert.match(s('undo').summary, /Clean or Dirty/); });
-  T(s => { s('change Garcia to a queen'); s.done(); const o = s('undo'); assert.deepEqual(o.card.args, { id: id.garcia, type: 'NK', room: '' }); });
-  T(s => { s("change Smith's phone to 555-222-3333"); s.done(); assert.equal(s('put it back').card.op, 'resSave'); });
-  T(s => { s('make the Garcia reservation 4 nights'); s.done(); assert.equal(s('undo that').card.args.depart, addDays(D, 3)); });
-  T(s => { s('king 79 this weekend'); s.done(); assert.deepEqual(s('undo').card.args.config.rateRules, []); });
-  T(s => { s('require a deposit'); s.done(); assert.deepEqual(s('undo').card.args, { page: 'fees', values: { depBlock: false } }); });
-  T(s => { s('tell the staff: hello'); s.done(); assert.match(s('undo').summary, /Staff Chat/); });
-  T(s => { s('print the folio for ' + a); s.done(); assert.match(s('undo').summary, /changes nothing/); });
   T(s => { assert.equal(s('change the rate on ' + a).need.want, 'amount'); assert.equal(s('72').card.args.rate, 7200); });
   T(s => { assert.equal(s('email the folio to Smith').need.want, 'email'); assert.equal(s('john@example.com').card.args.to, 'john@example.com'); });
   T(s => { assert.equal(s('print the folio').need.want, 'who'); assert.equal(s(b).card.open.id, id.jones); });
@@ -164,7 +155,79 @@ await t('at least 30 whole talks: one question at a time, corrections, "same for
   T(s => { s('book a king for John Carter'); assert.equal(s('who is in ' + a), null); });
   T(s => { s('check out ' + a); assert.equal(s('how much did we make'), null); });
   T(s => { s('walk in 2 nights'); s('Lena Ortiz'); const o = s('king'); assert.equal(o.card.args.last, 'Ortiz'); });
-  assert.ok(talks >= 30, 'talks ' + talks); assert.equal(snapshot(), before, 'talking changed something');
+  assert.equal(snapshot(), before, 'talking changed something');
+});
+
+/* ---------- talks where the button is really pressed, then taken back ---------- */
+await t('talks with the button pressed: "undo" after it, on a hotel that really changed', async () => {
+  const X = await makeHotel(repo); await seed(X); const { d } = { d: X.K[3] };
+  const P = async fn => { talks++; await fn(talk('owner', X)); };
+  const id = X.ids;
+  await P(async s => { s('check out ' + a); await s.done(); assert.equal(s('undo').card.op, 'undoCheckOut'); await s.done(); assert.equal(X.res(id.smith).status, 'inhouse'); });
+  await P(async s => { s('mark ' + d + ' dirty'); await s.done(); assert.match(s('undo').summary, /Clean or Dirty/); });
+  await P(async s => { s('change Garcia to a queen'); await s.done(); const o = s('undo'); assert.deepEqual(o.card.args, { id: id.garcia, type: 'NK', room: '' }); });
+  await P(async s => { s("change Smith's phone to 555-222-3333"); await s.done(); assert.equal(s('put it back').card.op, 'resSave'); });
+  await P(async s => { s('make the Garcia reservation 4 nights'); await s.done(); assert.equal(s('undo that').card.args.depart, addDays(D, 3)); });
+  await P(async s => { s('king 79 this weekend'); await s.done(); assert.deepEqual(s('undo').card.args.config.rateRules, []); });
+  await P(async s => { s('require a deposit'); await s.done(); assert.deepEqual(s('undo').card.args, { page: 'fees', values: { depBlock: false } }); });
+  await P(async s => { s('tell the staff: hello'); await s.done(); assert.match(s('undo').summary, /Staff Chat/); });
+  await P(async s => { s('print the folio for ' + a); await s.done(); assert.match(s('undo').summary, /changes nothing/); });
+});
+
+/* ---------- somebody else changed it in between ---------- */
+const press = async (X, card, cookie) => { const list = card.ops || [[card.op, card.args]]; let r; for (const [i, [o, a]] of list.entries()) r = await X.op(o, { ...a, chatSeen: (card.seen || [])[i] }, { cookie: cookie || X.owner }); return r; };
+await t('Confirm is refused when the "now" on the card is no longer true, a new card shows the new value, and nothing is saved', async () => {
+  const X = await makeHotel(repo); await seed(X); const sid = X.ids.smith, cfg = () => X.core().cfg();
+  const stale = async (q, meanwhile, unchanged, say) => {
+    const o = X.ask(q), k = o.card; assert.ok(k && k.seen, q); await meanwhile();
+    const r = await press(X, k); assert.equal(r.status, 409, q + ' ' + JSON.stringify(r.json)); assert.equal(r.json.stale, true); assert.match(r.json.error, say, q); unchanged();
+    const fresh = (await X.ok('/help/act', { redo: k.again }, { cookie: X.owner })).json; return fresh;
+  };
+  let f = await stale('change the rate on ' + a + ' to $75', () => X.okOp('resSave', { id: sid, rate: 9100, rateManual: true }), () => assert.equal(X.res(sid).rate, 9100), /nightly rate was \$80\.00 and is now \$91\.00/);
+  assert.ok(f.card.lines.includes('Rate now: $91.00'), f.card.lines.join()); assert.equal((await press(X, f.card)).status, 200); assert.equal(X.res(sid).rate, 7500);
+  f = await stale("change Smith's phone to 555-222-3333", () => X.okOp('resSave', { id: sid, phone: '555-999-0000' }), () => assert.equal(X.res(sid).phone, '555-999-0000'), /phone number/);
+  assert.ok(f.card);
+  const rule = (type, day, rate) => ({ name: 'By hand', from: day, to: day, days: [], type, rate });
+  f = await stale('king 79 tomorrow', () => X.okOp('configSave', { config: { rateRules: [rule('NQ', TOM, 12300)] } }), () => assert.deepEqual(cfg().rateRules.map(r => r.rate), [12300]), /dated prices/);
+  assert.equal((await press(X, f.card)).status, 200); assert.deepEqual(cfg().rateRules.map(r => r.rate).sort(), [12300, 7900].sort(), 'the hand-made price stays');
+  f = await stale('set the pet fee to 20', () => X.okOp('configSave', { config: { policies: { ...cfg().policies, petFee: 4500 } } }), () => assert.equal(cfg().policies.petFee, 4500), /policies/);
+  assert.ok(f.card.lines.includes('Now: $45.00'), f.card.lines.join());
+  f = await stale('minimum stay 3 nights', () => X.okOp('rulesSave', { page: 'stay', values: { minStay: 2 } }), () => assert.equal(cfg().rules.stay.minStay, 2), /setting was/);
+  assert.ok(f.card.lines.includes('Now: 2'), f.card.lines.join());
+  f = await stale('check out ' + a, () => X.okOp('post', { res: sid, kind: 'charge', code: 'PET', amount: 1000, comment: '' }), () => assert.equal(X.res(sid).status, 'inhouse'), /folio balance/);
+  assert.match(f.card.lines.join(), /Balance: \$1[01]\./);
+  const b0 = X.ask('book a king for Nora Quill tomorrow for 1 night'); await X.okOp('configSave', { config: { rateRules: [rule('NK', TOM, 15000)] } }); const r = await press(X, b0.card); assert.equal(r.status, 409); assert.ok(!X.find('Quill'), 'not booked at a price the card did not show');
+});
+await t('"undo" of a price or setting puts back only what that card changed, and refuses when somebody changed it since', async () => {
+  const X = await makeHotel(repo); await seed(X); const sid = X.ids.smith, cfg = () => X.core().cfg();
+  const rule = (type, day, rate) => ({ name: 'By hand', from: day, to: day, days: [], type, rate });
+  const did = async q => { const k = X.ask(q).card; assert.equal((await press(X, k)).status, 200, q); return { again: k.again, done: true }; };
+  const undo = prev => X.ask('undo', { prev });
+  // price: a line somebody added afterwards for another day stays
+  let p = await did('king 79 tomorrow'); await X.okOp('configSave', { config: { rateRules: [...cfg().rateRules, rule('NQ', TOM, 12300)] } });
+  let u = undo(p); assert.equal((await press(X, u.card)).status, 200); assert.deepEqual(cfg().rateRules.map(r => r.rate), [12300]);
+  // price: the same night was priced again since: refused, nothing changes
+  p = await did('king 79 tomorrow'); await X.okOp('configSave', { config: { rateRules: [...cfg().rateRules, rule('NK', TOM, 9900)] } });
+  u = undo(p); assert.ok(!u.card); assert.match(u.summary, /changed after that card.*\$79\.00.*\$99\.00/); assert.equal(X.core().rateFor(cfg(), 'NK', TOM), 9900);
+  // price: changed between the undo card and its button
+  p = await did('queen 70 tomorrow'); u = undo(p); await X.okOp('configSave', { config: { rateRules: [...cfg().rateRules, rule('NK', addDays(TOM, 3), 9000)] } });
+  const n0 = cfg().rateRules.length; assert.equal((await press(X, u.card)).status, 409); assert.equal(cfg().rateRules.length, n0);
+  // setting: another policy changed since: the undo keeps it
+  p = await did('set the pet fee to 20'); await X.okOp('configSave', { config: { policies: { ...cfg().policies, smokingFee: 7700 } } });
+  u = undo(p); assert.equal((await press(X, u.card)).status, 200); assert.equal(cfg().policies.smokingFee, 7700); assert.notEqual(cfg().policies.petFee, 2000);
+  // setting: the same one changed since: refused
+  p = await did('set the pet fee to 20'); await X.okOp('configSave', { config: { policies: { ...cfg().policies, petFee: 3000 } } });
+  u = undo(p); assert.ok(!u.card); assert.match(u.summary, /pet fee was \$20\.00 and is now \$30\.00/); assert.equal(cfg().policies.petFee, 3000);
+  p = await did('minimum stay 3 nights'); await X.okOp('rulesSave', { page: 'stay', values: { minStay: 5 } }); assert.ok(!undo(p).card); assert.equal(cfg().rules.stay.minStay, 5);
+  // a stay's rate, and a payment: only the line that card posted
+  p = await did('change the rate on ' + a + ' to $75'); await X.okOp('resSave', { id: sid, rate: 9100, rateManual: true }); assert.ok(!undo(p).card); assert.equal(X.res(sid).rate, 9100);
+  p = await did('take $40 cash on ' + a); await X.okOp('post', { res: sid, kind: 'payment', code: 'CA', amount: 4000, comment: 'at the desk' });
+  u = undo(p); assert.ok(!u.card); assert.match(u.summary, /not guess/);
+  p = await did('take $25 cash on ' + a); u = undo(p); assert.equal(u.card.action, 'void_line');
+});
+await t('a housekeeping login cannot use what a card saw to read guest or money values', async () => {
+  const r = await H.op('roomCond', { rooms: [d], cond: 'C', chatSeen: [['res', id.smith, 'phone', 'x'], ['bal', id.smith, '1']] }, { cookie: H.hk });
+  assert.equal(r.status, 200); assert.ok(!JSON.stringify(r.json).includes('balance'));
 });
 
 /* ---------- who may do what ---------- */
@@ -185,7 +248,7 @@ await t('over the website: both doors give the same card, follow-ups travel, a c
   const seen = []; H.site.ai = async (kind, body) => { seen.push(body); return { answer: '{"request":"none"}' }; };
   for (const p of ['/help/act', '/assist/ask']) {
     const r = (await H.ok(p, { q: 'change Garcia to a queen' }, { cookie: H.desk })).json; assert.equal(r.card.action, 'res_type', p);
-    const u = (await H.ok(p, { q: 'undo', prev: { again: r.card.again, done: true } }, { cookie: H.desk })).json; assert.equal(u.card.action, 'undo', p);
+    await H.confirm(r.card, H.desk); const u = (await H.ok(p, { q: 'undo', prev: { again: r.card.again, done: true } }, { cookie: H.desk })).json; assert.equal(u.card.action, 'undo', p); await H.confirm(u.card, H.desk);
     const q1 = (await H.ok(p, { q: 'walk in Mary Walker' }, { cookie: H.desk })).json; const q2 = (await H.ok(p, { q: '2 nights', need: q1.need }, { cookie: H.desk })).json; assert.equal(q2.need.want, 'type', p);
   }
   const g = (await H.ok('/help/ask', { q: 'book a king for Ann Lake tonight for 1 night', mode: 'ask' }, { cookie: H.desk })).json; assert.equal(g.matched, false, 'the written guide steps aside');
@@ -298,4 +361,5 @@ await t('windows and reports are cards that change nothing', async () => {
 });
 
 export const count = n;
+assert.ok(talks >= 30, 'talks ' + talks);
 console.log('\nchat does more: ' + n + ' passed (' + sentences + ' sentences with a checked answer, ' + talks + ' talks)');

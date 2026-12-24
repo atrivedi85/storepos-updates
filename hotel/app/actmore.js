@@ -8,7 +8,7 @@ function amDraw(it) {
   const at = ASK.items.indexOf(it);
   return amCards(it.a).map((k, i) => { const s = amState(it, i);
     return `<div class="ascard${s.done ? ' done' : ''}">${it.a.cards ? `<div class="hint">${i + 1} of ${it.a.cards.length}</div>` : ''}<b>${esc(k.title)}</b><ul>${k.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${(k.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}`
-      + (s.done ? `<div class="asok">✔ Done.</div>` : s.no ? `<div class="hint">Cancelled. Nothing was changed.</div>` : s.old ? `<div class="hint">Changed below. Nothing was done from this card.</div>` : s.err ? `<div class="err">${esc(s.err)}</div>` : '')
+      + (s.done ? `<div class="asok">✔ Done.</div>` : s.no ? `<div class="hint">Cancelled. Nothing was changed.</div>` : s.old ? `<div class="hint">${s.err ? esc(s.err) : 'Changed below. Nothing was done from this card.'}</div>` : s.err ? `<div class="err">${esc(s.err)}</div>` : '')
       + `<div class="ascardb">${s.done || s.no || s.old ? '' : `<button type="button" class="btn sm green" data-as="do" data-i="${at}" data-c="${i}" ${k.blocked || s.busy ? 'disabled' : ''}>${esc(k.label)}</button> <button type="button" class="btn sm" data-as="nodo" data-i="${at}" data-c="${i}">Cancel</button> `}${k.resId ? `<button type="button" class="btn sm" data-as="res" data-id="${k.resId}">Open the reservation</button>` : ''}</div></div>`; }).join('');
 }
 // what the next sentence may be about: the newest card, and whether its button was pressed
@@ -56,8 +56,12 @@ function amPress(it, i, yes) {
   return (async () => {
     try {
       if (k.open) { await amOpen(k.open); s.done = true; }
-      else { const list = k.ops || [[k.op, k.args]]; for (let n = s.at || 0; n < list.length; n++) { await amOp(list[n][0], list[n][1]); s.at = n + 1; } s.done = true; if (typeof refresh === 'function') await refresh(); }
-    } catch (e) { s.err = e.cancelled ? '' : e.message; }
+      else { const list = k.ops || [[k.op, k.args]]; for (let n = s.at || 0; n < list.length; n++) { const seen = (k.seen || [])[n]; await amOp(list[n][0], seen ? { ...list[n][1], chatSeen: seen } : list[n][1]); s.at = n + 1; } s.done = true; if (typeof refresh === 'function') await refresh(); }
+    } catch (e) {
+      s.err = e.cancelled ? '' : e.message;
+      // something on the card is no longer true: show a new card made from what is there now; this one can no longer be pressed
+      if (e.data && e.data.stale && k.again) { try { const a = await api('/help/act', { redo: k.again }); s.old = true; a.summary = e.message + (a.card || a.cards ? ' Here is a new card.' : ' ' + (a.summary || '')); if (a.card && a.card.title === a.summary) a.card.title = k.title; ASK.items.push({ a }); if (typeof refresh === 'function') await refresh(); } catch (x) { s.err = e.message + ' Say it again.'; } }
+    }
     s.busy = false; if (asBox()) asDraw();
   })();
 }

@@ -33,7 +33,7 @@ export async function makeHotel(repo, opt) {
     const out = H.MORE.actCard(core, c, me, px); return px.action === 'check_in' && !px.room && out.problem ? null : out;
   };
   // press Confirm on a card: exactly what the screen does (card.op + card.args, or card.ops one after the other)
-  H.confirm = async (card, cookie) => { const list = card.ops || [[card.op, card.args]]; let out; for (const [o, a] of list) { let x = await H.op(o, a, { cookie: cookie || H.owner }); if (x.status === 412) x = await H.op(o, { ...a, dirtyOk: true }, { cookie: cookie || H.owner }); assert.equal(x.status, 200, o + ' ' + JSON.stringify(a).slice(0, 300) + ' -> ' + JSON.stringify(x.json).slice(0, 300)); out = x.json; } return out; };
+  H.confirm = async (card, cookie) => { const list = card.ops || (card.op ? [[card.op, card.args]] : []); let out; for (const [i, [o, a0]] of list.entries()) { const a = card.seen && card.seen[i] ? { ...a0, chatSeen: card.seen[i] } : a0; let x = await H.op(o, a, { cookie: cookie || H.owner }); if (x.status === 412) x = await H.op(o, { ...a, dirtyOk: true }, { cookie: cookie || H.owner }); assert.equal(x.status, 200, o + ' ' + JSON.stringify(a).slice(0, 300) + ' -> ' + JSON.stringify(x.json).slice(0, 300)); out = x.json; } return out; };
   return H;
 }
 // the guests every sentence can name

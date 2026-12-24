@@ -32,6 +32,7 @@ function doFor(id, me) {
 export function act(core, c, me, b, req, limited) {
   if (HP.isHk(me)) throw err(403, 'This is for the front desk, the night auditor, a manager or the owner.');
   if (limited(core, 'help:act:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
+  if (b.redo && typeof b.redo === 'object' && JSON.stringify(b.redo).length <= 20000) return { status: 200, json: { ...MORE.redo(core, c, me, b.redo), matched: true } };   // a card was refused: a new one
   const q = clip(b.q, 300); if (!q) throw err(400, 'Type your answer.');
   const need = b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? ACT.fromAi(JSON.parse(JSON.stringify(b.need).slice(0, 2000)), c) : null;
   const prev = b.prev && typeof b.prev === 'object' && !Array.isArray(b.prev) && JSON.stringify(b.prev).length <= 20000 ? b.prev : null;

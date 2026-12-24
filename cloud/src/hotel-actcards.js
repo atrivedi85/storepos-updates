@@ -257,7 +257,17 @@ const CARDS = {
     const out = K(x, 'Change the price for ' + (span === 1 ? day(x.from) : span + ' nights, ' + day(x.from) + ' to ' + day(to)), [...lines.slice(0, 12), lines.length > 12 ? 'and ' + (lines.length - 12) + ' more room types' : '', 'Reservations already made keep their price. It goes on Setup › Rates, where you can take it off.'], 'configSave', { config: { rateRules: [...(c.rateRules || []), ...add] } }, 'Change the price');
     if (!core.permsOf(me).setup) block(out, 'Only the owner, a manager, or a login allowed to change Setup, can change prices.');
     if ((c.rateRules || []).length + add.length > 300) block(out, 'The hotel\'s list of dated prices is full. Remove old lines in Setup › Rates.');
-    out.card.undo = { op: 'configSave', args: { config: { rateRules: c.rateRules || [] } }, title: 'Take that price change back', lines: ['The dated prices go back to what they were before it.'] };
+    // "undo" takes off only the lines this card adds, and only while each night still has the price this card gave it
+    const prices = []; for (const e of add) for (let d = e.from; d <= e.to; d = addDays(d, 1)) prices.push(['price', e.type, d, String(e.rate)]);
+    out.card.undo = { x: { a: 'price_undo', add } }; out.card.sets = prices;
+    return out;
+  },
+  price_undo(core, c, me, x) {
+    const list = (c.rateRules || []).slice(), mine = [], same = (a, b) => a.name === b.name && a.from === b.from && a.to === b.to && a.type === b.type && a.rate === b.rate;
+    for (const e of x.add || []) { let i = list.length - 1; while (i >= 0 && !same(list[i], e)) i--; if (i < 0) return say('I will not undo it: the dated price for ' + typeName(c, e.type) + ' on ' + day(e.from) + ' was changed or taken off since. Nothing was changed. See Setup › Rates.'); mine.push(list.splice(i, 1)[0]); }
+    if (!mine.length) return say('There is nothing to take back.');
+    const out = K(x, 'Take that price change back', [...mine.slice(0, 12).map(e => typeName(c, e.type) + ', ' + day(e.from) + (e.to !== e.from ? ' to ' + day(e.to) : '') + ': ' + money(e.rate) + ' comes off, ' + money(core.rateFor({ ...c, rateRules: list }, e.type, e.from)) + ' applies again'), mine.length > 12 ? 'and ' + (mine.length - 12) + ' more' : '', 'Every other dated price stays.'], 'configSave', { config: { rateRules: list } }, 'Put it back');
+    if (!core.permsOf(me).setup) block(out, 'Only the owner, a manager, or a login allowed to change Setup, can change prices.');
     return out;
   },
   group_new(core, c, me, x) {
@@ -451,13 +461,16 @@ const CARDS = {
     if (x.value == null || x.value === '') return ask(x, s.ask || 'What should it be?', (s.choices || []).map(v => chip(v)), 'value');
     const cur = s.page === 'config' ? c[s.key] : s.page === 'policies' ? (c.policies || {})[s.key] : ((c.rules || {})[s.page] || {})[s.key];
     const show = v => s.t === 'money' ? money(v || 0) : s.t === 'time' ? t12(v) : s.t === 'bool' ? (v ? 'On' : 'Off') : s.t === 'hours' ? (v == null ? 24 : v) + ' hours' : s.t === 'pct' ? v + '%' : String(v == null || v === '' ? '(none)' : v);
+    // taking back a policy that had no value before: the line comes out again
+    if (x.value === 'none' && s.page === 'policies') { const p = { ...(c.policies || {}) }; delete p[s.key]; const back = K(x, 'Change the setting: ' + s.label, ['Now: ' + show(cur), 'New: not set, as it was before'], 'configSave', { config: { policies: p } }, 'Save the setting'); if (!core.permsOf(me).setup) block(back, 'Only the owner, a manager, or a login allowed to change Setup, can do that.'); back.card.sets = [['policy', s.key, '']]; return back; }
     if (cur === x.value) return say(s.label + ' is already ' + show(cur) + '.');
     const args = s.page === 'config' ? { config: { [s.key]: x.value } } : s.page === 'policies' ? { config: { policies: { ...(c.policies || { cancelHours: 24 }), [s.key]: x.value } } } : { page: s.page, values: { [s.key]: x.value } };
     const op = s.page === 'config' || s.page === 'policies' ? 'configSave' : 'rulesSave';
     const out = K(x, 'Change the setting: ' + s.label, ['Now: ' + show(cur), 'New: ' + show(x.value), s.note || ''], op, args, 'Save the setting');
     if (!core.permsOf(me).setup) block(out, 'Only the owner, a manager, or a login allowed to change Setup, can do that.');
     if (s.id === 'depBlock' && x.value && ((c.rules || {}).fees || {}).depMode === 'none') warn(out, 'No deposit amount is set yet. Say for example ‘deposit is 25 percent’ or ‘deposit is $50’.');
-    if (cur !== undefined) out.card.undo = { op, args: s.page === 'config' ? { config: { [s.key]: cur } } : s.page === 'policies' ? { config: { policies: { ...(c.policies || { cancelHours: 24 }), [s.key]: cur } } } : { page: s.page, values: { [s.key]: cur } }, title: 'Put the setting back: ' + s.label, lines: ['Back to ' + show(cur)] };
+    if (cur !== undefined || s.page === 'policies') out.card.undo = { x: { a: 'setting', set: s.id, value: cur !== undefined ? cur : 'none' } };
+    out.card.sets = [s.page === 'config' ? ['cfg', s.key, String(x.value)] : s.page === 'policies' ? ['policy', s.key, String(x.value)] : ['rules', s.page, s.key, x.value === false ? '' : String(x.value)]];
     return out;
   },
   window(core, c, me, x) {

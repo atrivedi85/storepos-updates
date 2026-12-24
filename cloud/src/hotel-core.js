@@ -3,6 +3,7 @@
 // `sql` is the Durable Object's SQLite: sql.exec(query, ...params).toArray().
 // Card numbers are never stored: only the card type and the last 4 digits.
 // One of these runs per hotel. Logins live in hotel-dir.js (the directory); every request arrives with `me` already checked.
+import * as SEEN from './hotel-actseen.js';
 import * as nc from 'node:crypto';
 import * as SELL from './hotel-sell.js';
 import { touchAri, queueWanted } from './hotel-channels.js';
@@ -1186,6 +1187,8 @@ export class HotelCore {
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+    // a chat card (hotel-actmore.js) sends what it showed as "now": refuse when that is no longer true, so nobody's change is written over
+    if (a.chatSeen) { if (!this.visitor && !['hk', 'hks'].includes(me.role)) SEEN.check(this, c, a.chatSeen); delete a.chatSeen; }
     RW.moduleGate(c, b.op, a);
     RW.masterGate(this, b.op);   // features turned on / off for this hotel by the master (hotel-rulesrun.js masterGate). PROTECTED CODE (owner's rule, Dec 20 2026): do not bypass — see HANDOFF.md "Protected code".
     switch (b.op) {

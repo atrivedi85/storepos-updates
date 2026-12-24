@@ -9,6 +9,7 @@ import { addDays, clip, isDate } from './hotel-rules.js';
 import * as ACT from './hotel-act.js';
 import { typeMatch, liveTypes, typePhrases } from './hotel-types.js';
 import { build, say, ACTS } from './hotel-actcards.js';
+import { seenOf, setsOf, changed } from './hotel-actseen.js';
 import { low, cap, dates, amountOf, PHONE, EMAIL, nameRun, roomsIn, NUMW, numOf } from './hotel-actwords.js';
 
 const CARDNO = /(?:\d[ -]?){13,19}/;
@@ -328,6 +329,7 @@ const clean = (o, c) => {   // the order that comes back from the screen: only k
     if (typeof o.last === 'string') out.last = clip(o.last, 60);
     if (Array.isArray(o.rooms)) out.rooms = o.rooms.map(String).filter(n => c.rooms.some(r => r.no === n)).slice(0, 80);
     if (Array.isArray(o.types)) out.types = o.types.map(String).filter(n => c.types.some(r => r.code === n));
+    if (Array.isArray(o.add)) out.add = o.add.slice(0, 300).filter(e => e && typeof e === 'object').map(e => ({ name: clip(e.name, 60), from: String(e.from), to: String(e.to), type: String(e.type), rate: Math.round(Number(e.rate)) || 0 })).filter(e => isDate(e.from) && isDate(e.to));
     if ('value' in o && ['string', 'number', 'boolean'].includes(typeof o.value)) out.value = o.value;
     return out;
   }
@@ -384,11 +386,13 @@ const actAgain = (core, c, x, card) => {   // for the older orders (hotel-act.js
   else if (card.op === 'recurAdd') undo = { a: 'recur_remove', id: a.id, code: a.code };
   else if (card.op === 'post') undo = { a: 'void_line', id: a.res, code: a.refund ? a.code : a.code, amount: a.amount, pay: a.kind === 'payment', last: true };
   else sayIt = 'That one cannot be undone from the chat. Open the reservation and fix it there.';
-  return { o, act: true, undo, say: sayIt };
+  // a posted line is voided again only when exactly one new line fits it: remember where the folio ended
+  if (card.op === 'post') undo = { ...undo, since: core.one('SELECT COALESCE(MAX(id),0) n FROM lines').n };
+  return { o, act: true, undo, say: sayIt, after: card.op === 'post' || !card.op ? [] : setsOf(core, core.cfg(), card.op, a) };
 };
 export function actCard(core, c, me, x) {
   const out = ACT.card(core, c, me, x);
-  if (out.card) out.card.again = actAgain(core, c, x, out.card);
+  if (out.card) { const k = out.card; k.again = actAgain(core, c, x, k); if (k.op) k.seen = [seenOf(core, core.cfg(), k.op, k.args)]; }
   else if (out.pick && !out.choices) out.choices = out.pick.filter(p => p.room).map(p => ({ label: p.name + ' · room ' + p.room, q: p.room }));
   return out;
 }
@@ -397,8 +401,10 @@ export function moreCard(core, c, me, x) {
   if (out.card) {
     const k = out.card, o = { ...x, kind: 'more' }; delete o.want;
     const undo = k.undoArgs ? { op: k.op, args: k.undoArgs, title: 'Undo: ' + k.title, lines: ['Puts it back the way it was.'] } : k.undo || (k.op === 'resSave' && x.a === 'book' ? { a: 'cancel', last: k.args.last, first: k.args.first, arrive: k.args.arrive } : x.a === 'walk_in' ? { a: 'walkin', room: k.args.room } : x.a === 'undo_checkin' ? { act: { action: 'check_in', room: (core.getRes(k.args.id) || {}).room || '' } } : x.a === 'undo_checkout' ? { act: { action: 'check_out', room: core.getRes(k.args.id).room || '' } } : x.a === 'reinstate' ? { act: { action: 'cancel_res', name: core.getRes(k.args.id).last } } : x.a === 'block_dates' ? { a: 'unblock', rooms: k.args.rooms } : null);
-    delete k.undoArgs; delete k.undo;
-    k.again = { o, undo, say: undo ? '' : UNDO_SAY[x.a] || 'I cannot undo that one from the chat.' };
+    const list = k.ops || (k.op ? [[k.op, k.args]] : []), after = k.sets || list.flatMap(([op, a]) => setsOf(core, c, op, a));
+    if (list.length) k.seen = list.map(([op, a]) => seenOf(core, c, op, a));
+    delete k.undoArgs; delete k.undo; delete k.sets;
+    k.again = { o, undo, after, say: undo ? '' : UNDO_SAY[x.a] || 'I cannot undo that one from the chat.' };
     if (k.open) k.again = { o, undo: null, say: 'Opening a window changes nothing, so there is nothing to undo.' };
   }
   return out;
@@ -412,10 +418,16 @@ function follow(core, c, me, text, prev) {
   if (/^ (undo|undo (that|it|the last one)|put (it|that) back|take (it|that) back|reverse (that|it)) $/.test(t)) {
     if (!done) return say('Nothing was done yet, so there is nothing to undo. Just do not press the button.', []);
     const u = again.undo; if (!u) return say(String(again.say || 'I cannot undo that one from the chat.').slice(0, 300));
+    const diff = changed(core, c, again.after); if (diff) return say('I will not undo it, because it changed after that card. ' + diff + ' Nothing was changed.');
+    if (u.x) { const x = clean(u.x, c); if (!x) return say('I cannot undo that one from the chat.'); const out = moreCard(core, c, me, x); if (out.card) { if (x.a === 'setting') out.card.title = out.summary = 'Put it back: ' + out.card.title.replace(/^Change the setting: /, ''); out.card.label = 'Put it back'; } return out; }
     if (u.op) return undoOp(core, c, me, u);
+    if (u.a === 'void_line') {   // exactly the line that card posted, or nothing
+      const l = core.rows('SELECT id FROM lines WHERE res=? AND id>? AND code=? AND ABS(amount)=? AND COALESCE(voided,0)=0', Number(u.id) || 0, Number(u.since) || 0, String(u.code), Number(u.amount) || 0);
+      return l.length === 1 ? moreCard(core, c, me, { a: 'void_line', id: Number(u.id), line: l[0].id }) : say(l.length ? 'More than one line like that was posted since, so I will not guess which. Open the folio and void the right one.' : 'I cannot find that line any more; it may already be voided. Nothing was changed.');
+    }
     if (u.act) return actCard(core, c, me, ACT.fromAi(u.act, c) || {});
     if (u.a === 'cancel') { const r = pool(core, ['reserved']).find(z => z.last === u.last && (z.first || '') === (u.first || '') && z.arrive === u.arrive); return r ? actCard(core, c, me, { action: 'cancel_res', name: (r.last + ' ' + (r.first || '')).trim(), room: r.room || '', reason: 'Booked by mistake' }) : say('I could not find that new booking any more.'); }
-    if (u.a === 'walkin') return moreCard(core, c, me, { a: 'undo_checkin', room: String(u.room || '') });
+    if (u.a === 'walkin') return moreCard(core, c, me, { a: 'undo_checkin', room: String(u.room || '') });   // (who is in the room was checked above)
     const x = clean(u, c); return x ? moreCard(core, c, me, x) : say('I cannot undo that one from the chat.');
   }
   // "same for 116" / "116 too"
@@ -455,7 +467,16 @@ function swap(core, c, me, again, ch) {
 function undoOp(core, c, me, u) {
   const OPS = ['configSave', 'rulesSave', 'resSave', 'nightRateSet', 'hkSet', 'lfSave', 'dnrAdd', 'memberLink', 'memberUnlink', 'memberAdjust', 'groupSave', 'blockAdd', 'recurAdd'];
   if (!OPS.includes(u.op) || !u.args || typeof u.args !== 'object') return say('I cannot undo that one from the chat.');
-  return { ok: true, understood: true, tool: 'action', summary: clip(u.title, 200) || 'Undo', card: { action: 'undo', title: clip(u.title, 200) || 'Undo', lines: (Array.isArray(u.lines) ? u.lines : []).slice(0, 8).map(l => clip(l, 200)), warnings: [], op: u.op, args: JSON.parse(JSON.stringify(u.args).slice(0, 60000)), label: 'Put it back' } };
+  const args = JSON.parse(JSON.stringify(u.args).slice(0, 60000));
+  return { ok: true, understood: true, tool: 'action', summary: clip(u.title, 200) || 'Undo', card: { action: 'undo', title: clip(u.title, 200) || 'Undo', lines: (Array.isArray(u.lines) ? u.lines : []).slice(0, 8).map(l => clip(l, 200)), warnings: [], op: u.op, args, label: 'Put it back', seen: [seenOf(core, c, u.op, args)] } };
+}
+// A card was refused because something changed: the same order, worked out again from what is there now.
+export function redo(core, c, me, again) {
+  const o = again && again.o; if (!o) return say('Say it again, please.');
+  try {
+    if (again.act) { const x = ACT.fromAi(o, c); return x ? actCard(core, c, me, x) : say('Say it again, please.'); }
+    const x = clean(o, c); return x ? moreCard(core, c, me, x) : say('Say it again, please.');
+  } catch (e) { if (e && e.code) return say(e.message); throw e; }
 }
 const pool = (core, statuses) => core.rows('SELECT data FROM res WHERE status IN (' + statuses.map(() => '?').join(',') + ') ORDER BY id DESC LIMIT 500', ...statuses).map(x => JSON.parse(x.data));
 
