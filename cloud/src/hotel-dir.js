@@ -432,7 +432,8 @@ export class DirectoryCore {
       let name = ''; try { name = clip(decodeURIComponent(req.ssoName || ''), 80); } catch (e) { /* none */ } name = name || email;
       let tz = clip(b.tz, 40) || 'America/New_York'; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = 'America/New_York'; }
       // everything below up to the e-mail runs without waiting, so two quick presses make one hotel
-      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Set up by the owner', payDelete: false, private: true, selfMade: true, setupHelp: { on: b.setupHelp !== false, isNew: true }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Set up by the owner', payDelete: false, private: true, selfMade: true, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      h.setupHelp = { on: b.setupHelp !== false, isNew: true };
       const u = { email, name, role: 'owner', hotel: h.id, trivedi: true, ssoId: req.ssoId || '', created: now(), createdBy: 'own setup' };
       this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
       const made = this.kv('ownmade', {}), k = this.acctKey(req.ssoId); made[email] = now(); if (k) made[k] = now(); this.setKv('ownmade', made);
