@@ -152,6 +152,9 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - Seen, not changed: on the Hotel Desk kiosk's first screen the "Staff only" PIN window is emptied by the kiosk's one-second tick.
 
 ## Log
+
+### Dec 23 2026 - Claude (claude.ai app) - Store POS AI (specials, front-screen button, speaking): website part LIVE (owner said yes, 7:09 pm)
+- Branch `storepos-ai-deals` put on main. Next: try it with the real Mac (made-up items), then the register update 1.29.0. Until then registers do not have it.
 - **2026-12-23, Claude (cloud): Restaurant POS accounts, back office and the AI website.** (1) `cloud/src/rest.js`: app switch `rest` ("Restaurant POS", OFF for everybody), one restaurant per account, more only with the owner's approval, people by role, connecting a counter PC with a code, daily totals, Windows download only for people switched on (`/restaurant/dl/...`, files from the releases `restaurant-windows-latest` / `restaurant-tablet-latest`). (2) Pages: Restaurant POS tab on My account with the owner's approval card, `/restaurant/link`, `/restaurant/download`, `/restaurant/terms` (test-version notes, NOT reviewed by a lawyer), `/restaurant/office/` (all restaurants in one place, read only). (3) Website: "with AI built in" on the home page, new `/store-pos/` and `/hotel-desk/`, `/restaurant/` redone, new real screenshots with sample data. Store POS has its AI only in the web back office, not in the register, and the site says so. Tests: website 620 (619 pass, 1 skipped), Hotel Desk 563. The program itself is on branch `restaurant-pos`.
 
 ### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: reports for the dates that were asked, and a "Record my income" button
