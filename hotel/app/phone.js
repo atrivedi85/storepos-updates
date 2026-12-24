@@ -118,7 +118,7 @@ function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(S.me.name)}</div><div class="phmenu">
     ${phHotelItems()}
-    ${boss() ? '<button type="button" class="btn" data-ca="chGo" data-tab="rooms">OTA &amp; Website</button>' : ''}
+    ${boss() ? '<button type="button" class="btn" data-ca="chGo" data-tab="rooms">Online (OTA &amp; Website)</button>' : ''}
     <button type="button" class="btn" data-as="help">❓ Help</button>
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
