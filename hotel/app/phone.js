@@ -104,7 +104,7 @@ function phBody() {
   <div class="phgrid">${aiOn() ? tile('data-aa="open"', '📷', 'AI Check-in', 'photo of the ID', 'ph-blue') : ''}${tile('data-ph="walk"', '🚶', 'Walk-in', 'new guest, no booking', 'ph-teal')}
   ${tile('data-ph="out"', '🚗', 'Check out', out.length + ' leaving today', 'ph-red')}${tile('data-ph="scan"', '🪪', 'Scan ID', 'barcode on the back', 'ph-green')}
   ${tile('data-ph="arr"', '🛎', 'Arrivals', arr.length + ' today')}${tile('data-ph="in"', '🧳', 'In house', inn.length + ' guests')}
-  ${typeof ownCan === 'function' && ownCan() ? tile('data-ow="go"', '🏨', 'All my hotels', 'owner view') : ''}${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
+  ${typeof ownCan === 'function' && ownCan() ? tile('data-ow="go"', '🏨', 'All my hotels', 'owner view') : ''}${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${tile('data-as="help"', '❓', 'Help', 'how do I…?')}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
   <p class="phfull"><a href="#" data-ph="full">Full Hotel Desk</a></p>`;
 }
 function phPaint() {
@@ -116,6 +116,7 @@ function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(S.me.name)}</div><div class="phmenu">
     ${phHotelItems()}
+    <button type="button" class="btn" data-as="help">❓ Help</button>
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
     ${typeof pnPhoneBtn === 'function' ? pnPhoneBtn() : ''}

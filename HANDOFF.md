@@ -153,6 +153,11 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Hotel Desk Help and help from a picture (NOT live, branch `hotel-help-photo`)
+- Ask Hotel Desk has Help: a written how-to guide (60 topics) that works for every hotel and login, also a private hotel without AI (nothing goes to any AI). A photo or screenshot can be sent (after consent) to the AI PC, which only reads the words; our code picks the steps.
+- Entry points: Help on Home, in the menu, on the phone screen, on the setup card, on red messages and setup pages.
+- NOT finished / to check: not merged, not live, not tried with the real AI PC or a real phone. Rooms steps are written for branch `hotel-new-setup` (check when joined). No "send to support" (the app has no way for that yet). Details: `hotel/README.md` "Help".
+
 ### Dec 23 2026 - Claude (claude.ai app) - PdfStudio Ask AI open to every PdfStudio login (owner: "Make it live for everyone", 9:08 pm)
 - `RIGHTS.ownerOnly = false`. Each person is still asked once. AI scan tools stay owner-only. Play Data safety already lists Files and docs (optional, App functionality), so no form change was needed for documents; `docs/play-pdfstudio/listing.md` note updated.
 
