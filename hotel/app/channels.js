@@ -3,20 +3,20 @@
 // Every button here uses data-ca="..." (not data-act) so the main screen's click handler never sees it.
 'use strict';
 const CHN = { tab: 'rooms', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, chx: null, open: '', msg: '', web: null, reqFilter: 'pending' };
-const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking website'], ['chx', 'Booking sites (Channex)']];
+const CH_TABS = [['ari', 'Prices'], ['rules', 'Rules'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Hotel website'], ['chx', 'Booking sites (Channex)']];
 const cm = v => v === '' || v == null ? '' : (Math.round(toCents(v)) / 100).toFixed(2);   // dollars text -> normalised dollars text
 const dol = c => c ? (c / 100).toFixed(2) : '';
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-// The OTA page (ota.js draws "Rooms to sell", "Rates" and "Rules"). The tabs this screen had before sit under "Bookings" and "Connections".
-const CH_GROUPS = [['Rooms to sell', ['rooms']], ['Rates', ['ari']], ['Rules', ['rules']], ['Bookings', ['cb', 'req']], ['Connections', ['chan', 'feeds', 'web', 'chx']]];
+// The "Online sales" page (ota.js draws "Rooms to sell" and "OTA"; website.js draws "Hotel website"). The older tabs sit under "Bookings" and "Connections".
+const CH_GROUPS = [['Rooms to sell', ['rooms']], ['OTA', ['ari', 'rules']], ['Hotel website', ['web']], ['Bookings', ['cb', 'req']], ['Connections', ['chan', 'feeds', 'chx']]];
 const chTabBtn = (id, label, on) => `<button type="button" data-ca="tab" data-tab="${id}" class="${on ? 'on' : ''}">${label}</button>`;
 const chReqN = () => CHN.sell && CHN.sell.requests ? ' (' + CHN.sell.requests + ')' : '';
 function vChannels() {
   setTimeout(chLoad, 0);
   const g = CH_GROUPS.find(x => x[1].includes(CHN.tab)) || CH_GROUPS[0];
-  return `<div class="otahead"><h1>OTA Center</h1><div id="otaStopBox"></div></div><div class="chtabs segc" role="group">${CH_GROUPS.map(x => chTabBtn(x[1].includes(CHN.tab) ? CHN.tab : x[1][0], x[0] + (x[0] === 'Bookings' ? chReqN() : ''), x === g)).join('')}</div>
-  <p class="hint">Online means the booking sites and your own booking website.</p><div id="otaNote"></div>
+  return `<div class="otahead"><h1>Online sales</h1><div id="otaStopBox"></div></div><div class="chtabs segc" role="group">${CH_GROUPS.map(x => chTabBtn(x[1].includes(CHN.tab) ? CHN.tab : x[1][0], x[0] + (x[0] === 'Bookings' ? chReqN() : ''), x === g)).join('')}</div>
+  <p class="hint">Choose what each place sells: the OTAs (Booking.com, Expedia and others), your hotel website, and walk-ins at your front desk.</p><div id="otaNote"></div>
   ${g[1].length > 1 ? `<div class="chtabs segc sub" role="group">${g[1].map(id => chTabBtn(id, CH_TABS.find(t => t[0] === id)[1] + (id === 'req' ? chReqN() : ''), CHN.tab === id)).join('')}</div>` : ''}<div id="chBox"><div class="empty">Loading…</div></div>`;
 }
 
@@ -32,7 +32,7 @@ async function chLoad() {
     if (T === 'cb') CHN.bk = await api('/chbookings');
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
     if (T === 'chan' && CHN.open) CHN.log = await api('/chlog?channel=' + CHN.open);
-    if (T === 'web' && !CHN.web) chWebStart();
+    if (T === 'web') { if (typeof webTabStart === 'function') await webTabStart(); else if (!CHN.web) chWebStart(); }
     if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); otaDraw();
   });
 }
@@ -40,7 +40,7 @@ function otaDraw() { const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBod
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
 
 function chBody() {
-  switch (CHN.tab) { case 'rooms': return otaRooms(); case 'rules': return otaRules(); case 'ari': return otaRates(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); case 'chx': return chChx(); }
+  switch (CHN.tab) { case 'rooms': return otaRooms(); case 'rules': return otaRules(); case 'ari': return otaRates(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return typeof webTab === 'function' ? webTab() : chWeb(); case 'chx': return chChx(); }
   return '';
 }
 

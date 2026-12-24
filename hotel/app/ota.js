@@ -1,19 +1,21 @@
-// Hotel Desk: the OTA page (owner, Dec 24 2026). Loaded after channels.js, which draws the frame and keeps its older tabs.
-// "OTA" / online = the booking sites AND the hotel's own booking website.
-// Here: Rooms to sell, Rates (OTA price), Rules, "Stop all OTA sales today", the "this room is for the OTAs only" question, and the small words in the room pickers.
+// Hotel Desk: the "Online sales" page (owner, Dec 24 2026). Loaded after channels.js, which draws the frame and keeps its older tabs.
+// Three separate places a room can be sold: OTA (the booking sites), Hotel website (the hotel's own), Walk-in (the front desk).
+// Here: Rooms to sell, OTA (Prices and Rules), "Stop today", the "this room is not for walk-ins" question, and the small words in the room pickers.
 'use strict';
-const OTA_WORD = { ota: 'OTA only', walkin: 'Walk-in only', both: 'Both' };
-const otaSell = no => { const r = S.config.rooms.find(x => x.no === no); return r && (r.sell === 'ota' || r.sell === 'walkin') ? r.sell : 'both'; };
-const otaTagWord = no => { const s = otaSell(no); return s === 'both' ? '' : ' · ' + OTA_WORD[s]; };
-const otaOnline = r => !!(r && (r.channel || r.market === 'OTA' || /^(expedia|booking\.com|agoda|airbnb|hotels\.com|vrbo|website|priceline|trip\.com|hostelworld)/i.test(String(r.source || ''))));
-// 2 = a room meant for the other side (pickers put it last)
-const otaRank = (room, online) => { const s = room.sell === 'ota' || room.sell === 'walkin' ? room.sell : 'both'; return s === 'both' ? 1 : (s === 'ota') === !!online ? 0 : 2; };
-// For the desk: rooms of this type are left, but every one of them is "OTA only".
+const PLACE_KEYS = ['ota', 'web', 'walkin'], PLACE_WORD = { ota: 'OTA', web: 'Hotel website', walkin: 'Walk-in' }, PLACE_SHORT = { ota: 'OTA', web: 'Website', walkin: 'Walk-in' };
+const roomPlaces = r => { const l = String(r && r.sell || '').split('+'), p = PLACE_KEYS.filter(k => l.includes(k)); return p.length ? p : PLACE_KEYS; };   // nothing set = all three
+const sellWords = no => { const p = roomPlaces(S.config.rooms.find(x => x.no === no)); return p.length === 3 ? 'Everywhere' : p.length === 1 ? PLACE_WORD[p[0]] + ' only' : p.map((k, i) => (i && k === 'web' ? 'hotel website' : i && k === 'walkin' ? 'walk-in' : PLACE_WORD[k])).join(' and '); };
+const otaTagWord = no => { const p = roomPlaces(S.config.rooms.find(x => x.no === no)); return p.length === 3 ? '' : ' · ' + (p.length === 1 ? PLACE_SHORT[p[0]] + ' only' : p.map(k => PLACE_SHORT[k]).join(' + ')); };
+const placeOfRes = r => !r ? 'walkin' : r.channel === 'web' || (!r.channel && /^website/i.test(String(r.source || ''))) ? 'web' : r.channel || r.market === 'OTA' || /^(expedia|booking\.com|agoda|airbnb|hotels\.com|vrbo|priceline|trip\.com|hostelworld)/i.test(String(r.source || '')) ? 'ota' : 'walkin';
+// Which room to offer first: 2 = not meant for this guest (pickers put it last), else the fewer places a room is open to, the sooner.
+const otaRank = (room, res) => { const p = roomPlaces(room); return p.includes(placeOfRes(res)) ? p.length / 3 : 2; };
+// For the desk: rooms of this type are left, but none of them is open to walk-ins.
 function otaOnlyLeft(type, from, to, exceptId) {
-  if (!(from < to) || !S.config.rooms.some(x => x.type === type && x.sell === 'ota') || availOfType(type, from, to, exceptId) < 1) return false;
+  const walk = x => roomPlaces(x).includes('walkin');
+  if (!(from < to) || !S.config.rooms.some(x => x.type === type && !walk(x)) || availOfType(type, from, to, exceptId) < 1) return false;
   for (let d = from; d < to; d = addDays(d, 1)) {
-    const next = addDays(d, 1), open = S.config.rooms.filter(x => x.type === type && x.sell !== 'ota' && roomFree(x.no, d, next, exceptId)).length;
-    const waiting = S.res.filter(r => r.type === type && !r.room && r.id !== exceptId && !r.dayUse && ['reserved', 'inhouse'].includes(r.status) && !otaOnline(r) && r.arrive <= d && d < r.depart).length;
+    const next = addDays(d, 1), open = S.config.rooms.filter(x => x.type === type && walk(x) && roomFree(x.no, d, next, exceptId)).length;
+    const waiting = S.res.filter(r => r.type === type && !r.room && r.id !== exceptId && !r.dayUse && ['reserved', 'inhouse'].includes(r.status) && placeOfRes(r) === 'walkin' && r.arrive <= d && d < r.depart).length;
     if (open - waiting <= 0) return true;
   }
   return false;
@@ -37,56 +39,94 @@ function otaAskBox(w) {
 function otaTop() {
   const O = CHN.ota, box = $('#otaStopBox'), note = $('#otaNote'); if (!O || !box || !note) return;
   if (!$('.otasay') && typeof otaSayBox === 'function') box.parentElement.insertAdjacentHTML('afterend', otaSayBox());   // once per page, so words being typed stay
-  box.innerHTML = O.stop ? '<button type="button" class="btn green" data-ca="otaStart">Start selling again</button>' : '<button type="button" class="btn red" data-ca="otaStopAsk">Stop all OTA sales today</button>';
-  note.innerHTML = (O.stop ? `<div class="otawarn">All OTA sales are stopped for tonight (${esc(dshort(O.bdate))}). Your front desk works as always. It ends by itself after the night audit.</div>` : '') +
-    (O.connected.length ? '' : '<div class="otawarn soft">No booking site is connected yet, and your booking website is not switched on. You can set everything here now; it takes effect as soon as you connect.</div>');
+  const ota = !!O.stop.ota, web = !!O.stop.web, tab = CHN.tab;
+  const again = (where, label) => `<button type="button" class="btn green" data-ca="otaStart" data-w="${where}">${label}</button>`;
+  if (tab === 'rooms') box.innerHTML = (ota || web ? again('all', 'Start selling again') : '') + (ota && web ? '' : '<button type="button" class="btn red" data-ca="otaStopPick">Stop today…</button>');
+  else if (tab === 'ari' || tab === 'rules') box.innerHTML = ota ? again('ota', 'Start selling on the OTAs again') : '<button type="button" class="btn red" data-ca="otaStopAsk" data-w="ota">Stop all OTA sales today</button>';
+  else box.innerHTML = '';
+  if (tab === 'web') return void (note.innerHTML = '');   // the Hotel website tab says these itself
+  const off = [ota ? 'OTA' : '', web ? 'hotel website' : ''].filter(Boolean).join(' and ');
+  note.innerHTML = (off ? `<div class="otawarn">${esc(off.charAt(0).toUpperCase() + off.slice(1))} sales are stopped for tonight (${esc(dshort(O.bdate))}). Your front desk works as always. It ends by itself after the night audit.</div>` : '') +
+    (tab !== 'ari' && tab !== 'rules' || O.connected.length ? '' : '<div class="otawarn soft">No booking site is connected yet. You can set everything here now; it takes effect as soon as you connect.</div>') +
+    (tab === 'rooms' && !O.webOn ? '<div class="otawarn soft">Booking on your hotel website is switched off. You can still choose its rooms here; turn it on in the Hotel website tab.</div>' : '');
 }
 
 /* ---------- Rooms to sell ---------- */
 const otaList = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const otaRoomsText = a => a.length ? (a.length === 1 ? 'Room ' : 'Rooms ') + otaList(a.slice(0, 8)) + (a.length > 8 ? ' and more' : '') : '';
-function otaCard(t, desk) {
-  const O = CHN.ota, mine = O.rooms.filter(r => r.type === t.code), n = desk ? t.desk : t.online;
-  let sub;
-  if (desk) sub = otaRoomsText(mine.filter(r => r.tonight === 'Empty' && r.sell !== 'ota').map(r => r.no)) || (n ? '' : 'No room left for a walk-in');
-  else if (n) sub = otaRoomsText(mine.filter(r => r.shown === 'Yes').map(r => r.no));
-  else {
-    const taken = mine.filter(r => r.sell !== 'walkin' && r.tonight === 'Taken').map(r => r.no), walk = mine.filter(r => r.sell === 'walkin' && r.tonight === 'Empty').map(r => r.no);
-    sub = O.stop ? 'You stopped OTA sales for tonight.' : [taken.length ? otaList(taken.slice(0, 6)) + (taken.length === 1 ? ' is taken.' : ' are taken.') : '', walk.length ? otaList(walk.slice(0, 6)) + (walk.length === 1 ? ' is empty but walk-in only.' : ' are empty but walk-in only.') : ''].join(' ').trim();
-  }
-  return `<div class="card otanum"><div class="hint">${esc(t.name)} ${desk ? 'at your front desk' : 'on the OTAs'} tonight</div><b class="${n ? 'ok' : 'no'}">${n ? n + ' left' : 'Sold out'}</b><div class="hint">${esc(sub)}</div></div>`;
+const CARD_WORD = { ota: 'OTA', web: 'Website', walkin: 'Front desk' };
+function otaCard(t) {
+  const O = CHN.ota, mine = O.rooms.filter(r => r.type === t.code), why = [];
+  const cols = PLACE_KEYS.map(p => {
+    const n = t[p], some = list => list.slice(0, 4).join(', ') + (list.length > 4 ? '…' : '');
+    let sub;
+    if (p === 'web' && !O.webOn) sub = 'Website is off';
+    else if (n) sub = some(mine.filter(r => r.shown[p] === 'Yes').map(r => r.no));
+    else if (O.stop[p]) sub = 'Stopped today';
+    else if (!t.open[p]) sub = 'No room set for it';
+    else {
+      sub = 'None free';
+      const other = mine.filter(r => !r.places.includes(p) && r.tonight === 'Empty').map(r => r.no);
+      if (other.length) why.push(`${CARD_WORD[p]} is sold out: ${otaList(other.slice(0, 5))} ${other.length === 1 ? 'is empty but is' : 'are empty but are'} not for ${p === 'ota' ? 'OTA' : p === 'web' ? 'the website' : 'walk-ins'}.`);
+    }
+    return `<div class="otacol"><span>${CARD_WORD[p]}</span><b class="${n ? 'ok' : 'no'}">${n ? n + ' left' : 'Sold out'}</b><small>${esc(sub)}</small></div>`;
+  }).join('');
+  return `<div class="card otanum"><div class="hint">${esc(t.name)} tonight</div><div class="otacols">${cols}</div>${why.map(w => `<p class="hint">${esc(w)}</p>`).join('')}</div>`;
+}
+// "Selling tonight" in words: where this room can be taken right now, and why not elsewhere.
+function otaSelling(r) {
+  const open = PLACE_KEYS.filter(p => r.places.includes(p)), yes = open.filter(p => r.shown[p] === 'Yes'), no = open.filter(p => r.shown[p] !== 'Yes'), why = p => r.shown[p].replace(/^No, /, '');
+  const badge = (v, k) => `<span class="badge ${k}">${esc(v)}</span>`;
+  if (!yes.length && no.every(p => why(p) === why(no[0]))) return badge('No, ' + why(no[0]), 'a');
+  return (yes.length ? badge(yes.map(p => CARD_WORD[p]).join(', '), 'g') : '') + no.map(p => ' ' + badge(CARD_WORD[p] + ': ' + why(p), 'a')).join('');
 }
 function otaRooms() {
   const O = CHN.ota; if (!O.types.length) return '<p class="hint">Add your rooms in Setup first.</p>';
   if (CHN.type && !O.types.some(t => t.code === CHN.type)) CHN.type = '';
   CHN.ticked = CHN.ticked || new Set();
-  const first = O.types.find(t => t.code === CHN.type) || O.types.find(t => t.mixed) || O.types[0], second = !CHN.type && O.types.find(t => t !== first);
   const rows = O.rooms.filter(r => !CHN.type || r.type === CHN.type).sort((a, b) => String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
   const name = c => (O.types.find(t => t.code === c) || {}).name || c;
-  const pill = (v, k) => `<span class="badge ${k}">${esc(v)}</span>`;
   const TON = { Taken: 'r', Empty: 'g', 'Out of order': 'a', Held: 'a' };
-  return `<div class="otacards">${otaCard(first)}${otaCard(first, true)}${second ? otaCard(second) : ''}</div>
-  <div class="card otarooms"><div class="otahead2"><b>Which rooms can the OTAs sell?</b><button type="button" class="btn" data-ca="otaTicked">Change ticked rooms…</button></div>
+  const btn = (r, p) => { const on = r.places.includes(p); return `<button type="button" data-ca="otaPlace" data-no="${esc(r.no)}" data-p="${p}" class="${on ? 'on ' + p : ''}" aria-pressed="${on}"><i aria-hidden="true">${on ? '✓' : ''}</i>${PLACE_WORD[p]}</button>`; };
+  return `<div class="otacards">${O.types.filter(t => !CHN.type || t.code === CHN.type).map(otaCard).join('')}</div>
+  <div class="card otarooms"><div class="otahead2"><div><b>Where is each room sold?</b><div class="hint">Green check = that place can sell the room. Press to turn it on or off.</div></div><button type="button" class="btn" data-ca="otaTicked">Change ticked rooms…</button></div>
   ${O.types.length > 1 ? `<div class="segc otatypes"><button type="button" data-ca="otaType" data-t="" class="${CHN.type ? '' : 'on'}">All rooms</button>${O.types.map(t => `<button type="button" data-ca="otaType" data-t="${esc(t.code)}" class="${CHN.type === t.code ? 'on' : ''}">${esc(t.name)}</button>`).join('')}</div>` : ''}
-  <table class="otat"><tr><th><input type="checkbox" data-ca="otaAllTick" aria-label="Tick all rooms"></th><th>Room</th><th>Type</th><th>Who can rent it</th><th>Tonight</th><th>Shown on OTAs tonight</th></tr>
-  ${rows.map(r => `<tr class="${r.sell === 'both' ? '' : 'set'}"><td class="tk"><input type="checkbox" class="ota_tk" value="${esc(r.no)}" ${CHN.ticked.has(r.no) ? 'checked' : ''} aria-label="Tick room ${esc(r.no)}"></td><td class="no"><b>${esc(r.no)}</b></td><td class="ty">${esc(name(r.type))}</td>
-    <td class="who"><div class="otaseg" role="group" aria-label="Who can rent room ${esc(r.no)}">${['ota', 'walkin', 'both'].map(s => `<button type="button" data-ca="otaSell" data-no="${esc(r.no)}" data-s="${s}" class="${r.sell === s ? 'on ' + s : ''}" aria-pressed="${r.sell === s}">${OTA_WORD[s]}</button>`).join('')}</div></td>
-    <td class="tn" data-l="Tonight">${pill(r.tonight, TON[r.tonight] || 's')}</td><td class="sh" data-l="On OTAs">${pill(r.shown, r.shown === 'Yes' ? 'g' : r.shown === 'No, walk-in only' || r.shown === 'No, sales stopped' ? 'a' : 's')}</td></tr>`).join('')}</table></div><div class="otaend"></div>`;
+  <table class="otat"><tr><th><input type="checkbox" data-ca="otaAllTick" aria-label="Tick all rooms"></th><th>Room</th><th>Type</th><th>Sell it on</th><th>Tonight</th><th>Selling tonight</th></tr>
+  ${rows.map(r => `<tr class="${r.places.length === 3 ? '' : 'set'}"><td class="tk"><input type="checkbox" class="ota_tk" value="${esc(r.no)}" ${CHN.ticked.has(r.no) ? 'checked' : ''} aria-label="Tick room ${esc(r.no)}"></td><td class="no"><b>${esc(r.no)}</b></td><td class="ty">${esc(name(r.type))}</td>
+    <td class="who"><div class="otaplaces" role="group" aria-label="Where room ${esc(r.no)} is sold">${PLACE_KEYS.map(p => btn(r, p)).join('')}</div></td>
+    <td class="tn" data-l="Tonight"><span class="badge ${TON[r.tonight] || 's'}">${esc(r.tonight)}</span></td><td class="sh" data-l="Selling">${otaSelling(r)}</td></tr>`).join('')}</table></div><div class="otaend"></div>`;
 }
-async function otaSetSell(nos, sell) {
-  await op('roomSell', { nos, sell }); S = await api('/state'); CHN.web = null; toast('Saved'); await chLoad();
+async function otaSetSell(args) {
+  await op('roomSell', args); S = await api('/state'); CHN.web = null; toast('Saved'); await chLoad();
+}
+function otaPlaceClick(no, p) {
+  const r = CHN.ota.rooms.find(x => x.no === no); if (!r) return;
+  const on = r.places.includes(p);
+  if (on && r.places.length === 1) return toast(`Room ${no} has to be sold somewhere. Turn another place on first.`, true);
+  run(() => otaSetSell(on ? { nos: [no], remove: p } : { nos: [no], add: p }));
 }
 function otaTickedBox() {
   const nos = [...(CHN.ticked || [])]; if (!nos.length) return toast('Tick one or more rooms first.', true);
-  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">Change ${nos.length} ticked ${nos.length === 1 ? 'room' : 'rooms'}</div><p class="hint">${esc(otaRoomsText(nos))}. Who can rent ${nos.length === 1 ? 'it' : 'them'}?</p>
-    <div class="otabig">${['ota', 'walkin', 'both'].map(s => `<button type="button" class="btn" data-ca="otaTickedGo" data-s="${s}">${OTA_WORD[s]}</button>`).join('')}</div><div class="mfoot"><button type="button" class="btn" data-ca="close">Cancel</button></div></div></div>`;
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">Change ${nos.length} ticked ${nos.length === 1 ? 'room' : 'rooms'}</div><p class="hint">${esc(otaRoomsText(nos))}. Where should ${nos.length === 1 ? 'it' : 'they'} be sold?</p>
+    <div class="otabig">${PLACE_KEYS.map(p => `<label class="otapick"><input type="checkbox" class="ot_place" value="${p}" checked> ${PLACE_WORD[p]}</label>`).join('')}</div><div class="err" id="ot_err"></div><div class="mfoot"><button type="button" class="btn" data-ca="close">Cancel</button><button type="button" class="btn blue" data-ca="otaTickedGo">Save</button></div></div></div>`;
+}
+const STOP_SAY = { ota: ['Stop all OTA sales today?', 'your booking sites', 'Stop OTA sales', 'OTA sales are'], web: ['Stop website bookings today?', 'your hotel website', 'Stop website bookings', 'Website bookings are'], all: ['Stop OTA and website sales today?', 'your booking sites and your hotel website', 'Stop both', 'OTA and website sales are'] };
+async function otaStopAsk(where) {
+  const [title, who, ok, done] = STOP_SAY[where];
+  const yes = await askBox(title, `<p>Tonight (${esc(dshort(CHN.ota.bdate))}) ${who} will show sold out.</p><p>Walk-ins and the front desk work as always. Bookings you already have stay. It ends by itself after tonight's night audit, and you can start selling again any time.</p>`, ok);
+  if (yes) { await op('otaStop', { on: true, where }); toast(done + ' stopped for tonight.'); await chLoad(); }
+}
+function otaStopPick() {
+  const O = CHN.ota;
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">Stop today…</div><p class="hint">What should stop selling for tonight?</p>
+    <div class="otabig">${[['ota', 'OTA'], ['web', 'Hotel website'], ['all', 'Both']].filter(([w]) => w === 'all' ? !O.stop.ota && !O.stop.web : !O.stop[w]).map(([w, l]) => `<button type="button" class="btn" data-ca="otaStopGo" data-w="${w}">${l}</button>`).join('')}</div><div class="mfoot"><button type="button" class="btn" data-ca="close">Cancel</button></div></div></div>`;
 }
 
 /* ---------- Rates: the OTA price ---------- */
 const otaExtra = x => x.amt ? (x.amt / 100).toFixed(2) : String(x.pct || 0);
 function otaRates() {
   if (CHN.old) return `<div class="bar"><button type="button" class="btn" data-ca="otaNew">‹ Back to OTA prices</button></div>` + chAri();
-  const O = CHN.ota, G = CHN.ari, pick = CHN.list || 'all', cur = O.lists.find(x => x.id === (pick === 'all' ? O.list : pick)) || O.lists[0], differ = pick === 'all' && O.lists.some(x => x.pct !== cur.pct || x.amt !== cur.amt);
+  const O = CHN.ota, G = CHN.ari, pick = CHN.list || 'all', cur = (pick !== 'all' && O.lists.find(x => x.id === pick)) || O.ota, differ = pick === 'all' && O.lists.some(x => x.pct !== cur.pct || x.amt !== cur.amt);
   const day = d => WEEK[(new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7] + ' ' + Number(d.slice(8));
   const cell = t => r => { const out = r.stop || r.online <= 0, notes = [r.otaTyped ? 'typed' : '', r.minstay ? 'min ' + r.minstay + ' nights' : '', r.cta ? 'no arrivals' : '', r.ctd ? 'no departures' : '', r.stop ? 'stopped' : ''].filter(Boolean).join(', ');
     return `<td class="${out ? 'out' : ''}"><button type="button" data-ca="otaDay" data-t="${esc(t.code)}" data-d="${r.d}" aria-label="${esc(t.name + ' ' + day(r.d))}"><b>${out ? 'Sold out' : r.online + ' left'}</b><span>$${money(r.otaRate)}</span>${notes ? '<span>' + esc(notes) + '</span>' : ''}</button></td>`; };
@@ -134,7 +174,7 @@ function otaRules() {
     }
     push();
   }
-  return `<div class="card"><p class="hint">Rules for online bookings. Pick the dates and room types, then what to change. "Leave as is" or an empty box changes nothing.</p><div class="grid">
+  return `<div class="card"><p class="hint">Rules for OTA bookings only; your hotel website and front desk are not changed here. Pick the dates and room types, then what to change. "Leave as is" or an empty box changes nothing.</p><div class="grid">
     <label class="c6">First date<input type="date" id="ob_from" value="${t0}"></label><label class="c6">Last date<input type="date" id="ob_to" value="${addDays(t0, 6)}"></label>${otaDays()}${otaTypeTicks()}
     <label class="c6">Shortest stay (nights)<input id="or_min" type="number" min="0" placeholder="leave blank; 0 takes the rule off"></label><label class="c6">Longest stay (nights)<input id="or_max" type="number" min="0" placeholder="leave blank; 0 takes the rule off"></label>
     ${yes('cta', 'No arrivals on that day')}${yes('ctd', 'No departures on that day')}${yes('stop', 'Stop selling')}</div><div id="or_err" class="err"></div><button type="button" class="btn blue" data-ca="otaRulesSave">Save rules</button></div>
@@ -145,23 +185,26 @@ async function otaRulesSave() {
   for (const k of ['min', 'max']) if (v(k) !== '') set[k + 'stay'] = Math.round(Number(v(k)));
   for (const k of ['cta', 'ctd', 'stop']) if (v(k) !== 'keep') set[k] = v(k) === '1';
   if (!Object.keys(set).length) return ($('#or_err').textContent = 'Pick something to change.');
-  try { await op('ariBulk', { from: $('#ob_from').value, to: $('#ob_to').value, types: p.types, days: p.days, set }); toast('Saved'); await chLoad(); }
+  try { await op('ariBulk', { from: $('#ob_from').value, to: $('#ob_to').value, types: p.types, days: p.days, set, place: 'ota' }); toast('Saved'); await chLoad(); }
   catch (e) { $('#or_err').textContent = e.message; }
 }
 
 /* ---------- clicks ---------- */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-ca]'); if (!el) return; const a = el.dataset.ca, d = el.dataset;
-  if (a === 'otaSell') { if (!el.classList.contains('on')) run(() => otaSetSell([d.no], d.s)); }
+  if (a === 'otaPlace') otaPlaceClick(d.no, d.p);
   else if (a === 'otaType') { CHN.type = d.t; otaDraw(); }
   else if (a === 'otaTicked') otaTickedBox();
-  else if (a === 'otaTickedGo') run(async () => { const nos = [...CHN.ticked]; $('#modal').innerHTML = ''; CHN.ticked = new Set(); await otaSetSell(nos, d.s); });
+  else if (a === 'otaTickedGo') {
+    const places = [...document.querySelectorAll('.ot_place:checked')].map(x => x.value);
+    if (!places.length) return void ($('#ot_err').textContent = 'Tick at least one: OTA, Hotel website or Walk-in.');
+    run(async () => { const nos = [...CHN.ticked]; $('#modal').innerHTML = ''; CHN.ticked = new Set(); await otaSetSell({ nos, places }); });
+  }
   else if (a === 'otaAllTick') { CHN.ticked = new Set(); document.querySelectorAll('.ota_tk').forEach(x => { x.checked = el.checked; if (el.checked) CHN.ticked.add(x.value); }); }
-  else if (a === 'otaStopAsk') run(async () => {
-    const yes = await askBox('Stop all OTA sales today?', `<p>Tonight (${esc(dshort(CHN.ota.bdate))}) your booking sites and your own booking website will show sold out.</p><p>Walk-ins and the front desk work as always. Bookings you already have stay. It ends by itself after tonight's night audit, and you can start selling again any time.</p>`, 'Stop OTA sales');
-    if (yes) { await op('otaStop', { on: true }); toast('OTA sales are stopped for tonight.'); await chLoad(); }
-  });
-  else if (a === 'otaStart') run(async () => { await op('otaStop', { on: false }); toast('Selling on the OTAs again.'); await chLoad(); });
+  else if (a === 'otaStopPick') otaStopPick();
+  else if (a === 'otaStopGo') { $('#modal').innerHTML = ''; run(() => otaStopAsk(d.w)); }
+  else if (a === 'otaStopAsk') run(() => otaStopAsk(d.w));
+  else if (a === 'otaStart') run(async () => { await op('otaStop', { on: false, where: d.w || 'all' }); toast('Selling again.'); await chLoad(); });
   else if (a === 'otaPriceSave') run(async () => {
     const kind = $('#op_kind').value, raw = $('#op_val').value.trim(), value = kind === 'amt' ? (raw === '' ? '' : toCents(raw)) : raw;
     try { await op('otaPrice', { list: $('#op_list').value, kind, value }); S = await api('/state'); CHN.web = null; toast('Saved'); await chLoad(); } catch (x) { $('#op_err').textContent = x.message; }
