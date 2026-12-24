@@ -6,6 +6,8 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20261224a', date: '2026-12-24', tag: 'Update 24 Dec', title: 'Set up your hotel by chat', hk: 'New: the owner can now set up rooms by chat. Nothing changes in your screen.',
+    lines: ['Owners can now just say or type their rooms: "101 to 110 king, 111 to 120 two queens".', 'It also takes prices, address, phone, taxes and staff logins, one question at a time.', 'Nothing is saved until you press "Yes, do it", and Undo puts it back.', 'Find it in Setup on Rooms, Room Types and Taxes, or type a setup sentence in Ask Hotel Desk.'] },
   { id: '20261220c', date: '2026-12-20', tag: 'Update 20 Dec (C)', title: 'A "What\'s new" list', hk: 'New: the bell now has a "What\'s new" list.',
     lines: ['After an update you now see a short box telling you what changed.', 'Tap "Got it" and it goes away. It will not come back until the next update.', 'You can read every past update any time: tap the bell, then "What\'s new".', 'A small dot on the bell means there is something you have not read yet.'] },
   { id: '20261220b', date: '2026-12-20', tag: 'Update 20 Dec (B)', title: 'Phone messages, works without internet, housekeeping screen and more', hk: 'New: a simple housekeeping screen, and it still works when the internet drops.',

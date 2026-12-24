@@ -70,6 +70,7 @@ async function asRateSend(i, v) {
 }
 async function asSend(text) {
   text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && last.a.need && !last.a.card ? 1 : 3)) { if (inp) inp.focus(); return; }
+  if (typeof scFromAsk === 'function' && scFromAsk(text)) { if (inp) inp.value = ''; return; }   // "104 king 103 double": setupchat.js
   ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
   const prev = ASK.items[ASK.items.length - 2], need = prev && prev.a && prev.a.need && !prev.a.card ? prev.a.need : null;   // answering the question just asked ("cash", "201")
   try { it.a = await hlpAsk(text, need); } catch (e) { it.a = { ok: false, error: e.message }; }

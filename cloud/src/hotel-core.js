@@ -19,6 +19,7 @@ import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as HP from './hotel-private.js';   // private hotels: what a support visit may not do
+import * as SC from './hotel-setupchat.js';
 import * as VOICE from './hotel-voice.js';
 import * as GD from './hotel-guide.js';
 import * as AS from './hotel-assist.js';
@@ -1488,6 +1489,7 @@ export class HotelCore {
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
+    if (b.op === 'setupChat') return SC.op(this, a, req, c, { stp });   // "Set up my hotel by chat" (hotel-setupchat.js)
     if (HP.isOp(b.op)) return HP.op(this, b.op, a, req);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
