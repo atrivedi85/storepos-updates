@@ -153,6 +153,9 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Ask AI in PdfStudio (web), FlyFast and Back Office: LIVE (owner said yes, 8:08 pm)
+- Branches `pdfstudio-ask-ai` and `ask-flyfast-office` joined on main; 706 website tests, 563 Hotel Desk, 15 PdfStudio pass. PdfStudio Ask AI is for the owner's login only (`RIGHTS.ownerOnly`). The PdfStudio Windows program needs a version raise to get it. Next: try all three on the real Mac.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Store POS 1.29.0 released to registers (owner said yes)
 - AI button and microphone on the Register screen and Home, specials (one Yes, Mix & Match deals), stop / list specials, prices, stock, questions, vendor invoice from a picture. Owner and managers only. The store must be linked to its Trivedi account.
 - Tried on the real Mac with made-up items: 40 sentences (specials with dates and weekdays, stop, prices, stock, questions, refusals); 4 to 17 seconds each. The update file was started in real Electron: AI box opens, microphone allowed for our page only, camera and location refused.
