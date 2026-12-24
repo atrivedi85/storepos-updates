@@ -153,6 +153,10 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - PdfStudio 1.4.0 (Windows): Ask AI (owner said yes, 9:03 pm)
+- Version raised; pdfstudio-publish sends the installer and update out by itself. The program was started once in real Electron up to the sign-in screen; Ask AI signed in on Windows not tried. Owner's login only.
+- Also today: Ask in Back Office / FlyFast never assumes a hotel or branch nobody named (99d66e4d), tried on the real Mac for Back Office.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Ask AI in PdfStudio (web), FlyFast and Back Office: LIVE (owner said yes, 8:08 pm)
 - Branches `pdfstudio-ask-ai` and `ask-flyfast-office` joined on main; 706 website tests, 563 Hotel Desk, 15 PdfStudio pass. PdfStudio Ask AI is for the owner's login only (`RIGHTS.ownerOnly`). The PdfStudio Windows program needs a version raise to get it. Next: try all three on the real Mac.
 
