@@ -52,7 +52,7 @@ await t('a front desk guest and an "OTA only" room: the card says so, names the 
   fresh(); await H.confirm(say(`${f} OTA only`).card); assert.equal(room(f).sell, 'ota');
   for (const q of [`walk in Omar Haddad in room ${f} for 2 nights`, `book Sara Kent tonight 2 nights room ${f}`, `move ${b} to ${f}`, `give room ${f} to Garcia`]) {
     fresh(); const o = say(q); assert.ok(o && o.card, q + ' -> ' + (o && o.summary)); const w = o.card.warnings.join(' ');
-    assert.match(w, new RegExp('Room ' + f + ' is for the OTAs only'), q); assert.match(w, /Room \w+ is empty and open to walk-ins/, q); assert.ok(!JSON.stringify(o.card.args).includes('otaOk'), q);
+    assert.match(w, new RegExp('Room ' + f + ' is not for walk-ins\\. It is for the OTAs'), q); assert.match(w, /Room \w+ is empty and open to walk-ins/, q); assert.ok(!JSON.stringify(o.card.args).includes('otaOk'), q);
   }
   const card = say(`walk in Omar Haddad in room ${f} for 2 nights`).card;
   const r = await H.op(card.op, { ...card.args, dirtyOk: true }); assert.equal(r.status, 422); assert.equal(r.json.otaRoom.room, f);
