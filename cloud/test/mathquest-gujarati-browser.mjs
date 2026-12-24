@@ -1,5 +1,5 @@
 // Run:  PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node cloud/test/mathquest-gujarati-browser.mjs [picture-folder]
-// Plays every Gujarati game in Math Quest to the end in a real browser, checks stars are kept, and checks the voice choice.
+// Plays every Gujarati game in Kid Quest to the end in a real browser, checks stars are kept, and checks the voice choice.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

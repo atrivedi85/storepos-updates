@@ -1,4 +1,4 @@
-/* Math Quest: the screens and the battles. Everything stays on this device: there are no server calls. */
+/* Kid Quest: the screens and the battles. Everything stays on this device: there are no server calls. */
 (function () {
 'use strict';
 const C = window.MQCore, Q = window.MQQuestions, A = window.MQArt, S = window.MQSound;
@@ -153,8 +153,8 @@ function title() {
   const h = heroList(), m = A.monsters;
   show('title', `
     <div class="titleWrap">
-      <h1 class="logo" aria-label="Math Quest">${['MATH', 'QUEST'].map(w => `<span class="word" data-t="${w}" aria-hidden="true"><b>${w}</b><i class="shine"><u>${w}</u></i></span>`).join('')}</h1>
-      <p class="tag">Battle monsters. Win treasure. Get great at math.</p>
+      <h1 class="logo" aria-label="Kid Quest">${['KID', 'QUEST'].map(w => `<span class="word" data-t="${w}" aria-hidden="true"><b>${w}</b><i class="shine"><u>${w}</u></i></span>`).join('')}</h1>
+      <p class="tag">Battle monsters. Win treasure. Learn math and Gujarati.</p>
       <div class="cast" aria-hidden="true"><div class="is-idle">${h[0].svg({ size: 130 })}</div><div class="is-idle">${m.find(x => x.boss && x.realm === 1).svg({ size: 150 })}</div><div class="is-idle">${h[1].svg({ size: 130 })}</div></div>
       <button class="btn big gold" data-act="start" data-first>PLAY</button>
       <p class="small">Free. No sign-in. Nothing leaves this device.</p>
@@ -201,7 +201,7 @@ function home() {
   const quests = C.todayQuests(me), s = C.streakState(me);
   const ready = quests.filter(q => C.questDone(me, q) && !me.daily.claimed.includes(q.id)).length + (s.ready ? 1 : 0);
   const tile = (act, ic, label, extra, cls) => `<button class="tile ${cls || ''}" data-act="${act}">${icon(ic)}<b>${label}</b>${extra || ''}</button>`;
-  show('home', `<header class="top"><button class="pill switch" data-act="start">Switch player</button><h1 class="mini">MATH QUEST</h1><span></span></header>
+  show('home', `<header class="top"><button class="pill switch" data-act="start">Switch player</button><h1 class="mini">KID QUEST</h1><span></span></header>
     ${playerCard(me)}
     <nav class="menu">
       ${tile('map', 'play', 'Adventure', '', 'main')}

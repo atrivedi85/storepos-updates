@@ -1,5 +1,5 @@
 // Run:  node --import ./cloud/test/hooks.mjs --test cloud/test/mathquest-questions.test.mjs
-// Math Quest question maker (cloud/site/math/questions.js): every grade, skill and level, thousands of made questions.
+// Kid Quest question maker (cloud/site/math/questions.js): every grade, skill and level, thousands of made questions.
 // The answers are worked out again HERE from the numbers in q._p, with exact whole-number fractions, not with the game's code.
 import test from 'node:test';
 import assert from 'node:assert/strict';

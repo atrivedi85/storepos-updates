@@ -1,4 +1,4 @@
-/* Gujarati world of Math Quest: the letters, numbers and words. No screen code. Works in the browser and in Node.
+/* Gujarati world of Kid Quest: the letters, numbers and words. No screen code. Works in the browser and in Node.
    g = Gujarati, t = how it sounds in English letters, e = meaning, p = picture (an emoji, or "art:name" drawn in guj-art.js).
    Order and method follow how Gujarati is taught at school: one picture-word for each letter, consonants (કક્કો) first. */
 (function (root) {

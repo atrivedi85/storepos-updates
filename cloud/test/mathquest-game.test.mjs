@@ -1,5 +1,5 @@
 // Run:  node --test cloud/test/mathquest-game.test.mjs
-// Math Quest (trivedipos.com/math): the game's rules, and the promise that it needs no sign-in and sends nothing anywhere.
+// Kid Quest (trivedipos.com/math): the game's rules, and the promise that it needs no sign-in and sends nothing anywhere.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

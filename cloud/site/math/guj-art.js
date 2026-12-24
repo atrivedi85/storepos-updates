@@ -1,4 +1,4 @@
-/* Math Quest, Gujarati world: pictures that have no good emoji. All original, drawn as inline SVG; no files.
+/* Kid Quest, Gujarati world: pictures that have no good emoji. All original, drawn as inline SVG; no files.
  * window.MQGujArt.pics[name]() returns a new <svg> each time, with its own gradient ids. */
 (function () {
 'use strict';

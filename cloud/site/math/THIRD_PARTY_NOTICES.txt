@@ -1,4 +1,4 @@
-Math Quest (trivedipos.com/math)
+Kid Quest (trivedipos.com/math)
 
 The game's concept and structure (title screen, hero pick, player card with levels and coins, hearts,
 question timer, combo score, power-ups, rewards shop, themes, daily quests, two players, leaderboard)

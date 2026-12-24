@@ -1,5 +1,5 @@
 // Run:  PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers flock /home/claude/locks/browser.lock node cloud/test/mathquest-browser.mjs [picture-folder]
-// Plays Math Quest (cloud/site/math) in a real browser: new player, practice fight, win, lose, treasure box, shop, boss,
+// Plays Kid Quest (cloud/site/math) in a real browser: new player, practice fight, win, lose, treasure box, shop, boss,
 // typed answers, two-player duel; at phone, tablet and desktop sizes. Fails on any console error, any server call,
 // any request to another site, or anything wider than the screen.
 import http from 'node:http';
@@ -288,4 +288,4 @@ try {
   await browser.close(); server.close();
 }
 if (problems.length) { console.error('PROBLEMS:\n' + [...new Set(problems)].join('\n')); process.exit(1); }
-console.log('Math Quest play-through: all good');
+console.log('Kid Quest play-through: all good');

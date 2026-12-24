@@ -1,4 +1,4 @@
-// The Gujarati world of Math Quest: words, steps, splitting words, and the saved progress.
+// The Gujarati world of Kid Quest: words, steps, splitting words, and the saved progress.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

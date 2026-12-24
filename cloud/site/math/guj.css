@@ -1,4 +1,4 @@
-/* Gujarati world of Math Quest. Same glossy look as style.css. */
+/* Gujarati world of Kid Quest. Same glossy look as style.css. */
 @font-face{font-family:"MQ Gujarati";src:url("/fonts/baloo-bhai-gujarati.woff2") format("woff2");font-weight:400 800;font-display:swap;unicode-range:U+0964-0965,U+0A80-0AFF,U+200C-200D,U+25CC}
 :root{--font:"MQ Display","MQ Gujarati",ui-rounded,"SF Pro Rounded","Nunito","Trebuchet MS",system-ui,sans-serif}
 .gu{font-family:"MQ Gujarati","Noto Sans Gujarati","Gujarati Sangam MN","Nirmala UI",sans-serif;font-weight:700;line-height:1.25}

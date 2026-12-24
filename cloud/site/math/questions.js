@@ -1,4 +1,4 @@
-// Math Quest questions (ages 6-12, grades 1-6). Every question is made fresh from numbers, never from a fixed list.
+// Kid Quest questions (ages 6-12, grades 1-6). Every question is made fresh from numbers, never from a fixed list.
 // Works in the browser (window.MQQuestions) and in Node (module.exports). No other files needed.
 //   gradeForAge(age)                  1..6
 //   skillsFor(grade)                  [{ id, name }]
@@ -659,7 +659,7 @@
     // the likeliest mistakes come first in the list; mix the first few so it is not always the same three
     shuffle(q.wrong.slice(0, 4)).concat(q.wrong.slice(4)).forEach(take);
     for (let i = 0; wrong.length < 3 && q.near && i < 500; i++) take(q.near());
-    if (wrong.length < 3) throw new Error('Math Quest: not enough choices for "' + q.text + '"');
+    if (wrong.length < 3) throw new Error('Kid Quest: not enough choices for "' + q.text + '"');
     const correct = int(0, 3), options = shuffle(wrong);
     options.splice(correct, 0, q.answer);
     return { options, correct };

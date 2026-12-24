@@ -1,4 +1,4 @@
-/* Math Quest look: a glossy, deep fantasy game. Soft layered shadows, lit top edges, candy buttons that press down,
+/* Kid Quest look: a glossy, deep fantasy game. Soft layered shadows, lit top edges, candy buttons that press down,
    dark glass over the scenery, gold for the main action. Moving things animate only transform and opacity. */
 @font-face{font-family:"MQ Display";src:url("/fonts/bricolage.woff2") format("woff2");font-weight:200 800;font-display:swap}
 :root{--ink:#24174a;--soft:#5b4b85;--paper:#fffaf0;--paper2:#ffedc4;--gold:#ffc531;--green:#1fae5f;--red:#e5374d;

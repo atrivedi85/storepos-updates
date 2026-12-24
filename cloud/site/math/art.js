@@ -1,4 +1,4 @@
-/* Math Quest art: every picture in the game, drawn as inline SVG strings. All original; no files, fonts or libraries.
+/* Kid Quest art: every picture in the game, drawn as inline SVG strings. All original; no files, fonts or libraries.
  *
  *   MQArt.heroes   [{id, name, svg({skin, size})}]
  *   MQArt.skins    [{id, name, heroId, price}]              pass the id as opts.skin to that hero

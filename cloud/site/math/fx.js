@@ -1,4 +1,4 @@
-/* Math Quest effects: one canvas over the whole game for sparks, slashes, rings, numbers, coins, confetti,
+/* Kid Quest effects: one canvas over the whole game for sparks, slashes, rings, numbers, coins, confetti,
    combo flames and the gentle drifting lights of each realm. Particles are capped, the loop stops when the tab
    is hidden, and with "Less motion" (or the device's own setting) only still, fading numbers are shown. */
 (function () {

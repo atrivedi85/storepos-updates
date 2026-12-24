@@ -1,4 +1,4 @@
-/* Math Quest, Gujarati world: three puzzle games. Memory Match, Word Builder and Barakhadi Train. */
+/* Kid Quest, Gujarati world: three puzzle games. Memory Match, Word Builder and Barakhadi Train. */
 (function () {
 'use strict';
 const style = document.createElement('style');

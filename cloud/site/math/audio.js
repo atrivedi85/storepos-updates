@@ -1,4 +1,4 @@
-/* Math Quest sounds and music, all made with the Web Audio API (no audio files).
+/* Kid Quest sounds and music, all made with the Web Audio API (no audio files).
    Nothing makes a sound until the player's first tap or key press. */
 (function () {
 'use strict';

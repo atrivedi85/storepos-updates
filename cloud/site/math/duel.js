@@ -1,4 +1,4 @@
-/* Math Quest, two players on one device. Each side gets questions for its own math level,
+/* Kid Quest, two players on one device. Each side gets questions for its own math level,
    so a small child can fairly play an older one. First to empty the other's HP bar wins. */
 (function () {
 'use strict';

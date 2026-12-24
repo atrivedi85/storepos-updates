@@ -153,13 +153,14 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
-### 2026-12-24 — Claude (cloud) + helpers: Gujarati world inside Math Quest. Branch `gujarati-quest`, NOT live
+### 2026-12-24 — Claude (cloud) + helpers: Gujarati world inside the kids' game, now called Kid Quest. LIVE on main (owner said yes)
 - **What:** owner asked to teach Gujarati inside the kids' math game, with games. New "Gujarati" button on the Math Quest home: 23 lessons (letters, vowels, numbers, words, colors), tap-to-hear cards, and 8 games (Trace It, Letter Hunt, Kite Festival, Mango Basket, Memory Match, Word Builder, Barakhadi Train, Monster Battle). Stars, coins and XP go to the same player; saved on the device only, no server calls.
 - **Where:** `cloud/site/math/guj*.js`, `guj.css`; small hooks in `game.js` (`fight(..., guj)`), `core.js` (`guj` in the save), `index.html`; font `cloud/site/fonts/baloo-bhai-gujarati.woff2` (open licence beside it).
 - **Content:** word choice and method follow the owner's school books; all pictures are our own. Never put the book scans, their pictures or their text in this public repo.
 - **Voice:** the device's Gujarati voice, else its Hindi voice reading the same sounds, else silent (games still work).
 - **Tests:** `cloud/test/mathquest-gujarati.test.mjs`, browser play-through `cloud/test/mathquest-gujarati-browser.mjs`; the old Math Quest play-through still passes. Not tried on a real phone or with a real voice.
-- **Left:** owner looks at the preview, checks the Gujarati, and OKs it; then merge to `main`.
+- **Name:** owner renamed Math Quest to **Kid Quest** everywhere people see it. The address stays trivedipos.com/math, the files stay `mathquest*`, and the save key stays `mathquest.v1` (changing it would lose every child's stars). The MIT credit to "Math Quest: Realms of Knowledge" must stay.
+- **Left:** owner checks the Gujarati wording and the sound on a real phone; recorded voices and Dhoran 2 and 3 sentences are ideas for later.
 
 
 - **Dec 24 2026, Claude: LIVE (owner's yes): Hotel Desk "Online" page, everything by chat, AI only on the AI PC.** Branch `hotel-join` merged to `main` (joins `hotel-pcai`, `hotel-ota`, `hotel-ota-chat`, `hotel-chatall`, `hotel-web3`; their entries below say "NOT live", they are live now). Rooms sold on OTA / hotel website / walk-in in any mix, own prices and stops, Hotel website tab (link, Book now), desk question, orders by room or guest name. Owners and managers may set the OTA price extra (was master only). Tests: api 768, private-ui, help-ui, a separate random double-booking check (no mistakes). **Left:** the owner updates the AI PC program to version 4 by hand (`ledger/ai-pc/README.md`; until then room list photos are read in strips); not tried with a real booking site, microphone or real list photo; `ui.test.mjs` is still out of date; "king 70 dec 24" without "on" is not read by our rules.

@@ -1,4 +1,4 @@
-/* Math Quest, Gujarati world: the screens around the games (steps, cards, stars, rewards), the voice, and the
+/* Kid Quest, Gujarati world: the screens around the games (steps, cards, stars, rewards), the voice, and the
    Gujarati monster battle. Each game is its own file and joins in with MQGuj.game({...}). No server calls. */
 (function () {
 'use strict';

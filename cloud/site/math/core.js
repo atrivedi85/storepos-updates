@@ -1,4 +1,4 @@
-/* Math Quest: the rules of the game with no screen code (levels, stars, quests, chests, saving).
+/* Kid Quest: the rules of the game with no screen code (levels, stars, quests, chests, saving).
    Works in the browser (window.MQCore) and in Node (for the tests). Nothing here talks to any server. */
 (function (root) {
 'use strict';

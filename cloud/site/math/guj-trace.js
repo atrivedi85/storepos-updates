@@ -1,4 +1,4 @@
-/* Gujarati world of Math Quest: two games. "Trace It" (paint over a big letter or number with a finger) and
+/* Gujarati world of Kid Quest: two games. "Trace It" (paint over a big letter or number with a finger) and
    "Letter Hunt" (find every copy of one letter on a tree). No stroke order is taught or shown. */
 (function () {
 'use strict';
