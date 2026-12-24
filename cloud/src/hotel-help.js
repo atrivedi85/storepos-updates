@@ -198,6 +198,13 @@ export const TOPICS = [
   { id: 'otas', title: 'Booking.com and Expedia', words: ['booking com', 'bookingcom', 'expedia', 'agoda', 'airbnb', 'ota', 'channel', 'channels', 'connect booking', 'online travel sites', 'channex'],
     steps: ['Click "Manage" → "Channels".', 'The "Booking sites (Channex)" tab shows the connection to Booking.com and Expedia. The software provider switches it on: you cannot connect it by yourself.', 'In a private hotel the owner must first turn on "Allow Booking.com and Expedia" in "Who can see my hotel".', 'Until then, type a Booking.com or Expedia booking as a normal reservation.'],
     go: 'channels:chx', who: 'setup', see: ['Booking sites (Channex)', 'Channel bookings', 'Calendar links', 'Rates and availability'] },
+  // TODO at the join with the OTA page: put the clicks of that page in these three.
+  { id: 'ota-rooms', title: 'Sell a room online only, walk-in only, or both', words: ['room online only', 'room walk in only', 'which rooms are sold online', 'sell a room on ota', 'keep a room for walk ins'],
+    steps: ['Type it or say it here, like ‘105 OTA only’, ‘106 walk-in only’ or ‘all kings OTA and walk-in’.', 'Check the card, then press the button to do it. You can undo it.'], who: 'setup' },
+  { id: 'ota-prices', title: 'Change the price or the minimum stay on the booking sites', words: ['ota price', 'ota rates', 'online price', 'booking site price', 'minimum stay online'],
+    steps: ['Type it or say it here, like ‘OTA price for kings $79 on saturday’ or ‘minimum 2 nights on OTA for new years eve’.', 'Check the card, then press the button to do it. Your front desk prices stay as they are.'], who: 'setup' },
+  { id: 'ota-stop', title: 'Stop or start selling online', words: ['stop online sales', 'stop ota sales', 'close online', 'open online again', 'stop sell online'],
+    steps: ['Type it or say it here, like ‘stop all OTA sales’ or ‘stop selling kings online tomorrow’.', 'Check the card, then press the button to do it.'], who: 'setup' },
   { id: 'whosees', title: 'Who can see my hotel (privacy and the AI switch)', words: ['who can see my hotel', 'who sees my data', 'private', 'privacy', 'turn on ai', 'allow ai', 'use ai features', 'ai is off', 'can seller see', 'setup help', 'go live'],
     steps: ['Click "Manage" → "Hotel Configuration", then "Who can see my hotel".', 'Your hotel is private: the software seller cannot open it or see your guests.', 'Under "Setup help" you choose if support may set up your rooms, prices, taxes and address. Press "My hotel is ready, go live" when you are done.', 'To use the AI, turn on "Use the AI features".', 'Booking.com and Expedia need "Allow Booking.com and Expedia".'],
     tip: 'Only the owner of the hotel sees this.',
@@ -312,6 +319,9 @@ export const DO = {
   changestay: { need: 'extend', ask: 'Sure. Which room, and what should change? Like “108 two more nights” or “move 112 to 115”.' }, payment: { need: 'take_payment', ask: 'Sure. Which room, how much, and how did they pay? Like “108 $60 cash”.' },
   refund: { need: 'refund', ask: 'Sure. Which room, how much, and how does the money go back? Like “108 $40 to the Visa”.' }, charge: { need: 'post_charge', ask: 'Sure. Which room, how much, and what is it for? Like “214 $10 pet fee”.' },
   housekeeping: { need: 'room_status', ask: 'Sure. Which rooms, and are they clean or dirty? Like “214 and 215 clean”.' }, ooo: { need: 'out_of_order', ask: 'Sure. Which room, for how many days, and what is wrong? Like “301 for 3 days, leak”.' },
+  'ota-rooms': { need: 'ota', boss: true, ask: 'Sure. Which room, and who may rent it? Like “105 OTA only”, “106 walk-in only” or “all kings OTA and walk-in”.' },
+  'ota-prices': { need: 'ota', boss: true, ask: 'Sure. Which kind, what price, and which day? Like “OTA price for kings $79 on saturday”.' },
+  'ota-stop': { need: 'ota', boss: true, ask: 'Sure. Say “stop all OTA sales”, or “open online again”.' },
   walkin: { open: 'walkin' }, newres: { open: 'newres' }, aicheckin: { open: 'ai' } };
 // Is it an order to DO something that this chat cannot do (it only looks things up)? "check them in for the NK", "refund room 202"
 const words = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';

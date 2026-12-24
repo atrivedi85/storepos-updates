@@ -41,7 +41,8 @@ export function normal(s) {
   t = t.replace(/\bcheck ?marks?\b|\bcheckmark(ed)?\b|\btick(ed)?\b/g, ' mark ').replace(/\buncheck(ed)?\b|\buntick(ed)?\b/g, ' off ');
   t = t.replace(/\b(both|all) of (them|these|those|the rooms|those rooms|these rooms)\b/g, ' them ').replace(/\bboth rooms\b/g, ' them ');
   t = t.replace(/\b(on[\s-]?line )?(travel )(agencies|agency|sites?)\b|\b(on[\s-]?line )?(booking|travel|third[\s-]party|internet) ?(sites?|websites?|web ?pages?|channels?|apps?|companies)\b|\bthird[\s-]party\b/g, ' xota ');
-  t = t.replace(/\b(on[\s-]?line|onlin|onlne|onine|olnine|onlnie|internet|web[\s-]?sites?|the web|otas?|the sites|the apps)\b/g, ' xota ');
+  t = t.replace(/\b(olny|onyl|onlly|onl)\b/g, ' only ');
+  t = t.replace(/\b(onlien|onilne|on[\s-]?line|onlin|onlne|onine|olnine|onlnie|internet|web[\s-]?sites?|the web|otas?|the sites|the apps)\b/g, ' xota ');
   t = t.replace(/\b(the )?(front[\s-]?desk|frontdesk|desk|counter)\b|\bin[\s-]person\b|\b(over|on|by) (the )?phone\b|\bphone (bookings?|calls?)\b|\bphone(?= (only|and\b))|\b(walk|wlak|wakl|waik|wak)[\s-]*(ins?|ings?|een)\b(?!\s+(cooler|closet|shower|tub))|\bwalking\b|\bwalk[\s-]?ons?\b|\bwalkins?\b|\bwalkers\b/g, ' xwalk ');
   t = t.replace(/\bon (?=xwalk)/g, ' for ').replace(/\b(every ?where|anywhere|both (ways|places)|(all|every) (channels?|places?))\b/g, ' xboth ').replace(/\bboth\b/g, ' xboth ');
   // "walk-in guests", "online customers", "OTA bookings": the guests / bookings word says nothing more
@@ -77,7 +78,9 @@ export function readDates(w, today) {
     else if (DOWW.includes(a.replace(/s$/, ''))) {
       if (/s$/.test(a)) return { bad: 'Which date? Every ' + cap1(a.replace(/s$/, '')) + ' is not something I can do here. Say one date or a date range.' };
       const nx = w[i - 1] === 'next'; if (nx || w[i - 1] === 'this' || w[i - 1] === 'coming') used.add(i - 1);
-      add(i, 1, next(today, DOWW.indexOf(a), nx));
+      const on = next(today, DOWW.indexOf(a), nx);
+      if (nx && on <= addDays(today, 2)) return { bad: 'Which ' + cap1(a) + ': ' + day(on) + ' or ' + day(addDays(on, 7)) + '? Say the date.' };   // "next friday" said on a Thursday means two things
+      add(i, 1, on);
     }
     else if (monthOf(a) && dayNum(b)) { const f = mday(monthOf(a), dayNum(b)); if (!f) return { bad: 'There is no such date. Which date did you mean?' }; add(i, 2, f); }
     else if (dayNum(a) && monthOf(b === 'of' ? c : b)) { const f = mday(monthOf(b === 'of' ? c : b), dayNum(a)); if (!f) return { bad: 'There is no such date. Which date did you mean?' }; add(i, b === 'of' ? 3 : 2, f); }
@@ -125,7 +128,7 @@ const floorOf = r => { const f = parseInt(r.floor, 10); if (Number.isFinite(f)) 
 // Sentences about guests, money, cleaning, repairs or setting rooms up are never ours.
 const NOT_MINE = /\b(check(ed|ing|s)?|re ?check|charge[sd]?|pay|pays|paid|payment|deposit|refund|cash|visa|master ?card|amex|balance|folio|reservations?|reserved|arrivals?|departures?|arriving|arrived|leaving|staying|stayed|stays|extend|cancel(led|ling)?|clean(ed|ing)?|dirty|inspected|ready|broken|repair|leak(ing|s)?|maintenance|work order|out of order|ooo|wifi|wi fi|password|not working|is here|in house|inhouse|who|whos|tax(es)?|login|add (a |the )?rooms?|rename|renumber|report|revenue|adults?|named|mister|mr|mrs|smoking|nonsmoking|handicap|how (do|to|can|should|would)|where (do|can))\b/;
 const CHANGE_NEG = /\b(dont|do not|never|should not|shouldnt|must not|not to|willnot|cannot)\s+(\w+\s+){0,2}?(change|make|put|set|open|block|take|remove|add|move|switch|touch|mark|stop)\b/;
-const FILL = new Set(('the a an to for on in of at it its is are be will should shall can please sell selling sold rent renting rental rented make set put keep mark list listed show offer allow allowed enable disable open opened close closed block blocked stop start started take taken remove removed turn turned back again too also as well only just and , . then so that this these those them they room rooms number numbers no not dont do never off without with from by available availability bookable booking book we i want need needs would like let lets now ok okay hey hi yes thanks thank you your my our me us new way exclusively strictly solely reserve save hold hide be being one ones able ability option instead actually wait um uh well alright go ahead change switch anymore longer any more forever always status setting here there down up out away but going forward today use get have has').split(' '));
+const FILL = new Set(('could would u ya pls plz kindly the a an to for on in of at it its is are be will should shall can please sell selling sold rent renting rental rented make set put keep mark list listed show offer allow allowed enable disable open opened close closed block blocked stop start started take taken remove removed turn turned back again too also as well only just and , . then so that this these those them they room rooms number numbers no not dont do never off without with from by available availability bookable booking book we i want need needs would like let lets now ok okay hey hi yes thanks thank you your my our me us new way exclusively strictly solely reserve save hold hide be being one ones able ability option instead actually wait um uh well alright go ahead change switch anymore longer any more forever always status setting here there down up out away but going forward today use get have has').split(' '));
 const NEG = /^(not|no|dont|never|stop|block|blocked|off|remove|removed|without|disable|close|closed|hide|willnot|cannot|nobody)$/;
 const ADD = /^(too|also|again|back|open|opened|add|allow|allowed|enable|start|started|well)$/;
 const PLAINVERB = /^(sell|selling|rent|renting|list|listed|offer|show|put|available|bookable)$/;
@@ -189,8 +192,14 @@ function roomOrder(w0, ctx, sites) {
     if (t === ',' || t === '.' || t === 'and' || t === 'then' || t === 'but') { T.push({ sep: t }); continue; }
     if (/^(except|excluding|besides|minus)$/.test(t) || (t === 'other' && nx === 'than')) { T.push({ except: true }); if (t === 'other') i++; continue; }
     const ordv = { first: 1, ground: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5, sixth: 6, '6th': 6 };
-    if ((Object.hasOwn(ordv, t) && /^floors?$/.test(nx || '')) || (/^floors?$/.test(t) && (Object.hasOwn(ordv, nx || '') || /^\d{1,2}$/.test(nx || '')))) { const f = Object.hasOwn(ordv, t) ? ordv[t] : Object.hasOwn(ordv, nx) ? ordv[nx] : +nx; T.push({ s: pick(r => floorOf(r) === f) }); i++; continue; }
-    if (t === 'downstairs' || t === 'upstairs') { const f = t === 'downstairs' ? 1 : 2; T.push({ s: pick(r => floorOf(r) === f) }); continue; }
+    // "the rooms on floor 2", "kings on the second floor", "second floor kings": the floor narrows what it is said with, it never adds to it
+    const onFloor = list => { let k = T.length - 1; const between = []; while (k >= 0 && T[k].v) between.push(T[k--].v); const p = T[k];
+      if (p && p.s && between.every(v => /^(on|in|of|the|rooms?|ones|located)$/.test(v))) p.s = p.s.filter(n => list.includes(n)); else T.push({ s: list, floor: true }); };
+    const narrowed = list => { let k = T.length - 1; while (k >= 0 && T[k].v && /^(rooms?|the)$/.test(T[k].v)) k--; const p = T[k];
+      if (p && p.floor) { p.s = p.s.filter(n => list.includes(n)); p.floor = false; return true; } return false; };
+    if (/^(some|few|couple)$/.test(t) && /^(of|rooms?)$/.test(nx || '')) { howMany = true; continue; }
+    if ((Object.hasOwn(ordv, t) && /^floors?$/.test(nx || '')) || (/^floors?$/.test(t) && (Object.hasOwn(ordv, nx || '') || /^\d{1,2}$/.test(nx || '')))) { const f = Object.hasOwn(ordv, t) ? ordv[t] : Object.hasOwn(ordv, nx) ? ordv[nx] : +nx; onFloor(pick(r => floorOf(r) === f)); i++; continue; }
+    if (t === 'downstairs' || t === 'upstairs') { const f = t === 'downstairs' ? 1 : 2; onFloor(pick(r => floorOf(r) === f)); continue; }
     if (t === 'even' || t === 'odd') {
       const even = t === 'even', prev = T[T.length - 1], narrow = prev && prev.s ? (T.pop(), prev) : null;
       T.push({ s: (narrow ? narrow.s : all).filter(n => (+n.replace(/\D/g, '') % 2 === 0) === even), all: narrow ? narrow.all : true });
@@ -201,7 +210,7 @@ function roomOrder(w0, ctx, sites) {
       if (kindAt(w, k, types)) continue;   // "all kings": the kind is the subject
       if (w[k] === 'even' || w[k] === 'odd' || /^floors?$/.test(w[k + 1] || '')) continue;
       if (w[k] === 'them' || /^\d/.test(w[k] || '')) continue;
-      T.push({ s: all.slice(), all: true }); if (/^(rooms?|hotel|motel|place)$/.test(w[i + 1] || '')) i++; continue;
+      if (!narrowed(all)) T.push({ s: all.slice(), all: true }); if (/^(rooms?|hotel|motel|place)$/.test(w[i + 1] || '')) i++; continue;
     }
     if (t === 'rest' || t === 'others' || t === 'remaining' || (t === 'other' && /^(rooms?|ones)$/.test(nx || ''))) { T.push({ s: null, rest: true }); if (t === 'other') i++; continue; }
     if (t === 'them' || ((t === 'those' || t === 'these') && !/^rooms?$/.test(nx || ''))) { T.push({ pro: true }); continue; }
@@ -210,7 +219,7 @@ function roomOrder(w0, ctx, sites) {
     if (kd) {
       const before = w[i - 1] || '';
       if ((/^\d{1,2}$/.test(before) && !known(before)) || /^(some|few|couple)$/.test(before)) howMany = true;
-      if (!kd.codes.length) noKind = kd.word; else T.push({ s: pick(r => kd.codes.includes(r.type)) });
+      if (!kd.codes.length) noKind = kd.word; else { const l = pick(r => kd.codes.includes(r.type)); if (!narrowed(l)) T.push({ s: l }); }
       i += kd.n - 1; if (/^rooms?$/.test(w[i + 1] || '')) i++; continue;
     }
     if (/^[a-z]{0,2}\d{1,4}[a-z]?$/.test(t) && !/^\d+(st|nd|rd|th)$/.test(t)) {
@@ -242,20 +251,25 @@ function roomOrder(w0, ctx, sites) {
   const full = c => (c.subj.length || c.rest) && c.marks.length;
   const push = () => { if (cur.subj.length || cur.marks.length || cur.rest || cur.words.length) cl.push(cur); cur = fresh(); };
   for (const x of T) {
-    if (x.sep) { cur.hadSep = true; continue; }
+    if (x.sep) { cur.hadSep = true; cur.tailAt = cur.words.length; continue; }
     if (x.except) { cur.except = true; continue; }
     if (x.s || x.rest) {
       if (cur.except && !cur.marks.some(m => m.after)) { cur.exc.push(...(x.s || [])); continue; }
       if (full(cur) && (cur.first === 'subj' || cur.hadSep)) {
         // the new rooms start the next instruction; words said just before them ("... and block 110") go with them
-        const tail = cur.first === 'subj' ? cur.words.splice(cur.tailAt) : []; push(); cur.words.push(...tail);
+        const tail = cur.first === 'subj' ? cur.words.splice(cur.tailAt) : [];
+        while (!cur.hadSep && tail.length && /^(only|just|too|also|as|well|please)$/.test(tail[0])) cur.words.push(tail.shift());
+        push(); cur.words.push(...tail);
       }
       if (x.rest) cur.rest = true; else cur.subj.push(...x.s);
       if (!cur.first) cur.first = 'subj'; cur.tailAt = cur.words.length; continue;
     }
     if (x.pro) continue;
     if (x.m) {
-      if (cur.first === 'mark' && full(cur) && cur.hadSep) push();
+      // "105 OTA only, only walk ins in 106": a word before its rooms starts the next instruction
+      const ahead = () => { for (const y of T.slice(T.indexOf(x) + 1)) { if (y.s || y.rest) return true; if (y.sep || y.except) return false; } return false; };
+      if (cur.first === 'subj' && full(cur) && cur.hadSep && ahead()) { const tail = cur.words.splice(cur.tailAt); push(); cur.words.push(...tail); }
+      else if (cur.first === 'mark' && full(cur) && cur.hadSep) push();
       const neg = cur.words.slice(cur.markAt).some(v => NEG.test(v));
       cur.marks.push({ m: x.m, neg, after: cur.except }); cur.markAt = cur.words.length; cur.tailAt = cur.words.length; cur.hadSep = false;
       if (!cur.first) cur.first = 'mark'; continue;

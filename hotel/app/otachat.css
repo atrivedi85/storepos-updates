@@ -1,0 +1,4 @@
+.otasay{border:1px solid #c7d2e0;border-radius:8px;padding:10px 12px;margin:0 0 12px;background:#f7faff}
+.otasay form{display:flex;gap:6px;margin:6px 0}
+.otasay input{flex:1;min-width:0}
+.otasayex{display:flex;flex-wrap:wrap;gap:6px}
