@@ -85,7 +85,7 @@ function stayFrom(core, c, q) {
 const dayOffer = (core, c, cx, type, st, plan) => {   // a day-use price: a percent of the nightly rate, no night is used up, taxes as for a room
   const S = c.selling, rate = nightRateFor(core, c, cx, type, st.arrive, 'BAR', 'web').v, v = Math.round(rate * S.dayUse.pct / 100), rm = c.codes.find(k => k.code === 'RM') || { tax: [] }, taxes = {}; let tax = 0;
   for (const tc of rm.tax || []) { const t = c.taxes.find(x => x.code === tc); const a = t ? Math.round(v * t.pct / 100) : 0; if (a) { tax += a; taxes[t.code] = { code: t.code, name: t.name, pct: t.pct, amount: a * st.rooms }; } }
-  const left = availAt(core, c, cx, type, st.arrive, 'web'), r = restrAt(cx, type, st.arrive, '*'), reasons = []; if (left < st.rooms) reasons.push(left < 1 ? 'Sold out that day.' : 'Only ' + left + ' left.'); if (r.stop) reasons.push('Not available that day.');
+  const left = availAt(core, c, cx, type, st.arrive, 'web'), r = restrAt(cx, type, st.arrive, '*', 'web'), reasons = []; if (left < st.rooms) reasons.push(left < 1 ? 'Sold out that day.' : 'Only ' + left + ' left.'); if (r.stop) reasons.push('Not available that day.');
   return { ok: !reasons.length, reasons, type, plan: 'DAY', planName: 'Day use ' + S.dayUse.from + ' to ' + S.dayUse.to, refundable: true, nights: [{ date: st.arrive, base: v, rate: v, tax }], nightCount: 0, rooms: st.rooms, roomsLeft: left, room: v * st.rooms, tax: tax * st.rooms, total: (v + tax) * st.rooms, taxes: Object.values(taxes), discount: 0, promo: '', promoError: '', avgNight: v, dayUse: true };
 };
 export function search(core, c, q) {

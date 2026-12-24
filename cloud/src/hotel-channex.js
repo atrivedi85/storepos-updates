@@ -84,7 +84,7 @@ async function rlTake(core, deps, n) {
 }
 const KEYS = ['a', 'r', 'ms', 'xs', 'cta', 'ctd', 'st'];
 function dayValues(core, c, cx, type, d, hmin) {
-  const plan = c.selling.plans.find(p => p.id === 'BAR') || c.selling.plans[0], rs = restrAt(cx, type, d, plan.id);
+  const plan = c.selling.plans.find(p => p.id === 'BAR') || c.selling.plans[0], rs = restrAt(cx, type, d, plan.id, 'ota');
   const price = nightRateFor(core, c, cx, type, d, plan.id, 'channex').v;   // the 1-night price the desk shows, with the channel markup; never the card, short-stay or weekly price (a channel does not know the stay length)
   const v = { a: Math.max(0, availAt(core, c, cx, type, d, 'channex')), ms: Math.max(1, rs.minstay || 0, plan.minStay || 0, hmin || 0), xs: rs.maxstay || 0, cta: !!rs.cta, ctd: !!rs.ctd, st: !!rs.stop };
   if (price > 0) v.r = price; return v;

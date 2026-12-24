@@ -10,7 +10,7 @@ import { touchAri, queueWanted } from './hotel-channels.js';
 import * as CX from './hotel-channex.js';
 import * as GM from './hotel-guestmsg.js';
 import * as RU from './hotel-rules.js';
-import { offer as ariOffer, ctxFor as ariCtx, SELL_WAYS, SELL_WORDS, sellOf, sellRank, isOnlineRes, mixedType, onlineAvail } from './hotel-ari.js';
+import { offer as ariOffer, ctxFor as ariCtx, PLACES, placesOf, sellKey, sellWords, placeOf, sellRank, mixedType, placeAvail } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
@@ -360,19 +360,20 @@ export class HotelCore {
     if (was && act(was) && (was.status !== r.status || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, was.type, was.arrive, was.depart);
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
     // OTA rooms: moving a guest to another room (or a booking turning into an online one) changes what the OTAs may sell, even with the same dates.
-    else if (act(r) && mixedType(c, r.type) && ((was.room || '') !== (r.room || '') || isOnlineRes(was) !== isOnlineRes(r))) touchAri(this, c, r.type, r.arrive, r.depart);
+    else if (act(r) && mixedType(c, r.type) && ((was.room || '') !== (r.room || '') || placeOf(was) !== placeOf(r))) touchAri(this, c, r.type, r.arrive, r.depart);
   }
-  // A front desk guest going into an "OTA only" room: the question the desk is asked first (null = nothing to ask). `other` = an empty room of the same type that walk-ins may have.
+  // A front desk guest going into a room that is not for walk-ins: the question the desk is asked first (null = nothing to ask). `other` = an empty room of the same type that walk-ins may have.
   otaAsk(c, r, from, to) {
-    const rm = r.room && c.rooms.find(x => x.no === r.room); if (!rm || sellOf(rm) !== 'ota' || r.dayUse || isOnlineRes(r) || !(from < to)) return null;
+    const rm = r.room && c.rooms.find(x => x.no === r.room); if (!rm || placesOf(rm).includes('walkin') || r.dayUse || placeOf(r) !== 'walkin' || !(from < to)) return null;
     const tname = (c.types.find(t => t.code === rm.type) || {}).name || rm.type, inh = new Set(this.activeRes().filter(x => x.status === 'inhouse' && x.id !== r.id).map(x => x.room)), state = this.roomState(), dirty = no => ((state[no] || {}).cond === 'D' ? 1 : 0);
-    const other = c.rooms.filter(x => x.type === rm.type && sellOf(x) !== 'ota' && !(from <= c.bdate && inh.has(x.no)) && !this.roomProblem(c, x.no, from, to, r.id))
-      .sort((a, b) => (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || dirty(a.no) - dirty(b.no) || sellRank(a, false) - sellRank(b, false) || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }))[0];
-    const cx = ariCtx(this, c, from, to); let less = false; for (let d = from; d < to && !less; d = addDays(d, 1)) less = onlineAvail(this, c, cx, rm.type, d, r.id) > 0;
+    const other = c.rooms.filter(x => x.type === rm.type && placesOf(x).includes('walkin') && !(from <= c.bdate && inh.has(x.no)) && !this.roomProblem(c, x.no, from, to, r.id))
+      .sort((a, b) => (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || dirty(a.no) - dirty(b.no) || sellRank(a, 'walkin') - sellRank(b, 'walkin') || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }))[0];
+    const cx = ariCtx(this, c, from, to); const who = placesOf(rm).filter(p => { for (let d = from; d < to; d = addDays(d, 1)) if (placeAvail(this, c, cx, rm.type, d, p, r.id) > 0) return true; return false; });
+    const side = l => l.map(p => (p === 'ota' ? 'the OTAs' : 'your website')).join(' and ');
     const when = from === c.bdate && to === addDays(c.bdate, 1) ? 'tonight' : 'for those nights';
-    const why = less ? 'If you rent it to a walk-in, the OTAs will show one less ' + tname + ' ' + when + '.' : 'It is kept for online guests. The OTAs show ' + tname + ' as sold out ' + when + '.';
+    const why = who.length ? 'It is for ' + side(placesOf(rm)) + '. If you rent it to a walk-in, ' + side(who) + ' will show one less ' + tname + ' ' + when + '.' : 'It is kept for ' + side(placesOf(rm)) + ', where ' + tname + ' is sold out ' + when + '.';
     const offer = other ? 'Room ' + other.no + ' is empty and open to walk-ins.' : 'No other ' + tname + ' room is empty and open to walk-ins.';
-    return { room: rm.no, type: rm.type, other: other ? other.no : '', title: 'Room ' + rm.no + ' is for the OTAs only', why, offer, text: 'Room ' + rm.no + ' is for the OTAs only. ' + why + ' ' + offer };
+    return { room: rm.no, type: rm.type, other: other ? other.no : '', title: 'Room ' + rm.no + ' is not for walk-ins', why, offer, text: 'Room ' + rm.no + ' is not for walk-ins. ' + why + ' ' + offer };
   }
   // Out-of-order blocks follow the guest (owner, Dec 11 2026). When a guest's stay in the SAME room gets longer, an out-of-order block after
   // the stay moves back to start on the new check-out date (it is never removed: if the stay passes the block's end, the block becomes that one
@@ -817,16 +818,16 @@ export class HotelCore {
     const todo = act.filter(r => r.status === 'reserved' && !r.room && r.arrive === date).sort((a, b) => a.id - b.id), prefer = {};
     for (const r of todo) {
       const free = rm => !taken.some(t => t.room === rm.no && t.arrive < r.depart && r.arrive < t.depart) && !blks.some(b => b.room === rm.no && b.start < r.depart && r.arrive <= b.end);
-      const online = isOnlineRes(r), no2 = rm => (sellRank(rm, online) === 2 ? 1 : 0);   // OTA rooms: a room meant for the other side only when nothing else is free
+      const at = placeOf(r), no2 = rm => (sellRank(rm, at) === 2 ? 1 : 0);   // a room not meant for this guest's place only when nothing else is free
       const want = r.connect && prefer[r.id] ? c.rooms.find(rm => rm.no === prefer[r.id] && free(rm) && !no2(rm)) : null;   // the partner of a connecting pair already placed
       const cands = (want ? [want] : c.rooms.filter(rm => rm.type === r.type && free(rm)))
-          .sort((a, b) => no2(a) - no2(b) || ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || sellRank(a, online) - sellRank(b, online) || (RANK[(rs[a.no] || {}).cond || 'C'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
+          .sort((a, b) => no2(a) - no2(b) || ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || sellRank(a, at) - sellRank(b, at) || (RANK[(rs[a.no] || {}).cond || 'C'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
       const name = (r.last + (r.first ? ', ' + r.first : '')), pick = cands[0];
       if (!pick) { plan.push({ id: r.id, name, type: r.type, room: null, reason: 'No ' + r.type + ' room is free for ' + r.arrive + ' to ' + r.depart + '.' }); continue; }
       const cd = ({ R: 'Clean', C: 'Clean', D: 'Dirty' })[(rs[pick.no] || {}).cond || 'C'], n = used[pick.no] || 0;
       taken.push({ room: pick.no, arrive: r.arrive, depart: r.depart }); used[pick.no] = n + 1;
       if (r.connect && pick.connects) { const mate = todo.find(x => x.id !== r.id && x.connect && !prefer[x.id] && x.last === r.last && x.arrive === r.arrive && !plan.some(y => y.id === x.id)); if (mate) prefer[mate.id] = pick.connects; }
-      plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') + (no2(pick) ? ', ' + SELL_WORDS[sellOf(pick)] + ' room' : '') });
+      plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') + (no2(pick) ? ', ' + sellWords(pick) + ' room' : '') });
     }
     return plan;
   }
@@ -1472,13 +1473,19 @@ export class HotelCore {
       case 'auditMailPreview': { if (!['owner', 'manager', 'night'].includes(me.role) && !me.master) throw err(403, 'Not allowed.'); return ok({ html: NM.build(this, c, String(a.date || '')).html }); }
       case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
-      case 'roomSell': {   // who may rent a room: 'both' (every room, until somebody changes it), 'ota' = online only, 'walkin' = front desk only
-        stp(); const sell = String(a.sell || ''); if (!SELL_WAYS.includes(sell)) throw err(400, 'Pick OTA only, Walk-in only or Both.');
-        const nos = [...new Set((Array.isArray(a.nos) ? a.nos : []).slice(0, 400).map(x => clip(x, 8)))], miss = nos.filter(no => !c.rooms.some(r => r.no === no)); if (!nos.length) throw err(400, 'Pick at least one room.'); if (miss.length) throw err(404, 'There is no room ' + miss.slice(0, 5).join(', ') + '.');
+      case 'roomSell': {   // where a room may be sold: { nos, places: ['ota','web','walkin'] } or one place with { nos, add } / { nos, remove }. `sell` = the older words.
+        stp(); const nos = (Array.isArray(a.nos) ? a.nos : [a.nos]).map(x => clip(x, 8)).filter(Boolean);
+        const OLD = { both: PLACES, ota: ['ota', 'web'], walkin: ['walkin'] }, one = a.add || a.remove, set = Array.isArray(a.places) ? a.places : OLD[a.sell];
+        if (one ? !PLACES.includes(one) : !set || set.some(p => !PLACES.includes(p))) throw err(400, 'Pick OTA, Hotel website or Walk-in.');
+        if (!nos.length) throw err(400, 'Pick at least one room.');
+        const missing = nos.find(no => !c.rooms.some(r => r.no === no)); if (missing) throw err(404, 'Room ' + missing + ' is not in this hotel.');
+        const next = new Map(c.rooms.filter(r => nos.includes(r.no)).map(r => [r.no, a.add ? [...placesOf(r), a.add] : a.remove ? placesOf(r).filter(p => p !== a.remove) : set]));
+        const none = [...next].find(([, l]) => !l.length); if (none) throw err(400, 'Room ' + none[0] + ' must stay open to at least one of OTA, Hotel website or Walk-in.');
         const types = new Set(); let changed = 0;
-        for (const r of c.rooms) if (nos.includes(r.no) && sellOf(r) !== sell) { RU.setLog(this, me, 'OTA', 'Room ' + r.no + ': who can rent it', SELL_WORDS[sellOf(r)], SELL_WORDS[sell]); if (sell === 'both') delete r.sell; else r.sell = sell; types.add(r.type); changed++; }
-        if (changed) { this.setKv('config', c); this.log(me.username, 'who can rent: ' + nos.join(', ') + ' -> ' + SELL_WORDS[sell]); if (queueWanted(this, c)) for (const t of types) touchAri(this, c, t, c.bdate, addDays(c.bdate, 365)); }
-        return ok({ changed, sell }); }
+        for (const r of c.rooms) { if (!next.has(r.no)) continue; const key = sellKey(next.get(r.no)); if (key === sellKey(placesOf(r))) continue; const old = sellWords(r); if (key) r.sell = key; else delete r.sell; RU.setLog(this, me, 'Online sales', 'Room ' + r.no + ': where it is sold', old, sellWords(r)); types.add(r.type); changed++; }
+        if (changed) { this.setKv('config', c); this.log(me.username, 'where rooms are sold changed: ' + nos.join(', ')); if (queueWanted(this, c)) for (const t of types) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
+        return ok({ changed });
+      }
       case 'configSave': {
         stp(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
@@ -1520,7 +1527,7 @@ export class HotelCore {
         if (c.rewards.enabled && !c.codes.some(k => k.code === 'RW')) c.codes.push({ code: 'RW', name: 'Rewards Redemption', type: 'GFTCRD', tax: [] });
         // Dec 8 2026 (Channex certification): rooms added to or taken from a room type change what can be sold on every date, so the booking sites must hear it
         { const cnt = cc => { const m = {}; for (const r of cc.rooms || []) m[r.type] = (m[r.type] || 0) + 1; return m; }, b0 = cnt(before), b1 = cnt(c); for (const t of new Set([...Object.keys(b0), ...Object.keys(b1)])) if (b0[t] !== b1[t] && c.types.some(x => x.code === t)) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
-        { const who = cc => c.types.map(t => (cc.rooms || []).filter(r => r.type === t.code).map(r => r.no + sellOf(r)).sort().join()), a0 = who(before), a1 = who(c); c.types.forEach((t, i) => { if (a0[i] !== a1[i] && (mixedType(c, t.code) || mixedType(before, t.code))) touchAri(this, c, t.code, c.bdate, addDays(c.bdate, 541)); }); }
+        { const who = cc => c.types.map(t => (cc.rooms || []).filter(r => r.type === t.code).map(r => r.no + (r.sell || '')).sort().join()), a0 = who(before), a1 = who(c); c.types.forEach((t, i) => { if (a0[i] !== a1[i] && (mixedType(c, t.code) || mixedType(before, t.code))) touchAri(this, c, t.code, c.bdate, addDays(c.bdate, 541)); }); }
         if (moved.size) this.moveRoomNotes(moved);
         this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }

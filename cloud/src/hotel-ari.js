@@ -29,11 +29,19 @@ export function sellCfg(s) {
     seasons: s.seasons || [], los: s.los || [], promos: s.promos || [], agents: s.agents || [], dayUse: { enabled: false, pct: 50, from: '10:00', to: '16:00', ...(s.dayUse || {}) } };
 }
 export const typeInfoOf = (c, code) => ({ desc: '', amen: [], maxOcc: 0, photos: [], overbook: 0, online: true, ...((c.typeInfo || {})[code] || {}) });
-// Who may rent a room (owner, Dec 24 2026: "105 online only, 106 walk-in only"): room.sell = 'ota' (online only) | 'walkin' (front desk only); nothing written = both.
-export const SELL_WAYS = ['both', 'ota', 'walkin'], SELL_WORDS = { both: 'Both', ota: 'OTA only', walkin: 'Walk-in only' };
-export const sellOf = r => (r && SELL_WAYS.includes(r.sell) ? r.sell : 'both');
-// Which empty room to give a guest first: 0 best, 2 = not meant for them (online guest: ota, both, walkin; front desk guest: walkin, both, ota). All Both = all 1, so nothing changes.
-export const sellRank = (room, online) => { const s = sellOf(room); return s === 'both' ? 1 : (s === 'ota') === !!online ? 0 : 2; };
+// Where a room may be sold (owner, Dec 24 2026: three places). OTA = the booking sites, web = the hotel's own booking website, walkin = the front desk.
+// room.sell: nothing written = all three, else the places joined with '+' in this order, e.g. 'ota' or 'web+walkin'.
+export const PLACES = ['ota', 'web', 'walkin'];
+export const placesOf = r => { const l = String((r && r.sell) || '').split('+'), out = PLACES.filter(p => l.includes(p)); return out.length ? out : PLACES.slice(); };
+export const sellKey = places => { const out = PLACES.filter(p => (places || []).includes(p)); return out.length === PLACES.length ? '' : out.join('+'); };
+const WORDS = { ota: 'OTA only', web: 'Hotel website only', walkin: 'Walk-in only', 'ota+web': 'OTA and hotel website', 'ota+walkin': 'OTA and walk-in', 'web+walkin': 'Hotel website and walk-in', '': 'Everywhere' };
+export const sellWords = r => WORDS[sellKey(placesOf(r))];
+// The older two-way words (the chat's files still use them): walk-in only, no walk-ins, or open to all.
+export const SELL_WAYS = ['both', 'ota', 'walkin'], SELL_WORDS = { both: 'Everywhere', ota: 'OTA only', walkin: 'Walk-in only' };
+export const sellOf = r => { const p = placesOf(r); return !p.includes('walkin') ? 'ota' : p.length === 1 ? 'walkin' : 'both'; };
+// Which empty room to give a guest first: 2 = not meant for them, else the fewer places a room is open to, the sooner. All rooms everywhere = all 1, so nothing changes.
+// `place`: 'ota', 'web' or 'walkin' (true = 'ota', false = 'walkin').
+export const sellRank = (room, place) => { const p = placesOf(room), x = place === true ? 'ota' : place || 'walkin'; return p.includes(x) ? p.length / 3 : 2; };
 export const channelOf = (c, id) => (c.channels || []).find(x => x.id === id) || null;
 
 /* Everything the calculations need, read once: reservations, blocks, holds and the ARI rows for the dates. */
@@ -45,31 +53,32 @@ export function ctxFor(core, c, from, to) {
 }
 const rowAt = (cx, type, d, plan) => cx.ari.get(type + '|' + d + '|' + plan) || null;
 
-/* Restrictions for one night: what is typed for "all plans" first, then what is typed for this plan. */
-export function restrAt(cx, type, d, plan) {
+/* Restrictions for one night: what is typed for "all plans" first, then for this plan, then for the place ('ota' / 'web' rules, typed on the OTA and Hotel website tabs). */
+export function restrAt(cx, type, d, plan, place) {
   const out = { minstay: 0, maxstay: 0, cta: false, ctd: false, stop: false };
-  for (const row of [rowAt(cx, type, d, '*'), plan && plan !== '*' ? rowAt(cx, type, d, plan) : null]) {
+  for (const row of [rowAt(cx, type, d, '*'), plan && plan !== '*' ? rowAt(cx, type, d, plan) : null, place && place !== 'walkin' ? rowAt(cx, type, d, '@' + place) : null]) {
     if (!row) continue; if (row.minstay != null) out.minstay = row.minstay; if (row.maxstay != null) out.maxstay = row.maxstay;
     if (row.cta != null) out.cta = !!row.cta; if (row.ctd != null) out.ctd = !!row.ctd; if (row.stop != null) out.stop = !!row.stop;
   }
   return out;
 }
-/* ---------- OTA rooms (owner, Dec 24 2026): which rooms the online side may still sell ----------
-   "Online" (on screen: "OTA") means every booking site AND the hotel's own booking website. */
-const OTA_SOURCE = /booking\.?com|expedia|hotels\.com|agoda|airbnb|vrbo|priceline|travelocity|orbitz|hotwire|hostelworld|trip\.com|^ota\b|^website/i;
-export const isOnlineRes = r => !!(r && (r.channel || r.market === 'OTA' || OTA_SOURCE.test(String(r.source || ''))));
-export const mixedType = (c, type) => c.rooms.some(r => r.type === type && sellOf(r) !== 'both');
-export const otaStopped = (c, d) => !!(c.otaStop && c.otaStop.date === c.bdate && d === c.bdate);   // "Stop all OTA sales today": only the business date it was pressed on, so it ends by itself
+/* ---------- where rooms may be sold: how many more guests of one place still fit ---------- */
+const OTA_SOURCE = /booking\.?com|expedia|hotels\.com|agoda|airbnb|vrbo|priceline|travelocity|orbitz|hotwire|hostelworld|trip\.com|^ota\b/i;
+// Which of the three places a reservation was sold at. Phone and desk bookings are 'walkin'.
+export const placeOf = r => (!r ? 'walkin' : r.channel === 'web' || (!r.channel && /^website/i.test(String(r.source || ''))) ? 'web' : r.channel || r.market === 'OTA' || OTA_SOURCE.test(String(r.source || '')) ? 'ota' : 'walkin');
+export const isOnlineRes = r => placeOf(r) !== 'walkin';
+export const mixedType = (c, type) => c.rooms.some(r => r.type === type && placesOf(r).length < PLACES.length);
+// "Stop today" (OTA, website or both): only the business date it was pressed on, so it ends by itself.
+export const otaStopped = (c, d, place = 'ota') => !!(c.otaStop && c.otaStop.date === c.bdate && d === c.bdate && c.otaStop[place]);
 
-/* The rooms of one type on one night: the empty rooms of each kind, and the guests and holds that still need one.
-   A reservation with a room number fills exactly that room. Without one: `desk` counts front desk guests and unpicked group rooms,
-   `online` counts online guests and calendar holds made for a room type. */
+/* The rooms of one type on one night: the empty rooms, and the guests and holds that still need one, by place.
+   A reservation with a room number fills exactly that room. Calendar holds made for a room type count as OTA, group rooms as walk-in. */
 export function roomsOn(core, c, cx, type, d, exceptId) {
-  const rooms = c.rooms.filter(r => r.type === type), mine = new Set(rooms.map(r => r.no)), used = new Set(); let desk = 0, online = 0;
+  const rooms = c.rooms.filter(r => r.type === type), mine = new Set(rooms.map(r => r.no)), used = new Set(), wait = { ota: 0, web: 0, walkin: 0 };
   for (const r of cx.act) {
     if (r.dayUse || !(r.arrive <= d && d < r.depart) || (exceptId && r.id === exceptId)) continue;
     if (r.room && mine.has(r.room) && !used.has(r.room)) used.add(r.room);
-    else if (r.type === type) { if (isOnlineRes(r)) online++; else desk++; }
+    else if (r.type === type) wait[placeOf(r)]++;
   }
   const own = exceptId ? cx.act.find(r => r.id === exceptId && r.room && !r.dayUse) : null, empty = [], ooo = new Set(), held = new Set();
   for (const r of rooms) {
@@ -78,34 +87,41 @@ export function roomsOn(core, c, cx, type, d, exceptId) {
     else if (cx.holds.some(h => h.room === r.no && h.start <= d && d < h.end)) held.add(r.no);
     else empty.push(r);
   }
-  online += cx.holds.filter(h => !h.room && h.type === type && h.start <= d && d < h.end).length;
-  desk += core.groupHold(c, type, d, 0, cx.act, cx.grps);
-  const free = { ota: 0, walkin: 0, both: 0 }; for (const r of empty) free[sellOf(r)]++;
-  return { rooms, used, ooo, held, empty, free, desk, online };
+  wait.ota += cx.holds.filter(h => !h.room && h.type === type && h.start <= d && d < h.end).length;
+  wait.walkin += core.groupHold(c, type, d, 0, cx.act, cx.grps);
+  return { rooms, used, ooo, held, empty, wait };
 }
-/* How many MORE online guests fit, as if filling rooms: online guests use OTA-only and Both rooms (a walk-in room only when already sold),
-   front desk guests use walk-in and Both rooms and take an OTA-only room only when those are full. Below zero = more was sold than fits. */
-export const roomFit = x => x.free.ota - x.online + x.free.both - Math.max(0, x.desk - x.free.walkin);
-/* THE number for everything that sells online (booking website, every channel, Channex, calendar links, booking requests, the OTA grid).
-   A type whose rooms are all "Both" gets exactly the number the hotel had before (core.nightAvail). `ignoreStop`: the desk accepting a request. */
-export function onlineAvail(core, c, cx, type, d, exceptId, ignoreStop) {
-  if (!ignoreStop && otaStopped(c, d)) return 0;
+// Every set of places (Hall's condition).
+const SETS = [['ota'], ['web'], ['walkin'], ['ota', 'web'], ['ota', 'walkin'], ['web', 'walkin'], PLACES];
+/* How many MORE guests of `place` can still be seated: over every set of places that holds it, the empty rooms open to any of them
+   minus the guests of those places still waiting; the smallest of these. Below zero = more was sold than fits. */
+export function roomFit(x, place) {
+  const open = x.empty.map(placesOf); let best = Infinity;
+  for (const set of SETS) if (set.includes(place)) best = Math.min(best, open.filter(p => set.some(q => p.includes(q))).length - set.reduce((n, q) => n + x.wait[q], 0));
+  return best;
+}
+/* THE number for everything that sells a room type somewhere. A type whose rooms are all open everywhere gets exactly the number the hotel
+   had before (core.nightAvail). `ignoreStop`: the desk accepting a request. */
+export function placeAvail(core, c, cx, type, d, place, exceptId, ignoreStop) {
+  if (!ignoreStop && otaStopped(c, d, place)) return 0;
   const today = core.nightAvail(c, type, d, cx.act, cx.blks, cx.grps, cx.holds, exceptId || 0, 0);
   if (!mixedType(c, type)) return today;
   const x = roomsOn(core, c, cx, type, d, exceptId);
-  if (!x.rooms.some(r => sellOf(r) !== 'walkin')) return 0;
-  return Math.max(0, Math.min(today, roomFit(x) + overAllow(c, type, x.rooms.length)));
+  if (!x.rooms.some(r => placesOf(r).includes(place))) return 0;
+  return Math.max(0, Math.min(today, roomFit(x, place) + overAllow(c, type, x.rooms.length)));
 }
-/* After an online booking: did it (or anything else) leave some night of a mixed type with no room for what was sold online? */
-export function onlineShort(core, c, type, from, to) {
+// the booking sites (channels, Channex, calendar links)
+export const onlineAvail = (core, c, cx, type, d, exceptId, ignoreStop) => placeAvail(core, c, cx, type, d, 'ota', exceptId, ignoreStop);
+/* After a booking from `place`: is there a night of a mixed type with no room for what was sold there? */
+export function onlineShort(core, c, type, from, to, place = 'ota') {
   if (!mixedType(c, type)) return false; const cx = ctxFor(core, c, from, to);
-  for (let d = from; d < to; d = addDays(d, 1)) { const x = roomsOn(core, c, cx, type, d, 0); if (x.online > 0 && roomFit(x) + overAllow(c, type, x.rooms.length) < 0) return true; }
+  for (let d = from; d < to; d = addDays(d, 1)) { const x = roomsOn(core, c, cx, type, d, 0); if (x.wait[place] > 0 && roomFit(x, place) + overAllow(c, type, x.rooms.length) < 0) return true; }
   return false;
 }
-/* Rooms left on a night for the hotel itself (no channel), and for one channel (only OTA rooms count; the manual cap for that channel limits it further). */
+/* Rooms left on a night for the hotel itself (no channel), and for one channel ('web' = the hotel's website, else a booking site; the manual cap for that channel limits it further). */
 export function availAt(core, c, cx, type, d, channel, exceptId, ignoreStop) {
   if (!channel || channel === 'desk') return core.nightAvail(c, type, d, cx.act, cx.blks, cx.grps, cx.holds, exceptId || 0, 0);
-  const a = onlineAvail(core, c, cx, type, d, exceptId, ignoreStop);
+  const a = placeAvail(core, c, cx, type, d, channel === 'web' ? 'web' : 'ota', exceptId, ignoreStop);
   const cap = cx.allot.get(type + '|' + d + '|' + channel); if (cap == null) return a;
   const sold = cx.act.filter(r => r.id !== exceptId && r.channel === channel && r.type === type && !r.dayUse && r.arrive <= d && d < r.depart).length;
   return Math.min(a, cap - sold);
@@ -131,11 +147,12 @@ export function markupFor(c, channel) {
   if (channel === 'web') return { pct: c.selling.webMarkup || 0, amt: c.selling.webMarkupAmt || 0 };
   const x = channelOf(c, channel); return x ? { pct: x.markup || 0, amt: x.markupAmt || 0 } : { pct: (c.otaAll || {}).pct || 0, amt: (c.otaAll || {}).amt || 0 };
 }
-export const OTA_PLAN = '@ota';   // the ARI "rate plan" that holds an OTA price typed for one night: it IS the OTA price (no extra added on top)
+// The ARI "rate plans" that hold a price typed for one night for the booking sites / the hotel's website: it IS the price (no extra added on top).
+export const OTA_PLAN = '@ota', WEB_PLAN = '@web';
 export const nightRateFor = (core, c, cx, type, d, planId, channel, nights, idx) => {
   const b = nightBase(core, c, cx, type, d, planId, nights, idx), plan = c.selling.plans.find(p => p.id === planId) || c.selling.plans[0];
   if (channel && channel !== 'desk') {
-    const o = rowAt(cx, type, d, OTA_PLAN);
+    const o = rowAt(cx, type, d, channel === 'web' ? WEB_PLAN : OTA_PLAN);
     if (o && o.rate != null) { const g = RU.guardRange(c, type, d); let v = Math.round(o.rate * (1 + (plan.adj || 0) / 100)); if (g.floor && v < g.floor) v = g.floor; if (g.ceil && v > g.ceil) v = g.ceil; return { ...b, v: clamp(v, plan), explicit: true, otaTyped: true, seasons: [], weekly: false, short: false }; }
   }
   const m = markupFor(c, channel); return { ...b, v: clamp(Math.max(0, Math.round(b.v * (1 + m.pct / 100)) + m.amt), plan) };
@@ -167,14 +184,14 @@ export function offer(core, c, cx, q) {
   if (!(nts >= 1)) return { ok: false, reasons: ['Check the dates.'], nights: [] };
   const per = [], left = []; let explicit = false;
   for (let d = q.arrive, i = 0; d < q.depart; d = addDays(d, 1), i++) {
-    const av = availAt(core, c, cx, q.type, d, channel, 0, q.desk), r = restrAt(cx, q.type, d, plan.id), nr = nightRateFor(core, c, cx, q.type, d, plan.id, channel, nts, i);
+    const av = availAt(core, c, cx, q.type, d, channel, 0, q.desk), r = restrAt(cx, q.type, d, plan.id, q.desk ? '' : channel === 'web' ? 'web' : 'ota'), nr = nightRateFor(core, c, cx, q.type, d, plan.id, channel, nts, i);
     left.push(av); if (nr.explicit) explicit = true;
     if (!q.desk && r.stop) reasons.push('Not available on ' + d + '.');
     per.push({ date: d, base: nr.v, seasons: nr.seasons, rate: nr.v, weekly: !!nr.weekly, short: !!nr.short });
   }
   const minLeft = Math.min(...left); if (minLeft < 1) reasons.unshift('Sold out for some of those nights.'); else if (minLeft < rooms) reasons.unshift('Only ' + minLeft + (minLeft === 1 ? ' room is' : ' rooms are') + ' left.');
   if (!q.desk) {
-    const ra = restrAt(cx, q.type, q.arrive, plan.id), rd = restrAt(cx, q.type, q.depart, plan.id), min = Math.max(ra.minstay || 0, plan.minStay || 0);
+    const at = channel === 'web' ? 'web' : 'ota', ra = restrAt(cx, q.type, q.arrive, plan.id, at), rd = restrAt(cx, q.type, q.depart, plan.id, at), min = Math.max(ra.minstay || 0, plan.minStay || 0);
     const hmin = ((c.rules || {}).stay || {}).minStay || 0; if (hmin && nts < hmin) reasons.push('This hotel\'s shortest stay is ' + hmin + ' nights.');
     if (min && nts < min) reasons.push('The minimum stay is ' + min + ' nights.'); if (ra.maxstay && nts > ra.maxstay) reasons.push('The maximum stay is ' + ra.maxstay + ' nights.');
     if (ra.cta) reasons.push('Arrivals are not accepted on ' + q.arrive + '.'); if (rd.ctd) reasons.push('Departures are not accepted on ' + q.depart + '.');
@@ -208,13 +225,13 @@ export function grid(core, c, from, days, list) {   // `list`: the price list th
   for (const t of c.types) {
     const rows = [], total = c.rooms.filter(r => r.type === t.code).length;
     for (let i = 0; i < days; i++) {
-      const d = addDays(from, i), r = restrAt(cx, t.code, d, '*'), typed = rowAt(cx, t.code, d, 'BAR'), nr = nightRateFor(core, c, cx, t.code, d, 'BAR', ''), allot = {};
+      const d = addDays(from, i), r = restrAt(cx, t.code, d, '*', list ? (list === 'web' ? 'web' : 'ota') : ''), typed = rowAt(cx, t.code, d, 'BAR'), nr = nightRateFor(core, c, cx, t.code, d, 'BAR', ''), allot = {};
       for (const ch of chans) { const cap = cx.allot.get(t.code + '|' + d + '|' + ch); if (cap != null) allot[ch] = cap; }
       const sold = cx.act.filter(x => x.type === t.code && !x.dayUse && x.arrive <= d && d < x.depart).length;
       const ota = list ? nightRateFor(core, c, cx, t.code, d, 'BAR', list) : null;
       rows.push({ d, ...(ota ? { online: Math.max(0, availAt(core, c, cx, t.code, d, list)), otaRate: ota.v, otaTyped: !!ota.otaTyped, walk: core.rateFor(c, t.code, d) } : {}), avail: core.nightAvail(c, t.code, d, cx.act, cx.blks, cx.grps, cx.holds, 0, 0), sold, rate: nr.v, typed: !!(typed && typed.rate != null), seasons: nr.seasons, minstay: r.minstay, maxstay: r.maxstay, cta: r.cta, ctd: r.ctd, stop: r.stop, allot });
     }
-    out.push({ code: t.code, name: t.name, total, otaRooms: c.rooms.filter(r => r.type === t.code && sellOf(r) !== 'walkin').length, overbook: typeInfoOf(c, t.code).overbook, rows });
+    out.push({ code: t.code, name: t.name, total, otaRooms: c.rooms.filter(r => r.type === t.code && placesOf(r).includes(list === 'web' ? 'web' : 'ota')).length, overbook: typeInfoOf(c, t.code).overbook, rows });
   }
   return { from, days, types: out, channels: chans };
 }

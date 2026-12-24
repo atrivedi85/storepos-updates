@@ -12,7 +12,7 @@ import { adapter as expedia } from './hotel-ota-expedia.js';
 import { adapter as agoda } from './hotel-ota-agoda.js';
 import { adapter as channex } from './hotel-ota-channex.js';
 import { parseIcal, buildIcal, feedUrlProblem } from './hotel-ical.js';
-import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, typeInfoOf, onlineAvail, onlineShort, otaStopped, sellOf } from './hotel-ari.js';
+import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, typeInfoOf, onlineAvail, onlineShort, otaStopped, placesOf } from './hotel-ari.js';
 import { parseXml, deepAll } from './hotel-xml.js';
 import * as nc from 'node:crypto';
 
@@ -116,7 +116,7 @@ export function changesFor(core, c, ch, ranges) {
     const m = ch.map.rooms.find(x => x.type === rg.type); if (!m) continue;
     const cx = ctxFor(core, c, rg.from, addDays(rg.to, 1)), list = plans.length ? plans : [{ plan: 'BAR', rate: '' }];
     for (const p of list) {
-      const days = []; for (let d = rg.from; d <= rg.to; d = addDays(d, 1)) { const r = restrAt(cx, rg.type, d, p.plan), nr = nightRateFor(core, c, cx, rg.type, d, p.plan, ch.id); days.push({ d, avail: Math.max(0, availAt(core, c, cx, rg.type, d, ch.id)), rate: nr.v, minstay: r.minstay, maxstay: r.maxstay, cta: r.cta, ctd: r.ctd, stop: r.stop }); }
+      const days = []; for (let d = rg.from; d <= rg.to; d = addDays(d, 1)) { const r = restrAt(cx, rg.type, d, p.plan, 'ota'), nr = nightRateFor(core, c, cx, rg.type, d, p.plan, ch.id); days.push({ d, avail: Math.max(0, availAt(core, c, cx, rg.type, d, ch.id)), rate: nr.v, minstay: r.minstay, maxstay: r.maxstay, cta: r.cta, ctd: r.ctd, stop: r.stop }); }
       for (const g of compress(days, x => [x.avail, x.rate, x.minstay, x.maxstay, x.cta, x.ctd, x.stop].join('|'))) out.push({ type: rg.type, chRoom: m.room, plan: p.plan, chRate: p.rate, from: g.from, to: g.to, avail: g.avail, rate: g.rate, minstay: g.minstay, maxstay: g.maxstay, cta: g.cta, ctd: g.ctd, stop: g.stop, currency: ch.currency });
     }
   }
@@ -273,7 +273,7 @@ export function icalExport(core, c, token) {
   const hit = core.kv('icalTokens', {})[token]; if (!hit) return null; const today = c.bdate, ev = [];
   if (hit.kind === 'room') {
     const rm = c.rooms.find(r => r.no === hit.key); if (!rm) return null;
-    if (sellOf(rm) === 'walkin') return buildIcal(c.name + ' - room ' + rm.no, [{ uid: 'walkin-' + rm.no + '@hotel-desk', start: today, end: addDays(today, 540), summary: 'Not available' }]);   // walk-in only: the other site may not sell it
+    if (!placesOf(rm).includes('ota')) return buildIcal(c.name + ' - room ' + rm.no, [{ uid: 'walkin-' + rm.no + '@hotel-desk', start: today, end: addDays(today, 540), summary: 'Not available' }]);   // walk-in only: the other site may not sell it
     if (otaStopped(c, today)) ev.push({ uid: 'stop-' + rm.no + '@hotel-desk', start: today, end: addDays(today, 1), summary: 'Not available' });
     for (const r of core.activeRes()) if (r.room === rm.no && !r.dayUse && r.depart > today) ev.push({ uid: 'res-' + r.id + '@hotel-desk', start: r.arrive, end: r.depart, summary: 'Reserved' });
     for (const b of core.blocks()) if (b.room === rm.no && b.end >= today) ev.push({ uid: 'block-' + b.id + '@hotel-desk', start: b.start, end: addDays(b.end, 1), summary: 'Not available' });
