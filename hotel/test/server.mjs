@@ -7,6 +7,7 @@ const CXM = makeMock('ui-test-key'); site.chx.env = { CHANNEX_API_KEY: 'ui-test-
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 // A stand-in AI PC for AI Check-in (made-up ID fields, no real guest). The words OFFLINE in the instruction act as "the AI PC is off".
 site.ai = async (kind, b) => {
+  if (kind === 'vision' && !b.hint) return { title: 'Rooms', summary: 'A table of rooms', review: '', fields: [{ label: 'button', value: 'Add Room' }, { label: 'button', value: 'Add Many Rooms' }, { label: 'column', value: 'Rent Last' }] };   // Help from a picture (no hint): a reading of the Rooms page
   if (kind === 'vision') return { title: 'Sample Driver License', summary: '', review: '', fields: [{ label: 'Last Name', value: 'SAMPLEFIELD' }, { label: 'First Name', value: 'ALEXA' }, { label: 'Address', value: '100 TEST STREET, EXAMPLEVILLE, KY 40000' }, { label: 'DOB', value: '01/02/1990' }, { label: 'DLN', value: 'T123-456-789' }, { label: 'Exp', value: '12/31/2029' }] };
   if (/A hotel employee asked/.test(b.question)) {   // Ask Hotel Desk: the stand-in picks a lookup from the words
     const today = (/TODAY: (\d{4}-\d{2}-\d{2})/.exec(b.context) || [])[1] || '';

@@ -9,7 +9,7 @@ Code: `cloud/src/hotel-private.js` (lists), `hotel-dir.js`, `hotel-core.js`, `ho
 ### GET
 | Route | Support |
 |---|---|
-| /state /tapehist /folio /find /guest /member /members /company /group /report /rules /setlog /quote /hkstats /weather /budget /ai/plan /import/info /guest/lookup /unifi /unifi/authlog /auditcheck /kiosk/list /kiosk/pic /card/info /card/tx /card/list /ari /sell /conflicts /chlog /breqs /chbookings /voice/status | allowed (secret link fields are removed from every answer) |
+| /state /tapehist /folio /find /guest /member /members /company /group /report /rules /setlog /quote /hkstats /weather /budget /ai/plan /import/info /guest/lookup /unifi /unifi/authlog /auditcheck /kiosk/list /kiosk/pic /card/info /card/tx /card/list /ari /sell /conflicts /chlog /breqs /chbookings /voice/status /help/topics (the written how-to guide; no hotel data) | allowed (secret link fields are removed from every answer) |
 | /pcfile?kind=sig (signature) | allowed |
 | /pcfile with kind id or aiid (guest ID picture) | refused |
 | /backup/info /backup/download /backup/nightly /feeds /card/setup /kiosk/info /privacy/info /ailearn /overview/one, anything else | refused |
@@ -18,6 +18,8 @@ Code: `cloud/src/hotel-private.js` (lists), `hotel-dir.js`, `hotel-core.js`, `ho
 | Route | Support |
 |---|---|
 | /repuse /ux (screen counters) | allowed |
+| /help/ask (the written how-to guide, matched by our own code; no AI; nothing recorded in a visit) | allowed |
+| /help/photo (a picture to the AI PC) | refused (and refused for staff too until the owner turns the AI on) |
 | /ai/read /assist/ask /ai/catchup /voice/transcribe /gm/suggest | refused (and refused for staff too until the owner turns the AI on) |
 | /assist/vote /unifi/save /unifi/test /unifi/code, anything else | refused |
 
@@ -46,6 +48,9 @@ An action that carries an e-mail address not already on that record or in the ho
 | Anything unknown | refused |
 
 The master's DELETE switch and Master key are unchanged; private hotels start with the switch off.
+
+### Help (Dec 23 2026)
+The written guide works in a private hotel that has **not** allowed the AI: `/help/topics` and `/help/ask` never call any AI, and in such a hotel the questions are not written into "What staff asked" either (that list can train the AI PC). `/assist/ask`, `/ai/read`, `/ai/catchup`, `/voice/transcribe`, `/gm/suggest` and `/help/photo` still answer 403 there.
 
 ## 2. Website and directory routes
 

@@ -151,7 +151,7 @@ export class Hotel extends DurableObject {
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }
     if (!who || !who.user || !who.hotel) return out(401, { error: 'Please sign in.' });
     // A free trial that ended (hotel-dir.js trialOf): the hotel can still be looked at, but nothing can be changed until the master turns it on for good.
-    if (who.hotel.trial && who.hotel.trial.ended && req.method === 'POST' && !who.user.master) return out(403, { error: 'Your free trial has ended, so Hotel Desk is read-only now. You can still look at everything. To keep using it, contact us' + (who.hotel.contact ? ' at ' + who.hotel.contact : '') + '.', trialEnded: true });
+    if (who.hotel.trial && who.hotel.trial.ended && req.method === 'POST' && !who.user.master && !u.pathname.endsWith('/help/ask')) return out(403, { error: 'Your free trial has ended, so Hotel Desk is read-only now. You can still look at everything. To keep using it, contact us' + (who.hotel.contact ? ' at ' + who.hotel.contact : '') + '.', trialEnded: true });
     this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core); this.core.fcmReady = !!(this.env && this.env.HOTEL_FCM_KEY);
     this.cardWire();
     await dnrPrepare(this.core, this.dirCall(u), who.hotel, base);   // a recent copy of the owner group's Do Not Rent list (hotel-dnr.js)

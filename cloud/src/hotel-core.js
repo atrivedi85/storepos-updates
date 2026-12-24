@@ -21,6 +21,7 @@ import * as AI from './hotel-ai.js';
 import * as HP from './hotel-private.js';   // private hotels: what a support visit may not do
 import * as SC from './hotel-setupchat.js';
 import * as VOICE from './hotel-voice.js';
+import * as GD from './hotel-guide.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
 import * as RPLY from './hotel-reply.js';
@@ -1145,6 +1146,10 @@ export class HotelCore {
     if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
+    // Help (hotel-guide.js): the written guide for every login, private or not; a picture goes to the AI PC only with consent (and, in a private hotel, the AI allowed)
+    if (p === '/help/topics') return GD.topics(req, me);
+    if (p === '/help/ask' && POST) return GD.ask(this, c, me, b, req, AI.limited);
+    if (p === '/help/photo' && POST) return GD.photoPrepare(this, me, b, req, PC.picture, AI.limited);
     if (p === '/repuse' && POST) { desk(); const id = String((b && b.id) || ''); if (/^[a-z0-9]{2,24}$/.test(id) && !AI.limited(this, 'repuse:' + me.username, 30, 60e3)) this.sql.exec('INSERT INTO repuse(day,id,n) VALUES(?,?,1) ON CONFLICT(day,id) DO UPDATE SET n=n+1', c.bdate, id); return { status: 200, json: { ok: true, repTop: this.repTop(c) } }; }   // a report was opened: count it (TOP 10 LIST)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)
     if (p === '/voice/status') return VOICE.statusTask();   // any signed-in login: may the microphone button record for the AI PC? (hotel-voice.js; hotel.js asks the website)

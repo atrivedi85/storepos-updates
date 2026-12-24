@@ -16,6 +16,7 @@ import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
 import * as CARD from './hotel-card.js';
 import * as LR from './hotel-learn.js';
+import * as GD from './hotel-guide.js';
 import * as CU from './hotel-catchup.js';
 import * as UF from './hotel-unifi.js';
 import * as CX from './hotel-channex.js';
@@ -62,6 +63,7 @@ export async function runAny(core, task, fetchFn, aiFn, chxDeps) {
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
   if (task.kind === 'setupChat') return SC.run(core, task, aiFn);   // "Set up my hotel by chat" (hotel-setupchat.js)
   if (task.kind === 'catchupRead') return CU.run(core, task, aiFn, failure);
+  if (task.kind === 'helpPhoto') return GD.run(core, task, aiFn);   // Help from a picture (hotel-guide.js)
   if (task.kind === 'replySuggest') return RPLY.run(core, task, aiFn, failure);   // Guest Messages: Suggest reply (hotel-reply.js)
   if (task.kind === 'transcribe' || task.kind === 'voiceStatus') return VOICE.run(core, task, aiFn);   // voice to text on the AI PC (hotel-voice.js)
   if (task.kind === 'unifi') return UF.run(core, task, fetchFn);

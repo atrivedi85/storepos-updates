@@ -43,7 +43,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     }
     const w = await dir.handle({ method: 'GET', path: '/auth/whoami', query: {}, cookie: cookie || '', origin }); if (w.status !== 200) return w;
     if (!w.json.hotel) return { status: 400, json: { error: 'Open a hotel first.' } };
-    if (w.json.hotel.trial && w.json.hotel.trial.ended && method === 'POST' && !w.json.user.master) return { status: 403, json: { error: 'Your free trial has ended, so Hotel Desk is read-only now.', trialEnded: true } };   // same as hotel.js
+    if (w.json.hotel.trial && w.json.hotel.trial.ended && method === 'POST' && !w.json.user.master && p !== '/help/ask') return { status: 403, json: { error: 'Your free trial has ended, so Hotel Desk is read-only now.', trialEnded: true } };   // same as hotel.js
     const id = w.json.hotel.id; const core = coreOf(id); chxFlags(core, id);
     core.hotelId = id; core.cardLive = () => [...(site.cardLive.get(id) || [])]; core.cardSend = (hid, m) => { if (!(site.cardLive.get(id) || new Set()).has(hid)) return false; site.jobs.push({ hotel: id, hid, msg: m }); if (site.onJob) Promise.resolve().then(() => site.onJob(id, hid, m)); return true; };   // the Card Helper's websocket: hotel-card.js asks who is online and sends them jobs
     await dnrPrepare(core, dirOf(origin), w.json.hotel, { path: p, body });   // same as hotel.js: a recent copy of the owner group's Do Not Rent list

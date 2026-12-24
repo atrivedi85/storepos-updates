@@ -792,6 +792,17 @@ NOT built: the "Channel API" connect flow (the owner connects the sites in the C
 
 **Housekeeping screen (`hk.js`, `hk.css`, `cloud/src/hotel-hk.js`).** Roles already existed (`hk`, `hks`). Words: Dirty = cond D; Cleaning = cond D + `stage:'cleaning'`; Clean = cond C; Inspected = cond C + `stage:'inspected'` (only hks, desk, night, manager, owner / master). Room state also gets `markAt` / `markBy` (set by `setCond` on every condition change, which also clears `stage`). `/state` for `hk` / `hks` is unchanged from before this screen (owner's choice Dec 20: housekeepers need to know the guest details); the screen itself shows no money or names. Damage: table `hkdamage` (photo up to 1.4 MB JPEG / PNG / WebP + 90 KB thumb, note masked for card numbers, 30 per room, kept 120 days); ops `hkDamageAdd` (any login), `hkDamageList` / `hkDamageGet` (desk side), `hkDamageDelete` (owner, manager). Tests: `hotel/test/hk.test.mjs`, `offline-ui.test.mjs`; pictures: `hotel/test/hk-shots.mjs`.
 
+## Help (Dec 23 2026, branch `hotel-help-photo`, NOT live)
+"Help" in the Ask Hotel Desk box, for every login. Server: `cloud/src/hotel-help.js` (the hand-written guide and our own typo-forgiving matching), `cloud/src/hotel-guide.js` (the three routes), screen: `hotel/app/help.js`.
+- `GET /help/topics` the guide for this role. `POST /help/ask {q, mode, at}` answers from the guide; nothing goes to any AI. `mode: 'ask'` (the Ask box) only takes how-to / "I am stuck" questions; orders with a room number and questions about guests or numbers still go to `/assist/ask`.
+- Private hotel without AI: the guide works; anything that needs the AI shows a short explanation and a button to Setup > Who can see my hotel.
+- `POST /help/photo {image, consent: true, q, at}`: the browser shrinks the picture to JPEG, asks consent once per login (remembered in that browser), and the existing AI PC vision job reads it (no `hint`). Our code compares the words with the guide (`fromPicture`); the AI's words are never shown or followed, and the picture is not stored or logged (the log says only that a picture was sent). 10 a minute per person. Not for housekeeping logins.
+- The page, open window and red message are matched in the browser; the message text is never sent.
+- "Send this question to support" is NOT offered: the app has no way to send support a message today.
+- **Changing a screen or a button name? Change the steps in `hotel-help.js` too.** Every name in "quotes" is checked against the app by `hotel/test/help.test.mjs`.
+- **To check when joined with `hotel-new-setup`:** topics `rooms-add`, `rooms-many`, `rooms-number`, `rooms-type`, `rooms-remove`, `typecode` are written for that branch's Rooms page (rooms save at once, the number is typed over in the table, "Change Many Rooms", letters in room numbers, a room type's code can be changed). Then take "Change Many Rooms" off the exception list in the test.
+- Tests: `hotel/test/help.test.mjs` (inside api.test.mjs) and `hotel/test/help-ui.test.mjs`.
+
 ## Private hotel, and "set up your own hotel" (Dec 22 2026, branch `hotel-private-server`, NOT live)
 
 **Private hotel.** The seller (the master login, who is also the site admin) cannot open it or see its guests or numbers

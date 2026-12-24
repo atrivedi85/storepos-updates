@@ -20,9 +20,9 @@ export const VISIT_GET = new Set([
   '/state', '/tapehist', '/folio', '/find', '/guest', '/member', '/members', '/company', '/group', '/report', '/rules', '/setlog', '/quote',
   '/hkstats', '/weather', '/budget', '/pcfile', '/ai/plan', '/import/info', '/guest/lookup', '/unifi', '/unifi/authlog', '/auditcheck',
   '/kiosk/list', '/kiosk/pic', '/card/info', '/card/tx', '/card/list', '/ari', '/sell', '/conflicts', '/chlog', '/breqs', '/chbookings',
-  '/voice/status']);
+  '/voice/status', '/help/topics']);
 // POST routes (besides /op): only the two screen counters.
-export const VISIT_POST = new Set(['/repuse', '/ux']);
+export const VISIT_POST = new Set(['/repuse', '/ux', '/help/ask']);   // /help/ask: the written guide only, no AI, nothing recorded in a visit
 // Operations (POST /op) a support visitor may run.
 export const VISIT_OPS = new Set([
   // rooms, housekeeping, maintenance, lost and found, reminders
@@ -43,7 +43,7 @@ export const VISIT_OPS = new Set([
   'chxStatus', 'chxSwitch', 'chxSync', 'chxFull', 'chxRecover']);
 
 // Uses of the software owner's AI PC.
-const AI_PATHS = new Set(['/ai/read', '/assist/ask', '/ai/catchup', '/voice/transcribe', '/gm/suggest']);
+const AI_PATHS = new Set(['/ai/read', '/assist/ask', '/ai/catchup', '/voice/transcribe', '/gm/suggest', '/help/photo']);
 const CHX_OPS = new Set(['chxSwitch', 'chxSync', 'chxFull', 'chxRecover']);
 
 export const isPrivate = req => !!(req.hotel && req.hotel.private);
