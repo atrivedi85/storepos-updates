@@ -190,11 +190,11 @@ const see = async (when = 'tonight') => { const r = await sayIt(H, H.o, 'what do
 const deskRates = async () => (await H.state()).config.types.map(x => x.rate).join(',');
 await t('online price: the card, the save, the undo; front desk prices stay', async () => {
   await reset(); const before = await see(), desk = await deskRates();
-  await talk(['OTA price for kings 79 tonight', /King: \$79(\.00)? a night online \(was \$60/, /Front desk prices do not change/, 'YES']);
+  await talk(['OTA price for kings 79 tonight', /King: \$79(\.00)? a night on the OTAs \(was \$60/, /Walk-in prices do not change/, 'YES']);
   assert.equal((await see()).King.price, 7900); assert.equal((await see('tomorrow')).King.price, before.King.price); assert.equal(await deskRates(), desk);
   await talk(['OTA price for kings 79 tonight', /Nothing to change/]);
   await talk(['OTA price for kings 85 tonight', 'YES', 'UNDO']); assert.equal((await see()).King.price, 7900);
-  await talk(['OTA kings back to normal price', /back to the normal online price \(1 night had a special price\)/, 'YES']); assert.equal((await see()).King.price, before.King.price);
+  await talk(['OTA kings back to normal price', /back to the normal OTA price/, 'YES']); assert.equal((await see()).King.price, before.King.price);
 });
 await t('raise by percent, a lower price, a follow-up day, and refusals for silly money', async () => {
   await reset(); await talk(['raise OTA prices 10 percent tonight', /\$66/, /\$77/, /\$132/, 'YES']); assert.equal((await see()).Suite.price, 13200);
@@ -219,17 +219,10 @@ await t('a card that no longer fits is not saved; a made-up order is refused', a
   assert.equal((await H.op(H.o, 'otaChat', { act: 'undo', id: 'nope' })).status, 404);
 });
 
-/* "stop all online sales" uses the operation otaStop {on}, which the OTA page's branch brings. A stand-in here until the two are joined. */
-const { HotelCore } = await import(path.join(repo, 'cloud/src/hotel-core.js'));
-const real = HotelCore.prototype.handle;
-HotelCore.prototype.handle = function (req) {
-  if (req.method === 'POST' && req.body && req.body.op === 'otaStop') { const r = real.call(this, req); if (r.status === 200) return r; this.setKv('otaStop', !!req.body.a.on); return { status: 200, json: { ok: true } }; }
-  return real.call(this, req);
-};
 await t('stop all online sales and open again (otaStop {on}), with undo', async () => {
-  await reset(); await talk(['we are full, close online', /Stop ALL online sales now/, /Front desk and walk-ins are not changed/, 'YES', 'stop all OTA sales', /already stopped/, 'is 105 online', /all online sales are stopped/]);
+  await reset(); await talk(['we are full, close online', /Stop ALL OTA sales for tonight/, /Front desk and walk-ins are not changed/, 'YES', 'stop all OTA sales', /already stopped/, 'is 105 online', /all online sales are stopped/]);
   assert.equal((await see()).King.n, 0);
-  await talk(['open online again', /Open online sales again/, 'YES']); assert.ok((await see()).King.n > 0);
+  await talk(['open online again', /Sell on the OTAs again/, 'YES']); assert.ok((await see()).King.n > 0);
   await reset(); await talk(['stop all OTA sales today', 'YES', 'UNDO', 'open online again', /not stopped/]);
 });
 
@@ -291,5 +284,5 @@ await t('set-up sentences still go to Set up by chat; sentences about selling on
   for (const q of ['104 king rooms online only', 'all kings OTA only', '105 walk in only', '101 to 104 booking sites only']) assert.ok(!box.f(q), q);
 });
 
-HotelCore.prototype.handle = real; Date.now = realNow;
+Date.now = realNow;
 export const count = n;

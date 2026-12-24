@@ -157,7 +157,7 @@ function ariBulk(core, c, a, me) {
 /* ---------- the routes ---------- */
 /* ---------- the OTA page (owner, Dec 24 2026). "OTA" / online = the booking sites AND the hotel's own booking website. ---------- */
 const DIRECT = { channex: 'Booking sites (Booking.com, Expedia)', web: 'Your booking website' };
-function priceLists(core, c) {   // the places that can have their own OTA price
+export function priceLists(core, c) {   // the places that can have their own OTA price
   const ids = ['web']; if (chxLive(core) || (c.channels || []).some(x => x.id === 'channex')) ids.unshift('channex');
   for (const x of c.channels || []) if (x.id !== 'channex' && !ids.includes(x.id) && ADAPTERS[x.id] && (x.enabled || x.markup || x.markupAmt)) ids.push(x.id);
   return ids.map(id => ({ id, name: DIRECT[id] || ADAPTERS[id].name, ...markupFor(c, id) }));
@@ -206,6 +206,16 @@ function otaPrice(core, c, a, me) {   // "OTA price = your walk-in price plus ..
   if (list === 'all') { c.otaAll = set; for (const id of new Set([...lists.map(x => x.id), ...(c.channels || []).map(x => x.id)])) one(id); } else one(list);
   core.setKv('config', c); core.log(me.username, 'OTA price ' + words(set) + ' (' + list + ')'); if (queueWanted(core, c)) touchAll(core, c);
   return {};
+}
+
+// For Undo in Ask Hotel Desk (hotel-otachat.js): every "walk-in price plus ..." setting as it was, and putting exactly that back.
+export const otaPriceSnap = c => ({ all: c.otaAll || null, web: [c.selling.webMarkup || 0, c.selling.webMarkupAmt || 0], ch: Object.fromEntries((c.channels || []).filter(x => x.markup || x.markupAmt).map(x => [x.id, [x.markup || 0, x.markupAmt || 0]])) });
+export function otaPriceRestore(core, c, s, me) {
+  const put = (o, k, v) => { if (v) o[k] = v; else delete o[k]; };
+  if (s.all) c.otaAll = s.all; else delete c.otaAll;
+  c.selling.webMarkup = s.web[0]; put(c.selling, 'webMarkupAmt', s.web[1]);
+  for (const x of c.channels || []) { const v = s.ch[x.id] || [0, 0]; x.markup = v[0]; put(x, 'markupAmt', v[1]); }
+  core.setKv('config', c); core.log(me.username, 'OTA price put back (undo)'); if (queueWanted(core, c)) touchAll(core, c);
 }
 
 const GETS = new Set(['/ota', '/ari', '/sell', '/feeds', '/conflicts', '/chlog', '/breqs', '/chbookings']);
