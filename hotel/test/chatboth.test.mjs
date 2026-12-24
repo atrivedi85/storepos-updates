@@ -37,8 +37,8 @@ await t('a part that cannot be a card yet is named in the answer, never dropped'
 
 await t('look-alikes: online only when online is said; a front desk price and the OTA price stay apart', async () => {
   fresh(); assert.deepEqual(ops(say(`block ${d}`)), [ops(say(`block ${d}`))[0]]); assert.match(ops(say(`block ${d}`))[0], /^block/);
-  fresh(); assert.deepEqual(ops(say(`block ${d} for OTA`)), ['ota:rooms']); assert.deepEqual(say(`block ${d} for OTA`).card.args.order.want, { [d]: 'walkin' });
-  fresh(); assert.deepEqual(say(`block ${d} and ${e} for OTA`).card.args.order.want, { [d]: 'walkin', [e]: 'walkin' });
+  fresh(); assert.deepEqual(ops(say(`block ${d} for OTA`)), ['ota:rooms']); assert.deepEqual(say(`block ${d} for OTA`).card.args.order.want, { [d]: 'web+walkin' });
+  fresh(); assert.deepEqual(say(`block ${d} and ${e} for OTA`).card.args.order.want, { [d]: 'web+walkin', [e]: 'web+walkin' });
   fresh(); assert.deepEqual(say(`${d} OTA only and ${e} too`).card.args.order.want, { [d]: 'ota', [e]: 'ota' });
   fresh(); const desk = say('kings 79 saturday'); assert.equal(desk.card.action, 'price'); assert.ok(!JSON.stringify(desk.card.args).includes('@ota'));
   fresh(); const web = say('OTA kings 79 saturday'); assert.equal(cards(web).length, 0); assert.match(web.summary, /Is \$79 the OTA price\?/);
