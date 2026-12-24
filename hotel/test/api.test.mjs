@@ -1015,6 +1015,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const DT = await import('./dnr.test.mjs'); n += DT.count; }   // the shared Do Not Rent list: owner groups, move of old entries, warnings across hotels, who may remove (their own website stand-in and hotels)
 { const RS = await import('./roomsetup.test.mjs'); n += RS.count; }   // setting up rooms and room types: numbers and codes typed over
 { const SL = await import('./roomsell.test.mjs'); n += SL.count; }   // who may rent a room: OTA only, Walk-in only, Both
+{ const OT = await import('./otachat.test.mjs'); n += OT.count; }   // said to Ask Hotel Desk: who may rent a room, online prices, stop/start, undo, roles, private hotel, the AI (stand-in)
 { const SU = await import('./setupchat.test.mjs'); n += SU.count; }   // "Set up my hotel by chat": sentences, the card, undo, roles, private hotel, the AI
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)

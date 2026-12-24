@@ -139,7 +139,7 @@ const ask = (text, choices, extra) => ({ k: 'ask', text, choices: choices || [],
 export const EXAMPLES = ['105 OTA only', '106 walk-in only', 'All kings OTA and walk-in'];
 const unsure = why => ({ k: 'unsure', text: why || 'I did not understand that, so nothing was changed. Say it like one of these.', choices: EXAMPLES.map(x => BTN(x, x)) });
 
-const isQuestion = t => /^\s*(which|what|whats|is|are|why|who|does|do (i|we|you)|how (many|much)|can (we|i|a|the|room|guests?)|show me|list|tell me)\b/.test(t) || /\?\s*$/.test(t);
+const isQuestion = t => /^\s*(which|what|whats|is|are|why|who|does|do (i|we|you)|how (many|much)|can (we|i|a|the|room|guests?)|show me|list(?! (room |rooms )?\d)|tell me)\b/.test(t) || /\?\s*$/.test(t);
 
 /* ctx: { rooms:[{no,type,floor,sell}], types:[{code,name}], today } */
 export function read(sentence, ctx) {
