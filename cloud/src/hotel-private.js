@@ -21,7 +21,7 @@ export const NO_OWN_MAIL = 'This hotel is private, so e-mails with guests or fig
 export const VISIT_GET = new Set([
   '/state', '/tapehist', '/folio', '/find', '/guest', '/member', '/members', '/company', '/group', '/report', '/rules', '/setlog', '/quote',
   '/hkstats', '/weather', '/budget', '/pcfile', '/ai/plan', '/import/info', '/guest/lookup', '/unifi', '/unifi/authlog', '/auditcheck',
-  '/kiosk/list', '/kiosk/pic', '/card/info', '/card/tx', '/card/list', '/ari', '/sell', '/conflicts', '/chlog', '/breqs', '/chbookings',
+  '/kiosk/list', '/kiosk/pic', '/card/info', '/card/tx', '/card/list', '/ari', '/ota', '/sell', '/conflicts', '/chlog', '/breqs', '/chbookings',
   '/voice/status', '/help/topics']);
 // POST routes (besides /op): only the two screen counters.
 export const VISIT_POST = new Set(['/repuse', '/ux', '/help/ask']);   // /help/ask: the written guide only, no AI, nothing recorded in a visit
@@ -37,7 +37,7 @@ export const VISIT_OPS = new Set([
   // night audit (on screen; a report e-mail to a typed address is not here)
   'auditUndo', 'nightAudit', 'auditMailPreview', 'bdateCatchUp', 'postMissedNights', 'auditHistory', 'auditFolios',
   // setup of rooms and rates (new e-mail addresses are refused below)
-  'configSave', 'sellSave', 'mediaSave', 'mediaDelete', 'ariBulk', 'chPreview', 'chParse', 'breqAccept', 'breqDecline', 'resAgent',
+  'configSave', 'sellSave', 'mediaSave', 'mediaDelete', 'ariBulk', 'roomSell', 'otaStop', 'otaPrice', 'chPreview', 'chParse', 'breqAccept', 'breqDecline', 'resAgent',
   // staff chat, photos, guest messages (read), activity, grocery drawer, ID cards, kiosk (finish only), Channex (see also the consent rule)
   'chatHintDone', 'chatCount', 'chatList', 'chatPost', 'chatSeen', 'chatTodo', 'chatDone', 'chatPhoto', 'chatReact',
   'guestFileAdd', 'guestFilePick', 'guestFileList', 'guestFileGet', 'gmList', 'gmOpen', 'notifyList', 'notifySeen', 'activityList', 'signedOut',

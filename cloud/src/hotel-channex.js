@@ -8,7 +8,7 @@
 // 10 requests a minute), incoming bookings (new / changed / cancelled), the "Recover bookings since" tool. Guest messages are in hotel-guestmsg.js.
 // Everything here works on what `deps` gives: { client, hasKey, secret, base, origin, dir(path, method, body), sleep }. No key = everything stays idle.
 import * as nc from 'node:crypto';
-import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay } from './hotel-ari.js';
+import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, onlineShort, markupFor } from './hotel-ari.js';
 import { queueRanges, logAdd, chxPseudo, touchAll, otaTaxFree } from './hotel-channels.js';
 import { parseRevision, runsOf, availabilityValues, restrictionValues, isStaging, DEFAULT_BASE } from './hotel-ota-channex.js';
 import { maskCards } from './hotel-backup.js';
@@ -182,6 +182,7 @@ export function applyRevision(core, item, o) {
     core.note('bookings', name, 'res:' + x.id, (n.status === 'modify' ? 'Changed (we had not seen it): reservation ' : 'New: reservation ') + x.conf + ', ' + nm(x) + ', ' + x.arrive + ' to ' + x.depart + '.');
     if (lost) noteOnce(core, 'alerts', 'Channex', 'res:' + x.id, 'Reservation ' + x.conf + ' from ' + name + ' has a room type Hotel Desk could not match. It was booked as ' + type + ' - check it and map the room in the Channex panel.');
     if (core.availOfType(c, type, rm.arrive > c.bdate ? rm.arrive : c.bdate, rm.depart, 0) < 0) noteOnce(core, 'alerts', 'Channex', 'res:' + x.id, 'Overbooked: ' + name + ' booked ' + type + ' (reservation ' + x.conf + ') but no room was free. It is on the books without a room - fix it today.');
+    else if (onlineShort(core, c, type, rm.arrive > c.bdate ? rm.arrive : c.bdate, rm.depart)) noteOnce(core, 'alerts', 'Channex', 'res:' + x.id, 'Overbooked: ' + name + ' booked ' + type + ' (reservation ' + x.conf + ') but no OTA room was free. Give them a walk-in room today.');
   });
   mark(); return { ok: true, conf: firstConf, action: made ? 'new' : 'have' };
 }
@@ -200,6 +201,7 @@ function modifyBooking(core, c, k, n, rooms, existing, mark) {
       core.resSave(a, ME, c); const x = core.getRes(r.id); fillRes(core, x, n, rm, i, rev); x.history.push({ at: Date.now(), by: 'Channex', what: name + ' changed the booking (was ' + r.arrive + ' to ' + r.depart + ', ' + r.type + ')' }); core.putRes(x); applied++;
       core.note('bookings', name, 'res:' + x.id, 'Changed: reservation ' + x.conf + ', ' + nm(x) + ', now ' + x.arrive + ' to ' + x.depart + '.');
       if (core.availOfType(c, type, rm.arrive > c.bdate ? rm.arrive : c.bdate, rm.depart, 0) < 0) noteOnce(core, 'alerts', 'Channex', 'res:' + x.id, 'Overbooked: ' + name + ' changed reservation ' + x.conf + ' and no room is free. Fix it today.');
+      else if (onlineShort(core, c, type, rm.arrive > c.bdate ? rm.arrive : c.bdate, rm.depart)) noteOnce(core, 'alerts', 'Channex', 'res:' + x.id, 'Overbooked: ' + name + ' changed reservation ' + x.conf + ' and no OTA room is free. Give them a walk-in room today.');
     } catch (e) { flag(r, 'it could not be applied (' + short(e.message, 80) + '). The site ' + ask); }
   });
   mark(); return { ok: true, conf: existing[0].conf, action: applied ? 'modified' : 'flagged' };
@@ -240,7 +242,7 @@ export function status(core, c, me) {
   const k = cxGet(core), live = liveTypes(core, c), liveCodes = live.map(t => t.code);
   const rows = live.map(t => ({ type: t.code, name: t.name, rooms: t.count, roomTypeId: k.map.roomTypes[t.code] || '', ratePlanId: k.map.ratePlans[t.code] || '', ok: !!(k.map.roomTypes[t.code] && k.map.ratePlans[t.code]) }));
   const gone = Object.keys(k.map.roomTypes).filter(code => !liveCodes.includes(code)).map(code => ({ type: code, roomTypeId: k.map.roomTypes[code], ratePlanId: k.map.ratePlans[code] || '', note: 'no longer in Hotel Desk' }));
-  const mk = ((c.channels || []).find(x => x.id === 'channex') || {}).markup || 0, perm = !!(me && me.master);
+  const mk = markupFor(c, 'channex').pct, perm = !!(me && me.master);
   return { configured: !!core.chxKey, staging: core.chxStaging !== false, hook: !!core.chxHook, on: k.on, msgOn: k.msgOn, canSwitch: perm, propertyId: k.propertyId, markup: mk, rows, gone, pending: core.one("SELECT COUNT(*) n FROM chq WHERE channel='channex'").n,
     lastPush: k.lastPush, lastBooking: k.lastBooking, lastSync: k.lastSync, lastFull: k.lastFull, lastError: k.lastError, unmapped: rows.filter(r => !r.ok).length };
 }

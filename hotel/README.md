@@ -970,3 +970,18 @@ opening the hotel. The rules, the consent and what can still be learned: `docs/h
 - Tests: `hotel/test/setuphelp.test.mjs` (runs with `api.test.mjs`) and `cloud/test/hotel-setuphelp.test.mjs` (real Worker).
   **Adding a set-up chat action? It is refused in a setup visit until you add it to `ALLOW`.**
 
+## OTA page: which rooms are sold online (Dec 24 2026, branch `hotel-ota`, NOT live)
+
+"OTA" / online means the booking sites AND the hotel's own booking website. Top menu **OTA** (owner and manager; also on the phone under Menu).
+Tabs: Rooms to sell, Rates, Rules, Bookings, Connections (the older Channels screens moved here; every old link still opens them).
+
+- **Who can rent a room:** `room.sell` = `ota`, `walkin`, or nothing (Both). Op `roomSell {nos, sell}`.
+- **The one count:** `onlineAvail` in `cloud/src/hotel-ari.js`. The booking website, every channel, Channex, calendar links, booking requests and the OTA grid use it.
+  A type whose rooms are all Both gets exactly the old number. Unassigned walk-in bookings take walk-in rooms first; unassigned online bookings take OTA rooms first.
+- **The desk is asked** (HTTP 422 with `otaRoom`, window in `hotel/app/ota.js`) before a walk-in goes into an "OTA only" room. `otaOk: true` = use it anyway.
+  Automatic room picks and the room pickers use allowed rooms first.
+- **OTA price:** walk-in price plus percent or dollars (op `otaPrice`), or typed for a night (rate plan code `@ota`). The front desk price never changes.
+- **Stop all OTA sales today:** `config.otaStop` = that business date only (op `otaStop`). Typed rules are not touched; it ends by itself.
+- Owners and managers can set the Channex price extra here (before, only the master could, in the Channex panel; switching Channex on is still master only).
+- Tests: `hotel/test/otarooms.test.mjs` (inside `api.test.mjs`).
+

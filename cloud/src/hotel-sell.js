@@ -3,10 +3,10 @@
 // hotel-core.js calls: fillConfig, cleanFees, chargeFee, isGet/get, op, afterConfig.
 import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { sellCfg, typeInfoOf, grid, ctxFor, nightBase, addDays, nightsBetween, isDay, dowOf, BAR } from './hotel-ari.js';
-import { channelsPublic, chSave, preview, parsePreview, pushAri, pullReservations, feeds, feedSave, feedDelete, syncAllFeeds, icalTokens, icalRegenerate, conflicts, touchAri, touchAll, ADAPTERS } from './hotel-channels.js';
+import { sellCfg, typeInfoOf, grid, ctxFor, nightBase, addDays, nightsBetween, isDay, dowOf, BAR, sellOf, mixedType, roomsOn, onlineAvail, otaStopped, restrAt, markupFor, OTA_PLAN } from './hotel-ari.js';
+import { chxLive, queueWanted, channelsPublic, chSave, preview, parsePreview, pushAri, pullReservations, feeds, feedSave, feedDelete, syncAllFeeds, icalTokens, icalRegenerate, conflicts, touchAri, touchAll, ADAPTERS } from './hotel-channels.js';
 import { acceptRequest, declineRequest, requestList } from './hotel-book.js';
-import { logConfigDiff } from './hotel-rules.js';
+import { logConfigDiff, setLog } from './hotel-rules.js';
 
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
@@ -126,13 +126,14 @@ function upsertAri(core, type, d, plan, patch) {
 function ariBulk(core, c, a, me) {
   const from = needDay(a.from, 'first'), to = needDay(a.to, 'last'); if (to < from) throw err(400, 'The last date is before the first.'); const span = nightsBetween(from, to) + 1; if (span > 366) throw err(400, 'Change at most a year at a time.');
   const types = (Array.isArray(a.types) ? a.types : []).map(x => clip(x, 8).toUpperCase()); if (!types.length) throw err(400, 'Pick at least one room type.'); for (const t of types) if (!c.types.some(x => x.code === t)) throw err(400, 'Unknown room type ' + t + '.');
-  const days = cleanDays(a.days), set = a.set || {}, plan = c.selling.plans.find(p => p.id === (a.plan || 'BAR')); if (!plan) throw err(400, 'Pick a rate plan.');
+  const days = cleanDays(a.days), set = a.set || {}, ota = a.plan === OTA_PLAN, plan = ota ? { id: OTA_PLAN, name: 'OTA price' } : c.selling.plans.find(p => p.id === (a.plan || 'BAR')); if (!plan) throw err(400, 'Pick a rate plan.');
   const rp = {}, tri = (k, lo, hi, w) => { if (!(k in set)) return; if (set[k] === 'clear') rp[k] = null; else rp[k] = int(set[k], lo, hi, w); };
   tri('minstay', 0, 365, 'Minimum stay'); tri('maxstay', 0, 365, 'Maximum stay'); for (const k of ['cta', 'ctd', 'stop']) if (k in set) rp[k] = set[k] === 'clear' ? null : set[k] ? 1 : 0;
   if (rp.minstay && rp.maxstay && rp.minstay > rp.maxstay) throw err(400, 'The minimum stay is longer than the maximum stay.');
   const R = set.rate, ra = R && R.mode && R.mode !== 'keep' ? R : null, al = a.allot || null; let touched = 0;
   if (!ra && !Object.keys(rp).length && !al) throw err(400, 'Pick something to change.');
-  if (ra && !['set', 'pct', 'amt', 'clear'].includes(ra.mode)) throw err(400, 'Pick how to change the rate.');
+  if (ra && !(ota ? ['set', 'clear'] : ['set', 'pct', 'amt', 'clear']).includes(ra.mode)) throw err(400, 'Pick how to change the rate.');
+  if (ota && ra && ra.mode === 'set' && !(Math.round(Number(ra.value)) > 0)) throw err(400, 'Type the OTA price.');
   if (al) { if (al.channel !== 'web' && !(c.channels || []).some(x => x.id === al.channel)) throw err(400, 'Pick the website or one of your channels.'); if (al.cap !== 'clear') int(al.cap, 0, 999, 'Rooms'); }
   const cx = ctxFor(core, c, from, to);
   for (const t of types) {
@@ -154,11 +155,65 @@ function ariBulk(core, c, a, me) {
 }
 
 /* ---------- the routes ---------- */
-const GETS = new Set(['/ari', '/sell', '/feeds', '/conflicts', '/chlog', '/breqs', '/chbookings']);
+/* ---------- the OTA page (owner, Dec 24 2026). "OTA" / online = the booking sites AND the hotel's own booking website. ---------- */
+const DIRECT = { channex: 'Booking sites (Booking.com, Expedia)', web: 'Your booking website' };
+function priceLists(core, c) {   // the places that can have their own OTA price
+  const ids = ['web']; if (chxLive(core) || (c.channels || []).some(x => x.id === 'channex')) ids.unshift('channex');
+  for (const x of c.channels || []) if (x.id !== 'channex' && !ids.includes(x.id) && ADAPTERS[x.id] && (x.enabled || x.markup || x.markupAmt)) ids.push(x.id);
+  return ids.map(id => ({ id, name: DIRECT[id] || ADAPTERS[id].name, ...markupFor(c, id) }));
+}
+function otaPage(core, c) {
+  const d = c.bdate, cx = ctxFor(core, c, d, addDays(d, 1)), stopped = otaStopped(c, d), rooms = [], types = [];
+  for (const t of c.types) {
+    const x = roomsOn(core, c, cx, t.code, d, 0); if (!x.rooms.length) continue;
+    const today = core.nightAvail(c, t.code, d, cx.act, cx.blks, cx.grps, cx.holds, 0, 0), mixed = mixedType(c, t.code), ruled = restrAt(cx, t.code, d, '*').stop;
+    const online = ruled ? 0 : Math.max(0, onlineAvail(core, c, cx, t.code, d)), desk = Math.max(0, mixed ? Math.min(today, x.free.walkin + x.free.both - x.desk - Math.max(0, x.online - x.free.ota)) : today);
+    const yes = new Set(x.empty.filter(r => sellOf(r) !== 'walkin').sort((a, b) => (sellOf(a) === 'ota' ? 0 : 1) - (sellOf(b) === 'ota' ? 0 : 1)).slice(0, online).map(r => r.no));
+    types.push({ code: t.code, name: t.name, online, desk, mixed, rooms: x.rooms.length, otaRooms: x.rooms.filter(r => sellOf(r) !== 'walkin').length });
+    for (const r of x.rooms) {
+      const tonight = x.used.has(r.no) ? 'Taken' : x.ooo.has(r.no) ? 'Out of order' : x.held.has(r.no) ? 'Held' : 'Empty';
+      const shown = yes.has(r.no) ? 'Yes' : sellOf(r) === 'walkin' ? 'No, walk-in only' : x.used.has(r.no) ? 'No, taken' : x.ooo.has(r.no) ? 'No, out of order' : x.held.has(r.no) ? 'No, held by a calendar' : stopped ? 'No, sales stopped' : ruled ? 'No, stopped in Rules' : 'No, needed for a booking';
+      rooms.push({ no: r.no, type: r.type, sell: sellOf(r), tonight, shown });
+    }
+  }
+  const connected = []; if (chxLive(core)) connected.push(DIRECT.channex); for (const x of c.channels || []) if (x.enabled && x.id !== 'channex' && ADAPTERS[x.id] && ADAPTERS[x.id].approved) connected.push(ADAPTERS[x.id].name); if (c.selling.enabled) connected.push(DIRECT.web);
+  return { bdate: d, stop: stopped ? { by: c.otaStop.by, at: c.otaStop.at } : null, types, rooms, connected, ota: connected.some(n => n !== DIRECT.web), lists: priceLists(core, c), list: chxLive(core) ? 'channex' : 'web' };
+}
+function otaStop(core, c, a, me) {
+  const on = !!a.on, was = otaStopped(c, c.bdate);
+  if (on) c.otaStop = { date: c.bdate, by: me.username, at: now() }; else delete c.otaStop;
+  core.setKv('config', c);
+  if (on !== was) {
+    for (const t of c.types) touchAri(core, c, t.code, c.bdate, addDays(c.bdate, 1));   // goes out to the channels at once
+    setLog(core, me, 'OTA', 'OTA sales tonight (' + c.bdate + ')', on ? 'Selling' : 'Stopped', on ? 'Stopped' : 'Selling');
+    core.log(me.username, on ? 'stopped all OTA sales for ' + c.bdate : 'started OTA sales again for ' + c.bdate);
+    core.note('changes', 'OTA', 'rates', (on ? 'All OTA sales stopped for tonight' : 'OTA sales started again for tonight') + ' (' + clip(me.username, 30) + ')');
+  }
+  return { on };
+}
+function otaPrice(core, c, a, me) {   // "OTA price = your walk-in price plus ...": for all OTAs, or for one
+  const kind = a.kind === 'amt' ? 'amt' : 'pct', v = Number(a.value);
+  if (String(a.value).trim() === '' || !Number.isFinite(v) || (kind === 'pct' ? v < -50 || v > 200 : v < -50000 || v > 100000)) throw err(400, kind === 'pct' ? 'Type a percent from -50 to 200.' : 'Type an amount from -500 to 1000 dollars.');
+  const set = { pct: kind === 'pct' ? Math.round(v * 100) / 100 : 0, amt: kind === 'amt' ? Math.round(v) : 0 }, lists = priceLists(core, c), list = a.list || 'all';
+  if (list !== 'all' && !lists.some(x => x.id === list)) throw err(400, 'Pick all OTAs or one of them.');
+  const words = m => m.amt ? (m.amt < 0 ? '-' : '+') + usd(Math.abs(m.amt)) : (m.pct < 0 ? '' : '+') + m.pct + '%';
+  const one = id => {
+    if (id === 'web') { c.selling.webMarkup = set.pct; if (set.amt) c.selling.webMarkupAmt = set.amt; else delete c.selling.webMarkupAmt; return; }
+    c.channels = c.channels || []; let ch = c.channels.find(x => x.id === id); if (!ch) { ch = { id, enabled: false, ids: {}, map: { rooms: [], plans: [] }, markup: 0, commissionPct: 0, currency: 'USD', lastSync: 0, lastPull: 0, lastError: '' }; c.channels.push(ch); }
+    ch.markup = set.pct; if (set.amt) ch.markupAmt = set.amt; else delete ch.markupAmt;
+  };
+  for (const x of list === 'all' ? lists : lists.filter(y => y.id === list)) { const old = words(markupFor(c, x.id)); if (old !== words(set)) setLog(core, me, 'OTA', 'OTA price: ' + x.name, old, words(set)); }
+  if (list === 'all') { c.otaAll = set; for (const id of new Set([...lists.map(x => x.id), ...(c.channels || []).map(x => x.id)])) one(id); } else one(list);
+  core.setKv('config', c); core.log(me.username, 'OTA price ' + words(set) + ' (' + list + ')'); if (queueWanted(core, c)) touchAll(core, c);
+  return {};
+}
+
+const GETS = new Set(['/ota', '/ari', '/sell', '/feeds', '/conflicts', '/chlog', '/breqs', '/chbookings']);
 export const isGet = p => GETS.has(p);
 export function get(core, p, req, me, c, P) {
   const q = req.query || {}, ok = j => ({ status: 200, json: j });
-  if (p === '/ari') { const days = Math.max(1, Math.min(62, Number(q.days) || 21)), from = isDay(q.from) ? q.from : c.bdate; return ok({ ...grid(core, c, from, days), plans: c.selling.plans.map(x => ({ id: x.id, name: x.name, minPrice: x.minPrice, maxPrice: x.maxPrice })) }); }
+  if (p === '/ari') { const days = Math.max(1, Math.min(62, Number(q.days) || 21)), from = isDay(q.from) ? q.from : c.bdate; const list = q.list ? clip(q.list, 20) : ''; return ok({ ...grid(core, c, from, days, list), plans: c.selling.plans.map(x => ({ id: x.id, name: x.name, minPrice: x.minPrice, maxPrice: x.maxPrice })) }); }
+  if (p === '/ota') { P.mgr(); return ok(otaPage(core, c)); }
   if (p === '/sell') return ok({ hotelId: req.hotel && req.hotel.id || '', slug: core.hotelSlug || '', channels: channelsPublic(core, c), media: core.rows('SELECT id FROM media ORDER BY at').map(x => x.id), requests: core.one("SELECT COUNT(*) n FROM breq WHERE status='pending'").n, conflicts: (() => { const k = conflicts(core, c); return k.holds.length + k.over.length; })(), adapters: Object.values(ADAPTERS).filter(a => !a.hidden).map(a => ({ id: a.id, name: a.name })) });
   if (p === '/feeds') { P.mgr(); return ok({ hotelId: req.hotel && req.hotel.id || '', feeds: feeds(core).map(f => ({ ...f, holds: core.one('SELECT COUNT(*) n FROM holds WHERE feed=?', f.id).n })), links: icalTokens(core, c, !!q.rooms), types: c.types.map(t => ({ code: t.code, name: t.name })), rooms: c.rooms.map(r => ({ no: r.no, type: r.type })), conflicts: conflicts(core, c) }); }
   if (p === '/conflicts') return ok(conflicts(core, c));
@@ -194,6 +249,8 @@ export function op(core, name, a, me, c, P) {
       for (const t of Object.values(c.typeInfo || {})) t.photos = (t.photos || []).filter(x => x !== id); for (const k of ['logoId', 'heroId']) if (c.selling.brand[k] === id) c.selling.brand[k] = ''; core.setKv('config', c); return ok();
     }
     case 'ariBulk': { P.mgr(); return ok(ariBulk(core, c, a, me)); }
+    case 'otaStop': { P.mgr(); return ok(otaStop(core, c, a, me)); }
+    case 'otaPrice': { P.mgr(); return ok(otaPrice(core, c, a, me)); }
     case 'chSave': { P.mgr(); const ch = chSave(core, c, a, me); return ok({ channel: channelsPublic(core, c).find(x => x.id === ch.id) }); }
     case 'chPreview': { P.mgr(); return ok(preview(core, c, clip(a.id, 20), a)); }
     case 'chParse': { P.mgr(); return ok({ reservations: parsePreview(core, c, clip(a.id, 20), a.text) }); }

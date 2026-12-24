@@ -156,7 +156,7 @@ export function run(core, c, a, me) {
       else if (r.kind === 'companies') { core.sql.exec('INSERT INTO companies(data) VALUES(?)', JSON.stringify({ ...d, type: 'company', importId: batch })); ids.push(core.one('SELECT MAX(id) n FROM companies').n); }
       else {
         const co = d.company ? core.companies().find(x => String(x.name).toLowerCase() === d.company.toLowerCase()) : null;
-        const x = core.resSave({ last: d.last, first: d.first, email: d.email, phone: d.phone, arrive: d.arrive, depart: d.depart, type: d.type, adults: d.adults, children: d.children, ...(d.rate != null ? { rate: d.rate } : {}), source: d.source, guarantee: 'Imported', market: 'Import', notes: d.notes, ...(co ? { companyId: co.id } : d.company ? { company: d.company } : {}), oversell: !!a.overbook, dnrOk: !!a.dnrOk }, who, c);
+        const x = core.resSave({ otaOk: true, last: d.last, first: d.first, email: d.email, phone: d.phone, arrive: d.arrive, depart: d.depart, type: d.type, adults: d.adults, children: d.children, ...(d.rate != null ? { rate: d.rate } : {}), source: d.source, guarantee: 'Imported', market: 'Import', notes: d.notes, ...(co ? { companyId: co.id } : d.company ? { company: d.company } : {}), oversell: !!a.overbook, dnrOk: !!a.dnrOk }, who, c);
         const res = core.getRes(x.id); res.oldConf = d.oldConf; res.importId = batch; res.history.push({ at: now(), by: me.username, what: 'Imported from "' + file + '". Old confirmation # ' + d.oldConf }); core.putRes(res); ids.push(x.id);
       }
       created++;

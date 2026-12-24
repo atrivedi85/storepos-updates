@@ -10,7 +10,7 @@ Code: `cloud/src/hotel-private.js` (lists), `hotel-dir.js`, `hotel-core.js`, `ho
 ### GET
 | Route | Support |
 |---|---|
-| /state /tapehist /folio /find /guest /member /members /company /group /report /rules /setlog /quote /hkstats /weather /budget /ai/plan /import/info /guest/lookup /unifi /unifi/authlog /auditcheck /kiosk/list /kiosk/pic /card/info /card/tx /card/list /ari /sell /conflicts /chlog /breqs /chbookings /voice/status /help/topics (the written how-to guide; no hotel data) | allowed (secret link fields are removed from every answer) |
+| /state /tapehist /folio /find /guest /member /members /company /group /report /rules /setlog /quote /hkstats /weather /budget /ai/plan /import/info /guest/lookup /unifi /unifi/authlog /auditcheck /kiosk/list /kiosk/pic /card/info /card/tx /card/list /ari /ota /sell /conflicts /chlog /breqs /chbookings /voice/status /help/topics (the written how-to guide; no hotel data) | allowed (secret link fields are removed from every answer) |
 | /pcfile?kind=sig (signature) | allowed |
 | /pcfile with kind id or aiid (guest ID picture) | refused |
 | /backup/info /backup/download /backup/nightly /feeds /card/setup /kiosk/info /privacy/info /ailearn /overview/one, anything else | refused |
@@ -34,6 +34,7 @@ An action that carries an e-mail address not already on that record or in the ho
 | Members, companies, groups, shifts | memberSave memberAdjust memberLink memberUnlink companySave arPay groupSave groupImport shiftOpen shiftPeek shiftClose |
 | Night audit (on screen) | auditUndo nightAudit auditMailPreview bdateCatchUp postMissedNights auditHistory auditFolios |
 | Rooms and rates setup | configSave sellSave mediaSave mediaDelete ariBulk chPreview chParse breqAccept breqDecline resAgent |
+| OTA page (who can rent a room, stop all OTA sales today, the OTA price) | roomSell otaStop otaPrice |
 | Chat, photos, messages, activity, grocery, ID cards, kiosk | chatHintDone chatCount chatList chatPost chatSeen chatTodo chatDone chatPhoto chatReact guestFileAdd guestFilePick guestFileList guestFileGet gmList gmOpen notifyList notifySeen activityList signedOut grocAdd grocList grocVoid idPhotoSave idPrinted kioskEnd kioskStopAll kioskApprove kioskDecline |
 | Booking.com / Expedia (only if the owner allowed it) | chxStatus chxSwitch chxSync chxFull chxRecover |
 
@@ -62,6 +63,7 @@ The master may use the set-up chat for a private hotel he has **not** opened: ro
 - **Consent.** New private hotels: on, and the owner is told before he makes the hotel and in the "Your hotel is private" window,
   with the switch there; it counts only after he has seen those words. Private hotels made before this: off until their own owner
   says yes. The master cannot turn it on; no script or migration does.
+- **Not the OTA page.** `roomSell`, `otaStop`, `otaPrice` and `GET /ota` are refused for a setup visit (covered by `hotel/test/setuphelp.test.mjs`, which tries every action).
 - **Route.** Only `POST /hotel/api/setupvisit/<hotel>/op` with `op: setupChat` and `act` = state, photo, read, apply or undo.
   Master sign-in, private hotel, switch, live state and the 30 days are checked on the server at **every** request
   (`hotel-dir.js` `/master/setupVisit`, then `cloud/src/hotel-setupvisit.js`). Everything else is refused, also what is added later.

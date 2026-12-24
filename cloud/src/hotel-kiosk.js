@@ -11,6 +11,7 @@
 // kiosk token cannot post a payment.
 // Pictures and the scan wait in table kioskci until staff approve; Decline erases them. After Approve the signature and ID photo are stored exactly
 // like the online pre-check-in ones (table pcfiles, the hotel's ID-photo rules in Setup > Privacy and Data apply).
+import { sellRank, isOnlineRes } from './hotel-ari.js';
 import * as nc from 'node:crypto';
 import { addDays } from './hotel-ari.js';
 import * as RU from './hotel-rules.js';
@@ -228,7 +229,7 @@ function approve(core, a, me, c) {
     res.history.push({ at: now(), by: 'Kiosk', what: 'Guest used the kiosk: ' + (bits.join(', ') || 'no extras') + (d.ecr ? ', paid on the card terminal' : '') + (d.warn && d.warn.length ? '. Check: ' + d.warn.join(' ') : '') });
     res.history = res.history.slice(-60); core.putRes(res); d.applied = true; save(core, r, d); res = core.getRes(res.id);
   }
-  if (a.room && a.room !== res.room) { core.resSave({ id: res.id, room: clip(a.room, 10) }, me, c); res = core.getRes(res.id); }
+  if (a.room && a.room !== res.room) { core.resSave({ id: res.id, room: clip(a.room, 10), otaOk: a.otaOk }, me, c); res = core.getRes(res.id); }
   core.checkIn(res, me, c, { ...a, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why });   // the normal check-in rules: room, ready room, deposit, security hold... they may ask the desk first, like any check-in
   core.sql.exec("UPDATE kioskci SET status='approved', sig=NULL, idp=NULL, upd=?, data=? WHERE id=?", now(), JSON.stringify({ approvedBy: me.username, room: res.room, ecr: d.ecr, payAmount: d.payAmount }), r.id);
   core.log(me.username, 'kiosk check-in approved ' + res.conf + ' room ' + res.room); return { status: 200, json: { ok: true, room: res.room } };
@@ -248,7 +249,7 @@ export function get(core, p, req, me, c) {
   }
   const list = core.rows("SELECT * FROM kioskci WHERE status='waiting' ORDER BY upd").map(r => {
     const d = dataOf(r), res = core.getRes(r.res), tx = d.ecr ? core.one('SELECT status, amount, approved, brand, last4, auth FROM cardtx WHERE ecr=?', d.ecr) : null;
-    const rooms = res.room ? [] : c.rooms.filter(x => x.type === res.type && !core.roomProblem(c, x.no, c.bdate, res.depart, res.id) && !core.activeRes().some(y => y.status === 'inhouse' && y.room === x.no) && ((core.roomState()[x.no] || {}).cond || 'C') !== 'D').map(x => x.no).slice(0, 40);
+    const rooms = res.room ? [] : c.rooms.filter(x => x.type === res.type && !core.roomProblem(c, x.no, c.bdate, res.depart, res.id) && !core.activeRes().some(y => y.status === 'inhouse' && y.room === x.no) && ((core.roomState()[x.no] || {}).cond || 'C') !== 'D').sort((a, b) => sellRank(a, isOnlineRes(res)) - sellRank(b, isOnlineRes(res))).map(x => x.no).slice(0, 40);
     return { id: r.id, at: r.upd, res: { id: res.id, conf: res.conf, first: res.first || '', last: res.last || '', arrive: res.arrive, depart: res.depart, nights: nightsOf(res), type: typeName(c, res), room: res.room || '', adults: res.adults || 1, status: res.status },
       later: res.arrive > c.bdate, scan: d.scan ? { idType: d.scan.idType, name: [d.scan.first, d.scan.last].filter(Boolean).join(' '), state: d.scan.state, expires: d.scan.expires } : null, warn: d.warn || [], sig: !!r.sig, photo: !!r.idp,
       pay: tx ? { status: tx.status, amount: tx.amount, approved: tx.approved || 0, brand: tx.brand || '', last4: tx.last4 || '', auth: tx.auth || '' } : null, due: dueOf(core, c, res), rooms };
