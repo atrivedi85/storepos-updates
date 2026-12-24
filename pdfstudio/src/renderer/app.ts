@@ -25,6 +25,7 @@ import { editEmbeddedImage, readScanText } from './pdf-editing';
 import { PasswordCancelled, commitSaved, finalizeForSave, passwordDialog, protStatus, unlockForAppend } from './protect';
 import { Panels } from './panels';
 import { FindTool } from './findtool';
+import { AskPanel } from './ask';
 import type { Api } from '../main/preload';
 
 declare global { interface Window { api: Api; app: App } }
@@ -57,6 +58,7 @@ export class App implements PageHooks {
   /** comments + attachments panel, and the Ctrl+K box (see panels.ts, findtool.ts) */
   panels!: Panels;
   findTool!: FindTool;
+  askPanel!: AskPanel;
   /** every toolbar action by name (filled in bind(); the Ctrl+K box runs commands through it) */
   actions: Record<string, (b: HTMLElement) => void> = {};
 
@@ -144,6 +146,7 @@ export class App implements PageHooks {
     this.editor.buildOptions();
     this.organize?.refresh();
     this.panels?.refresh();
+    this.askPanel?.refresh();
   }
 
   async closeTab(tab: DocTab) {
@@ -289,7 +292,7 @@ export class App implements PageHooks {
     document.querySelectorAll<HTMLButtonElement>('.tb.tool').forEach((b) => b.classList.toggle('active', !!t && b.dataset.tool === this.editor.tool));
     document.querySelectorAll<HTMLButtonElement>('#toolbar .tb').forEach((b) => {
       const a = b.dataset.action;
-      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'password', 'pagesMenu', 'organize', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
+      if (b.classList.contains('tool') || (a && ['image', 'pasteImage', 'embeddedImage', 'ocr', 'scanAi', 'askAi', 'save', 'saveAs', 'share', 'print', 'rotateMenu', 'shrink', 'password', 'pagesMenu', 'organize', 'zoomIn', 'zoomOut', 'search'].includes(a))) b.disabled = !t;
     });
     ($('[data-action=undo]') as HTMLButtonElement).disabled = !t || !t.past.length;
     ($('[data-action=redo]') as HTMLButtonElement).disabled = !t || !t.future.length;
@@ -747,6 +750,7 @@ window.app = app;
 app.mobile = new Mobile(app);
 app.panels = new Panels(app);
 app.findTool = new FindTool(app);
+app.askPanel = new AskPanel(app);
 
 // ---- Android wrapper hooks (harmless in a normal browser) ----
 let ready = false;
@@ -818,6 +822,7 @@ function bind() {
     // panels (comments / attachments) and the find-a-tool box
     comments: () => app.panels.toggle(),
     findTool: () => app.findTool.toggle(),
+    askAi: () => app.askPanel.toggle(),
   };
   app.actions = actions;
   document.addEventListener('click', (e) => {
@@ -848,6 +853,7 @@ function bind() {
     const ctrl = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (!ctrl) {
+      if (e.key === 'Escape' && app.askPanel.isOpen) app.askPanel.close();
       if (e.key === 'Escape' && !$('#searchbar').classList.contains('hidden')) app.closeSearch();
       return;
     }

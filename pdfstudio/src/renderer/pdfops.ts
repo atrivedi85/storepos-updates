@@ -339,7 +339,7 @@ export async function buildPdf(tab: DocTab): Promise<BuildResult> {
             const clean = safeText(font, ln);
             if (clean !== ln) lossy = true;
             const [bx, by] = m.pt(t.x, t.y + t.size * 0.9465 + i * t.size * 1.2);
-            page.drawText(clean, { x: bx, y: by, size: t.size, font, color: parseColor(t.color), rotate: degrees(m.rot) });
+            page.drawText(clean, { x: bx, y: by, size: t.size, font, color: parseColor(t.color), rotate: degrees(m.rot), ...(t.opacity !== undefined ? { opacity: t.opacity } : {}) });
           });
           break;
         }

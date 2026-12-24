@@ -3,6 +3,15 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 23, 2026 - Ask AI (Claude helper). NOT live: branch `pdfstudio-ask-ai`
+
+- New "Ask AI" panel: questions with page numbers, and changes after one Yes with one-step Undo. How it works, rights and limits: README, "Ask AI".
+- No version change. Going live needs: merge to `main` (publishes the website, Ledger Desk server, privacy page and PdfStudio web; the Android app loads the web editor), and a PdfStudio version raise for the Windows program to get it. The Mac must run AI program 1.33.0 or newer.
+- Tests (pretend AI, made-up PDFs): `t-ask-ai-logic.mjs` 19, `t-ask-ai-worker.mjs` 7, `cloud/test/pdf-ask.test.mjs` 9, `t-ask-ai.js` 71, all passed.
+- Not tried: the real Mac and its model (so how good the answers are is unknown), a real phone, the Windows program, a real microphone.
+- Owner to decide: keep it owner-only or open it to other logins. Before opening it, check the Play store data-safety answers.
+- Run tests the way the workflows do, or they fail for no reason: PdfStudio `t-*.mjs` with `node --import ../cloud/test/hooks.mjs`; cloud tests after `bash cloud/build-public.sh`. `t-clipboard.js`, `t-pdf-editing.js`, `t-pinch.js` need `xvfb-run` on a computer without a screen.
+
 ## December 22, 2026 - 1.3.9: eye button on every password box (Claude helper). NOT live: branch `pw-eye-pdf`
 
 - Every PdfStudio password box has the shared eye: sign-in screen, both "Set password" boxes, "open a protected PDF", the Gmail app password, the signing page's access code, and `worker/app-login.html`, `join.html`, `admin.html`. The "Show password" tick boxes are still there and the eyes follow them.

@@ -484,10 +484,12 @@ export class Mobile {
   private buildDocChrome() {
     const top = el('div', '', { id: 'mdocTop' });
     top.innerHTML = `<button type="button" id="mdocName" aria-label="Rename document"><b></b><small></small></button>
+      <button type="button" class="mh-ico" id="mdocAsk" aria-label="Ask AI">${icon('sparkle')}</button>
       <button type="button" class="mh-ico" id="mdocShare" aria-label="Share">${icon('share')}</button>
       <button type="button" class="mh-ico" id="mdocMore" aria-label="More">${icon('more')}</button>`;
     $('#mobBack').after(top);
     $('#mdocName', top).onclick = () => void this.renameDoc();
+    $('#mdocAsk', top).onclick = () => this.app.askPanel.toggle();
     $('#mdocShare', top).onclick = () => void this.app.share();
     $('#mdocMore', top).onclick = () => this.openDocSheet('file');
 
@@ -573,6 +575,7 @@ export class Mobile {
       case 'esettings': return void settingsPanel(app);
       case 'ocr': return void readScanText(app);
       case 'scanAi': return scanAiMenu(app, anchor);
+      case 'askAi': return app.askPanel.open();
       case 'embeddedImage': return void editEmbeddedImage(app);
       case 'thumbs': return this.togglePageList();
       case 'rename': return void this.renameDoc();
@@ -629,6 +632,7 @@ export class Mobile {
     if (document.querySelector('#menu-root .menu')) { closeMenu(); return true; }
     if (sheetOpen()) { closeSheet(); return true; }
     if (esignPhoneBack(this.app)) return true;
+    if (this.app.askPanel?.isOpen) { this.app.askPanel.close(); return true; }
     if (this.app.findTool?.isOpen) { this.app.findTool.close(); return true; }
     if (this.app.panels?.isOpen) { this.app.panels.hide(); return true; }
     if (scannerOpen()) { void scannerBack(); return true; }

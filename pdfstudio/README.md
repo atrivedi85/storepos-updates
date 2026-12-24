@@ -118,6 +118,18 @@ Regression test: build PdfStudio, then run `node scripts/t-pdf-editing.js` with 
 - These image commands apply to pictures added in the current editing session. Pictures already embedded in a PDF when it opens are a separate editing feature.
 - Run `node build.mjs` and `node scripts/t-clipboard.js` with Chrome, Electron, and `playwright-core` to check the clipboard and image tools.
 
+## Ask AI
+
+The **Ask AI** button (toolbar; the star button in a document's top bar on phones, also under More) opens a side panel, a bottom sheet on a phone. It summarizes, answers with page numbers you can tap, explains, translates a page into the panel, and can ask to do things: turn, delete, move or extract pages, combine open files, add page numbers or a watermark, highlight words, fill form boxes, open the signing screens. Every change is shown first, needs **Yes**, and is one step of **Undo**. It never signs, sends, prints or saves. It cannot black out (redact) words, because PdfStudio has no real redaction.
+
+- Who: only the account owner for now, like AI scan tools. One switch in `cloud/src/pdf-intent.js` (`RIGHTS.ownerOnly`) opens it to every login that has PdfStudio.
+- Needs: the Mac AI program 1.33.0 or newer (its raw doorway: no internet or other tools, nothing logged). Voice needs the AI PC.
+- What leaves the device: only after the person's yes, only when they ask; at most 20 pages / 30,000 letters of words, chosen in `src/renderer/ask-logic.ts`. Update `cloud/site/pdfstudio-privacy.html` if this changes.
+- Safety: words inside a PDF are data. The server and the page both keep an action only if it is on the list, the person's own sentence asks for that kind, and the pages, boxes and files exist.
+- Page numbers and watermarks are ordinary text boxes (the watermark runs straight across, not slanted). The conversation is not remembered between questions: each question is read on its own.
+- Code: `src/renderer/ask.ts`, `ask-logic.ts`, `src/shared/ask-ai.ts`, `worker/api.js` (`ask-ai`), `cloud/src/pdf-intent.js`.
+- Tests: `node scripts/t-ask-ai-logic.mjs`, `node scripts/t-ask-ai-worker.mjs`, `node --import ./cloud/test/hooks.mjs --test cloud/test/pdf-ask.test.mjs` (from the repo folder), and after `node build.mjs`, `node --import ../cloud/test/hooks.mjs scripts/t-ask-ai.js`.
+
 ## Known open items
 
 - Home page: edited in ONE place, `cloud/site/index.html` (the PdfStudio tile is there). The old override route `trivedipos.com/` was removed on 2026-11-21.

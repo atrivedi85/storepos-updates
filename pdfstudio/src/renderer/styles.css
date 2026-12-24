@@ -1133,3 +1133,62 @@ html.mob #optionsbar { max-height: min(220px, 45dvh); }
 html.mob:has(#modal-root > *) #toasts { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 12px); }
 /* a phone turned sideways: no room for the drawing on the empty Documents screen */
 @media (max-height: 500px) { html.mob #mhome svg.mh-art { display: none; } }
+
+/* ---------- ✨ Ask AI (Dec 23 2026): a dark panel at the side; a bottom sheet on a phone ---------- */
+#askPanel { --bg: #0f1015; --panel: #181a22; --panel2: #222530; --line: #2c2f3b; --text: #eef0f6; --muted: #a2a8ba; --accent: #7c5cff;
+  width: 360px; flex: none; min-height: 0; display: flex; flex-direction: column; background: var(--panel); color: var(--text); border-left: 1px solid var(--line); color-scheme: dark; font-size: 14px; line-height: 1.45; }
+#askPanel button { font: inherit; cursor: pointer; }
+#askPanel button:disabled { opacity: .45; cursor: default; }
+#askPanel button:focus-visible, #askPanel textarea:focus-visible { outline: 2px solid #b3a1ff; outline-offset: 2px; }
+.ak-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
+.ak-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+.ak-x { width: 40px; height: 40px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 10px; color: var(--text); }
+.ak-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.ak-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 12px; }
+.ak-log > * { flex: none; }
+.ak-hello { margin: 0; color: var(--muted); }
+.ak-examples { display: flex; flex-direction: column; gap: 8px; }
+.ak-ex { min-height: 44px; text-align: left; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+.ak-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ak-me { align-self: flex-end; max-width: 88%; background: #4a36b8; color: #fff; padding: 8px 12px; border-radius: 14px 14px 4px 14px; }
+.ak-err > .ak-text, .ak-scan > .ak-text { background: #3a2a14; border: 1px solid #7a5a22; color: #ffe3b0; border-radius: 12px; padding: 10px 12px; }
+.ak-scan { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ak-cites { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--muted); }
+.ak-page { min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid #6d55e0; background: #2a2350; color: #e4ddff; font-weight: 600; }
+.ak-small { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.ak-note { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel2); border-left: 3px solid #f0a93b; }
+.ak-card { margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px solid #4b3f8f; background: #20203a; }
+.ak-card.danger { border-color: #c53248; background: #33161d; }
+.ak-card.danger h3 { color: #ff9dab; }
+.ak-card h3 { margin: 0 0 6px; font-size: 14.5px; color: var(--text); }
+.ak-card p { margin: 6px 0 0; }
+.ak-card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.ak-row { display: flex; gap: 8px; margin-top: 10px; }
+.ak-yes, .ak-no { min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid transparent; font-weight: 700; }
+#askPanel .ak-yes { flex: 1; background: #6a4cf0; color: #fff; }
+#askPanel .ak-scan .ak-yes { flex: none; }
+#askPanel .ak-yes.red { background: #c53248; }
+.ak-no { min-width: 80px; background: var(--panel2); border-color: var(--line); color: var(--text); }
+.ak-wait { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.ak-wait i { width: 6px; height: 6px; border-radius: 50%; background: #b3a1ff; animation: akdot 1s infinite alternate; }
+.ak-wait i:nth-child(2) { animation-delay: .2s; } .ak-wait i:nth-child(3) { animation-delay: .4s; margin-right: 4px; }
+@keyframes akdot { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ak-wait i { animation: none; } }
+.ak-form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; }
+#askPanel .ak-form textarea { flex: 1; min-width: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.35; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.ak-mic, .ak-send { min-height: 44px; min-width: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+.ak-mic { display: grid; place-items: center; }
+.ak-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#askPanel .ak-mic.on { background: #c53248; border-color: transparent; color: #fff; }
+#askPanel .ak-send { background: #6a4cf0; border-color: transparent; color: #fff; font-weight: 700; padding: 0 16px; }
+.ak-off { align-self: center; min-height: 32px; margin: -4px 0 6px; background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 12.5px !important; }
+#askPanel.hidden, #askPanel .hidden { display: none; }
+#topbar #toolbar [data-action="askAi"] { --g: #6d28d9; --gd: #6d28d9; background: #6d28d9; border-color: #6d28d9; }
+#topbar #toolbar [data-action="askAi"] span { color: #fff; }
+#topbar #toolbar [data-action="askAi"] svg { color: #fff; stroke: #fff; }
+#topbar #toolbar [data-action="askAi"]:hover:not(:disabled) { background: #5b21b6; box-shadow: none; }
+html.mob #askPanel { position: fixed; z-index: 90; left: 0; right: 0; bottom: 0; margin: 0 auto; width: 100%; max-width: 560px; height: 72dvh; box-sizing: border-box;
+  border: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px #000a; font-size: 15px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--host-bottom-inset, 0px)); }
+html.mob .ak-off { min-height: 40px; }
+html.mob .ak-page { min-height: 44px; }
+html.mob body.asking #toasts { bottom: auto; top: 64px; }
