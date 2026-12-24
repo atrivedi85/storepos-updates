@@ -3,20 +3,20 @@
 // Every button here uses data-ca="..." (not data-act) so the main screen's click handler never sees it.
 'use strict';
 const CHN = { tab: 'rooms', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, chx: null, open: '', msg: '', web: null, reqFilter: 'pending' };
-const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking website'], ['chx', 'Booking sites (Channex)']];
+const CH_TABS = [['ari', 'Prices'], ['rules', 'Rules'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Hotel website'], ['chx', 'Booking sites (Channex)']];
 const cm = v => v === '' || v == null ? '' : (Math.round(toCents(v)) / 100).toFixed(2);   // dollars text -> normalised dollars text
 const dol = c => c ? (c / 100).toFixed(2) : '';
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-// The OTA page (ota.js draws "Rooms to sell", "Rates" and "Rules"). The tabs this screen had before sit under "Bookings" and "Connections".
-const CH_GROUPS = [['Rooms to sell', ['rooms']], ['Rates', ['ari']], ['Rules', ['rules']], ['Bookings', ['cb', 'req']], ['Connections', ['chan', 'feeds', 'web', 'chx']]];
+// The "Online sales" page (ota.js draws "Rooms to sell" and "OTA"; website.js draws "Hotel website"). The older tabs sit under "Bookings" and "Connections".
+const CH_GROUPS = [['Rooms to sell', ['rooms']], ['OTA', ['ari', 'rules']], ['Hotel website', ['web']], ['Bookings', ['cb', 'req']], ['Connections', ['chan', 'feeds', 'chx']]];
 const chTabBtn = (id, label, on) => `<button type="button" data-ca="tab" data-tab="${id}" class="${on ? 'on' : ''}">${label}</button>`;
 const chReqN = () => CHN.sell && CHN.sell.requests ? ' (' + CHN.sell.requests + ')' : '';
 function vChannels() {
   setTimeout(chLoad, 0);
   const g = CH_GROUPS.find(x => x[1].includes(CHN.tab)) || CH_GROUPS[0];
-  return `<div class="otahead"><h1>OTA Center</h1><div id="otaStopBox"></div></div><div class="chtabs segc" role="group">${CH_GROUPS.map(x => chTabBtn(x[1].includes(CHN.tab) ? CHN.tab : x[1][0], x[0] + (x[0] === 'Bookings' ? chReqN() : ''), x === g)).join('')}</div>
-  <p class="hint">Online means the booking sites and your own booking website.</p><div id="otaNote"></div>
+  return `<div class="otahead"><h1>Online sales</h1><div id="otaStopBox"></div></div><div class="chtabs segc" role="group">${CH_GROUPS.map(x => chTabBtn(x[1].includes(CHN.tab) ? CHN.tab : x[1][0], x[0] + (x[0] === 'Bookings' ? chReqN() : ''), x === g)).join('')}</div>
+  <p class="hint">Choose what each place sells: the OTAs (Booking.com, Expedia and others), your hotel website, and walk-ins at your front desk.</p><div id="otaNote"></div>
   ${g[1].length > 1 ? `<div class="chtabs segc sub" role="group">${g[1].map(id => chTabBtn(id, CH_TABS.find(t => t[0] === id)[1] + (id === 'req' ? chReqN() : ''), CHN.tab === id)).join('')}</div>` : ''}<div id="chBox"><div class="empty">Loading…</div></div>`;
 }
 
@@ -32,15 +32,14 @@ async function chLoad() {
     if (T === 'cb') CHN.bk = await api('/chbookings');
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
     if (T === 'chan' && CHN.open) CHN.log = await api('/chlog?channel=' + CHN.open);
-    if (T === 'web' && !CHN.web) chWebStart();
-    if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); otaDraw();
+      if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); otaDraw();
   });
 }
 function otaDraw() { const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = ''; }
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
 
 function chBody() {
-  switch (CHN.tab) { case 'rooms': return otaRooms(); case 'rules': return otaRules(); case 'ari': return otaRates(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); case 'chx': return chChx(); }
+  switch (CHN.tab) { case 'rooms': return otaRooms(); case 'rules': return otaRules(); case 'ari': return otaRates(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': setTimeout(webTabStart, 0); return webTab(); case 'chx': return chChx(); }
   return '';
 }
 
@@ -157,7 +156,7 @@ function chReq() {
   ${R.length ? `<div class="wrap"><table><tr><th>Guest</th><th>Asked for</th><th>Total</th><th>Contact</th><th></th></tr>${R.map(r => `<tr><td>${esc(r.guest.last)}, ${esc(r.guest.first)}</td><td>${esc(r.typeName)}${r.rooms > 1 ? ' x ' + r.rooms : ''}<br>${esc(dshort(r.q.arrive))} – ${esc(dshort(r.q.depart))} (${r.nights} nights)</td><td>${money(r.total)}</td><td>${esc(r.guest.email)}<br>${esc(r.guest.phone)}</td><td>${r.status === 'pending' ? `<button class="btn sm blue" data-ca="reqAccept" data-id="${r.id}">Accept</button> <button class="btn sm red" data-ca="reqDecline" data-id="${r.id}">Decline</button>` : esc(r.status) + (r.confs.length ? ' · ' + esc(r.confs.join(', ')) : '')}</td></tr>`).join('')}</table></div>` : '<p class="hint">No requests here.</p>'}`;
 }
 
-/* ---------- online booking settings ---------- */
+/* ---------- online booking settings (shown inside the Hotel website tab; website.js has the on/off switch, price and link) ---------- */
 function chWebStart() {
   const s = JSON.parse(JSON.stringify(S.config.selling)), ti = JSON.parse(JSON.stringify(S.config.typeInfo || {}));
   for (const t of S.config.types) ti[t.code] = { desc: '', amen: [], maxOcc: 0, overbook: 0, online: true, photos: [], ...(ti[t.code] || {}) };
@@ -178,11 +177,9 @@ function chList(k) {
   return `<h2>${SEC_NAMES[k]}</h2><div class="wrap"><table><tr>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr>${rows.map((r, i) => `<tr>${cols.map(c => `<td>${inp(r, i, c)}</td>`).join('')}<td><button class="btn sm" data-ca="rowDel" data-l="${k}" data-i="${i}">Remove</button></td></tr>`).join('')}</table></div><div class="bar"><button class="btn sm" data-ca="rowAdd" data-l="${k}">Add</button> <button class="btn sm blue" data-ca="listSave" data-l="${k}">Save ${k === 'plans' ? 'rates' : k === 'los' ? 'discounts' : k === 'agents' ? 'agents' : k}</button></div>`;
 }
 function chWeb() {
-  const W = CHN.web, o = W.s, b = o.brand || {}, c = S.config, link = location.origin + '/hotel/book/' + (CHN.sell.slug || ''), ph = id => id ? `<img class="thumb" src="/hotel/book/${esc(CHN.sell.slug)}/img/${esc(id)}" alt="">` : '';
-  return `<div class="card"><div class="grid"><label class="c12 sw"><input type="checkbox" id="w_en" ${o.enabled ? 'checked' : ''}> Take bookings on my website page</label>
-    <div class="c12">Your booking page: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a></div>
-    <label class="c6">When a guest books<select id="w_mode"><option value="instant" ${o.mode !== 'request' ? 'selected' : ''}>Confirm at once</option><option value="request" ${o.mode === 'request' ? 'selected' : ''}>Ask first (I accept or decline)</option></select></label><label class="c3">Most rooms per booking<input id="w_rooms" value="${esc(o.maxRooms)}"></label><label class="c3">Longest stay (nights)<input id="w_nights" value="${esc(o.maxNights)}"></label>
-    <label class="c6">Website price change %<input id="w_mk" value="${esc(o.webMarkup || 0)}"></label><label class="c6">Phone shown<input id="w_phone" value="${esc(b.phone || '')}"></label><label class="c6">E-mail for new bookings<input id="w_email" value="${esc(b.email || '')}"></label><label class="c6">Map link (https://…)<input id="w_map" value="${esc(b.mapUrl || '')}"></label>
+  const W = CHN.web, o = W.s, b = o.brand || {}, c = S.config, ph = id => id ? `<img class="thumb" src="/hotel/book/${esc(CHN.sell.slug)}/img/${esc(id)}" alt="">` : '';
+  return `<div class="card"><div class="grid"><label class="c6">Most rooms per booking<input id="w_rooms" value="${esc(o.maxRooms)}"></label><label class="c6">Longest stay (nights)<input id="w_nights" value="${esc(o.maxNights)}"></label>
+    <label class="c6">Phone shown<input id="w_phone" value="${esc(b.phone || '')}"></label><label class="c6">E-mail for new bookings<input id="w_email" value="${esc(b.email || '')}"></label><label class="c6">Map link (https://…)<input id="w_map" value="${esc(b.mapUrl || '')}"></label>
     <label class="c6">Short line under the name<input id="w_tag" maxlength="140" value="${esc(b.tagline || '')}"></label><label class="c3">Colour<input type="color" id="w_color" value="${esc(b.color || '#1d4f91')}"></label><label class="c12">About the hotel<textarea id="w_about" rows="4" maxlength="2500">${esc(b.about || '')}</textarea></label>
     <div class="c6">Logo ${ph(b.logoId)}<br><input type="file" accept="image/*" data-ca-file="logo"></div><div class="c6">Main picture ${ph(b.heroId)}<br><input type="file" accept="image/*" data-ca-file="hero"></div></div>
     <div class="err" id="w_err"></div><button class="btn blue" data-ca="webSave">Save online booking settings</button></div>
@@ -233,7 +230,7 @@ document.addEventListener('click', async e => {
   if (a === 'tiSave') return run(async () => { tiRead(); await chSaveSell({ typeInfo: CHN.web.ti }, 'Rooms'); });
   if (a === 'duSave') return run(() => chSaveSell({ dayUse: { enabled: $('#du_en').checked, pct: Number($('#du_pct').value), from: $('#du_from').value, to: $('#du_to').value } }, 'Day use'));
   if (a === 'photoDel') return run(async () => { if (!confirm('Remove this picture?')) return; await op('mediaDelete', { id: d.id }); S = await api('/state'); CHN.web = null; chWebStart(); await chLoad(); });
-  if (a === 'webSave') return run(() => chSaveSell({ online: { enabled: $('#w_en').checked, mode: $('#w_mode').value, maxRooms: Number($('#w_rooms').value), maxNights: Number($('#w_nights').value), webMarkup: Number($('#w_mk').value || 0), brand: { phone: $('#w_phone').value, email: $('#w_email').value, mapUrl: $('#w_map').value, tagline: $('#w_tag').value, color: $('#w_color').value, about: $('#w_about').value } } }, 'Online booking settings'));
+  if (a === 'webSave') return run(() => chSaveSell({ online: { maxRooms: Number($('#w_rooms').value), maxNights: Number($('#w_nights').value), brand: { phone: $('#w_phone').value, email: $('#w_email').value, mapUrl: $('#w_map').value, tagline: $('#w_tag').value, color: $('#w_color').value, about: $('#w_about').value } } }, 'Online booking settings'));
 });
 async function refresh0() { S = await api('/state'); await chLoad(); }
 document.addEventListener('change', async e => {

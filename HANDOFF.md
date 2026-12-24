@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 24 2026, Claude (branch hotel-web3-site, not live):** new "Hotel website" tab (`hotel/app/website.js`, `website.css`, test `hotel/test/website.test.mjs`): on/off, confirm or ask, tonight, stop today, website price, booking link and "Book now" button code, guest page settings. NOT finished: the OTA page must draw it for tab `web` (`case 'web': setTimeout(webTabStart, 0); return webTab();` in `channels.js`); Help topic `webbook` wording still names the old checkbox.
+
 - **Dec 24 2026, Claude (cloud): Hotel Desk, OTA and "do everything in the chat" joined on branch `hotel-join`. NOT LIVE** (not merged into
   main, not deployed). One sentence can hold desk work and OTA work (a card each); cards warn about "OTA only" rooms; automatic walk-in
   room picks skip them; "105 OTA only and 106 too" now means OTA only for both. Added after: orders by the guest's name, plain repair /
