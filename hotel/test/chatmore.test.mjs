@@ -3,6 +3,7 @@
 // Runs by itself:  node --no-warnings hotel/test/chatmore.test.mjs "$PWD"     and also at the end of api.test.mjs.
 import assert from 'node:assert/strict'; import path from 'node:path';
 import { makeHotel, seed } from './chatmore.fixture.mjs';
+import spoken from './chatmore.spoken.mjs';
 const repo = process.argv[2] || process.cwd();
 let n = 0; const t = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
 const H = await makeHotel(repo); await seed(H);
@@ -121,6 +122,12 @@ await t('at least 80 sentences that must do nothing, ask, or refuse; nothing in 
   sentences++; const br = H.ask('change Brown to a queen'); assert.ok(br.need); assert.equal(br.choices.length, 2); assert.match(br.summary, /Which one/);
   assert.ok(NOTHING.length + REFUSED.length + ASKS.length >= 80, 'count ' + (NOTHING.length + REFUSED.length + ASKS.length));
   assert.equal(snapshot(), before, 'asking changed something');
+});
+
+await t('how people really say it (voice typing, a tired clerk, Indian English): 47 sentences, each checked against what was written down first', async () => {
+  const before = snapshot(), list = spoken(H);
+  for (const [q, check] of list) { sentences++; try { check(H.ask(q)); } catch (e) { e.message = q + ': ' + e.message; throw e; } }
+  assert.ok(list.length >= 40); assert.equal(snapshot(), before);
 });
 
 /* ---------- whole talks ---------- */

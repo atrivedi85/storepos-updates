@@ -10,6 +10,7 @@ import * as ACT from './hotel-act.js';
 import { typeMatch, liveTypes, typePhrases } from './hotel-types.js';
 import { build, say, ACTS } from './hotel-actcards.js';
 import { seenOf, setsOf, changed } from './hotel-actseen.js';
+import { plain } from './hotel-actspeech.js';
 import { low, cap, dates, amountOf, PHONE, EMAIL, nameRun, roomsIn, NUMW, numOf } from './hotel-actwords.js';
 
 const CARDNO = /(?:\d[ -]?){13,19}/;
@@ -98,7 +99,7 @@ export function parse(text, c, core) {
   const raw0 = String(text || '').trim(); if (!raw0) return null;
   const raw = strip(raw0), t = low(raw), polite = raw.length < raw0.replace(/[\s.!?]+$/, '').length;
   if (cardTyped(raw0)) return { say: 'Do not type card numbers in the chat. Take the card on the card terminal, or type it only in the payment window. Nothing was done.' };
-  if (!/^ do not (disturb|rent)\b/.test(t) && /^ (don'?t|do not|never ?mind|forget (it|that|about)|leave it|cancel that|scratch that|no thanks|nah)\b|^ stop $|^ no $/.test(t)) return { say: 'OK. Nothing was changed. If a card is still open, just do not press its button.', drop: true };
+  if (!/^ do not (disturb|rent)\b/.test(t) && /^ (don'?t|do not|never ?mind|forget (it|that|about)|leave it|cancel that(?! [a-z' ]+ (booking|reservation))|scratch that|no thanks|nah)\b|^ stop $|^ no $/.test(t)) return { say: 'OK. Nothing was changed. If a card is still open, just do not press its button.', drop: true };
   if (QUESTION.test(raw) || (!polite && /\?\s*$/.test(raw0))) return null;
   const free = after(raw), head = low(free ? raw.slice(0, raw.toLowerCase().lastIndexOf(free.toLowerCase())) : raw);
   let m, x;
@@ -194,6 +195,8 @@ export function parse(text, c, core) {
   if (rm.length && /\b(being cleaned|is cleaning|cleaning now|in progress|started cleaning)\b/.test(t)) return { a: 'hk_mark', rooms: rm };
   if (rm.length && (m = /^ (?:assign|give) (?:rooms? )?[\d ,#a-z-]*?\d[a-z]? to ([a-z]+(?: [a-z]+)?) $/.exec(t))) { const n = nameRun(m[1]); if (n && !knownName(' ' + m[1] + ' ', core)) return { a: 'hk_assign', rooms: rm, name: n }; }
   if (rm.length && (m = /^ assign ([a-z]+) (?:to )?(?:rooms?|clean) /.exec(t)) && nameRun(m[1])) return { a: 'hk_assign', rooms: rm, name: m[1] };
+  // a late check-out fee at a hotel with no such charge must never be read as a payment by check
+  if (/\blate check[ -]?out (fee|charge)\b/.test(t) && rm.length && !(c.codes || []).some(k => k.type === 'MISC' && /late/i.test(k.name))) return { say: 'This hotel has no late check-out charge. Say which charge to use, for example ‘$20 miscellaneous on ' + rm[0] + '’. Nothing was posted.' };
   // ---- settings (only without a guest or a room in it)
   const st = !/\b(and|also|plus)\b|[,;]/.test(t.replace(/\b(lost and found|and check[ -]?out)\b/g, ' ')) && setting(t, c); if (st) return st;   // several settings in one sentence: Set it up by chat does those
   // ---- companies, members, grocery
@@ -217,7 +220,9 @@ export function parse(text, c, core) {
   const walk = /\bwalk[- ]?in\b/.test(t) && !/\b(report|list|source|only|rent)\b/.test(t) && /^ (walk[- ]?in\b|(new |add |check ?in )?(a |the )?walk[- ]?in\b|check in (a )?walk)/.test(t);
   const book = /^ (book|reserve|make (a |an )?(new )?(reservation|booking)|new (reservation|booking)|create (a |an )?(new )?(reservation|booking)|add (a |an )?(new )?(reservation|booking))\b/.test(t) && !/booking\.com/.test(t);
   if (walk || book) return stay(walk ? 'walk_in' : 'book', raw, t, c, core);
+  if ((m = /^ (.+?) (?:is |are )?(?:not coming|won'?t (?:be coming|come|make it)|will not come) $/.exec(t)) && nameRun(m[1])) { const n = nameRun(m[1]); return { say: 'Should ' + cap1(n) + ' be marked as a no show, or is the reservation cancelled?', choices: [{ label: 'No show', q: 'no show ' + n }, { label: 'Cancel the reservation', q: 'cancel the reservation for ' + n }] }; }
   // ---- prices for days
+  if (/\bnew year\b/.test(t) && (x = price(t.replace(/\bnew year\b/, 'new years eve'), c)) && !x.say) return { say: 'New Year: do you mean New Year\'s Eve (Dec 31) or New Year\'s Day (Jan 1)?', choices: [{ label: 'New Year\'s Eve', q: t.trim().replace('new year', 'new years eve') }, { label: 'New Year\'s Day', q: t.trim().replace('new year', 'new years day') }] };
   if ((x = price(t, c))) return x;
   // ---- change a reservation
   return change(raw, t, c, core);
@@ -513,18 +518,29 @@ function jobs(core, c, me, text) {
   return several(outs);
 }
 
+// money said with a name and no room ("smith paid twenty dollars cash"): the room is added only when exactly one guest in the hotel has that name
+function withRoom(said, core) {
+  const t = low(said), stay = /^ extend\b/.test(t); if (!stay && (!/\b(paid|pays|take|took|collect|refund|charge|post)\b/.test(t) || !/\$\s*\d|\b\d+(\.\d\d)? dollars\b/.test(t)) || roomsIn(t.replace(/\$\s*[\d.]+|\b[\d.]+ dollars\b/g, ' '), core.cfg()).length) return said;
+  const words = new Set(t.replace(/'s\b/g, '').split(/[ ,.;:]+/)), hit = core.activeRes().filter(r => r.status === 'inhouse' && r.room && words.has(String(r.last || '').toLowerCase()));
+  return hit.length !== 1 ? said : stay ? said.replace(new RegExp('\\b' + hit[0].last + '(?:\'s)?\\b', 'i'), hit[0].room) : said + ' on ' + hit[0].room;
+}
+
 /* ---------- the one door ---------- */
 // ctx: { need, prev } from the screen. Read only.
 export function handle(core, c, me, text, ctx) {
   const need = ctx && ctx.need, prev = ctx && ctx.prev, safe = f => { try { return f(); } catch (e) { if (e && e.code) return say(e.message); throw e; } };
   return safe(() => {
     if (cardTyped(text)) return say('Do not type card numbers in the chat. Take the card on the card terminal. Nothing was done.');
+    const typed = String(text), said = plain(text, c), reworded = said !== typed.trim().replace(/[\s.!]+$/, '');
+    text = withRoom(said, core);
     const fl = follow(core, c, me, text, prev); if (fl) return fl;
     const mine = need && need.kind === 'more' ? clean(need, c) : null;
     if (mine && !newOrder(text, c, core)) { if (/^\s*(no|never ?mind|cancel|stop|forget it)\s*[.!]*$/i.test(text)) return { ...say('OK. Nothing was changed.'), drop: true }; const x = fill(text, mine, c, core); if (x) return moreCard(core, c, me, x); }
     const j = jobs(core, c, me, text); if (j) return j;
     const x = parse(text, c, core); if (x) return x.say ? say(x.say, x.choices) : moreCard(core, c, me, x);
     const m = many(text, c, core); if (m) return m.say ? say(m.say) : m.one ? actCard(core, c, me, m.one) : several(m.list.map(o => listCard(core, c, me, o)));
+    // one of the older orders, said another way: the older rules read the plain wording
+    if ((reworded || text !== said) && !QUESTION.test(strip(text)) && !/\?\s*$/.test(typed)) { const x2 = ACT.parseLocal(strip(text), c); if (x2) { const out = actCard(core, c, me, x2); return x2.action === 'check_in' && !x2.room && out.problem ? null : out; } }
     return null;
   });
 }
