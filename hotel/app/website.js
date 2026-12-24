@@ -3,7 +3,7 @@
 // Buttons here use data-wb="..." so no other click handler sees them. "What guests see" is chWeb() from channels.js, with its own Save buttons.
 'use strict';
 const WB = { data: null, color: '', touched: null };
-const WB_COLORS = [['', 'Your colour'], ['#222222', 'Black'], ['#157a3f', 'Green']];
+const WB_COLORS = [['', 'Your color'], ['#222222', 'Black'], ['#157a3f', 'Green']];
 
 /* ---------- the link and the button: only this hotel's own address is in them ---------- */
 function webBookLink(origin, slug) { const s = String(slug || ''); return /^[a-z0-9][a-z0-9-]*$/i.test(s) ? origin + '/hotel/book/' + s : ''; }
