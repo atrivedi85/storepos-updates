@@ -10,7 +10,7 @@ Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `
 - Tests (pretend AI, made-up PDFs): `t-ask-ai-logic.mjs` 19, `t-ask-ai-worker.mjs` 7, `cloud/test/pdf-ask.test.mjs` 9, `t-ask-ai.js` 71, all passed.
 - Not tried: the real Mac and its model (so how good the answers are is unknown), a real phone, the Windows program, a real microphone.
 - Owner to decide: keep it owner-only or open it to other logins. Before opening it, check the Play store data-safety answers.
-- Already failing on unchanged main (Dec 23): `t-scan-ai.mjs` (stops on a `cloudflare:` import) and `cloud/test/account-delete.test.mjs` "the delete page has the signed-in section and still the e-mail route". `t-clipboard.js`, `t-pdf-editing.js`, `t-pinch.js` need `xvfb-run` here; with it they pass.
+- Run tests the way the workflows do, or they fail for no reason: PdfStudio `t-*.mjs` with `node --import ../cloud/test/hooks.mjs`; cloud tests after `bash cloud/build-public.sh`. `t-clipboard.js`, `t-pdf-editing.js`, `t-pinch.js` need `xvfb-run` on a computer without a screen.
 
 ## December 22, 2026 - 1.3.9: eye button on every password box (Claude helper). NOT live: branch `pw-eye-pdf`
 
