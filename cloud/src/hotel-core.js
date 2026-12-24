@@ -1475,7 +1475,7 @@ export class HotelCore {
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
       case 'roomSell': {   // where a room may be sold: { nos, places: ['ota','web','walkin'] } or one place with { nos, add } / { nos, remove }. `sell` = the older words.
         stp(); const nos = (Array.isArray(a.nos) ? a.nos : [a.nos]).map(x => clip(x, 8)).filter(Boolean);
-        const OLD = { both: PLACES, ota: ['ota', 'web'], walkin: ['walkin'] }, one = a.add || a.remove, set = Array.isArray(a.places) ? a.places : OLD[a.sell];
+        const OLD = { both: PLACES, ota: ['ota'], walkin: ['walkin'] }, one = a.add || a.remove, set = Array.isArray(a.places) ? a.places : OLD[a.sell];
         if (one ? !PLACES.includes(one) : !set || set.some(p => !PLACES.includes(p))) throw err(400, 'Pick OTA, Hotel website or Walk-in.');
         if (!nos.length) throw err(400, 'Pick at least one room.');
         const missing = nos.find(no => !c.rooms.some(r => r.no === no)); if (missing) throw err(404, 'Room ' + missing + ' is not in this hotel.');
