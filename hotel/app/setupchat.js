@@ -173,11 +173,35 @@ async function scUndo(typed) {
 }
 
 /* ---------- a photo of a room list (only when the hotel may use the AI, and only after a yes) ---------- */
+// A photo of a screen or a sheet is never straight, and on a slanted one the reader slips a row (Dec 24 2026: kinds one room off). So it is cut in
+// three pieces that overlap, and each piece is turned straight by its own printed lines. A room read in two pieces must come out the same.
+function scPieces(bmp) {
+  const W = bmp.width, H = bmp.height, parts = H / W < 0.4 ? 1 : 3, h = H / (parts - (parts - 1) * 0.22), out = [];
+  const slant = y0 => {
+    const w = 500, k = w / W, hh = Math.max(20, Math.round(h * k)), c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, y0, W, h, 0, 0, w, hh);
+    const d = g.getImageData(0, 0, w, hh).data, L = new Float32Array(w * hh); for (let i = 0; i < w * hh; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1;
+    let best = 0, top = -1;
+    for (let a = -8; a <= 8.01; a += 0.25) {
+      const t = Math.tan(a * Math.PI / 180); let v = 0, p = null;
+      for (let y = 0; y < hh; y++) { let s = 0, n = 0; for (let x = 0; x < w; x += 2) { const yy = Math.round(y + (x - w / 2) * t); if (yy >= 0 && yy < hh) { s += L[yy * w + x]; n++; } } if (n < w * 0.4) { p = null; continue; } const m = s / n; if (p !== null) v += (m - p) * (m - p); p = m; }
+      if (v > top) { top = v; best = a; }
+    }
+    return best;
+  };
+  for (let i = 0; i < parts; i++) {
+    const y0 = Math.max(0, Math.min(H - h, i * h * 0.78)), a = slant(y0);
+    for (let max = 1700, q = 0.85; ; max = Math.round(max * 0.8), q = 0.75) {
+      const k = Math.min(1, max / W), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(h * k);
+      const g = c.getContext('2d'); g.fillStyle = '#ccc'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate(-a * Math.PI / 180); g.scale(k, k); g.drawImage(bmp, -W / 2, -(y0 + h / 2));
+      const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b.length <= 1200000 || max < 700) { out.push(b); break; }
+    }
+  }
+  return out;
+}
 async function scPick(file) {
   if (!file || SC.busy) return; SC.items.push({ me: '📷 My photo' });
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); let max = 1600, data = '';
-    for (let i = 0; i < 4; i++, max = Math.round(max * 0.75)) { const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); data = cv.toDataURL('image/jpeg', 0.8).split(',')[1]; if (data.length <= 1400000) break; }
+    const data = scPieces(await createImageBitmap(file, { imageOrientation: 'from-image' }));
     SC.photo = data; scSay('Send this photo to the AI computer to read the list? It is not kept.', { consent: true });
   } catch (e) { scSay('I could not open that picture. Take a normal photo (JPEG).', { bad: true }); }
   scDraw();
@@ -185,8 +209,15 @@ async function scPick(file) {
 async function scSendPhoto(yes) {
   const img = SC.photo; SC.photo = null; if (!img || SC.busy) return; SC.items.push({ me: yes ? 'Yes, send it' : 'No' });
   if (!yes) { scSay('OK, the photo was not sent.'); return scDraw(); }
-  SC.doing = 'Reading your photo… this can take up to a minute.';
-  await scWork(async () => scShow(await op('setupChat', { act: 'read', image: img, consent: true, changes: SC.changes, answers: SC.answers, step: SC.step })));
+  await scWork(async () => {
+    const lines = [];
+    for (let i = 0; i < img.length; i++) {
+      SC.doing = 'Reading your photo' + (img.length > 1 ? ', part ' + (i + 1) + ' of ' + img.length : '') + '… this takes up to a minute.'; scDraw();
+      const r = await op('setupChat', { act: 'photo', image: img[i], consent: true }); if (r.failed) return scSay(r.failed, { bad: true });   // half a list is worse than none
+      lines.push(r.lines || '');
+    }
+    scShow(await op('setupChat', { act: 'read', list: lines.join('\n'), changes: SC.changes, answers: SC.answers, step: SC.step }));
+  });
   SC.doing = '';
 }
 // The camera button. In a private hotel the owner first has to allow the AI: his own switch, never turned on from here.
