@@ -17,6 +17,7 @@ import { boInit, boUser } from './office.js';
 import { restInit, restDevice, restUser } from './rest.js';   // Restaurant Desk accounts (Dec 23 2026)
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
+import { pdfAsk } from './pdf-intent.js';
 import { aiOpenAI } from './ai-openai.js';   // Dec 22 2026: TrivediAI for Restaurant Desk (its own key, never the website sign-in)
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
@@ -810,6 +811,7 @@ export class Ledger extends DurableObject {
       }
       return json(400, { error: 'Bad request' });
     }
+    if (p === '/api/ai/pdfstudio/ask') return pdfAsk(this, req, me, { json, jbody, now });   // "Ask AI" in PdfStudio (pdf-intent.js)
     if (p === '/api/ai/pdfstudio/status' || p === '/api/ai/pdfstudio/scan') {
       if (!me.admin) return json(403, { error: 'Only the owner can use the AI PC in PdfStudio.' });
       const scan = p.endsWith('/scan');

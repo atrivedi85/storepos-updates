@@ -60,6 +60,9 @@
         <button class="tb" data-action="rotateMenu" title="Rotate pages (Ctrl+R right, Ctrl+Shift+R left)"><i data-icon="rotr"></i><span>Rotate</span></button>
         <button class="tb" data-action="shrink" title="Make the file smaller"><i data-icon="shrink"></i><span>Shrink</span></button>
       </div>
+      <div class="group" data-label="AI">
+        <button class="tb" data-action="askAi" title="Ask AI about this PDF, or ask it to change something"><i data-icon="sparkle"></i><span>Ask AI</span></button>
+      </div>
       <div class="spacer"></div>
       <div class="group" data-label="View">
         <button class="tb icon-only" data-action="zoomOut" aria-label="Zoom out" title="Zoom out (Ctrl+- or Ctrl+mouse wheel)"><i data-icon="zoomout"></i></button>
@@ -125,6 +128,7 @@
       <div id="dropOverlay" class="hidden">Drop PDF to open</div>
     </section>
     <aside id="cpanel" class="hidden" aria-label="Comments and attachments"></aside>
+    <aside id="askPanel" class="hidden" aria-label="Ask AI"></aside>
   </div>
   <footer id="status">
     <span id="stDoc"></span><span id="stLic"></span><span id="stCloud"></span><span id="stProt"></span><span id="stVer"></span><button class="tb small" id="stUpdate" title="Check for updates" style="flex-direction:row;gap:4px;min-width:0;padding:2px 8px"><span id="stUpdateText" style="color:inherit">Check for updates</span></button><span class="spacer"></span>
@@ -162,6 +166,7 @@
 <div id="modal-root"></div>
 <div id="toasts"></div>
 <script type="module" src="app.js"></script>
+<script src="speech.js" defer></script>
 <script src="pweye.js" defer></script>
 </body>
 </html>

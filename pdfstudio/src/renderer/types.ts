@@ -16,6 +16,8 @@ export interface NoteObj extends Base { type: 'note'; x: number; y: number; w: n
 export interface TextObj extends Base {
   type: 'text'; x: number; y: number; w: number; h: number; text: string;
   size: number; color: string; font: FontKey; bold: boolean; italic: boolean;
+  /** see-through text (the watermark Ask AI adds); 1 when left out */
+  opacity?: number;
   /** used by "edit existing text": opaque rectangle covering the original text */
   cover?: Box & { color: string };
   /** "edit text on a scanned page": the cover is a patch over a picture; it moves together with the text */

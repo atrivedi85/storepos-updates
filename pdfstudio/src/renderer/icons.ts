@@ -1,4 +1,5 @@
 const P: Record<string, string> = {
+  sparkle: 'M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z',
   open: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   save: 'M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 3v5h8V3 M7 21v-7h10v7',
   saveas: 'M5 3h11l3 3v6 M3 5a2 2 0 0 1 2-2 M3 5v14a2 2 0 0 0 2 2h6 M7 3v5h8V3 M7 21v-7h4 M18 15v6 M15 18h6',

@@ -85,5 +85,7 @@ fs.copyFileSync('src/signer/signer.css', `${web}/signer/signer.css`);
 // show / hide password button: ONE source, cloud/site/pweye.js, copied here (the desktop app loads local files, so it needs its own).
 // Never edit or commit a copy under pdfstudio/. scripts/t-pweye.mjs checks the copies are identical.
 for (const target of [`${out}/renderer`, web, `${web}/signer`]) fs.copyFileSync('../cloud/site/pweye.js', `${target}/pweye.js`);
+// speaking to Ask AI: the website's own recorder (cloud/site/speech.js), copied the same way
+for (const target of [`${out}/renderer`, web]) fs.copyFileSync('../cloud/site/speech.js', `${target}/speech.js`);
 fs.writeFileSync(`${web}/version.json`, JSON.stringify({ version: JSON.parse(fs.readFileSync('package.json', 'utf8')).version }));
 console.log('build ok');
