@@ -106,6 +106,10 @@ async function scAnswer(i) {
 async function scSkip(typed) {
   if (SC.busy) return; if (!typed) SC.items.push({ me: 'Skip' });
   if (SC.q && SC.q.id.startsWith('price:')) return scAnswerSkipPrice();
+  if (SC.q && SC.q.id.startsWith('pick:')) {   // one room of a photo that was not clear: only that room is left out
+    const no = SC.q.id.slice(5); SC.changes = SC.changes.filter(x => !(x.pick && x.nos[0] === no)); SC.q = null; SC.card = null; scSay('OK, I left out room ' + no + '. You can add it later.');
+    return scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+  }
   if (SC.q && SC.q.id === 'kind') {   // only the rooms with no kind are left out
     SC.changes = SC.changes.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags)); SC.q = null; SC.card = null; scSay('OK, I left those out.');
     if (SC.changes.length) return scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
@@ -176,8 +180,10 @@ async function scUndo(typed) {
 // A photo of a screen or a sheet is never straight, and on a slanted one the reader slips a row (Dec 24 2026: kinds one room off). So it is cut in
 // three pieces that overlap, and each piece is turned straight by its own printed lines. A room read in two pieces must come out the same.
 function scPieces(bmp) {
-  const W = bmp.width, H = bmp.height, parts = H / W < 0.4 ? 1 : 3, h = H / (parts - (parts - 1) * 0.22), out = [];
-  const slant = y0 => {
+  const W = bmp.width, H = bmp.height, parts = H / W < 0.4 ? 1 : 3, h = H / (parts - (parts - 1) * 0.22), cuts = [], out = [];
+  for (let i = 0; i < parts; i++) cuts.push([Math.max(0, Math.min(H - h, i * h * 0.78)), h]);
+  if (parts > 1) cuts.push([0, H]);   // and the whole photo once more: every room is read at least twice
+  const slant = (y0, h) => {
     const w = 500, k = w / W, hh = Math.max(20, Math.round(h * k)), c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, y0, W, h, 0, 0, w, hh);
     const d = g.getImageData(0, 0, w, hh).data, L = new Float32Array(w * hh); for (let i = 0; i < w * hh; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1;
     let best = 0, top = -1;
@@ -188,8 +194,8 @@ function scPieces(bmp) {
     }
     return best;
   };
-  for (let i = 0; i < parts; i++) {
-    const y0 = Math.max(0, Math.min(H - h, i * h * 0.78)), a = slant(y0);
+  for (const [y0, h] of cuts) {
+    const a = slant(y0, h);
     for (let max = 1700, q = 0.85; ; max = Math.round(max * 0.8), q = 0.75) {
       const k = Math.min(1, max / W), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(h * k);
       const g = c.getContext('2d'); g.fillStyle = '#ccc'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate(-a * Math.PI / 180); g.scale(k, k); g.drawImage(bmp, -W / 2, -(y0 + h / 2));

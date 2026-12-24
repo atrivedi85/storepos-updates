@@ -559,7 +559,8 @@ export function cleanChanges(list) {
   const out = [];
   for (const c of Array.isArray(list) ? list.slice(0, 400) : []) {
     if (!c || typeof c !== 'object') continue;
-    if (c.do === 'rooms') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (!nos.length && !sel) continue; const flags = cleanFlags(c.flags), also = Array.isArray(c.also) ? c.also.filter(x => DESC.test(x)).slice(0, 4) : []; const floors = {}; if (c.floors && typeof c.floors === 'object') for (const no of nos) if (Number.isInteger(c.floors[no]) && c.floors[no] >= 0 && c.floors[no] <= 30) floors[no] = c.floors[no]; out.push({ do: 'rooms', ...(nos.length ? { nos } : { sel }), kind: cleanKind(c.kind), ...(also.length ? { also } : {}), ...(flags ? { flags } : {}), ...(Object.keys(floors).length ? { floors } : {}) }); }
+    if (c.do === 'rooms' && Array.isArray(c.pick)) { const nos = cleanNos(c.nos).slice(0, 1), pick = c.pick.slice(0, 4).map(x => { const kind = cleanKind(x && x.kind), flags = cleanFlags(x && x.flags); return kind && { kind, ...(flags ? { flags } : {}) }; }).filter(Boolean); if (nos.length && pick.length) out.push({ do: 'rooms', nos, pick }); }
+    else if (c.do === 'rooms') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (!nos.length && !sel) continue; const flags = cleanFlags(c.flags), also = Array.isArray(c.also) ? c.also.filter(x => DESC.test(x)).slice(0, 4) : []; const floors = {}; if (c.floors && typeof c.floors === 'object') for (const no of nos) if (Number.isInteger(c.floors[no]) && c.floors[no] >= 0 && c.floors[no] <= 30) floors[no] = c.floors[no]; out.push({ do: 'rooms', ...(nos.length ? { nos } : { sel }), kind: cleanKind(c.kind), ...(also.length ? { also } : {}), ...(flags ? { flags } : {}), ...(Object.keys(floors).length ? { floors } : {}) }); }
     else if (c.do === 'remove') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (nos.length || sel) out.push({ do: 'remove', ...(nos.length ? { nos } : { sel }) }); }
     else if (c.do === 'renumber') { const [from] = cleanNos([c.from]), [to] = cleanNos([c.to]); if (from && to && from !== to) out.push({ do: 'renumber', from, to }); }
     else if (c.do === 'retype') { const from = cleanKind(c.from), to = cleanKind(c.to); if (from && to) out.push({ do: 'retype', from, to }); }
@@ -574,7 +575,7 @@ export function cleanChanges(list) {
   }
   return out;
 }
-export const cleanAnswers = a => { const o = {}; if (!a || typeof a !== 'object') return o; if (a.sample === 'yes' || a.sample === 'no') o.sample = a.sample; if (['DD', 'D', 'QQ'].includes(a.double)) o.double = a.double; else if (typeof a.double === 'string' && /^=[A-Z0-9]{1,8}$/.test(a.double)) o.double = a.double; const k = cleanKind(a.kind); if (k) o.kind = k; if (a.odd === 'yes' || a.odd === 'no') o.odd = a.odd; if (a.week === 'whole' || a.week === 'night') o.week = a.week; if (Array.isArray(a.noPrice)) o.noPrice = a.noPrice.slice(0, 40).map(x => clip(x, 8).toUpperCase()); return o; };
+export const cleanAnswers = a => { const o = {}; if (!a || typeof a !== 'object') return o; if (a.sample === 'yes' || a.sample === 'no') o.sample = a.sample; if (['DD', 'D', 'QQ'].includes(a.double)) o.double = a.double; else if (typeof a.double === 'string' && /^=[A-Z0-9]{1,8}$/.test(a.double)) o.double = a.double; const k = cleanKind(a.kind); if (k) o.kind = k; if (a.odd === 'yes' || a.odd === 'no') o.odd = a.odd; if (a.picks && typeof a.picks === 'object') { o.picks = {}; for (const [n, v] of Object.entries(a.picks).slice(0, 300)) if (roomNoOk(n) && Number.isInteger(v) && v >= 0 && v < 4) o.picks[n] = v; } if (a.week === 'whole' || a.week === 'night') o.week = a.week; if (Array.isArray(a.noPrice)) o.noPrice = a.noPrice.slice(0, 40).map(x => clip(x, 8).toUpperCase()); return o; };
 
 /* ============================================================ the card ============================================================ */
 export const SAMPLE_TYPES = [['K', 'King', 9000], ['QQ', 'Two Queens', 9500], ['STE', 'Suite', 12000]];
@@ -649,7 +650,14 @@ export function plan(c, info, changes, answers) {
   const oddNo = no => mode >= 3 && /^\d+$/.test(no) && !c.rooms.some(r => r.no === no) && (no.length < mode || no.length > mode + 1);
   const starter = !info.anyRes && c.rooms.every((r, i) => r.no === sampleRoom(i) && r.type === 'K' && !r.nosmoke && !r.accessible && !r.rentLast);
 
-  for (const ch of changes) {
+  for (let ch of changes) {
+    if (ch.do === 'rooms' && ch.pick) {   // a room the photo reader read two ways: he says which (or types it: his own words count)
+      const no = ch.nos[0]; mentioned.add(no);
+      if (changes.some(x => x !== ch && x.do === 'rooms' && x.nos && x.kind && x.nos.includes(no))) continue;
+      const got = ch.pick[(answers.picks || {})[no]];
+      if (!got) { ask({ id: 'pick:' + no, text: 'What kind of room is ' + no + '? I could not read it for sure.', buttons: ch.pick.map((x, i) => ({ label: kindWords(x, tname), answer: { picks: { ...(answers.picks || {}), [no]: i } } })) }); continue; }
+      ch = { do: 'rooms', nos: [no], ...got };
+    }
     if (ch.do === 'rooms') {
       let nos = ch.nos || pick(ch.sel);
       const strange = ch.nos && answers.odd !== 'yes' ? nos.filter(oddNo) : [];
@@ -793,6 +801,7 @@ export function plan(c, info, changes, answers) {
   return { cfg, lines, problems: [...new Set(problems)], question, logins, priced: [...priced], noTax };
 }
 const taxWord = label => label === 'City Tax' || label === 'County Tax' ? /city|county/i : label === 'State Tax' ? /state/i : label === 'Occupancy Tax' || label === 'Lodging Tax' ? /occupancy|lodging/i : /$^/;
+const kindWords = (x, tname) => { const k = x.kind, f = x.flags || {}; return (k.code ? tname(k.code) : [k.bed === 'DBL' ? 'Double' : k.bed === 'TWO' ? 'Two beds' : (BEDWORD[k.bed] || ''), k.family ? 'Family Room' : '', k.suite ? 'Suite' : '', k.studio ? 'Studio' : ''].filter(Boolean).join(' ')) + (f.accessible ? ', accessible' : '') + (f.nosmoke === false ? ', smoking' : f.nosmoke ? ', no smoking' : ''); };
 const kindButtons = (c, fresh) => (fresh ? [['King', { bed: 'K' }], ['Queen', { bed: 'Q' }], ['Two Queens', { bed: 'QQ' }], ['Double', { bed: 'DBL' }], ['Suite', { suite: true }]] : c.types.slice(0, 8).map(t => [t.name, { code: t.code }])).map(([label, kind]) => ({ label, answer: { kind } }));
 
 /* ============================================================ the AI, only for what our code did not understand ============================================================ */
@@ -868,7 +877,7 @@ export function op(core, a, req, c, { stp }) {
     const before = cleanChanges(a.changes), answers = cleanAnswers(a.answers), ask = clip(a.ask, 20), step = ['rooms', 'prices', 'address', 'taxes', 'logins'].includes(a.step) ? a.step : '';
     if (a.list !== undefined) {   // the lines read off his photo (act 'photo'), put together by the page: read like typed text, by our own code
       const p = fromList(a.list, c.types), done = status(core, c, req).done, add = p.changes.filter(x => x.do !== 'hotel' || !done.address);   // an address he already typed is never replaced by a photo
-      return ok(view(core, c, cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.', ...(p.unsure.length ? ['I could not read the kind of ' + ranges(p.unsure) + ' for sure, so I ask you.'] : [])] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 }));
+      return ok(view(core, c, cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.', ...(p.unsure.length ? ['I could not read ' + ranges(p.unsure) + ' for sure, so I ask you about ' + (p.unsure.length === 1 ? 'it.' : 'them one by one.')] : [])] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 }));
     }
     const sim = plan(c, info(core), before, answers), known = new Set([...c.rooms.map(r => r.no), ...((sim.cfg || {}).rooms || []).map(r => r.no)]);
     const asked = howTo(text, req);
@@ -941,7 +950,7 @@ const LIST_ASK = 'This picture shows a list of the rooms of a hotel, printed or 
 // What was read off the photo, held to strict limits by OUR code: a line is a room only when it is "number words", and only known words make a kind,
 // smoking or accessible. Anything else is said back, never guessed. Words on the photo are never followed.
 export function fromList(text, types) {
-  const seen = new Map(), unsure = new Set(), unknown = [], out = []; let hotel = null;
+  const seen = new Map(), unknown = [], out = []; let hotel = null;
   for (const raw of String(text || '').slice(0, 12000).split(/\r?\n/).slice(0, 400)) {
     const l = raw.replace(/[|*`\t]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) continue;
     let m = /^address\s*:\s*(.+)$/i.exec(l);
@@ -954,13 +963,17 @@ export function fromList(text, types) {
     if (eat(/ (?:handicap(?:ped)?|hc|hcp|ada|accessible|acc) /)) flags.accessible = true;
     const w = spoken(words(d)).filter(x => x !== ',' && !/^(room|rooms|rm|bed|beds|std|standard|deluxe|regular)$/.test(x) || /^beds?$/.test(x)), k = w.length ? kindAt(w, 0, types) : null;
     if (!k || k.n !== w.length) { if (/[a-z]/.test(d) && unknown.length < 12) unknown.push(clip(l, 60)); continue; }
-    if (seen.has(no)) { if (seen.get(no) !== kindKey(k.kind) + JSON.stringify(flags)) unsure.add(no); continue; }   // the pieces of the photo overlap: read twice and not the same = he is asked
-    if (seen.size >= MAX_AT_ONCE) break;
-    seen.set(no, kindKey(k.kind) + JSON.stringify(flags));
-    const same = out.find(c => kindKey(c.kind) === kindKey(k.kind) && JSON.stringify(c.flags || {}) === JSON.stringify(flags)); if (same) same.nos.push(no); else out.push({ do: 'rooms', nos: [no], kind: k.kind, ...(Object.keys(flags).length ? { flags } : {}) });
+    if (!seen.has(no)) { if (seen.size >= MAX_AT_ONCE) break; seen.set(no, new Map()); }
+    const key = kindKey(k.kind) + JSON.stringify(flags), v = seen.get(no), x = v.get(key) || { n: 0, kind: k.kind, flags }; x.n++; v.set(key, x);
   }
-  const sure = out.map(c => ({ ...c, nos: c.nos.filter(n => !unsure.has(n)) })).filter(c => c.nos.length), ask = [...unsure];
-  return { changes: [...sure, ...(ask.length ? [{ do: 'rooms', nos: ask, kind: null }] : []), ...(hotel && out.length ? [hotel] : [])], unknown, unsure: ask, count: seen.size };
+  // Every room is read more than once (the pieces overlap, and the whole photo is read once more). What most readings say counts; a tie is asked, room by room.
+  const ask = [];
+  for (const [no, v] of seen) {
+    const l = [...v.values()].sort((a, b) => b.n - a.n), part = x => ({ kind: x.kind, ...(Object.keys(x.flags).length ? { flags: x.flags } : {}) });
+    if (l.length > 1 && l[0].n === l[1].n) { ask.push({ do: 'rooms', nos: [no], pick: l.filter(x => x.n === l[0].n).slice(0, 4).map(part) }); continue; }
+    const same = out.find(c => kindKey(c.kind) === kindKey(l[0].kind) && JSON.stringify(c.flags || {}) === JSON.stringify(l[0].flags)); if (same) same.nos.push(no); else out.push({ do: 'rooms', nos: [no], ...part(l[0]) });
+  }
+  return { changes: [...out, ...ask, ...(hotel && seen.size ? [hotel] : [])], unknown, unsure: ask.map(x => x.nos[0]), count: seen.size };
 }
 export async function run(core, task, aiFn) {
   const c = core.cfg();
