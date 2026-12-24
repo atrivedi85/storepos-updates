@@ -1,0 +1,24 @@
+PASS  first start asks for the PC
+PASS  the keyboard does not jump up by itself
+PASS  says what to check when nothing is found
+PASS  a public address is refused
+PASS  the typed PC is checked and accepted
+PASS  the order pad opens
+PASS  signed in as the sample server
+PASS  an order is started (not sent)
+PASS  PC silent: "Cannot reach" is shown
+PASS  settings open from "Cannot reach"
+PASS  comes back by itself, still signed in
+PASS  the order that was not sent is still there
+PASS  next start goes straight to the order pad, still signed in
+PASS  Back asks before leaving
+PASS  holding the top left corner opens settings
+PASS  the kitchen screen opens
+PASS  signed in to the kitchen
+PASS  PC program closed: "Cannot reach" is shown
+PASS  kitchen comes back by itself
+PASS  new address: found by the PC's announcement, reconnected by itself
+PASS  the new address is saved
+PASS  the search lists the PC by name and address
+PASS  order pad opens on the found PC
+PASS  the app never crashed

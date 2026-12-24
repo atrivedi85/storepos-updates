@@ -1,0 +1,2 @@
+V2 Signer: certificate DN: CN=Store POS, O=Store POS, C=US
+V2 Signer: certificate SHA-256 digest: 1f840ed466d3da7b0d35645398147c1025c368e2e163461069c8c5d4d86f8f42

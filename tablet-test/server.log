@@ -1,0 +1,189 @@
+============================================================
+Starting FloCafe Documentation Demo Server
+Isolated Data Directory: /tmp/flocafe-demo-docs-1798072370212
+============================================================
+[DB] Opening database at: /tmp/flocafe-demo-docs-1798072370212/flo.db
+00:32:52.312 › [DB] Startup data state: userData=/tmp/flocafe-demo-docs-1798072370212 db_exists_before_open=false db_size_bytes=0 marker_exists=false schema_version=none created_new=true
+[DB] Schema: v0 → v165
+[DB] Triggering auto-backup before migrating v0 → v165...
+[DB] Auto-backup before migrating v0 → v165 created at /tmp/flocafe-demo-docs-1798072370212/backups/flo-backup-2026-12-24T00-32-52-340Z-pre-v0-to-v165.db
+[DB] Install defaults loaded; first-run setup pending
+[MIGRATION v23] normalized: 0, unparseable: 0
+[MIGRATION v23] merged 0 duplicate customer(s)
+[MIGRATION v23] verification: 0 customers, 0 still non-E.164
+[MIGRATION v24] normalized: 0, unparseable: 0
+[MIGRATION v25] backfilled addons for 0 order items (0 unparseable, skipped)
+[MIGRATION v30] backfilled 0 order_item(s) still missing a normalized addons snapshot
+[MIGRATION v30] Dropped order_items.addons — order_item_addons is now the only place selected addons live.
+[MIGRATION v73] normalized 0 merchant template payload(s); 0 already canonical or left untouched
+[DB] integrity_check: ok
+[DB] foreign_key_check: clean
+[Seed] Seeding Blue Harbor Café settings...
+[Seed] Seeding Canadian HST tax pack (13%)...
+[Seed] Seeding users with roles & PINs...
+[Seed] Seeding printers and kitchen stations...
+[Seed] Seeding menu categories...
+[Seed] Seeding add-on groups and modifiers...
+[Seed] Seeding menu products...
+[Seed] Seeding product variants for Caffè Latte (sizes)...
+[Seed] Seeding tables and floor plan...
+[Seed] Seeding customers & loyalty points...
+[Seed] Seeding inventory supplies & units...
+[Seed] Seeding active cash shift (float: $200.00)...
+[Seed] Seeding sample expenses...
+[Seed] Seeding sample orders for POS, dine-in, and KDS...
+[Seed] Blue Harbor Café seeding complete!
+[Server] Serving frontend from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server] HTTP server running on http://localhost:3001
+[KDS] WebSocket server setup complete
+[Server] KDS WebSocket running on ws://localhost:3001/kds
+[WhatsApp] {"event":"startup_init","enabled":false,"hasCredentials":false,"connectedPhone":null}
+[KDS Server] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[KDS Server] HTTP server running on http://localhost:3002
+[KDS] WebSocket server setup complete
+[KDS Server] WebSocket running on ws://localhost:3002/kds
+[Server App] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server App] HTTP server running on http://localhost:3003
+------------------------------------------------------------
+Restaurant Desk POS & Back Office: http://localhost:3001
+Kitchen Display System:    http://localhost:3002
+Server Companion App:      http://localhost:3003
+------------------------------------------------------------
+Owner Login:   owner@blueharbor.local   / DemoPassword123! (PIN: 1234)
+Manager Login: manager@blueharbor.local / DemoPassword123! (PIN: 2345)
+Cashier Login: cashier@blueharbor.local / DemoPassword123! (PIN: 3456)
+Server Login:  server@blueharbor.local  / DemoPassword123! (PIN: 4567)
+Chef Login:    chef@blueharbor.local    / DemoPassword123! (PIN: 5678)
+------------------------------------------------------------
+[KDS] New client connection
+
+Shutting down demo server...
+[Server App] HTTP server stopped
+[KDS] Client disconnected
+[KDS Server] HTTP/WebSocket server stopped
+[Server] HTTP/WebSocket server stopped
+[DB] Database closed
+Demo server stopped cleanly.
+============================================================
+Starting FloCafe Documentation Demo Server
+Isolated Data Directory: /tmp/flocafe-demo-docs-1798072658614
+============================================================
+[DB] Opening database at: /tmp/flocafe-demo-docs-1798072658614/flo.db
+00:37:39.471 › [DB] Startup data state: userData=/tmp/flocafe-demo-docs-1798072658614 db_exists_before_open=false db_size_bytes=0 marker_exists=false schema_version=none created_new=true
+[DB] Schema: v0 → v165
+[DB] Triggering auto-backup before migrating v0 → v165...
+[DB] Auto-backup before migrating v0 → v165 created at /tmp/flocafe-demo-docs-1798072658614/backups/flo-backup-2026-12-24T00-37-39-476Z-pre-v0-to-v165.db
+[DB] Install defaults loaded; first-run setup pending
+[MIGRATION v23] normalized: 0, unparseable: 0
+[MIGRATION v23] merged 0 duplicate customer(s)
+[MIGRATION v23] verification: 0 customers, 0 still non-E.164
+[MIGRATION v24] normalized: 0, unparseable: 0
+[MIGRATION v25] backfilled addons for 0 order items (0 unparseable, skipped)
+[MIGRATION v30] backfilled 0 order_item(s) still missing a normalized addons snapshot
+[MIGRATION v30] Dropped order_items.addons — order_item_addons is now the only place selected addons live.
+[MIGRATION v73] normalized 0 merchant template payload(s); 0 already canonical or left untouched
+[DB] integrity_check: ok
+[DB] foreign_key_check: clean
+[Seed] Seeding Blue Harbor Café settings...
+[Seed] Seeding Canadian HST tax pack (13%)...
+[Seed] Seeding users with roles & PINs...
+[Seed] Seeding printers and kitchen stations...
+[Seed] Seeding menu categories...
+[Seed] Seeding add-on groups and modifiers...
+[Seed] Seeding menu products...
+[Seed] Seeding product variants for Caffè Latte (sizes)...
+[Seed] Seeding tables and floor plan...
+[Seed] Seeding customers & loyalty points...
+[Seed] Seeding inventory supplies & units...
+[Seed] Seeding active cash shift (float: $200.00)...
+[Seed] Seeding sample expenses...
+[Seed] Seeding sample orders for POS, dine-in, and KDS...
+[Seed] Blue Harbor Café seeding complete!
+[Server] Serving frontend from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server] HTTP server running on http://localhost:3001
+[KDS] WebSocket server setup complete
+[Server] KDS WebSocket running on ws://localhost:3001/kds
+[WhatsApp] {"event":"startup_init","enabled":false,"hasCredentials":false,"connectedPhone":null}
+[KDS Server] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[KDS Server] HTTP server running on http://localhost:3002
+[KDS] WebSocket server setup complete
+[KDS Server] WebSocket running on ws://localhost:3002/kds
+[Server App] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server App] HTTP server running on http://localhost:3003
+------------------------------------------------------------
+Restaurant Desk POS & Back Office: http://localhost:3001
+Kitchen Display System:    http://localhost:3002
+Server Companion App:      http://localhost:3003
+------------------------------------------------------------
+Owner Login:   owner@blueharbor.local   / DemoPassword123! (PIN: 1234)
+Manager Login: manager@blueharbor.local / DemoPassword123! (PIN: 2345)
+Cashier Login: cashier@blueharbor.local / DemoPassword123! (PIN: 3456)
+Server Login:  server@blueharbor.local  / DemoPassword123! (PIN: 4567)
+Chef Login:    chef@blueharbor.local    / DemoPassword123! (PIN: 5678)
+------------------------------------------------------------
+[KDS] New client connection
+
+Shutting down demo server...
+[Server App] HTTP server stopped
+[KDS] Client disconnected
+[KDS Server] HTTP/WebSocket server stopped
+[Server] HTTP/WebSocket server stopped
+[DB] Database closed
+Demo server stopped cleanly.
+============================================================
+Starting FloCafe Documentation Demo Server
+Isolated Data Directory: /tmp/flocafe-demo-docs-1798072675856
+============================================================
+[DB] Opening database at: /tmp/flocafe-demo-docs-1798072675856/flo.db
+00:37:56.574 › [DB] Startup data state: userData=/tmp/flocafe-demo-docs-1798072675856 db_exists_before_open=false db_size_bytes=0 marker_exists=false schema_version=none created_new=true
+[DB] Schema: v0 → v165
+[DB] Triggering auto-backup before migrating v0 → v165...
+[DB] Auto-backup before migrating v0 → v165 created at /tmp/flocafe-demo-docs-1798072675856/backups/flo-backup-2026-12-24T00-37-56-579Z-pre-v0-to-v165.db
+[DB] Install defaults loaded; first-run setup pending
+[MIGRATION v23] normalized: 0, unparseable: 0
+[MIGRATION v23] merged 0 duplicate customer(s)
+[MIGRATION v23] verification: 0 customers, 0 still non-E.164
+[MIGRATION v24] normalized: 0, unparseable: 0
+[MIGRATION v25] backfilled addons for 0 order items (0 unparseable, skipped)
+[MIGRATION v30] backfilled 0 order_item(s) still missing a normalized addons snapshot
+[MIGRATION v30] Dropped order_items.addons — order_item_addons is now the only place selected addons live.
+[MIGRATION v73] normalized 0 merchant template payload(s); 0 already canonical or left untouched
+[DB] integrity_check: ok
+[DB] foreign_key_check: clean
+[Seed] Seeding Blue Harbor Café settings...
+[Seed] Seeding Canadian HST tax pack (13%)...
+[Seed] Seeding users with roles & PINs...
+[Seed] Seeding printers and kitchen stations...
+[Seed] Seeding menu categories...
+[Seed] Seeding add-on groups and modifiers...
+[Seed] Seeding menu products...
+[Seed] Seeding product variants for Caffè Latte (sizes)...
+[Seed] Seeding tables and floor plan...
+[Seed] Seeding customers & loyalty points...
+[Seed] Seeding inventory supplies & units...
+[Seed] Seeding active cash shift (float: $200.00)...
+[Seed] Seeding sample expenses...
+[Seed] Seeding sample orders for POS, dine-in, and KDS...
+[Seed] Blue Harbor Café seeding complete!
+[Server] Serving frontend from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server] HTTP server running on http://localhost:5001
+[KDS] WebSocket server setup complete
+[Server] KDS WebSocket running on ws://localhost:5001/kds
+[WhatsApp] {"event":"startup_init","enabled":false,"hasCredentials":false,"connectedPhone":null}
+[KDS Server] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[KDS Server] HTTP server running on http://localhost:5002
+[KDS] WebSocket server setup complete
+[KDS Server] WebSocket running on ws://localhost:5002/kds
+[Server App] Serving static files from: /home/runner/work/storepos-updates/storepos-updates/restaurant/frontend/out
+[Server App] HTTP server running on http://localhost:5003
+------------------------------------------------------------
+Restaurant Desk POS & Back Office: http://localhost:5001
+Kitchen Display System:    http://localhost:5002
+Server Companion App:      http://localhost:5003
+------------------------------------------------------------
+Owner Login:   owner@blueharbor.local   / DemoPassword123! (PIN: 1234)
+Manager Login: manager@blueharbor.local / DemoPassword123! (PIN: 2345)
+Cashier Login: cashier@blueharbor.local / DemoPassword123! (PIN: 3456)
+Server Login:  server@blueharbor.local  / DemoPassword123! (PIN: 4567)
+Chef Login:    chef@blueharbor.local    / DemoPassword123! (PIN: 5678)
+------------------------------------------------------------

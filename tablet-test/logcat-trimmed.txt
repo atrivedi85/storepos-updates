@@ -1,0 +1,914 @@
+12-24 00:32:10.645 D/nativeloader(  360): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:32:12.098 D/nativeloader(  360): InitDefaultPublicLibraries for_preload=0: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libclang_rt.hwasan-aarch64-android.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:32:31.698 D/SystemServerTimingAsync(  547): InitThreadPoolExec:WebViewFactoryPreparation
+12-24 00:32:31.698 D/SystemServerInitThreadPool(  547): Started executing WebViewFactoryPreparation
+12-24 00:32:31.698 I/SystemServer(  547): WebViewFactoryPreparation
+12-24 00:32:31.698 D/SystemServerTimingAsync(  547): WebViewFactoryPreparation
+12-24 00:32:31.711 E/AppOps  (  547): 	at android.webkit.WebViewFactory.onWebViewProviderChanged(WebViewFactory.java:555)
+12-24 00:32:31.715 V/SystemServerTimingAsync(  547): WebViewFactoryPreparation took to complete: 17ms
+12-24 00:32:31.715 D/SystemServerInitThreadPool(  547): Finished executing WebViewFactoryPreparation
+12-24 00:32:31.715 V/SystemServerTimingAsync(  547): InitThreadPoolExec:WebViewFactoryPreparation took to complete: 17ms
+12-24 00:32:31.863 I/AndroidRuntime( 1050): VM exiting with result code 0, cleanup skipped.
+12-24 00:32:41.023 I/cr_CronetLibraryLoader( 1675): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:32:44.589 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderSearch} won't be persisted.
+12-24 00:32:44.598 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderDino} won't be persisted.
+12-24 00:32:44.598 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.searchwidget.SearchWidgetProvider} won't be persisted.
+12-24 00:32:45.414 I/ActivityManager(  547): Start proc 2855:com.android.chrome/u0a150 for service {com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService}
+12-24 00:32:45.499 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderSearch} won't be persisted.
+12-24 00:32:45.499 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.quickactionsearchwidget.QuickActionSearchWidgetProvider$QuickActionSearchWidgetProviderDino} won't be persisted.
+12-24 00:32:45.499 D/AppWidgetServiceImpl(  547): Provider info from ComponentInfo{com.android.chrome/org.chromium.chrome.browser.searchwidget.SearchWidgetProvider} won't be persisted.
+12-24 00:32:45.751 I/cr_SplitCompatApp( 2855): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=true processName=com.android.chrome isIsolated=false
+12-24 00:32:45.913 I/cr_LibraryLoader( 2855): Loading monochrome_64 from within /data/app/~~jReS2cFFch1YDDTbzYfexA==/com.android.chrome-fqWV_SbFdkgJ1piZO0cfHw==/Chrome.apk
+12-24 00:32:45.983 I/cr_Linker( 2855): loadLibraryImplLocked: monochrome_64, relroMode=1
+12-24 00:32:46.286 I/cr_LibraryLoader( 2855): Successfully loaded native library
+12-24 00:32:46.300 I/cr_CachingUmaRecorder( 2855): Flushed 21 samples from 21 histograms.
+12-24 00:32:54.412 I/cr_CronetLibraryLoader( 3251): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:32:55.572 I/WebViewFactory( 1898): Loading com.google.android.webview version 113.0.5672.136 (code 567263637)
+12-24 00:32:56.239 I/cr_WVCFactoryProvider( 1898): Loaded version=113.0.5672.136 minSdkVersion=29 isBundle=false multiprocess=true packageId=2
+12-24 00:32:56.301 I/cr_VariationsUtils( 1898): Failed reading seed file "/data/user/0/com.google.android.googlequicksearchbox/app_webview/variations_seed_new"
+12-24 00:32:56.301 I/cr_VariationsUtils( 1898): Failed reading seed file "/data/user/0/com.google.android.googlequicksearchbox/app_webview/variations_seed"
+12-24 00:32:56.520 I/cr_VariationsUtils( 1898): Requesting new seed from IVariationsSeedServer
+12-24 00:32:56.571 I/cr_LibraryLoader( 1898): Successfully loaded native library
+12-24 00:32:56.573 I/cr_CachingUmaRecorder( 1898): Flushed 8 samples from 8 histograms.
+12-24 00:32:57.065 I/ActivityManager(  547): Start proc 3638:com.google.android.webview:webview_service/u0a133 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-24 00:32:57.401 W/ziparchive( 3645): Unable to open '/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.dm': No such file or directory
+12-24 00:32:57.402 W/ziparchive( 3645): Unable to open '/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.dm': No such file or directory
+12-24 00:32:57.703 I/artd    ( 3645): Running dex2oat: /apex/com.android.art/bin/art_exec --drop-capabilities --set-task-profile=Dex2OatBootComplete --set-priority=background --keep-fds=7:8:9:10 -- /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk --oat-fd=8 --oat-location=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/oat/x86_64/base.odex --output-vdex-fd=9 --swap-fd=10 --class-loader-context=PCL[] --classpath-dir=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg== --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:36 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m --comments=app-version-name:1.0.0-test.1,app-version-code:7,art-version:340818082
+12-24 00:32:57.703 I/artd    ( 3645): Opened FDs: 7:/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk 8:/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/oat/x86_64/base.odex.5JT8dK.tmp 9:/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/oat/x86_64/base.vdex.WPyn1F.tmp 10:/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/oat/x86_64/base.odex.swap.SDQEg8.tmp 
+12-24 00:32:57.731 I/cr_WebViewApkApp( 3638): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:webview_service
+12-24 00:32:57.870 W/dex2oat64( 3686): /apex/com.android.art/bin/dex2oat64 --zip-fd=7 --zip-location=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk --oat-fd=8 --oat-location=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/oat/x86_64/base.odex --output-vdex-fd=9 --swap-fd=10 --class-loader-context=PCL[] --classpath-dir=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg== --instruction-set=x86_64 --instruction-set-features=default --instruction-set-variant=x86_64 --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --runtime-arg -Xtarget-sdk-version:36 --runtime-arg -Xhidden-api-policy:enabled --runtime-arg -Xms64m --runtime-arg -Xmx512m --comments=app-version-name:1.0.0-test.1,app-version-code:7,art-version:340818082
+12-24 00:32:57.870 I/dex2oat64( 3686): /apex/com.android.art/bin/dex2oat64 --output-vdex-fd=9 --class-loader-context=PCL[] --classpath-dir=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg== --compiler-filter=verify --compilation-reason=install --compact-dex-level=none --max-image-block-size=524288 --resolve-startup-const-strings=true --generate-mini-debug-info --comments=app-version-name:1.0.0-test.1,app-version-code:7,art-version:340818082
+12-24 00:32:58.117 I/cr_VariationsUtils( 3638): Scheduling seed download job
+12-24 00:32:58.375 I/cr_CronetLibraryLoader( 1898): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:32:58.413 I/cr_VariationsUtils( 3638): Downloading new seed
+12-24 00:32:58.481 I/ArtService(  547): Dexopt result: [packageName = com.trivedipos.restaurant.tablet] DexContainerFileDexoptResult{dexContainerFile=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk, primaryAbi=true, abi=x86_64, actualCompilerFilter=verify, status=PERFORMED, dex2oatWallTimeMillis=729, dex2oatCpuTimeMillis=120, sizeBytes=78144, sizeBeforeBytes=0}
+12-24 00:32:58.493 V/BackupManagerService(  547): [UserID:0] restoreAtInstall pkg=com.trivedipos.restaurant.tablet token=1 restoreSet=0
+12-24 00:32:59.168 I/cr_VariationsSeedFetch( 3638): Fetched first run seed in 755 ms
+12-24 00:32:59.381 I/SdkSandboxManager(  547): No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10192, mPackageName='com.trivedipos.restaurant.tablet, mAppProcessToken='null'}
+12-24 00:32:59.537 I/cr_CronetLibraryLoader( 1511): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:33:00.365 D/CarrierSvcBindHelper( 1148): onPackageAdded: com.trivedipos.restaurant.tablet
+12-24 00:33:00.378 V/BackupManagerService(  547): [UserID:0] restoreAtInstall pkg=com.trivedipos.fakepc token=2 restoreSet=0
+12-24 00:33:00.534 D/ImsResolver( 1148): maybeAddedImsService, packageName: com.trivedipos.restaurant.tablet
+12-24 00:33:00.940 D/CarrierSvcBindHelper( 1148): onPackageModified: com.trivedipos.restaurant.tablet
+12-24 00:33:01.153 I/SdkSandboxManager(  547): No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10193, mPackageName='com.trivedipos.fakepc, mAppProcessToken='null'}
+12-24 00:33:01.274 D/ImsResolver( 1148): maybeAddedImsService, packageName: com.trivedipos.restaurant.tablet
+12-24 00:33:01.334 D/CarrierSvcBindHelper( 1148): onPackageAdded: com.trivedipos.fakepc
+12-24 00:33:01.419 D/ImsResolver( 1148): maybeAddedImsService, packageName: com.trivedipos.fakepc
+12-24 00:33:01.523 D/CarrierSvcBindHelper( 1148): onPackageModified: com.trivedipos.fakepc
+12-24 00:33:01.537 D/ImsResolver( 1148): maybeAddedImsService, packageName: com.trivedipos.fakepc
+12-24 00:33:04.318 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{93321ca com.google.android.gm/10139} BLOCKED
+12-24 00:33:05.869 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{9d849d6 com.google.android.settings.intelligence/10118} BLOCKED
+12-24 00:33:05.880 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{91ad457 com.google.android.settings.intelligence/10118} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{fdace73 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{b032130 com.android.camera2/10142} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{f91f1a9 com.google.android.gm/10139} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{a7b932e com.google.android.devicelockcontroller/10179} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{109decf com.google.android.rkpdapp/10191} BLOCKED
+12-24 00:33:06.205 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{ad46553 com.google.android.projection.gearhead/10123} BLOCKED
+12-24 00:33:06.966 I/SafetyLabelChangedBroadcastReceiver(  920): received broadcast packageName: com.trivedipos.restaurant.tablet, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-24 00:33:07.003 I/SafetyLabelChangedBroadcastReceiver(  920): received broadcast packageName: com.trivedipos.fakepc, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-24 00:33:12.685 I/AiAiEcho( 1790): AppFetcherImplV2 updateApps package:[com.trivedipos.restaurant.tablet], userId:[0], reason:[package is added.].
+12-24 00:33:13.542 I/AiAiEcho( 1790): AppFetcherImpl onPackageChanged com.trivedipos.restaurant.tablet.
+12-24 00:33:13.543 I/AiAiEcho( 1790): AppIndexer Package:[com.trivedipos.restaurant.tablet] UserProfile:[0] Enabled:[true].
+12-24 00:33:13.543 I/AiAiEcho( 1790): AppFetcherImplV2 updateApps package:[com.trivedipos.restaurant.tablet], userId:[0], reason:[package is updated.].
+12-24 00:33:13.903 I/AiAiEcho( 1790): AppFetcherImplV2 updateApps package:[com.trivedipos.fakepc], userId:[0], reason:[package is added.].
+12-24 00:33:13.916 I/AiAiEcho( 1790): AppFetcherImpl onPackageChanged com.trivedipos.fakepc.
+12-24 00:33:13.917 I/AiAiEcho( 1790): AppIndexer Package:[com.trivedipos.fakepc] UserProfile:[0] Enabled:[true].
+12-24 00:33:13.917 I/AiAiEcho( 1790): AppFetcherImplV2 updateApps package:[com.trivedipos.fakepc], userId:[0], reason:[package is updated.].
+12-24 00:33:14.008 I/cr_CronetLibraryLoader( 1898): Cronet version: 102.0.4973.2, arch: x86_64
+12-24 00:33:16.368 I/FontLog ( 1511): Package com.trivedipos.restaurant.tablet has no metadata [CONTEXT service_id=132 ]
+12-24 00:33:16.508 I/FontLog ( 1511): Package com.trivedipos.fakepc has no metadata [CONTEXT service_id=132 ]
+12-24 00:33:16.606 I/BlockstoreStorage( 1599): Clearing Blockstore Data for package com.trivedipos.restaurant.tablet [CONTEXT service_id=258 ]
+12-24 00:33:17.366 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{1809d71 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-24 00:33:17.366 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{a21a756 com.google.android.apps.messaging/10131} BLOCKED
+12-24 00:33:17.366 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{3d4a3d7 com.google.android.gm/10139} BLOCKED
+12-24 00:33:17.366 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{abf74c4 com.google.android.settings.intelligence/10118} BLOCKED
+12-24 00:33:27.852 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{cf8601f com.google.android.youtube/10140} BLOCKED
+12-24 00:33:27.852 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{a048f6c com.google.android.as/10126} BLOCKED
+12-24 00:33:27.852 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{7c420e1 com.google.android.apps.maps/10152} BLOCKED
+12-24 00:33:27.852 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{12c2935 com.google.android.contacts/10156} BLOCKED
+12-24 00:33:30.284 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{6bd397e com.google.android.googlequicksearchbox/10132} BLOCKED
+12-24 00:33:30.806 D/AndroidRuntime( 5080): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:33:30.812 I/AndroidRuntime( 5080): Using default boot image
+12-24 00:33:30.812 I/AndroidRuntime( 5080): Leaving lock profiling enabled
+12-24 00:33:31.033 D/nativeloader( 5080): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:33:31.322 D/AndroidRuntime( 5080): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:33:31.752 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{c8fefca com.google.android.apps.messaging/10131} BLOCKED
+12-24 00:33:31.752 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{494d53b com.google.android.contacts/10156} BLOCKED
+12-24 00:33:32.410 D/AndroidRuntime( 5080): Shutting down VM
+12-24 00:33:34.710 I/cr_CronetLibraryLoader( 4719): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:33:34.883 D/AndroidRuntime( 5194): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:33:34.901 I/AndroidRuntime( 5194): Using default boot image
+12-24 00:33:34.901 I/AndroidRuntime( 5194): Leaving lock profiling enabled
+12-24 00:33:35.154 D/nativeloader( 5194): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:33:35.265 D/AndroidRuntime( 5194): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:33:35.534 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{2318c9f com.google.android.gm/10139} BLOCKED
+12-24 00:33:35.713 I/cr_CronetUrlRequestContext( 4719): destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@535afe4
+12-24 00:33:36.336 D/AndroidRuntime( 5194): Shutting down VM
+12-24 00:33:38.402 D/AndroidRuntime( 5313): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:33:38.410 I/AndroidRuntime( 5313): Using default boot image
+12-24 00:33:38.410 I/AndroidRuntime( 5313): Leaving lock profiling enabled
+12-24 00:33:38.508 D/nativeloader( 5313): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:33:38.570 D/AndroidRuntime( 5313): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:33:39.661 D/AndroidRuntime( 5313): Shutting down VM
+12-24 00:33:41.684 D/AndroidRuntime( 5335): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:33:41.690 I/AndroidRuntime( 5335): Using default boot image
+12-24 00:33:41.690 I/AndroidRuntime( 5335): Leaving lock profiling enabled
+12-24 00:33:41.792 D/nativeloader( 5335): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:33:41.840 D/AndroidRuntime( 5335): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:33:42.901 D/AndroidRuntime( 5335): Shutting down VM
+12-24 00:33:43.948 I/BlockstoreStorage( 1599): Clearing Blockstore Data for package com.trivedipos.fakepc [CONTEXT service_id=258 ]
+12-24 00:33:45.501 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{cc03512 com.google.android.apps.messaging/10131} BLOCKED
+12-24 00:33:49.618 I/cr_WebViewApkApp( 5526): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview
+12-24 00:33:52.519 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{cc98a9b com.google.android.settings.intelligence/10118} BLOCKED
+12-24 00:33:53.304 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{8302a5d com.google.android.as/10126} BLOCKED
+12-24 00:33:54.359 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{873e97c com.google.android.as/10126} BLOCKED
+12-24 00:33:57.048 D/AndroidRuntime( 5627): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:33:57.061 I/AndroidRuntime( 5627): Using default boot image
+12-24 00:33:57.061 I/AndroidRuntime( 5627): Leaving lock profiling enabled
+12-24 00:33:57.209 D/nativeloader( 5627): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:33:57.271 D/AndroidRuntime( 5627): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:33:58.350 D/AndroidRuntime( 5627): Shutting down VM
+12-24 00:33:59.302 I/ActivityTaskManager(  547): START u0 {flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-24 00:33:59.334 I/ActivityManager(  547): Start proc 5720:com.trivedipos.restaurant.tablet/u0a192 for next-top-activity {com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}
+12-24 00:33:59.357 V/WindowManagerShell(  917): Transition requested: android.os.BinderProxy@eaf0208 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} topActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=1 lastActiveTime=123116 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@d527da1} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{9ecbbc6 com.trivedipos.restaurant.tablet.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:33:59.358 D/CoreBackPreview(  547): Window{25fbb7c u0 Splash Screen com.trivedipos.restaurant.tablet}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@dd1fe14, mPriority=0, mIsAnimationCallback=false}
+12-24 00:33:59.707 D/nativeloader( 5720): Configuring clns-6 for other apk /data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.trivedipos.restaurant.tablet
+12-24 00:33:59.761 V/GraphicsEnvironment( 5720): ANGLE GameManagerService for com.trivedipos.restaurant.tablet: false
+12-24 00:33:59.761 V/GraphicsEnvironment( 5720): com.trivedipos.restaurant.tablet is not listed in per-application setting
+12-24 00:33:59.984 V/WindowManager(  547): Sent Transition #9 createdAt=12-24 00:33:59.292 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} topActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=1 lastActiveTime=123116 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{176d17 com.trivedipos.restaurant.tablet.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:33:59.985 V/WindowManager(  547):     info={id=9 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0},{WCT{RemoteToken{aade4b9 Task{5c1471a #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x74c3da7 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0}]}
+12-24 00:34:00.059 I/WebViewFactory( 5720): Loading com.google.android.webview version 113.0.5672.136 (code 567263637)
+12-24 00:34:00.313 I/cr_WVCFactoryProvider( 5720): Loaded version=113.0.5672.136 minSdkVersion=29 isBundle=false multiprocess=true packageId=2
+12-24 00:34:00.385 I/cr_VariationsUtils( 5720): Failed reading seed file "/data/user/0/com.trivedipos.restaurant.tablet/app_webview/variations_seed_new"
+12-24 00:34:00.385 I/cr_VariationsUtils( 5720): Failed reading seed file "/data/user/0/com.trivedipos.restaurant.tablet/app_webview/variations_seed"
+12-24 00:34:00.385 I/cr_VariationsUtils( 5720): Requesting new seed from IVariationsSeedServer
+12-24 00:34:00.412 I/cr_LibraryLoader( 5720): Successfully loaded native library
+12-24 00:34:00.413 I/cr_CachingUmaRecorder( 5720): Flushed 8 samples from 8 histograms.
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): Exception in upload method
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): com.google.android.apps.gsa.shared.r.d: Error code: 262182
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bu.cancel(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:17)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.bk.b.h.run(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.aj.a(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.c(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.r.a(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.e(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.c(PG:3)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:5)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.cd.g.a.f.e(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at java.lang.Thread.run(Thread.java:1012)
+12-24 00:34:00.695 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+12-24 00:34:00.798 I/ActivityManager(  547): Start proc 5769:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.trivedipos.restaurant.tablet/org.chromium.content.app.SandboxedProcessService0:0}
+12-24 00:34:00.941 D/ConnectivityService(  547): requestNetwork for uid/pid:10192/5720 activeRequest: null callbackRequest: 142 [NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-24 00:34:00.943 D/WifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:34:00.945 D/UntrustedWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:34:00.946 D/OemPaidWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:34:00.946 D/MultiInternetWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:34:00.953 I/cr_WebViewApkApp( 5769): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-24 00:34:00.961 I/ActivityManager(  547): Start proc 5810:com.google.android.webview:webview_apk/u0a133 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+12-24 00:34:01.034 I/cr_ChildProcessService( 5769): Creating new ChildProcessService pid=5769
+12-24 00:34:01.210 D/CoreBackPreview(  547): Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@e749dd3, mPriority=0, mIsAnimationCallback=false}
+12-24 00:34:01.237 I/cr_VariationsUtils( 3638): Throttling seed download job
+12-24 00:34:01.238 I/cr_VariationsUtils( 3638): Writing new seed to app's data directory
+12-24 00:34:01.428 I/cr_WebViewApkApp( 5810): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:webview_apk
+12-24 00:34:01.586 I/cr_LibraryLoader( 5810): Successfully loaded native library
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): IOException during downloadToFile.
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): java.io.IOException: Cleartext HTTP traffic to edgedl.me.gvt1.com not permitted
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): 	at com.android.okhttp.HttpHandler$CleartextURLFilter.checkURLPermitted(HttpHandler.java:127)
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:462)
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.getResponse(HttpURLConnectionImpl.java:411)
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.getResponseCode(HttpURLConnectionImpl.java:542)
+12-24 00:34:01.775 W/cr_AWNetworkFetcherTask( 5810): 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+12-24 00:34:02.413 I/ActivityTaskManager(  547): Displayed com.trivedipos.restaurant.tablet/.MainActivity for user 0: +3s46ms
+12-24 00:34:02.447 D/CoreBackPreview(  547): Window{25fbb7c u0 Splash Screen com.trivedipos.restaurant.tablet EXITING}: Setting back callback null
+12-24 00:34:02.448 W/InputManager-JNI(  547): Input channel object '25fbb7c Splash Screen com.trivedipos.restaurant.tablet (client)' was disposed without first being removed with the input manager!
+12-24 00:34:02.567 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:35485f87: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_STATE_HIDDEN_FORWARD_NAV
+12-24 00:34:02.567 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:35485f87: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:34:02.607 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:34:03.878 D/AndroidRuntime( 5917): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:03.895 I/AndroidRuntime( 5917): Using default boot image
+12-24 00:34:03.895 I/AndroidRuntime( 5917): Leaving lock profiling enabled
+12-24 00:34:04.013 D/nativeloader( 5917): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:04.185 D/AndroidRuntime( 5917): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:05.315 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{46acfa1 com.google.android.contacts/10156} BLOCKED
+12-24 00:34:05.424 I/AccessibilityNodeInfoDumper( 5917): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a53f; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 1240 - 1304, 1240); boundsInWindow: Rect(296, 1240 - 1304, 1240); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:05.441 D/AndroidRuntime( 5917): Shutting down VM
+12-24 00:34:07.156 D/AndroidRuntime( 5973): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:07.162 I/AndroidRuntime( 5973): Using default boot image
+12-24 00:34:07.162 I/AndroidRuntime( 5973): Leaving lock profiling enabled
+12-24 00:34:07.255 D/nativeloader( 5973): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:07.297 D/AndroidRuntime( 5973): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:08.320 I/AccessibilityNodeInfoDumper( 5973): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a54e; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 1240 - 1304, 1240); boundsInWindow: Rect(296, 1240 - 1304, 1240); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:08.325 D/AndroidRuntime( 5973): Shutting down VM
+12-24 00:34:09.971 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{db57872 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-24 00:34:10.028 D/AndroidRuntime( 6037): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:10.036 I/AndroidRuntime( 6037): Using default boot image
+12-24 00:34:10.036 I/AndroidRuntime( 6037): Leaving lock profiling enabled
+12-24 00:34:10.164 D/nativeloader( 6037): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:10.247 D/AndroidRuntime( 6037): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:11.314 I/AccessibilityNodeInfoDumper( 6037): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a559; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 1240 - 1304, 1240); boundsInWindow: Rect(296, 1240 - 1304, 1240); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:11.321 D/AndroidRuntime( 6037): Shutting down VM
+12-24 00:34:13.084 D/AndroidRuntime( 6069): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:13.092 I/AndroidRuntime( 6069): Using default boot image
+12-24 00:34:13.092 I/AndroidRuntime( 6069): Leaving lock profiling enabled
+12-24 00:34:13.280 D/nativeloader( 6069): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:13.361 D/AndroidRuntime( 6069): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:14.441 I/AccessibilityNodeInfoDumper( 6069): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a560; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 1208 - 1304, 1208); boundsInWindow: Rect(296, 1208 - 1304, 1208); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:14.457 D/AndroidRuntime( 6069): Shutting down VM
+12-24 00:34:15.527 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{d0a8dd3 com.google.android.contacts/10156} BLOCKED
+12-24 00:34:16.186 D/AndroidRuntime( 6104): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:16.193 I/AndroidRuntime( 6104): Using default boot image
+12-24 00:34:16.193 I/AndroidRuntime( 6104): Leaving lock profiling enabled
+12-24 00:34:16.294 D/nativeloader( 6104): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:16.333 D/AndroidRuntime( 6104): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:17.355 I/AccessibilityNodeInfoDumper( 6104): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a56c; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 1208 - 1304, 1208); boundsInWindow: Rect(296, 1208 - 1304, 1208); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:17.361 D/AndroidRuntime( 6104): Shutting down VM
+12-24 00:34:18.295 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x11(Uri) imeOptions=0x10000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=non-empty label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, false)
+12-24 00:34:18.296 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:9bb718f5: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-24 00:34:18.311 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0x11(Uri) imeOptions=0x10000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=non-empty label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, false)
+12-24 00:34:18.328 D/ContentCapturePerUserService(  547): Notified activity assist data for activity: Token{e346813 ActivityRecord{334e04d u0 com.trivedipos.restaurant.tablet/.MainActivity t8}} without a session Id
+12-24 00:34:18.390 I/AndroidIME( 1675): AbstractIme.onActivate():86 LatinIme.onActivate() : EditorInfo = inputType=0x11(Uri) imeOptions=0x10000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=non-empty label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null, IncognitoMode = false, DeviceLocked = false
+12-24 00:34:18.442 D/CoreBackPreview(  547): Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f8c4077, mPriority=0, mIsAnimationCallback=false}
+12-24 00:34:20.228 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:9bb718f5: onShown
+12-24 00:34:23.222 D/AndroidRuntime( 6222): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:23.243 I/AndroidRuntime( 6222): Using default boot image
+12-24 00:34:23.243 I/AndroidRuntime( 6222): Leaving lock profiling enabled
+12-24 00:34:23.470 D/nativeloader( 6222): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:23.532 D/AndroidRuntime( 6222): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:24.580 I/AccessibilityNodeInfoDumper( 6222): Skipping invisible child: android.view.accessibility.AccessibilityNodeInfo@a57b; boundsInParent: Rect(0, 0 - 1008, 0); boundsInScreen: Rect(296, 740 - 1304, 740); boundsInWindow: Rect(296, 740 - 1304, 740); packageName: com.trivedipos.restaurant.tablet; className: android.widget.LinearLayout; text: null; error: null; maxTextLength: -1; stateDescription: null; contentDescription: null; tooltipText: null; containerTitle: null; viewIdResName: null; uniqueId: null; checkable: false; checked: false; focusable: false; focused: false; selected: false; clickable: false; longClickable: false; contextClickable: false; enabled: true; password: false; scrollable: false; importantForAccessibility: false; visible: false; actions: [AccessibilityAction: ACTION_SELECT - null, AccessibilityAction: ACTION_CLEAR_SELECTION - null, AccessibilityAction: ACTION_ACCESSIBILITY_FOCUS - null, AccessibilityAction: ACTION_SHOW_ON_SCREEN - null]; isTextSelectable: false
+12-24 00:34:24.595 D/AndroidRuntime( 6222): Shutting down VM
+12-24 00:34:27.768 I/cr_CronetLibraryLoader( 6250): Cronet version: 113.0.5672.51, arch: x86_64
+12-24 00:34:28.082 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:2a1cfb27: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-24 00:34:28.155 D/CoreBackPreview(  547): Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@fadacbf, mPriority=0, mIsAnimationCallback=false}
+12-24 00:34:28.514 D/AndroidRuntime( 6583): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:28.536 I/AndroidRuntime( 6583): Using default boot image
+12-24 00:34:28.536 I/AndroidRuntime( 6583): Leaving lock profiling enabled
+12-24 00:34:28.706 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:157e00b6: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-24 00:34:28.756 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:157e00b6: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:34:28.756 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:2a1cfb27: onHidden
+12-24 00:34:28.875 D/nativeloader( 6583): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:29.095 D/AndroidRuntime( 6583): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:29.136 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:34:30.344 D/AndroidRuntime( 6583): Shutting down VM
+12-24 00:34:30.540 E/FrameTracker( 5720): force finish cuj, time out: J<IME_INSETS_ANIMATION::0@0@com.trivedipos.restaurant.tablet>
+12-24 00:34:32.152 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:34:32.246 I/WindowManager(  547): finishDrawing of orientation change: Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} 216ms
+12-24 00:34:32.252 V/WindowManager(  547):     info={id=10 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CHANGE f=NONE p=WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:0},{WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} m=CHANGE f=NONE p=WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x9d34666 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1},{WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xecc36d6 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1}]}
+12-24 00:34:35.400 D/AndroidRuntime( 6665): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:35.407 I/AndroidRuntime( 6665): Using default boot image
+12-24 00:34:35.407 I/AndroidRuntime( 6665): Leaving lock profiling enabled
+12-24 00:34:35.507 D/nativeloader( 6665): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:35.548 D/AndroidRuntime( 6665): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:36.584 D/AndroidRuntime( 6665): Shutting down VM
+12-24 00:34:37.766 I/cr_LibraryLoader( 5769): Successfully loaded native library
+12-24 00:34:37.766 I/cr_CachingUmaRecorder( 5769): Flushed 2 samples from 2 histograms.
+12-24 00:34:37.775 W/cr_media( 5720): BLUETOOTH_CONNECT permission is missing.
+12-24 00:34:37.775 W/cr_media( 5720): registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+12-24 00:34:37.853 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:34:38.473 D/AndroidRuntime( 6720): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:38.481 I/AndroidRuntime( 6720): Using default boot image
+12-24 00:34:38.481 I/AndroidRuntime( 6720): Leaving lock profiling enabled
+12-24 00:34:38.647 D/nativeloader( 6720): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:38.700 D/AndroidRuntime( 6720): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:39.515 E/FrameTracker( 5720): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:34:39.586 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:34:41.269 D/AndroidRuntime( 6720): Shutting down VM
+12-24 00:34:47.799 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{8280237 com.google.android.contacts/10156} BLOCKED
+12-24 00:34:49.101 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:34:49.227 I/WindowManager(  547): finishDrawing of orientation change: Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} 182ms
+12-24 00:34:49.248 V/WindowManager(  547):     info={id=11 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CHANGE f=NONE p=WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:0},{WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} m=CHANGE f=NONE p=WCT{RemoteToken{6c617de Display{#0 state=ON size=1600x2560 ROTATION_90}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x9d34666 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:-1},{WCT{RemoteToken{6c617de Display{#0 state=ON size=1600x2560 ROTATION_90}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xecc36d6 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:-1}]}
+12-24 00:34:52.596 D/AndroidRuntime( 6925): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:52.601 I/AndroidRuntime( 6925): Using default boot image
+12-24 00:34:52.601 I/AndroidRuntime( 6925): Leaving lock profiling enabled
+12-24 00:34:52.705 D/nativeloader( 6925): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:52.756 D/AndroidRuntime( 6925): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:53.864 D/AndroidRuntime( 6925): Shutting down VM
+12-24 00:34:54.763 W/chromium( 5769): [WARNING:autofill_agent.cc(886)] Autofill suggestions are disabled because the document isn't a secure context.
+12-24 00:34:54.768 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x12(NumberPassword) imeOptions=0x12000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, true)
+12-24 00:34:54.769 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:8b2a2da1: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-24 00:34:54.777 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0x12(NumberPassword) imeOptions=0x12000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, false)
+12-24 00:34:55.544 D/CoreBackPreview(  547): Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7b78542, mPriority=0, mIsAnimationCallback=false}
+12-24 00:34:55.821 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:8b2a2da1: onShown
+12-24 00:34:55.936 D/AndroidRuntime( 6976): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:55.956 I/AndroidRuntime( 6976): Using default boot image
+12-24 00:34:55.959 I/AndroidRuntime( 6976): Leaving lock profiling enabled
+12-24 00:34:56.278 D/nativeloader( 6976): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:56.409 D/AndroidRuntime( 6976): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:34:57.318 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{5eacca2 com.google.android.contacts/10156} BLOCKED
+12-24 00:34:57.483 D/AndroidRuntime( 6976): Shutting down VM
+12-24 00:34:58.447 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:e1280f4d: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-24 00:34:58.451 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:34:58.486 D/CoreBackPreview(  547): Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@fc23145, mPriority=0, mIsAnimationCallback=false}
+12-24 00:34:58.518 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:90d7b798: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-24 00:34:58.519 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:90d7b798: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:34:58.519 I/ImeTracker( 5720): com.trivedipos.restaurant.tablet:e1280f4d: onHidden
+12-24 00:34:59.065 W/FrameTracker( 5720): Missed App frame:UNKNOWN: 74, 12935, 0, CUJ=J<IME_INSETS_ANIMATION::0@0@com.trivedipos.restaurant.tablet>
+12-24 00:34:59.065 W/FrameTracker( 5720): Missed SF frame:UNKNOWN: 74, 12935, 0, CUJ=J<IME_INSETS_ANIMATION::0@0@com.trivedipos.restaurant.tablet>
+12-24 00:34:59.350 D/AndroidRuntime( 7000): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:34:59.356 I/AndroidRuntime( 7000): Using default boot image
+12-24 00:34:59.356 I/AndroidRuntime( 7000): Leaving lock profiling enabled
+12-24 00:34:59.433 D/nativeloader( 7000): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:34:59.488 D/AndroidRuntime( 7000): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:00.537 D/AndroidRuntime( 7000): Shutting down VM
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): Exception in upload method
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): com.google.android.apps.gsa.shared.r.d: Error code: 262182
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bu.cancel(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:17)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.bk.b.h.run(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.aj.a(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.c(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.r.a(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.e(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.c(PG:3)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:5)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.cd.g.a.f.e(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at java.lang.Thread.run(Thread.java:1012)
+12-24 00:35:00.905 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+12-24 00:35:02.313 D/AndroidRuntime( 7024): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:02.319 I/AndroidRuntime( 7024): Using default boot image
+12-24 00:35:02.319 I/AndroidRuntime( 7024): Leaving lock profiling enabled
+12-24 00:35:02.401 D/nativeloader( 7024): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:02.441 D/AndroidRuntime( 7024): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:03.486 D/AndroidRuntime( 7024): Shutting down VM
+12-24 00:35:05.319 D/AndroidRuntime( 7094): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:05.326 I/AndroidRuntime( 7094): Using default boot image
+12-24 00:35:05.326 I/AndroidRuntime( 7094): Leaving lock profiling enabled
+12-24 00:35:05.416 D/nativeloader( 7094): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:05.454 D/AndroidRuntime( 7094): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:06.490 D/AndroidRuntime( 7094): Shutting down VM
+12-24 00:35:07.314 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{b711efb com.google.android.contacts/10156} BLOCKED
+12-24 00:35:08.283 D/AndroidRuntime( 7119): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:08.291 I/AndroidRuntime( 7119): Using default boot image
+12-24 00:35:08.291 I/AndroidRuntime( 7119): Leaving lock profiling enabled
+12-24 00:35:08.381 D/nativeloader( 7119): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:08.431 D/AndroidRuntime( 7119): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:09.123 E/FrameTracker( 5720): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:35:09.217 E/FrameTracker( 5720): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:35:09.500 D/AndroidRuntime( 7119): Shutting down VM
+12-24 00:35:10.670 I/chromium( 5769): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-24 00:35:14.507 D/AndroidRuntime( 7192): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:14.512 I/AndroidRuntime( 7192): Using default boot image
+12-24 00:35:14.512 I/AndroidRuntime( 7192): Leaving lock profiling enabled
+12-24 00:35:14.593 D/nativeloader( 7192): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:14.632 D/AndroidRuntime( 7192): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:15.683 D/AndroidRuntime( 7192): Shutting down VM
+12-24 00:35:16.635 D/AndroidRuntime( 7211): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:16.640 I/AndroidRuntime( 7211): Using default boot image
+12-24 00:35:16.640 I/AndroidRuntime( 7211): Leaving lock profiling enabled
+12-24 00:35:16.727 D/nativeloader( 7211): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:16.764 D/AndroidRuntime( 7211): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:17.800 D/AndroidRuntime( 7211): Shutting down VM
+12-24 00:35:19.969 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:35:20.077 I/WindowManager(  547): finishDrawing of orientation change: Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} 194ms
+12-24 00:35:20.096 V/WindowManager(  547):     info={id=12 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CHANGE f=NONE p=WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:0},{WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} m=CHANGE f=NONE p=WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x9d34666 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1},{WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xecc36d6 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1}]}
+12-24 00:35:24.799 D/AndroidRuntime( 7257): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:24.805 I/AndroidRuntime( 7257): Using default boot image
+12-24 00:35:24.805 I/AndroidRuntime( 7257): Leaving lock profiling enabled
+12-24 00:35:24.894 D/nativeloader( 7257): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:24.937 D/AndroidRuntime( 7257): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:25.990 D/AndroidRuntime( 7257): Shutting down VM
+12-24 00:35:27.824 D/AndroidRuntime( 7328): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:27.830 I/AndroidRuntime( 7328): Using default boot image
+12-24 00:35:27.830 I/AndroidRuntime( 7328): Leaving lock profiling enabled
+12-24 00:35:27.941 D/nativeloader( 7328): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:27.998 D/AndroidRuntime( 7328): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:29.036 D/AndroidRuntime( 7328): Shutting down VM
+12-24 00:35:29.935 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{9a7848 com.google.android.contacts/10156} BLOCKED
+12-24 00:35:32.295 D/AndroidRuntime( 7362): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:32.301 I/AndroidRuntime( 7362): Using default boot image
+12-24 00:35:32.301 I/AndroidRuntime( 7362): Leaving lock profiling enabled
+12-24 00:35:32.382 D/nativeloader( 7362): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:32.420 D/AndroidRuntime( 7362): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:33.469 D/AndroidRuntime( 7362): Shutting down VM
+12-24 00:35:34.447 D/AndroidRuntime( 7381): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:34.454 I/AndroidRuntime( 7381): Using default boot image
+12-24 00:35:34.454 I/AndroidRuntime( 7381): Leaving lock profiling enabled
+12-24 00:35:34.553 D/nativeloader( 7381): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:34.606 D/AndroidRuntime( 7381): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:35.682 D/AndroidRuntime( 7381): Shutting down VM
+12-24 00:35:37.385 D/AndroidRuntime( 7407): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:37.391 I/AndroidRuntime( 7407): Using default boot image
+12-24 00:35:37.391 I/AndroidRuntime( 7407): Leaving lock profiling enabled
+12-24 00:35:37.489 D/nativeloader( 7407): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:37.527 D/AndroidRuntime( 7407): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:38.575 D/AndroidRuntime( 7407): Shutting down VM
+12-24 00:35:39.948 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{6a522e2 com.google.android.contacts/10156} BLOCKED
+12-24 00:35:40.204 D/AndroidRuntime( 7430): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:40.209 I/AndroidRuntime( 7430): Using default boot image
+12-24 00:35:40.209 I/AndroidRuntime( 7430): Leaving lock profiling enabled
+12-24 00:35:40.288 D/nativeloader( 7430): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:40.326 D/AndroidRuntime( 7430): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:41.367 D/AndroidRuntime( 7430): Shutting down VM
+12-24 00:35:43.017 D/AndroidRuntime( 7458): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:43.022 I/AndroidRuntime( 7458): Using default boot image
+12-24 00:35:43.022 I/AndroidRuntime( 7458): Leaving lock profiling enabled
+12-24 00:35:43.104 D/nativeloader( 7458): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:43.141 D/AndroidRuntime( 7458): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:44.191 D/AndroidRuntime( 7458): Shutting down VM
+12-24 00:35:45.820 D/AndroidRuntime( 7477): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:45.825 I/AndroidRuntime( 7477): Using default boot image
+12-24 00:35:45.825 I/AndroidRuntime( 7477): Leaving lock profiling enabled
+12-24 00:35:45.906 D/nativeloader( 7477): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:45.943 D/AndroidRuntime( 7477): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:46.982 D/AndroidRuntime( 7477): Shutting down VM
+12-24 00:35:48.619 D/AndroidRuntime( 7496): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:48.624 I/AndroidRuntime( 7496): Using default boot image
+12-24 00:35:48.624 I/AndroidRuntime( 7496): Leaving lock profiling enabled
+12-24 00:35:48.707 D/nativeloader( 7496): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:48.742 D/AndroidRuntime( 7496): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:49.834 D/AndroidRuntime( 7496): Shutting down VM
+12-24 00:35:51.127 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:35:51.476 D/AndroidRuntime( 7515): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:35:51.481 I/AndroidRuntime( 7515): Using default boot image
+12-24 00:35:51.481 I/AndroidRuntime( 7515): Leaving lock profiling enabled
+12-24 00:35:51.561 D/nativeloader( 7515): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:35:51.596 D/AndroidRuntime( 7515): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:35:52.645 D/AndroidRuntime( 7515): Shutting down VM
+12-24 00:35:57.105 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:35:57.232 I/WindowManager(  547): finishDrawing of orientation change: Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} 192ms
+12-24 00:35:57.255 V/WindowManager(  547):     info={id=13 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CHANGE f=NONE p=WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:0},{WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} m=CHANGE f=NONE p=WCT{RemoteToken{6c617de Display{#0 state=ON size=1600x2560 ROTATION_90}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x9d34666 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:-1},{WCT{RemoteToken{6c617de Display{#0 state=ON size=1600x2560 ROTATION_90}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xecc36d6 sb=Rect(0, 0 - 2560, 1600) eb=Rect(0, 0 - 1600, 2560) d=0 r=0->1:-1}]}
+12-24 00:36:00.474 D/AndroidRuntime( 7567): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:00.480 I/AndroidRuntime( 7567): Using default boot image
+12-24 00:36:00.480 I/AndroidRuntime( 7567): Leaving lock profiling enabled
+12-24 00:36:00.564 D/nativeloader( 7567): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:00.602 D/AndroidRuntime( 7567): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:01.651 D/AndroidRuntime( 7567): Shutting down VM
+12-24 00:36:03.434 D/AndroidRuntime( 7593): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:03.439 I/AndroidRuntime( 7593): Using default boot image
+12-24 00:36:03.439 I/AndroidRuntime( 7593): Leaving lock profiling enabled
+12-24 00:36:03.526 D/nativeloader( 7593): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:03.564 D/AndroidRuntime( 7593): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:04.832 D/AndroidRuntime( 7593): Shutting down VM
+12-24 00:36:06.228 D/AndroidRuntime( 7616): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:06.234 I/AndroidRuntime( 7616): Using default boot image
+12-24 00:36:06.234 I/AndroidRuntime( 7616): Leaving lock profiling enabled
+12-24 00:36:06.325 D/nativeloader( 7616): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:06.368 D/AndroidRuntime( 7616): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:07.412 D/AndroidRuntime( 7616): Shutting down VM
+12-24 00:36:09.162 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:09.275 D/AndroidRuntime( 7642): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:09.281 I/AndroidRuntime( 7642): Using default boot image
+12-24 00:36:09.282 I/AndroidRuntime( 7642): Leaving lock profiling enabled
+12-24 00:36:09.375 D/nativeloader( 7642): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:09.422 D/AndroidRuntime( 7642): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:10.473 D/AndroidRuntime( 7642): Shutting down VM
+12-24 00:36:11.401 D/AndroidRuntime( 7664): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:11.406 I/AndroidRuntime( 7664): Using default boot image
+12-24 00:36:11.406 I/AndroidRuntime( 7664): Leaving lock profiling enabled
+12-24 00:36:11.482 D/nativeloader( 7664): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:11.517 D/AndroidRuntime( 7664): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:12.556 D/AndroidRuntime( 7664): Shutting down VM
+12-24 00:36:16.456 D/AndroidRuntime( 7692): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:16.461 I/AndroidRuntime( 7692): Using default boot image
+12-24 00:36:16.462 I/AndroidRuntime( 7692): Leaving lock profiling enabled
+12-24 00:36:16.551 D/nativeloader( 7692): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:16.588 D/AndroidRuntime( 7692): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:17.634 D/AndroidRuntime( 7692): Shutting down VM
+12-24 00:36:18.574 D/AndroidRuntime( 7711): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:18.580 I/AndroidRuntime( 7711): Using default boot image
+12-24 00:36:18.580 I/AndroidRuntime( 7711): Leaving lock profiling enabled
+12-24 00:36:18.661 D/nativeloader( 7711): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:18.699 D/AndroidRuntime( 7711): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:19.731 D/AndroidRuntime( 7711): Shutting down VM
+12-24 00:36:20.592 I/ActivityManager(  547): Force stopping com.trivedipos.restaurant.tablet appid=10192 user=0: from pid 7730
+12-24 00:36:20.593 I/ActivityManager(  547): Killing 5720:com.trivedipos.restaurant.tablet/u0a192 (adj 0): stop com.trivedipos.restaurant.tablet due to from pid 7730
+12-24 00:36:20.594 I/cr_ChildProcessService( 5769): Destroying ChildProcessService pid=5769
+12-24 00:36:20.595 I/ActivityManager(  547): Killing 5769:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a192i0 (adj 0): isolated not needed
+12-24 00:36:20.595 W/ActivityTaskManager(  547): Force removing ActivityRecord{334e04d u0 com.trivedipos.restaurant.tablet/.MainActivity t8 f}}: app died, no saved state
+12-24 00:36:20.599 V/WindowManagerShell(  917): Transition requested: android.os.BinderProxy@3fa0b5d TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=0 lastActiveTime=123498 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@7db5cd2} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:36:20.623 I/AppsFilter(  547): interaction: PackageSetting{4a26935 com.trivedipos.fakepc/10193} -> PackageSetting{2d61349 com.trivedipos.restaurant.tablet/10192} BLOCKED
+12-24 00:36:20.644 D/CarrierSvcBindHelper( 1148): onHandleForceStop: [com.trivedipos.restaurant.tablet]
+12-24 00:36:20.678 I/WindowManager(  547): WIN DEATH: Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}
+12-24 00:36:20.678 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:f71640b2: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-24 00:36:20.678 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:f71640b2: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:36:20.679 W/InputManager-JNI(  547): Input channel object 'cf43f5b com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity (client)' was disposed without first being removed with the input manager!
+12-24 00:36:20.679 D/ConnectivityService(  547): releasing NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ] (release request)
+12-24 00:36:20.735 V/ActivityManager(  547): Got obituary of 5720:com.trivedipos.restaurant.tablet
+12-24 00:36:21.189 V/WindowManager(  547): Sent Transition #14 createdAt=12-24 00:36:20.595 via request=TransitionRequestInfo { type = CLOSE, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=false baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=null topActivity=null origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=0 lastActiveTime=123498 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=null launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=true isVisible=true isVisibleRequested=true isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:36:21.189 V/WindowManager(  547):     info={id=14 t=CLOSE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{e78cd96 Task{2692702 #8 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CLOSE f=NONE leash=Surface(name=Task=8)/@0x3882b58 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0},{WCT{RemoteToken{aade4b9 Task{5c1471a #1 type=home}}} m=TO_FRONT f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x74c3da7 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0},{null m=TO_FRONT f=IS_WALLPAPER leash=Surface(name=WallpaperWindowToken{7d7b4cd token=android.os.Binder@5af2a64})/@0x5427097 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0}]}
+12-24 00:36:21.260 W/WindowManager(  547): Exception thrown during dispatchAppVisibility Window{cf43f5b u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity EXITING}
+12-24 00:36:21.951 I/ActivityTaskManager(  547): START u0 {flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-24 00:36:21.957 V/WindowManagerShell(  917): Transition requested: android.os.BinderProxy@3dcd101 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=9 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} topActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=1 lastActiveTime=265766 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@4797ba6} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{3ca69e7 com.trivedipos.restaurant.tablet.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:36:21.967 I/ActivityManager(  547): Start proc 7746:com.trivedipos.restaurant.tablet/u0a192 for next-top-activity {com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}
+12-24 00:36:21.984 D/CoreBackPreview(  547): Window{868a174 u0 Splash Screen com.trivedipos.restaurant.tablet}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@5337ee3, mPriority=0, mIsAnimationCallback=false}
+12-24 00:36:22.124 D/nativeloader( 7746): Configuring clns-6 for other apk /data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~ZwiXiKNyZW108R5TFSP1oQ==/com.trivedipos.restaurant.tablet-UjgC_Q0MKotC7oYoHVJ2kg==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.trivedipos.restaurant.tablet
+12-24 00:36:22.176 V/GraphicsEnvironment( 7746): ANGLE GameManagerService for com.trivedipos.restaurant.tablet: false
+12-24 00:36:22.177 V/GraphicsEnvironment( 7746): com.trivedipos.restaurant.tablet is not listed in per-application setting
+12-24 00:36:22.215 V/WindowManager(  547): Sent Transition #15 createdAt=12-24 00:36:21.945 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=9 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.trivedipos.restaurant.tablet/.MainActivity } baseActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} topActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} origActivity=null realActivity=ComponentInfo{com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} numActivities=1 lastActiveTime=265766 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{d1766a Task{26c40c8 #9 type=standard A=10192:com.trivedipos.restaurant.tablet}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=null topActivityInfo=ActivityInfo{b3fe75b com.trivedipos.restaurant.tablet.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-24 00:36:22.215 V/WindowManager(  547):     info={id=15 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{d1766a Task{26c40c8 #9 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=OPEN f=NONE leash=Surface(name=Task=9)/@0x462ab0c sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0},{WCT{RemoteToken{aade4b9 Task{5c1471a #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x74c3da7 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 1600, 2560) d=0}]}
+12-24 00:36:22.307 I/WebViewFactory( 7746): Loading com.google.android.webview version 113.0.5672.136 (code 567263637)
+12-24 00:36:22.408 I/cr_WVCFactoryProvider( 7746): Loaded version=113.0.5672.136 minSdkVersion=29 isBundle=false multiprocess=true packageId=2
+12-24 00:36:22.445 I/cr_LibraryLoader( 7746): Successfully loaded native library
+12-24 00:36:22.446 I/cr_CachingUmaRecorder( 7746): Flushed 8 samples from 8 histograms.
+12-24 00:36:22.475 I/cr_VariationsUtils( 7746): Loaded seed with age 203s
+12-24 00:36:22.707 I/ActivityManager(  547): Start proc 7784:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {com.trivedipos.restaurant.tablet/org.chromium.content.app.SandboxedProcessService0:0}
+12-24 00:36:22.756 E/chromium( 7746): [ERROR:simple_version_upgrade.cc(152)] Failed to write a new fake index.
+12-24 00:36:22.870 I/cr_WebViewApkApp( 7784): Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+12-24 00:36:22.875 I/cr_ChildProcessService( 7784): Creating new ChildProcessService pid=7784
+12-24 00:36:22.939 D/ConnectivityService(  547): requestNetwork for uid/pid:10192/7746 activeRequest: null callbackRequest: 156 [NetworkRequest [ REQUEST id=157, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-24 00:36:22.956 D/WifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=157, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:36:22.956 D/UntrustedWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=157, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:36:22.956 D/OemPaidWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=157, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:36:22.957 D/MultiInternetWifiNetworkFactory(  547): got request NetworkRequest [ REQUEST id=157, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.trivedipos.restaurant.tablet UnderlyingNetworks: Null] ]
+12-24 00:36:23.079 D/CoreBackPreview(  547): Window{e778a94 u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@a279fd7, mPriority=0, mIsAnimationCallback=false}
+12-24 00:36:23.714 I/ActivityTaskManager(  547): Displayed com.trivedipos.restaurant.tablet/.MainActivity for user 0: +1s776ms
+12-24 00:36:23.723 W/InputManager-JNI(  547): Input channel object '868a174 Splash Screen com.trivedipos.restaurant.tablet (client)' was disposed without first being removed with the input manager!
+12-24 00:36:23.724 D/CoreBackPreview(  547): Window{868a174 u0 Splash Screen com.trivedipos.restaurant.tablet EXITING}: Setting back callback null
+12-24 00:36:23.751 W/cr_media( 7746): BLUETOOTH_CONNECT permission is missing.
+12-24 00:36:23.756 W/cr_media( 7746): registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+12-24 00:36:23.777 I/cr_LibraryLoader( 7784): Successfully loaded native library
+12-24 00:36:23.778 I/cr_CachingUmaRecorder( 7784): Flushed 2 samples from 2 histograms.
+12-24 00:36:24.095 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:19948f5a: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_STATE_HIDDEN_FORWARD_NAV
+12-24 00:36:24.095 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:19948f5a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:36:24.107 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:25.087 D/AndroidRuntime( 7850): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:25.103 I/AndroidRuntime( 7850): Using default boot image
+12-24 00:36:25.103 I/AndroidRuntime( 7850): Leaving lock profiling enabled
+12-24 00:36:25.247 D/nativeloader( 7850): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:25.296 D/AndroidRuntime( 7850): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:26.475 D/AndroidRuntime( 7850): Shutting down VM
+12-24 00:36:26.476 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:26.647 I/chromium( 7784): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-24 00:36:28.276 D/AndroidRuntime( 7891): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:28.307 I/AndroidRuntime( 7891): Using default boot image
+12-24 00:36:28.310 I/AndroidRuntime( 7891): Leaving lock profiling enabled
+12-24 00:36:28.603 D/nativeloader( 7891): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:28.725 D/AndroidRuntime( 7891): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:30.607 D/AndroidRuntime( 7891): Shutting down VM
+12-24 00:36:32.495 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:32.623 D/AndroidRuntime( 7919): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:32.631 I/AndroidRuntime( 7919): Using default boot image
+12-24 00:36:32.631 I/AndroidRuntime( 7919): Leaving lock profiling enabled
+12-24 00:36:32.816 D/nativeloader( 7919): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:32.861 D/AndroidRuntime( 7919): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:33.909 D/AndroidRuntime( 7919): Shutting down VM
+12-24 00:36:35.338 D/AndroidRuntime( 7942): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:35.343 I/AndroidRuntime( 7942): Using default boot image
+12-24 00:36:35.343 I/AndroidRuntime( 7942): Leaving lock profiling enabled
+12-24 00:36:35.434 D/nativeloader( 7942): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:35.470 D/AndroidRuntime( 7942): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:36.529 D/AndroidRuntime( 7942): Shutting down VM
+12-24 00:36:37.612 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:41.232 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:42.739 D/AndroidRuntime( 7975): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:42.745 I/AndroidRuntime( 7975): Using default boot image
+12-24 00:36:42.745 I/AndroidRuntime( 7975): Leaving lock profiling enabled
+12-24 00:36:42.826 D/nativeloader( 7975): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:42.883 D/AndroidRuntime( 7975): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:44.262 D/AndroidRuntime( 7975): Shutting down VM
+12-24 00:36:45.105 W/ProcessStats(  547): Tracking association SourceState{cf3ef00 com.trivedipos.restaurant.tablet/10192 BTop #13477} whose proc state 2 is better than process ProcessState{9b28a6c com.google.android.gms.persistent/10128 pkg=com.google.android.gms} proc state 4 (91 skipped)
+12-24 00:36:45.655 D/AndroidRuntime( 7998): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:45.662 I/AndroidRuntime( 7998): Using default boot image
+12-24 00:36:45.662 I/AndroidRuntime( 7998): Leaving lock profiling enabled
+12-24 00:36:45.760 D/nativeloader( 7998): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:45.800 D/AndroidRuntime( 7998): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:46.865 D/AndroidRuntime( 7998): Shutting down VM
+12-24 00:36:48.701 D/AndroidRuntime( 8024): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:48.709 I/AndroidRuntime( 8024): Using default boot image
+12-24 00:36:48.709 I/AndroidRuntime( 8024): Leaving lock profiling enabled
+12-24 00:36:48.802 D/nativeloader( 8024): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:48.825 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:36:48.850 D/AndroidRuntime( 8024): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:51.038 D/AndroidRuntime( 8024): Shutting down VM
+12-24 00:36:54.425 D/AndroidRuntime( 8048): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:54.430 I/AndroidRuntime( 8048): Using default boot image
+12-24 00:36:54.430 I/AndroidRuntime( 8048): Leaving lock profiling enabled
+12-24 00:36:54.516 D/nativeloader( 8048): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:54.553 D/AndroidRuntime( 8048): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:55.583 D/AndroidRuntime( 8048): Shutting down VM
+12-24 00:36:56.472 W/chromium( 7784): [WARNING:autofill_agent.cc(886)] Autofill suggestions are disabled because the document isn't a secure context.
+12-24 00:36:56.476 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x12(NumberPassword) imeOptions=0x12000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, true)
+12-24 00:36:56.476 I/ImeTracker( 7746): com.trivedipos.restaurant.tablet:495160c3: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-24 00:36:56.486 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0x12(NumberPassword) imeOptions=0x12000002 privateImeOptions=null actionName=GO actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=-1 fieldName=null extras=null}, false)
+12-24 00:36:56.831 D/CoreBackPreview(  547): Window{e778a94 u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3e95b51, mPriority=0, mIsAnimationCallback=false}
+12-24 00:36:57.197 I/ImeTracker( 7746): com.trivedipos.restaurant.tablet:495160c3: onShown
+12-24 00:36:57.771 D/AndroidRuntime( 8073): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:36:57.781 I/AndroidRuntime( 8073): Using default boot image
+12-24 00:36:57.784 I/AndroidRuntime( 8073): Leaving lock profiling enabled
+12-24 00:36:58.134 D/nativeloader( 8073): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:36:58.275 D/AndroidRuntime( 8073): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:36:59.314 D/AndroidRuntime( 8073): Shutting down VM
+12-24 00:37:00.184 I/ImeTracker( 7746): com.trivedipos.restaurant.tablet:89c894f7: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+12-24 00:37:00.188 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:37:00.198 D/CoreBackPreview(  547): Window{e778a94 u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@63b3ec, mPriority=0, mIsAnimationCallback=false}
+12-24 00:37:00.472 I/ImeTracker( 7746): com.trivedipos.restaurant.tablet:a2fd62ab: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-24 00:37:00.493 I/ImeTracker(  547): com.trivedipos.restaurant.tablet:a2fd62ab: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-24 00:37:00.494 I/ImeTracker( 7746): com.trivedipos.restaurant.tablet:89c894f7: onHidden
+12-24 00:37:00.556 W/FrameTracker( 7746): Missed App frame:UNKNOWN: 74, 21004, 0, CUJ=J<IME_INSETS_ANIMATION::0@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:00.556 W/FrameTracker( 7746): Missed SF frame:UNKNOWN: 74, 21004, 0, CUJ=J<IME_INSETS_ANIMATION::0@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:01.069 D/AndroidRuntime( 8097): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:01.075 I/AndroidRuntime( 8097): Using default boot image
+12-24 00:37:01.075 I/AndroidRuntime( 8097): Leaving lock profiling enabled
+12-24 00:37:01.153 D/nativeloader( 8097): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:01.189 D/AndroidRuntime( 8097): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:02.224 D/AndroidRuntime( 8097): Shutting down VM
+12-24 00:37:03.981 D/AndroidRuntime( 8127): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:03.986 I/AndroidRuntime( 8127): Using default boot image
+12-24 00:37:03.986 I/AndroidRuntime( 8127): Leaving lock profiling enabled
+12-24 00:37:04.065 D/nativeloader( 8127): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:04.099 D/AndroidRuntime( 8127): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:05.127 D/AndroidRuntime( 8127): Shutting down VM
+12-24 00:37:06.883 D/AndroidRuntime( 8151): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:06.888 I/AndroidRuntime( 8151): Using default boot image
+12-24 00:37:06.888 I/AndroidRuntime( 8151): Leaving lock profiling enabled
+12-24 00:37:06.964 D/nativeloader( 8151): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:07.002 D/AndroidRuntime( 8151): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:08.061 D/AndroidRuntime( 8151): Shutting down VM
+12-24 00:37:09.817 D/AndroidRuntime( 8175): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:09.822 I/AndroidRuntime( 8175): Using default boot image
+12-24 00:37:09.822 I/AndroidRuntime( 8175): Leaving lock profiling enabled
+12-24 00:37:09.900 D/nativeloader( 8175): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:09.935 D/AndroidRuntime( 8175): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:10.940 E/FrameTracker( 7746): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:10.940 W/FrameTracker( 7746): Missed App frame:UNKNOWN: 74, 21373, 0, CUJ=J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:10.940 W/FrameTracker( 7746): Missed SF frame:UNKNOWN: 74, 21373, 0, CUJ=J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:10.963 D/AndroidRuntime( 8175): Shutting down VM
+12-24 00:37:11.003 E/FrameTracker( 7746): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@0@com.trivedipos.restaurant.tablet>
+12-24 00:37:12.370 I/chromium( 7784): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-24 00:37:18.923 D/AndroidRuntime( 8202): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:18.929 I/AndroidRuntime( 8202): Using default boot image
+12-24 00:37:18.929 I/AndroidRuntime( 8202): Leaving lock profiling enabled
+12-24 00:37:19.013 D/nativeloader( 8202): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:19.051 D/AndroidRuntime( 8202): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:22.677 D/AndroidRuntime( 8202): Shutting down VM
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): Exception in upload method
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): com.google.android.apps.gsa.shared.r.d: Error code: 262182
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bu.cancel(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:17)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.bk.b.h.run(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.i(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:12)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.j.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.aj.a(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.m(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.c.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.l(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.common.util.concurrent.d.cancel(PG:8)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.c(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.r.a(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.e(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.c.c(PG:3)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:5)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.cd.g.a.f.e(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at java.lang.Thread.run(Thread.java:1012)
+12-24 00:37:22.902 E/cr_CronetUrlRequestContext( 1898): 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+12-24 00:37:24.787 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, true)
+12-24 00:37:24.866 I/WindowManager(  547): finishDrawing of orientation change: Window{e778a94 u0 com.trivedipos.restaurant.tablet/com.trivedipos.restaurant.tablet.MainActivity} 217ms
+12-24 00:37:24.902 V/WindowManager(  547):     info={id=16 t=CHANGE f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{d1766a Task{26c40c8 #9 type=standard A=10192:com.trivedipos.restaurant.tablet}}} m=CHANGE f=NONE p=WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} leash=Surface(name=Task=9)/@0x462ab0c sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:0},{WCT{RemoteToken{7d0f0fe DefaultTaskDisplayArea@83250131}} m=CHANGE f=NONE p=WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} leash=Surface(name=DefaultTaskDisplayArea)/@0x9d34666 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1},{WCT{RemoteToken{6c617de Display{#0 state=ON size=2560x1600 ROTATION_0}}} m=CHANGE f=IS_DISPLAY leash=Surface(name=WindowedMagnification:0:31)/@0xecc36d6 sb=Rect(0, 0 - 1600, 2560) eb=Rect(0, 0 - 2560, 1600) d=0 r=1->0:-1}]}
+12-24 00:37:30.083 D/AndroidRuntime( 8290): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:30.089 I/AndroidRuntime( 8290): Using default boot image
+12-24 00:37:30.089 I/AndroidRuntime( 8290): Leaving lock profiling enabled
+12-24 00:37:30.175 D/nativeloader( 8290): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:30.215 D/AndroidRuntime( 8290): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:31.680 D/AndroidRuntime( 8290): Shutting down VM
+12-24 00:37:32.127 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:37:33.339 D/AndroidRuntime( 8312): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:33.346 I/AndroidRuntime( 8312): Using default boot image
+12-24 00:37:33.346 I/AndroidRuntime( 8312): Leaving lock profiling enabled
+12-24 00:37:33.430 D/nativeloader( 8312): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:33.469 D/AndroidRuntime( 8312): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:36.669 D/AndroidRuntime( 8312): Shutting down VM
+12-24 00:37:40.130 D/AndroidRuntime( 8342): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:40.135 I/AndroidRuntime( 8342): Using default boot image
+12-24 00:37:40.136 I/AndroidRuntime( 8342): Leaving lock profiling enabled
+12-24 00:37:40.222 D/nativeloader( 8342): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:40.259 D/AndroidRuntime( 8342): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:40.911 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:37:41.008 I/chromium( 7784): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+12-24 00:37:43.420 D/AndroidRuntime( 8342): Shutting down VM
+12-24 00:37:48.933 D/AndroidRuntime( 8368): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:48.939 I/AndroidRuntime( 8368): Using default boot image
+12-24 00:37:48.939 I/AndroidRuntime( 8368): Leaving lock profiling enabled
+12-24 00:37:49.025 D/nativeloader( 8368): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:49.059 D/AndroidRuntime( 8368): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:50.425 D/AndroidRuntime( 8368): Shutting down VM
+12-24 00:37:52.065 D/AndroidRuntime( 8388): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:52.070 I/AndroidRuntime( 8388): Using default boot image
+12-24 00:37:52.070 I/AndroidRuntime( 8388): Leaving lock profiling enabled
+12-24 00:37:52.158 D/nativeloader( 8388): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:52.194 D/AndroidRuntime( 8388): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:52.925 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:37:54.410 D/AndroidRuntime( 8388): Shutting down VM
+12-24 00:37:57.401 D/AndroidRuntime( 8407): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:57.406 I/AndroidRuntime( 8407): Using default boot image
+12-24 00:37:57.406 I/AndroidRuntime( 8407): Leaving lock profiling enabled
+12-24 00:37:57.417 D/AndroidRuntime( 8411): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:37:57.422 I/AndroidRuntime( 8411): Using default boot image
+12-24 00:37:57.422 I/AndroidRuntime( 8411): Leaving lock profiling enabled
+12-24 00:37:57.488 D/nativeloader( 8407): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:57.498 D/nativeloader( 8411): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:37:57.529 D/AndroidRuntime( 8407): Calling main entry com.android.commands.am.Am
+12-24 00:37:57.532 I/ActivityManager(  547): Force stopping com.trivedipos.fakepc appid=10193 user=0: start instr
+12-24 00:37:57.545 D/AndroidRuntime( 8411): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:37:57.551 I/ActivityManager(  547): Start proc 8439:com.trivedipos.fakepc/u0a193 for added application com.trivedipos.fakepc
+12-24 00:37:57.669 W/ziparchive( 8439): Unable to open '/data/app/~~EPU7oZGcGueQuwjGA-QFUQ==/com.trivedipos.fakepc-rUQMKPNGh50EMmhXtejkMw==/base.dm': No such file or directory
+12-24 00:37:57.669 W/ziparchive( 8439): Unable to open '/data/app/~~EPU7oZGcGueQuwjGA-QFUQ==/com.trivedipos.fakepc-rUQMKPNGh50EMmhXtejkMw==/base.dm': No such file or directory
+12-24 00:37:57.671 D/nativeloader( 8439): Configuring clns-6 for other apk /data/app/~~EPU7oZGcGueQuwjGA-QFUQ==/com.trivedipos.fakepc-rUQMKPNGh50EMmhXtejkMw==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~EPU7oZGcGueQuwjGA-QFUQ==/com.trivedipos.fakepc-rUQMKPNGh50EMmhXtejkMw==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.trivedipos.fakepc
+12-24 00:37:57.682 V/GraphicsEnvironment( 8439): ANGLE GameManagerService for com.trivedipos.fakepc: false
+12-24 00:37:57.682 V/GraphicsEnvironment( 8439): com.trivedipos.fakepc is not listed in per-application setting
+12-24 00:37:58.583 I/FakePc  ( 8439): announced as Restaurant Desk
+12-24 00:38:00.413 D/AndroidRuntime( 8411): Shutting down VM
+12-24 00:38:02.403 D/AndroidRuntime( 8474): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:02.412 I/AndroidRuntime( 8474): Using default boot image
+12-24 00:38:02.412 I/AndroidRuntime( 8474): Leaving lock profiling enabled
+12-24 00:38:02.547 D/nativeloader( 8474): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:02.583 D/AndroidRuntime( 8474): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:03.390 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:38:04.767 D/AndroidRuntime( 8474): Shutting down VM
+12-24 00:38:15.101 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:38:16.563 D/AndroidRuntime( 8520): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:16.568 I/AndroidRuntime( 8520): Using default boot image
+12-24 00:38:16.568 I/AndroidRuntime( 8520): Leaving lock profiling enabled
+12-24 00:38:16.649 D/nativeloader( 8520): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:16.684 D/AndroidRuntime( 8520): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:17.946 D/AndroidRuntime( 8520): Shutting down VM
+12-24 00:38:19.291 D/AndroidRuntime( 8543): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:19.296 I/AndroidRuntime( 8543): Using default boot image
+12-24 00:38:19.296 I/AndroidRuntime( 8543): Leaving lock profiling enabled
+12-24 00:38:19.383 D/nativeloader( 8543): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:19.423 D/AndroidRuntime( 8543): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:20.446 D/AndroidRuntime( 8543): Shutting down VM
+12-24 00:38:22.202 D/AndroidRuntime( 8575): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:22.207 I/AndroidRuntime( 8575): Using default boot image
+12-24 00:38:22.207 I/AndroidRuntime( 8575): Leaving lock profiling enabled
+12-24 00:38:22.292 D/nativeloader( 8575): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:22.330 D/AndroidRuntime( 8575): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:23.594 D/AndroidRuntime( 8575): Shutting down VM
+12-24 00:38:24.956 D/AndroidRuntime( 8600): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:24.962 I/AndroidRuntime( 8600): Using default boot image
+12-24 00:38:24.962 I/AndroidRuntime( 8600): Leaving lock profiling enabled
+12-24 00:38:25.047 D/nativeloader( 8600): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:25.087 D/AndroidRuntime( 8600): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:26.126 D/AndroidRuntime( 8600): Shutting down VM
+12-24 00:38:27.879 D/AndroidRuntime( 8625): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:27.884 I/AndroidRuntime( 8625): Using default boot image
+12-24 00:38:27.884 I/AndroidRuntime( 8625): Leaving lock profiling enabled
+12-24 00:38:27.969 D/nativeloader( 8625): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:28.007 D/AndroidRuntime( 8625): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:29.073 D/AndroidRuntime( 8625): Shutting down VM
+12-24 00:38:30.834 D/AndroidRuntime( 8656): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 00:38:30.839 I/AndroidRuntime( 8656): Using default boot image
+12-24 00:38:30.839 I/AndroidRuntime( 8656): Leaving lock profiling enabled
+12-24 00:38:30.915 D/nativeloader( 8656): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+12-24 00:38:30.954 D/AndroidRuntime( 8656): Calling main entry com.android.commands.uiautomator.Launcher
+12-24 00:38:31.573 I/GoogleInputMethodService( 1675): GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.trivedipos.restaurant.tablet fieldId=0 fieldName=null extras=null}, false)
+12-24 00:38:32.951 D/AndroidRuntime( 8656): Shutting down VM
