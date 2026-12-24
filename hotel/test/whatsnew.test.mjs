@@ -34,6 +34,15 @@ await t('the box does not block the work: closing with X or Escape works, and a 
   w = mk(); w.document.getElementById('modal').innerHTML = '<div class="mback">Reservation</div>'; assert.equal(w.eval('wnCheck()'), false); assert.equal(pop(w), null); w.document.getElementById('modal').innerHTML = ''; assert.equal(w.eval('wnCheck()'), true);
   assert.equal(getComputedStyle0(w), 'fixed');
 });
+await t('the box never comes up over Ask / Help, while someone types or away from Home; one already up steps aside and comes back', () => {
+  let w = mk(); const add = h => w.document.body.insertAdjacentHTML('beforeend', h), gone = id => w.document.getElementById(id).remove();
+  add('<div id="asBox"></div>'); assert.equal(w.eval('wnCheck()'), false); gone('asBox');
+  add('<input id="typing">'); w.document.getElementById('typing').focus(); assert.equal(w.eval('wnCheck()'), false); gone('typing');
+  w.eval("view.name = 'reports'"); assert.equal(w.eval('wnCheck()'), false); assert.equal(w.localStorage.getItem('hd_wn_pop_desk@example.com'), null, 'not used up');
+  w.eval("view.name = 'home'"); assert.equal(w.eval('wnCheck()'), true);
+  w.document.getElementById('modal').innerHTML = '<div id="asBox">Ask</div>'; w.eval('wnCheck()'); assert.equal(pop(w).hidden, true, 'out of the way');
+  w.document.getElementById('modal').innerHTML = ''; w.eval('wnCheck()'); assert.equal(pop(w).hidden, false, 'back on Home');
+});
 function getComputedStyle0(w) { return w.getComputedStyle(pop(w)).position; }
 await t('the bell has a dot while there is something unseen, and the bell menu lists the updates', async () => {
   const w = mk(); assert.ok(w.document.querySelector('.nfbell .wndot'), 'dot on the bell');

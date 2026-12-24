@@ -1018,6 +1018,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const OT = await import('./otarooms.test.mjs'); n += OT.count; }   // the OTA page: counts for everything online, the desk's question, OTA price, stop for tonight, Channex
 
 { const OC = await import('./otachat.test.mjs'); n += OC.count; }   // said to Ask Hotel Desk: who may rent a room, online prices, stop/start, undo, roles, private hotel, the AI (stand-in)
+{ const CB = await import('./chatboth.test.mjs'); n += CB.count; }   // desk work and online selling in one sentence, and an "OTA only" room
 { const SU = await import('./setupchat.test.mjs'); n += SU.count; }   // "Set up my hotel by chat": sentences, the card, undo, roles, private hotel, the AI
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)
@@ -1040,4 +1041,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const PV = await import('./private.test.mjs'); n += PV.count; }   // private hotels: the seller cannot open or see them without the owner's OK; "add your own hotel" (its own website stand-in and hotels)
 { const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)
 { const SH = await import('./setuphelp.test.mjs'); n += SH.count; }   // setup help until a private hotel goes live: the master's set-up chat for a hotel he cannot open, and everything else refused
+{ const CM = await import('./chatmore.test.mjs'); n += CM.count; }   // "do everything in the chat": sentences -> exact cards, things that must do nothing, talks, roles, private hotel, stand-in AI, Confirm changes the hotel
 console.log('\nALL ' + n + ' PASSED');

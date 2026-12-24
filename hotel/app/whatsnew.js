@@ -1,11 +1,14 @@
 // Hotel Desk: "What's new" (owner, Dec 20 2026). The list below is kept in the code: to announce a change, add a new entry at the TOP of WN_LIST.
 //   - After a refresh, a person who has not seen the newest entry yet gets a small dark box (bottom corner, never blocks the work, "Got it" closes it). Once per person.
+//     Only on Home with nothing else open and nobody typing; it steps aside (hidden, not lost) when a window such as Ask / Help opens.
 //   - The bell has a "What's new" button that opens the full list any time, and a small dot while there is an entry the person has not looked at.
 //   - Not shown on the check-in kiosk. Housekeeping logins only get a one-line strip (the "hk" line of the newest entry), no box.
 //   Kept per person in the browser (localStorage), always inside try/catch. Plain words only. Loaded after notify.js.
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20261224c', date: '2026-12-24', tag: 'Update 24 Dec (C)', title: 'Do the desk work by chat', hk: 'New: Ask Hotel Desk can now do more of the desk work. Nothing changes in your screen.',
+    lines: ['Type or say it in Ask Hotel Desk: new reservations, walk-ins, changes, charges, prices, housekeeping and more.', 'Also who may rent a room: "105 OTA only", "stop all OTA sales". One sentence can hold two jobs.', 'You always see a card first. Nothing is saved until you press its button.', 'It never takes passwords or card numbers, and never deletes stays or payments.'] },
   { id: '20261224b', date: '2026-12-24', tag: 'Update 24 Dec (B)', title: 'New OTA page: pick which rooms go online', hk: 'New: the owner can now pick which rooms are sold online. Nothing changes in your screen.',
     lines: ['A new "OTA" button at the top (owner and manager). Online means the booking sites and your own booking website.', 'Mark each room "OTA only", "Walk-in only" or "Both".', 'Set the OTA price and rules, or stop all OTA sales for tonight with one button.', 'The desk is asked before a walk-in goes into an "OTA only" room.'] },
   { id: '20261224a', date: '2026-12-24', tag: 'Update 24 Dec', title: 'Set up your hotel by chat', hk: 'New: the owner can now set up rooms by chat. Nothing changes in your screen.',
@@ -51,6 +54,9 @@ const wnBellDot = () => { const b = document.querySelector('.nfbell'); if (b && 
 function wnEntryHtml(e, first) {
   return `<div class="wnitem"><div class="wnhd"><b>${esc(e.title)}</b><span class="wndate">${esc(e.tag)} · ${esc(e.date)}</span></div><ul>${e.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
 }
+// somebody is busy: a window is open (Ask / Help, a reservation, set-up chat, staff chat) or a box is being typed in
+const wnBusy = () => { const m = document.getElementById('modal'), a = document.activeElement; return !!(m && m.innerHTML.trim()) || !!document.querySelector('#asBox, #scBox, .pvback') || !!document.querySelector('#chwin') && !document.body.classList.contains('chdock') || !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)); };
+const wnAway = () => wnBusy() || !!(typeof view !== 'undefined' && view && view.name && view.name !== 'home');   // the box belongs on Home
 function wnClosePop() { const p = document.getElementById('wnPop'); if (p) p.remove(); const b = document.getElementById('wnBar'); if (b) b.remove(); }
 function wnSeenNow() { wnPut('hd_wn_seen_', wnNewest()); wnPut('hd_wn_pop_', wnNewest()); wnBellDot(); }
 // Called now and then: shows the box once, if this person has not been told about the newest entry.
@@ -58,9 +64,10 @@ function wnCheck() {
   try {
     if (!S || !S.me || !wnWho() || (typeof M !== 'undefined' && M)) return false;
     if (wnKiosk()) { wnClosePop(); return false; }
+    const open = document.getElementById('wnPop'); if (open) open.hidden = wnAway();   // shown already: out of the way while the person does something else
     if (typeof pvPending === 'function' && pvPending()) return false;   // the privacy pop-up comes first (privacy.js)
     if (WN.shown === wnWho() + wnNewest() || wnGet('hd_wn_pop_') >= wnNewest()) return false;
-    const m = document.getElementById('modal'); if (m && m.innerHTML.trim()) return false;   // another window is open: try again a little later
+    if (wnIsHk() ? wnBusy() : wnAway()) return false;   // another window is open, or not on Home: try again a little later
     const last = wnGet('hd_wn_pop_');
     if (wnIsHk()) {
       const e = WN_LIST[0]; WN.shown = wnWho() + wnNewest(); wnPut('hd_wn_pop_', wnNewest()); wnPut('hd_wn_seen_', wnNewest());
@@ -85,7 +92,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('wnPop')) wnClosePop(); });
 (function () {
   const s = document.createElement('style');
-  s.textContent = 'body:has(#wnPop) #chFab,body:has(#wnPop) #asFab,body:has(#wnBar) #chFab,body:has(#wnBar) #asFab,body:has(#wnAll) #chFab,body:has(#wnAll) #asFab{display:none}.wnpop{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 24px));animation:dlgIn .18s ease-out}.wnbx{background:#13233d;color:#e8eef8;border:1px solid #2c3a4f;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:14px 16px}'
+  s.textContent = 'body:has(#wnPop:not([hidden])) #chFab,body:has(#wnPop:not([hidden])) #asFab,body:has(#wnBar) #chFab,body:has(#wnBar) #asFab,body:has(#wnAll) #chFab,body:has(#wnAll) #asFab{display:none}.wnpop{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 24px));animation:dlgIn .18s ease-out}.wnbx{background:#13233d;color:#e8eef8;border:1px solid #2c3a4f;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:14px 16px}'
+    + 'body:has(#modal > *) .wnpop,body:has(#modal > *) .wnbar,body:has(#scBox) .wnbar,body:not(.chdock):has(#chwin) .wnpop,body:not(.chdock):has(#chwin) .wnbar,body:has(input:focus, textarea:focus, select:focus) .wnpop{display:none}.wnpop[hidden]{display:none}'
     + '.wnttl{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:16px;margin-bottom:8px}.wnx{background:none;border:0;color:#9fb0c9;font-size:18px;cursor:pointer;min-width:36px;min-height:36px;border-radius:8px}.wnx:hover{background:rgba(255,255,255,.1);color:#fff}'
     + '.wnbody{max-height:46vh;overflow-y:auto;padding-right:4px}.wnitem{margin:0 0 10px}.wnitem+.wnitem{border-top:1px solid #2c3a4f;padding-top:10px}.wnhd{display:flex;flex-direction:column;gap:2px}.wnhd b{font-size:15px;color:#fff}.wndate{font-size:12px;color:#8fa3c2}'
     + '.wnitem ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.4}.wnitem li{margin:3px 0}.wnft{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}'
@@ -96,4 +104,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.g
     + '@media (max-width:700px){.wnpop{right:8px;left:8px;bottom:8px;width:auto}.wnbody{max-height:40vh}}@media (prefers-reduced-motion:reduce){.wnpop{animation:none}}';
   document.head.appendChild(s);
 })();
-if (!window.__noWnTimer) setInterval(wnCheck, 2500);   // the page keeps drawing itself, so this only looks (cheaply) whether the box is due
+// Looked at often (it is cheap), so the box is there as soon as Home is free, not a few seconds later just as the person is about to tap something.
+if (!window.__noWnTimer) setInterval(wnCheck, 200);

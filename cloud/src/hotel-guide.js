@@ -7,7 +7,8 @@ import { err, clip } from './hotel-rules.js';
 import * as HP from './hotel-help.js';
 import * as LR from './hotel-learn.js';
 import * as ACT from './hotel-act.js';
-import * as OC from './hotel-otachat.js';
+import * as MORE from './hotel-actmore.js';
+import * as BOTH from './hotel-actboth.js';
 
 export const PHOTO_MAX = 1_100_000;   // bytes: about 1.47 million characters, under the AI job's 1.5 million limit
 const AI_PC_OFF = 'The computer that reads pictures is off right now. Type your question instead: the written steps still work.';
@@ -33,11 +34,17 @@ function doFor(id, me) {
 export function act(core, c, me, b, req, limited) {
   if (HP.isHk(me)) throw err(403, 'This is for the front desk, the night auditor, a manager or the owner.');
   if (limited(core, 'help:act:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
+  if (b.redo && typeof b.redo === 'object' && JSON.stringify(b.redo).length <= 20000) return { status: 200, json: { ...MORE.redo(core, c, me, b.redo), matched: true } };   // a card was refused: a new one
   const q = clip(b.q, 300); if (!q) throw err(400, 'Type your answer.');
-  const ota = OC.handle(core, c, me, q); if (ota) return { status: 200, json: { ...ota, matched: true } };   // selling online, before the other orders ("block 109 for OTA" is not out of order)
+  const both = BOTH.mixed(core, c, me, q); if (both) return { status: 200, json: { ...both, matched: true } };   // desk work and online selling in one sentence
+  const ota = BOTH.ota(core, c, me, q); if (ota) return { status: 200, json: { ...ota, matched: true } };   // selling online, before the other orders ("block 109 for OTA" is not out of order)
   const need = b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? ACT.fromAi(JSON.parse(JSON.stringify(b.need).slice(0, 2000)), c) : null;
-  const x = ACT.parseLocal(q, c) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
-  core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...ACT.card(core, c, me, x), matched: true } };
+  const prev = b.prev && typeof b.prev === 'object' && !Array.isArray(b.prev) && JSON.stringify(b.prev).length <= 20000 ? b.prev : null;
+  const more = BOTH.guard(MORE.handle(core, c, me, q, { need: b.need, prev }), q);
+  if (more) { core.log(me.username, 'Ask Hotel Desk prepared ' + (more.card ? more.card.action : more.cards ? 'several jobs' : 'an answer')); return { status: 200, json: { ...more, matched: true } }; }
+  const asked = /^\s*(has|have|had|why|should|if)\b/i.test(q);   // a question, not an order
+  const x = (!asked && ACT.parseLocal(q, c)) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
+  core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...MORE.actCard(core, c, me, x), matched: true } };
 }
 
 const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, nearest: HP.nearest(q, me, o) } });
@@ -46,11 +53,12 @@ const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, 
 export function ask(core, c, me, b, req, limited) {
   if (limited(core, 'help:ask:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const q = clip(b.q, 300); if (q.length < 3) throw err(400, 'Type your question.');
-  if (b.mode === 'ask' && !HP.isHowTo(q) && OC.mine(c, q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // "stop selling kings online" is for hotel-otachat.js, not a how-to
+  if (b.mode === 'ask' && !HP.isHowTo(q) && BOTH.claims(core, c, me, q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // "stop selling kings online" is for hotel-otachat.js, not a how-to
   const at = b.at || b.hint, hint = HP.TOPICS.some(t => t.id === at) ? at : '', o = { ...who(req, me), hint };
   // "can you do it for me?" after an answer, or "can you add my rooms for me"
   const want = HP.wantsDone(q), last = HP.TOPICS.find(t => t.id === b.last && HP.allowed(t, me, o));
   if (want && HP.justIt(q) && last) return { status: 200, json: { ...HP.answer(last, {}, me, o), matched: true, ...(doFor(last.id, me) ? { doit: true } : { cannot: true }) } };
+  if (b.mode === 'ask' && !want && !HP.isHk(me) && MORE.claims(core, c, me, q, { prev: b.prev })) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // the chat does this itself
   if (b.mode === 'ask' && !want && !HP.forGuide(q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };
   const all = HP.rank(q, HP.TOPICS.filter(t => !t.priv || o.priv), hint), mine = all.find(x => HP.allowed(x.topic, me, o));
   let best = mine && mine.score >= 2 ? mine.topic : null;

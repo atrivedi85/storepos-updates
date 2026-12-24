@@ -824,6 +824,16 @@ proved its e-mail address, that person may set up ONE hotel: private, not a tria
 Tests: `hotel/test/private.test.mjs` (run by `api.test.mjs`) and `cloud/test/hotel-private.test.mjs`. In `test/site.mjs` new
 hotels are NOT private unless a test asks (`makeSite(repo, { privateByDefault: true })`), so the older tests read as before.
 
+## Do everything in the chat (Dec 24 2026, branch `hotel-chatall`, NOT live)
+Ask Hotel Desk now also makes and changes reservations, walk-ins, several rooms or jobs at once, undo and reinstate, voids, print and e-mail,
+prices for days, group blocks, housekeeping, work orders, lost and found, Do Not Rent, rewards, companies, plain-word settings, and opens reports,
+shifts and the night audit. Follow-ups work ("no, 115 not 114", "same for 116", "undo"). The full list: `docs/hotel-chat-coverage.md`.
+- `cloud/src/hotel-actmore.js` reads the sentence with our own rules and keeps the talk; `hotel-actcards.js` builds the cards; `hotel-actwords.js` reads dates, money, names, rooms.
+  It returns null when a sentence is not one of its own, so the older orders (`hotel-act.js`) and questions work as before.
+- Nothing changes without the card's button, which runs the ordinary operation. `hotel/app/actmore.js` draws the cards (several go in order) and opens windows and reports.
+- AI only as a last step, never in a private hotel without consent: the owner's AI PC picks from a short list and copies words; every word is checked against the sentence.
+- Tests: `hotel/test/chatmore.test.mjs` (runs inside api.test.mjs).
+
 ## Test before pushing
 
 ```
@@ -1002,3 +1012,8 @@ In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "110 walk-in o
 - Counting is the one in `hotel-ari.js`, so the card and answers match what the channels get.
 - Tests: `hotel/test/otachat.test.mjs` (also run by `api.test.mjs`).
 
+
+**Chat: desk work and OTA together** (`cloud/src/hotel-actboth.js`, test `hotel/test/chatboth.test.mjs`). Order of readers: a sentence
+with both kinds is cut into its jobs; else the OTA reader (`hotel-otachat.js`); else the desk (`hotel-actmore.js`), then the older
+orders. `otaWarn` (`hotel-actcards.js`) warns on a card that puts a front desk guest in an "OTA only" room; only the desk's answer to
+the question sends `otaOk`.

@@ -163,6 +163,11 @@ export function read(sentence, ctx) {
   const minWord = /\b(minimum|min|minimun)\b/.test(j);
   if (minWord || priceWord || money || pctWord || moveWord) return forAll(sites, rules(w, j, ctx, { money, pctWord, priceWord, moveWord, minWord, sites, website: /\b(my|our|the) (own )?(booking )?(web ?site|web ?page|booking page)\b/.test(low) }));
   const stop = stopSale(w, j, ctx); if (stop !== undefined) return stop;
+  if ((has('xota') || has('xsite')) && !has('only') && !has('xwalk') && !has('xboth') && !NOT_MINE.test(j)) {
+    const d = readDates(w, ctx.today), used = new Set(d && !d.bad ? d.used : []), nums = w.filter((x, i) => !used.has(i) && /^\d{2,4}$/.test(x));
+    const kinds = d && !d.bad && nums.length === 1 && !nos.has(nums[0]) && +nums[0] >= MIN_PRICE ? typesIn(w, ctx, used) : null;
+    if (kinds && kinds.codes.length) { const q = 'OTA price for ' + kinds.codes.map(c => types.find(t => t.code === c).name).join(' and ') + ' $' + nums[0] + ' from ' + mdWord(d.from) + ' to ' + mdWord(d.to); return ask('Is $' + nums[0] + ' the OTA price? Nothing was changed yet.', [BTN('Yes, $' + nums[0] + ' on the OTAs', q), BTN('No', 'never mind')]); }
+  }
   if (NOT_MINE.test(j.replace(/\bstay(s)? (walk|ota)\b/g, ''))) return null;
   // "walk in 105", "rent 105 to a walk in": a desk says this to check a walk-in guest in. Not ours without "only" or a selling word.
   if (has('xwalk') && !has('xota') && !has('xsite') && !has('only')) {
@@ -293,7 +298,7 @@ function roomOrder(w0, ctx, sites) {
   // "101 and 102, OTA only": rooms still waiting for their word take the next one
   for (let i = inst.length - 2; i >= 0; i--) if (!inst[i].marks.length && inst[i + 1].marks.length) { inst[i + 1].subj.unshift(...inst[i].subj); inst[i + 1].words.unshift(...inst[i].words); inst.splice(i, 1); }
   // "105 OTA only and 106 too": the same as the one before
-  for (let i = 1; i < inst.length; i++) if (!inst[i].marks.length && inst[i].words.some(v => /^(too|also|well)$/.test(v))) inst[i].marks = inst[i - 1].marks.slice();
+  for (let i = 1; i < inst.length; i++) if (!inst[i].marks.length && inst[i].words.some(v => /^(too|also|well)$/.test(v))) { inst[i].marks = inst[i - 1].marks.slice(); inst[i].words.push(...inst[i - 1].words.filter(v => /^(only|just)$/.test(v))); }   // "only" goes with it
   if (!inst.length) return null;
   if (inst.some(c => !c.marks.length)) return unsure('I did not get what to do with ' + roomsWord(uniq(inst.filter(c => !c.marks.length).flatMap(c => c.subj))).toLowerCase() + '. Nothing was changed. Say it like one of these.');
 
