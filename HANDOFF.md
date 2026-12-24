@@ -153,7 +153,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
-### 2026-12-24 — Claude (cloud): spoken Gujarati for Kid Quest. Branch `gujarati-clips`, NOT live, waiting for the clips
+### 2026-12-24 — Claude (cloud): spoken Gujarati for Kid Quest. Clip player LIVE on main (owner said yes); the clips are NOT made yet
 - **What:** owner does not want to record his own voice; he asked for an open model. Chosen: AI4Bharat **Indic Parler-TTS** (Apache 2.0), already on his Mac Studio for the Ad Maker. `home/gujarati-voice/make-voice.sh` makes 511 short clips there, a Gujarati speech recogniser picks the best take, and a zip lands in Downloads with a `Listen.html` page.
 - **Game:** `cloud/site/math/guj.js` plays our clips first (`guj-voice.js` lists them, files in `math/voice/`), then the device's Gujarati or Hindi voice.
 - **Next:** owner runs it on the Mac, listens, sends the zip; then `node home/gujarati-voice/install.mjs <folder>`, raise the `?v=` numbers, test, merge. After changing words, run `build.mjs` again.
