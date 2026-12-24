@@ -1,0 +1,37 @@
+/* Gujarati world of Math Quest. Same glossy look as style.css. */
+@font-face{font-family:"MQ Gujarati";src:url("/fonts/baloo-bhai-gujarati.woff2") format("woff2");font-weight:400 800;font-display:swap;unicode-range:U+0964-0965,U+0A80-0AFF,U+200C-200D,U+25CC}
+:root{--font:"MQ Display","MQ Gujarati",ui-rounded,"SF Pro Rounded","Nunito","Trebuchet MS",system-ui,sans-serif}
+.gu{font-family:"MQ Gujarati","Noto Sans Gujarati","Gujarati Sangam MN","Nirmala UI",sans-serif;font-weight:700;line-height:1.25}
+.gpic{display:inline-grid;place-items:center;line-height:1;flex:none;filter:drop-shadow(0 3px 3px rgb(30 10 70 / .28))}
+.gpic svg{width:100%;height:100%}
+.gpic.emo{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.gdots{display:inline-flex;flex-wrap:wrap;gap:5px;justify-content:center;align-content:center}
+.gdots i{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb27a,#e4531c)}
+.gdots em{font-style:normal;color:var(--soft);font-size:15px}
+.gswatch{display:inline-block;border-radius:50%;border:3px solid #fff;box-shadow:inset 0 3px 8px rgb(255 255 255 / .5),inset 0 -5px 9px rgb(0 0 0 / .18),0 0 0 2px rgb(60 40 110 / .35)}
+.gujTile{background:linear-gradient(180deg,#ffd9a0,#ff9b45 55%,#ec6a1c)!important;color:#401400!important;grid-column:1/-1;flex-direction:row!important}
+.gujTile .gu{font-size:46px;color:#fff;text-shadow:0 2px 0 #9c3a00,0 4px 8px rgb(80 20 0 / .5)}
+.gsteps{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.gstep{display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;padding:12px 14px;min-height:84px}
+.gstep.full{background:linear-gradient(180deg,#fffbe6,#ffe58a)}
+.gface{display:flex;gap:5px;align-items:center;justify-content:center;width:126px;flex:none}
+.gface .gu{font-size:30px;color:#c2410c}
+.gname{display:grid;gap:3px}.gname small,.gcard small{color:var(--soft);font-size:15px}
+.ghead{color:#fff;font-size:22px;text-shadow:0 2px 6px rgb(10 4 34 / .9)}
+.ggames{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.ggame{min-height:124px;cursor:pointer}.ggame b{font-size:18px}
+.gic{font-size:40px;line-height:1.1}
+.gst{display:flex;gap:2px}.gst i{width:22px;height:22px}
+.gcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.gcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;cursor:pointer;padding:12px 8px}
+.gcard .big{font-size:56px;line-height:1.15;color:#c2410c}.gcard .word{font-size:25px}.gcard .mean{color:var(--ink);font-weight:800;font-size:17px}
+.pop1{animation:pop1 .35s ease-out}@keyframes pop1{40%{transform:scale(1.07)}}
+.s-gujgame{overflow:hidden!important}
+.groot{position:relative;flex:1 1 0!important;min-height:0;display:flex;flex-direction:column;gap:12px}
+.gshake{animation:gshake .35s}@keyframes gshake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.calm .gshake,.calm .pop1{animation:none}
+.huge{font-size:64px;color:#c2410c}.huge.w{font-size:44px}
+.choice .gu{font-size:1.15em}
+.choice .gpic,.choice .gswatch{background-color:rgb(255 255 255 / .92);border-radius:16px}.choice .gswatch{border-radius:50%}
+.qbox .gu{text-shadow:none}
+.gsub{display:block;font-size:15px}

@@ -58,6 +58,7 @@ function newPlayer(name, age, hero) {
     daily: { date: '', prog: {}, claimed: [] },
     streak: { days: 0, last: '' },
     tutorial: false,
+    guj: { stars: {}, heat: {} },
     set: { timer: age >= 8, calm: false, read: age <= 6 }
   };
 }
@@ -79,6 +80,9 @@ function fixPlayer(x) {
   for (const k in obj(x.skills)) p.skills[k] = { r: num(obj(x.skills[k]).r, 0), w: num(obj(x.skills[k]).w, 0), heat: clamp(num(obj(x.skills[k]).heat, 0), 0, 4) };
   const d = obj(x.daily); p.daily = { date: String(d.date || ''), prog: obj(d.prog), claimed: Array.isArray(d.claimed) ? d.claimed : [] };
   const s = obj(x.streak); p.streak = { days: num(s.days, 0), last: String(s.last || '') };
+  const gj = obj(x.guj);
+  for (const k in obj(gj.stars)) if (k.length < 30) p.guj.stars[k] = clamp(num(gj.stars[k], 0), 0, 3);
+  for (const k in obj(gj.heat)) if (k.length < 40) p.guj.heat[k] = clamp(num(gj.heat[k], 0), 0, 4);
   p.tutorial = !!x.tutorial;
   for (const k in p.set) if (typeof obj(x.set)[k] === 'boolean') p.set[k] = x.set[k];
   return p;

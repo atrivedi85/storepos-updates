@@ -205,6 +205,7 @@ function home() {
     ${playerCard(me)}
     <nav class="menu">
       ${tile('map', 'play', 'Adventure', '', 'main')}
+      ${window.MQGuj ? '<button class="tile gujTile" data-act="guj"><span class="gu" aria-hidden="true">ક</span><b>ગુજરાતી Gujarati</b></button>' : ''}
       ${tile('duelSetup', 'duel', '2 Players')}
       ${tile('quests', 'quest', 'Quests', ready ? `<em class="dot">${ready}</em>` : '')}
       ${tile('shop', 'shop', 'Shop')}
@@ -246,7 +247,8 @@ function stageIntro(key) {
 /* ---------- battle ---------- */
 let battle = null;
 const TIME = { 1: 30, 2: 30, 3: 25, 4: 35, 5: 45, 6: 40 };
-function fight(realm, stage, tutorial) {
+/* guj: a Gujarati battle, which brings its own questions and its own ending (see guj.js) */
+function fight(realm, stage, tutorial, guj) {
   const info = tutorial ? { realm: 1, stage: 0, boss: false, hp: 3 * C.HIT, difficulty: 1, typed: false } : C.stageInfo(realm, stage);
   const monster = tutorial ? monsterFor(1, 1) : monsterFor(realm, stage);
   const grade = C.mathGrade(me);
@@ -268,7 +270,7 @@ function fight(realm, stage, tutorial) {
       <div class="powers" id="powers"></div>
     </div>`, { realm: info.realm, tune: 'battle' });
   battle = {
-    info, grade, tutorial: !!tutorial, monster, hp: info.hp, hearts: 3, maxHearts: 3, lost: 0, combo: 0, score: 0, double: 0,
+    info, grade, guj: guj || null, tutorial: !!tutorial, monster, hp: info.hp, hearts: 3, maxHearts: 3, lost: 0, combo: 0, score: 0, double: 0,
     n: 0, right: 0, paused: false, locked: true, time: 0, max: 0, frozen: 0, chainBonus: false, last: performance.now()
   };
   drawHud();
@@ -311,6 +313,7 @@ function drawPowers() {
   }).join('');
 }
 function makeQuestion(b) {
+  if (b.guj) return b.guj.make(b);
   const skills = Q.skillsFor(b.grade);
   const boss3 = b.info.boss && b.info.realm === 3 && (b.n % 3 === 0);
   const weak = C.weights(me, skills), again = q => b.q && q.text === b.q.text;
@@ -329,7 +332,7 @@ const plain = a => String(a).replace(/,/g, '');
 /* show a real minus sign */
 const nice = s => String(s).replace(/(^|[\s(])-(?=[\d.])/g, '$1−');
 const sizeClass = t => (t.length > 46 ? 'long' : t.length > 16 ? 'mid' : '');
-const questionHtml = q => `<p class="qtext ${sizeClass(q.text)}">${esc(nice(q.text))}</p>`;
+const questionHtml = q => q.html || `<p class="qtext ${sizeClass(q.text)}">${esc(nice(q.text))}</p>`;
 /* extra keys go by grade, so they never give the answer away */
 function padKeys(answer) {
   const extra = [];
@@ -340,9 +343,9 @@ function padKeys(answer) {
 function nextQuestion() {
   const b = battle; if (!b) return;
   b.n++; b.q = makeQuestion(b); b.hinted = false; b.typedText = ''; b.locked = false; b.ready = performance.now() + 250;
-  b.max = !b.tutorial && me.set.timer ? TIME[b.grade] * (b.q.type === 'type' ? 1.3 : 1) : 0; b.time = b.max;
+  b.max = !b.tutorial && !b.guj && me.set.timer ? TIME[b.grade] * (b.q.type === 'type' ? 1.3 : 1) : 0; b.time = b.max;
   $('#time').hidden = !b.max; $('#time').classList.remove('low', 'frozen'); $('#timeBar').style.transform = 'scaleX(1)';
-  const speak = window.speechSynthesis ? '<button class="round say" data-act="say" aria-label="Read it to me">' + A.icon('speaker') + '</button>' : '';
+  const speak = (b.guj ? b.guj.canSpeak() : window.speechSynthesis) ? '<button class="round say" data-act="say" aria-label="Read it to me">' + A.icon('speaker') + '</button>' : '';
   $('#qbox').innerHTML = speak + questionHtml(b.q) + '<p class="hintline" id="hintline" hidden></p>';
   const box = $('#answers');
   if (b.q.type === 'type') {
@@ -351,15 +354,16 @@ function nextQuestion() {
     box.className = 'typing';
   } else {
     box.className = 'choices';
-    box.innerHTML = b.q.options.map((o, i) => `<button class="btn choice c${i}" data-act="choice" data-arg="${i}"><span class="keycap" aria-hidden="true">${i + 1}</span>${esc(nice(o))}<span class="mark" aria-hidden="true"></span></button>`).join('');
+    box.innerHTML = b.q.options.map((o, i) => `<button class="btn choice c${i}" data-act="choice" data-arg="${i}"><span class="keycap" aria-hidden="true">${i + 1}</span>${b.q.optHtml ? b.q.optHtml[i] : esc(nice(o))}<span class="mark" aria-hidden="true"></span></button>`).join('');
     box.classList.toggle('wordy', b.q.options.some(o => o.length > 6));
   }
   $('.ask').classList.toggle('isType', b.q.type === 'type');
   drawPowers();
-  if (me.set.read) say();
+  if (b.guj ? b.q.auto : me.set.read) say();
 }
 function say() {
   const b = battle; if (!b || !b.q || !window.speechSynthesis || data.muted) return;
+  if (b.guj) return void b.guj.say(b.q);
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(b.q.speak || b.q.text); u.rate = 0.9; u.lang = 'en-US'; speechSynthesis.speak(u); } catch (e) { /* no voice on this device */ }
 }
 function choose(i) {
@@ -377,7 +381,7 @@ function typeKey(k) {
 function answered(ok, chosen, timeout) {
   const b = battle; if (!b || b.locked) return;
   b.locked = true;
-  if (!b.tutorial) C.record(me, b.q.skill, ok);
+  if (b.guj) b.guj.mark(b.q.item, ok); else if (!b.tutorial) C.record(me, b.q.skill, ok);
   if (b.q.type === 'choice') {
     $$('.choice').forEach((el, i) => {
       el.disabled = true;
@@ -442,10 +446,11 @@ function usePower(id) {
 function pause() {
   const b = battle; if (!b) return;
   b.paused = true;
-  modal(`<h2>Paused</h2><div class="stack"><button class="btn gold" data-act="resume" data-first>Keep fighting</button><button class="btn ghost" data-act="${b.tutorial ? 'skipTut' : 'map'}">Leave the battle</button></div>`);
+  modal(`<h2>Paused</h2><div class="stack"><button class="btn gold" data-act="resume" data-first>Keep fighting</button><button class="btn ghost" data-act="${b.guj ? b.guj.back : b.tutorial ? 'skipTut' : 'map'}">Leave the battle</button></div>`);
 }
 function win() {
   const b = battle;
+  if (b.guj) return b.guj.won(C.starsFor(b.lost));
   S.play('win');
   if (b.tutorial) {
     me.tutorial = true; save();
@@ -469,6 +474,7 @@ function win() {
 function lose() {
   const b = battle;
   S.play('lose');
+  if (b.guj) return b.guj.lost();
   const { realm, stage } = b.info;
   me.stats.losses++; me.xp += b.right * 2; save();
   result({ won: false, score: b.score, realm, stage, right: b.right });
@@ -666,7 +672,7 @@ document.addEventListener('keydown', e => {
 
 window.MQ = Object.assign(window.MQ || {}, {
   data, show, topBar, later, pose, burst, floatText, center, calm, icon, esc, heroSvg, questionHtml, players: () => data.players, save: () => C.save(store, data),
-  me: () => me, live, monsterFor, nice
+  me: () => me, live, monsterFor, nice, act: ACT, fight, openBox
 });
 title();
 })();

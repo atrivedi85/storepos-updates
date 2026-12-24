@@ -26,7 +26,7 @@ The owner turns these on or off himself. Today: the master's **Hotels → Edit h
 | `pdfstudio/` | **PdfStudio** PDF editor: desktop app + web version at trivedipos.com/pdfstudio (sign in with Ledger Desk); published by `pdfstudio.yml` | `pdfstudio/README.md` |
 | `draftstudio/` | **DraftStudio** drafting (CAD) program in the browser at trivedipos.com/draft: the open-source CADCraft, built and published by `draftstudio.yml`, behind the Trivedi account | `draftstudio/README.md` |
 | `cloud/site/studio/` + `cloud/src/studio.js` + `home/` | **Studio** at trivedipos.com/studio: the site owner's private page for jobs on his own Mac at home (face swap, personal use). Files stay on the Mac; test `cloud/test/studio.test.mjs` | `home/README.md` |
-| `cloud/site/math/` | **Math Quest**, the free math adventure game at trivedipos.com/math (grades 1 to 6, no sign-in, no server calls; saved only on the child's device). Tests `cloud/test/mathquest-*.mjs` | |
+| `cloud/site/math/` | **Math Quest**, the free math adventure game at trivedipos.com/math (grades 1 to 6, with a Gujarati world: `guj*.js`; no sign-in, no server calls; saved only on the child's device). Tests `cloud/test/mathquest-*.mjs` | |
 | `ledger/server-pc/` | the old Ledger Desk Server from the golf sim PC (kept for reference) | `ledger/README.md` |
 | `updates/` + `latest.json` | every released Store POS update; registers check `latest.json` automatically | `updates/README.md` |
 | `docs/` | Google Play pictures and the privacy policy page (GitHub Pages) | |
