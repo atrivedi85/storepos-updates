@@ -89,7 +89,9 @@ export function roomsOn(core, c, cx, type, d, exceptId) {
   }
   wait.ota += cx.holds.filter(h => !h.room && h.type === type && h.start <= d && d < h.end).length;
   wait.walkin += core.groupHold(c, type, d, 0, cx.act, cx.grps);
-  return { rooms, used, ooo, held, empty, wait };
+  // online, desk, free: the two-way words, still read by hotel-otachat.js until it speaks of three places
+  const free = { ota: 0, walkin: 0, both: 0 }; for (const r of empty) free[sellOf(r)]++;
+  return { rooms, used, ooo, held, empty, wait, free, online: wait.ota, desk: wait.walkin + wait.web };
 }
 // Every set of places (Hall's condition).
 const SETS = [['ota'], ['web'], ['walkin'], ['ota', 'web'], ['ota', 'walkin'], ['web', 'walkin'], PLACES];
