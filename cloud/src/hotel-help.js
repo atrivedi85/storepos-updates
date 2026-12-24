@@ -297,6 +297,22 @@ export function nearest(q, me, o, skip) {
 }
 // Does the question ask how to do something? ("how do I", "where do I", "steps", "teach me" ...)
 export const isHowTo = q => /\b(how (do|can|would|should|to|does)|where (do|can|is|are)|steps?|instructions?|teach|show me how|walk me through|what do i do|help me|explain how)\b/i.test(String(q || ''));
+// "Can you do it for me?", "take care of it", "you do it": the person wants it DONE, not explained (owner, Dec 24 2026).
+export const wantsDone = q => { const t = words(q); return !/\b(how|show me|where)\b/.test(t) && (/ for me /.test(t) || / (can|could|will|would) (you|u|ya) (please |just |go ahead and )*(do|handle|take care|fix|set|add|put|make|change|remove|delete|check|move|extend|post|refund|cancel|mark|enter|create|take|give|book|make|rename|charge|clean)\b/.test(t) || / (you|u) do (it|this|that) | take care of (it|this|that) | (just|please|go ahead and) do (it|this|that) /.test(t)); };
+export const justIt = q => { index(); return !tokens(q).some(w => VOCAB.has(w) && !/^(do|it|this|that|can|could|you|me|for|please|take|care|handle|just|yes|go|ahead|will|would|help)$/.test(w)); };
+// What this chat can do itself, per topic. setup = the set-up chat at that question; need = the order it prepares (hotel-act.js; nothing happens
+// before Confirm); open = a window it opens. A topic that is not here (privacy, support, night audit, cards ...) stays with the person.
+const R1 = 'Sure. Which rooms, and what kind is each one?';
+export const DO = {
+  setupstart: { setup: 'rooms', ask: 'Sure. Let us start with your rooms. Which numbers do you have, and what kind is each one?' }, 'rooms-add': { setup: 'rooms', ask: R1 }, 'rooms-many': { setup: 'rooms', ask: R1 },
+  'rooms-number': { setup: 'rooms', ask: 'Sure. Which room, and what should its number be? Like “104 should be 105”.' }, 'rooms-type': { setup: 'rooms', ask: 'Sure. Which rooms, and what kind should they be? Like “101 to 110 king”.' }, 'rooms-remove': { setup: 'rooms', ask: 'Sure. Which rooms should I take away? Like “remove 113”.' },
+  roomtypes: { setup: 'prices', ask: 'Sure. What kinds of rooms do you have, and what does each cost a night? Like “king is 59.99, double 69”.' }, property: { setup: 'address', ask: 'Sure. What is your hotel’s address and phone number?' },
+  taxes: { setup: 'taxes', ask: 'Sure. What taxes do you charge on a room? Like “6 percent state and 7 city”.' }, logins: { setup: 'logins', ask: 'Sure. What is their name, job and e-mail? Like “add my manager Sam, sam@example.com”.' },
+  checkout: { need: 'check_out', ask: 'Sure. Which room is checking out?' }, checkin: { need: 'check_in', ask: 'Sure. Which room or guest name is checking in?' }, cancel: { need: 'cancel_res', ask: 'Sure. Which guest or room is it?' },
+  changestay: { need: 'extend', ask: 'Sure. Which room, and what should change? Like “108 two more nights” or “move 112 to 115”.' }, payment: { need: 'take_payment', ask: 'Sure. Which room, how much, and how did they pay? Like “108 $60 cash”.' },
+  refund: { need: 'refund', ask: 'Sure. Which room, how much, and how does the money go back? Like “108 $40 to the Visa”.' }, charge: { need: 'post_charge', ask: 'Sure. Which room, how much, and what is it for? Like “214 $10 pet fee”.' },
+  housekeeping: { need: 'room_status', ask: 'Sure. Which rooms, and are they clean or dirty? Like “214 and 215 clean”.' }, ooo: { need: 'out_of_order', ask: 'Sure. Which room, for how many days, and what is wrong? Like “301 for 3 days, leak”.' },
+  walkin: { open: 'walkin' }, newres: { open: 'newres' }, aicheckin: { open: 'ai' } };
 // Is it an order to DO something that this chat cannot do (it only looks things up)? "check them in for the NK", "refund room 202"
 const words = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 export const isCommand = q => { const t = words(q); return /^ (please |can you |could you |go ahead and )?(check( \w+){0,3} (in|out)|checkin|checkout|refund|cancel|book|move|post|void|add|create|extend|take|give|make|charge|put)\b/.test(t) && !/^ (who|which|what|how many|list|show)\b/.test(t); };
@@ -332,4 +348,4 @@ export function fromPicture(text, me, o) {
   }).filter(x => x.score >= 3).sort((a, b) => b.score - a.score || a.i - b.i);
 }
 
-export function answer(tp, extra, me, o) { return { ok: true, understood: true, tool: 'how_to', asked: 'How to: ' + tp.title, summary: tp.title, help: { id: tp.id, title: tp.title, steps: tp.steps, tip: tp.tip || '', go: me ? goFor(tp, me, o) : tp.go || '', ...(extra || {}) } }; }
+export function answer(tp, extra, me, o) { return { ok: true, understood: true, tool: 'how_to', asked: 'How to: ' + tp.title, summary: tp.title, help: { id: tp.id, title: tp.title, steps: tp.steps, tip: tp.tip || '', does: !!DO[tp.id], go: me ? goFor(tp, me, o) : tp.go || '', ...(extra || {}) } }; }

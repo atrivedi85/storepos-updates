@@ -1149,6 +1149,7 @@ export class HotelCore {
     // Help (hotel-guide.js): the written guide for every login, private or not; a picture goes to the AI PC only with consent (and, in a private hotel, the AI allowed)
     if (p === '/help/topics') return GD.topics(req, me);
     if (p === '/help/ask' && POST) return GD.ask(this, c, me, b, req, AI.limited);
+    if (p === '/help/act' && POST) return GD.act(this, c, me, b, req, AI.limited);
     if (p === '/help/photo' && POST) return GD.photoPrepare(this, me, b, req, PC.picture, AI.limited);
     if (p === '/repuse' && POST) { desk(); const id = String((b && b.id) || ''); if (/^[a-z0-9]{2,24}$/.test(id) && !AI.limited(this, 'repuse:' + me.username, 30, 60e3)) this.sql.exec('INSERT INTO repuse(day,id,n) VALUES(?,?,1) ON CONFLICT(day,id) DO UPDATE SET n=n+1', c.bdate, id); return { status: 200, json: { ok: true, repTop: this.repTop(c) } }; }   // a report was opened: count it (TOP 10 LIST)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)

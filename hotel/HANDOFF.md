@@ -8,7 +8,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
-- **NOT live: Set up the hotel by chat** (Dec 24), branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
+- **LIVE Dec 24: Set up the hotel by chat**, branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
 
 - **Live (cache tag `?v=20261220z2`):**
   - Phone notifications: `cloud/src/hotel-alerts.js`, `hotel/app/alerts.js`, `notify.js`.
@@ -34,7 +34,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 - **Voice to text on the AI PC (Dec 20, NOT live, branch `speech-ai`):** the 🎤 and a Voice note under reservation Notes; see `hotel/README.md` (last section) and `cloud/src/hotel-voice.js`. Cache tag `20261220z3`.
 - **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 522 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
-- **Help / how-to guide and help from a picture (Dec 23, NOT live, branch `hotel-help-photo`):** see `hotel/README.md` "Help". Rooms steps are written for branch `hotel-new-setup`: check them when both are joined.
+- **Help / how-to guide and help from a picture (LIVE Dec 24):** see `hotel/README.md` "Help". Rooms steps are written for branch `hotel-new-setup`: check them when both are joined.
 
 ## 1. What Hotel Desk is
 

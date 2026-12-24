@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 24 2026, Claude: Hotel Desk Help does the job (branch `hotel-help-do`).** Owner: "if he asks can you do it for me, then go ahead and do it". Help answers offer "Yes, do it for me"; "can you do it for me" opens the set-up chat at that question, or asks for what is missing and shows the usual Confirm card (`DO` in `hotel-help.js`, `/help/act`: our own rules, no AI, also in a private hotel). Tests in `hotel/test/help.test.mjs`.
+
 ### 2026-12-24 — Claude (cloud): Hotel Desk "Set it up by chat" (LIVE Dec 24 2026)
 
 - Branch `hotel-setup-chat`, made from `hotel-new-setup`, with `hotel-join` (Help guide) merged in. Nothing pushed to main, nothing published.

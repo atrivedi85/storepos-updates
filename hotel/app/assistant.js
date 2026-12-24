@@ -48,7 +48,7 @@ function asItem(it) {
   if (j.choices && j.choices.length && it === ASK.items[ASK.items.length - 1]) h += `<div class="aschoice">${j.choices.map(c => `<button type="button" class="btn sm blue" data-as="ex" data-q="${esc(c.q)}">${esc(c.label)}</button>`).join(' ')}</div>`;
   if (j.pick) h += `<div class="aslist">${j.pick.map(p => `<button type="button" class="asstay" data-as="res" data-id="${p.id}"><b>${esc(p.name)}</b>${p.room ? ' · Room ' + esc(p.room) : ''}</button>`).join('')}</div>`;
   // "How do I ...?" (hotel-help.js): numbered steps, a tip, and a button that opens that screen
-  if (j.help) { const hp = j.help;
+  if (j.help) { const hp = j.help; h += hlpOffer(hp);
     if (hp.go && !hp.aiText) h += `<button type="button" class="btn blue hlpgo" data-as="go" data-go="${esc(hp.go)}">Take me there ›</button>`;   // at the top, so a long answer on a phone still shows it
     h += (hp.note ? `<div class="ainote">${esc(hp.note)}</div>` : '') + hlpSteps(hp.steps) + (hp.tip ? `<div class="hint">💡 ${esc(hp.tip).replace(/&quot;(.+?)&quot;/g, '<b>$1</b>')}</div>` : '')
       + (hp.aiText ? `<button type="button" class="btn sm blue" data-as="aigo" data-t="${esc(hp.aiText)}">📷 Open AI Check-in with "${esc(hp.aiText.slice(0, 40))}"</button> ` : ''); }
@@ -69,7 +69,7 @@ async function asRateSend(i, v) {
   try { await api('/assist/vote', { id: it.a.qid, vote: v, want }); it.rated = v === 1 ? 'up' : 'down'; it.askWant = false; } catch (e) { toast(e.message); } asDraw();
 }
 async function asSend(text) {
-  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && last.a.need && !last.a.card ? 1 : 3)) { if (inp) inp.focus(); return; }
+  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && (last.a.need || last.a.help) && !last.a.card ? 1 : 3)) { if (inp) inp.focus(); return; }
   if (typeof scFromAsk === 'function' && scFromAsk(text)) { if (inp) inp.value = ''; return; }   // "104 king 103 double": setupchat.js
   ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
   const prev = ASK.items[ASK.items.length - 2], need = prev && prev.a && prev.a.need && !prev.a.card ? prev.a.need : null;   // answering the question just asked ("cash", "201")

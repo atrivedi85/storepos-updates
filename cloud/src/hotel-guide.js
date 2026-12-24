@@ -6,6 +6,7 @@
 import { err, clip } from './hotel-rules.js';
 import * as HP from './hotel-help.js';
 import * as LR from './hotel-learn.js';
+import * as ACT from './hotel-act.js';
 
 export const PHOTO_MAX = 1_100_000;   // bytes: about 1.47 million characters, under the AI job's 1.5 million limit
 const AI_PC_OFF = 'The computer that reads pictures is off right now. Type your question instead: the written steps still work.';
@@ -16,7 +17,24 @@ const askDesk = me => !HP.isHk(me);
 export function topics(req, me) {
   const o = who(req, me);
   return { status: 200, json: { ok: true, ai: aiOk(req), private: o.priv, owner: o.owner, ask: askDesk(me),
-    topics: HP.topicsFor(me, o).map(t => ({ id: t.id, title: t.title, steps: t.steps, tip: t.tip || '', go: HP.goFor(t, me, o), screens: t.screens || [], errs: t.errs || [] })) } };
+    topics: HP.topicsFor(me, o).map(t => ({ id: t.id, title: t.title, steps: t.steps, tip: t.tip || '', go: HP.goFor(t, me, o), act: doFor(t.id, me), screens: t.screens || [], errs: t.errs || [] })) } };
+}
+
+// May the chat do this topic for this person? Setting up needs the right to change Setup (logins: owner or manager), orders need a front desk login.
+function doFor(id, me) {
+  const d = HP.DO[id]; if (!d || HP.isHk(me)) return null;
+  if (d.setup === 'logins' && !(me.master || ['owner', 'manager'].includes(me.role))) return null;
+  return d;
+}
+// An order in plain words, read by OUR rules only (no AI), so it works in a private hotel too. It only prepares the card: Confirm runs the
+// ordinary operation with all its rules. `need` = the half-done order whose question was just answered.
+export function act(core, c, me, b, req, limited) {
+  if (HP.isHk(me)) throw err(403, 'This is for the front desk, the night auditor, a manager or the owner.');
+  if (limited(core, 'help:act:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
+  const q = clip(b.q, 300); if (!q) throw err(400, 'Type your answer.');
+  const need = b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? ACT.fromAi(JSON.parse(JSON.stringify(b.need).slice(0, 2000)), c) : null;
+  const x = ACT.parseLocal(q, c) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
+  core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...ACT.card(core, c, me, x), matched: true } };
 }
 
 const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, nearest: HP.nearest(q, me, o) } });
@@ -25,8 +43,11 @@ const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, 
 export function ask(core, c, me, b, req, limited) {
   if (limited(core, 'help:ask:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const q = clip(b.q, 300); if (q.length < 3) throw err(400, 'Type your question.');
-  const hint = HP.TOPICS.some(t => t.id === b.hint) ? b.hint : '', o = { ...who(req, me), hint };
-  if (b.mode === 'ask' && !HP.forGuide(q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };
+  const at = b.at || b.hint, hint = HP.TOPICS.some(t => t.id === at) ? at : '', o = { ...who(req, me), hint };
+  // "can you do it for me?" after an answer, or "can you add my rooms for me"
+  const want = HP.wantsDone(q), last = HP.TOPICS.find(t => t.id === b.last && HP.allowed(t, me, o));
+  if (want && HP.justIt(q) && last) return { status: 200, json: { ...HP.answer(last, {}, me, o), matched: true, ...(doFor(last.id, me) ? { doit: true } : { cannot: true }) } };
+  if (b.mode === 'ask' && !want && !HP.forGuide(q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };
   const all = HP.rank(q, HP.TOPICS.filter(t => !t.priv || o.priv), hint), mine = all.find(x => HP.allowed(x.topic, me, o));
   let best = mine && mine.score >= 2 ? mine.topic : null;
   // "how do I do this?" on a page that has a topic of its own
@@ -36,7 +57,8 @@ export function ask(core, c, me, b, req, limited) {
   const keep = out => { if (aiOk(req) && !core.visitor && !(req.hotel && req.hotel.trial && req.hotel.trial.ended)) out.qid = LR.recordAsk(core, c, me, { q, outcome: 'answered', tool: 'how_to', params: { topic: out.help.id }, total: 1 }); return { status: 200, json: { ...out, matched: true } }; };
   if (barred) return { status: 200, json: { ok: true, matched: true, understood: true, tool: 'how_to', problem: true, asked: 'How to: ' + barred.title, summary: (barred.who === 'owner' ? 'Only the owner can do that.' : barred.who === 'audit' ? 'Only the owner, a manager or the night auditor can do that.' : 'Only the owner or a manager can do that.') + ' Ask them to help you with this.' } };
   if (!best) return noMatch(q, me, o);
-  return keep(HP.answer(best, {}, me, o));
+  const doit = doFor(best.id, me) && (want || (HP.isCommand(q) && !HP.isHowTo(q)));
+  return keep({ ...HP.answer(best, {}, me, o), ...(doit ? { doit: true } : want ? { cannot: true } : {}) });
 }
 
 export function photoPrepare(core, me, b, req, picture, limited) {

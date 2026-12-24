@@ -1256,3 +1256,6 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 @media print{.hlpline,.hlpme,.hlppage,#hlpChip{display:none!important}}
 .hlpme{margin-left:0}
 @media (max-width:600px){.hlpfoot{display:none}#asBox #asLog{max-height:62vh}#asBox .asa{margin-right:0}#asBox .asform input{min-width:0}}
+
+/* Help: "Do you want me to take care of it for you?" */
+.hlpoffer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#eaf7ee;border:1px solid #b7e0c3;border-radius:12px;padding:10px 12px;margin:6px 0}.hlpoffer .btn{min-height:42px}

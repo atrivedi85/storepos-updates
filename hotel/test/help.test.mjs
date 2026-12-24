@@ -120,6 +120,22 @@ await t('every button or menu name in quotes in a step is really in the app', as
   assert.equal(new Set(H.TOPICS.map(x => x.id)).size, H.TOPICS.length, 'ids are not repeated');
 });
 
+await t('"can you do it for me": the chat does it instead of listing steps; what it cannot do, it says', async () => {
+  const q = async (text, last, c = O) => (await ok(c, '/help/ask', { q: text, mode: 'ask', last })).json;
+  for (const [text, last, id] of [['can you do it for me?', 'rooms-add', 'rooms-add'], ['do it for me', 'taxes', 'taxes'], ['can u take care of it', 'checkout', 'checkout'], ['please just do it', 'roomtypes', 'roomtypes'], ['can you add my rooms for me', '', 'rooms-'], ['can you put the taxes in for me', 'rooms-add', 'taxes'], ['add rooms', '', 'rooms-'], ['can you take a room out of order', '', 'ooo']]) {
+    const j = await q(text, last); assert.equal(j.doit, true, text); assert.ok(j.help.id.startsWith(id), text + ' -> ' + j.help.id); }
+  for (const text of ['how do i add a room', 'how can i do it for me', 'where do i put taxes']) assert.ok(!(await q(text, 'rooms-add')).doit, text);
+  const no = await q('can you do it for me', 'whosees'); assert.ok(no.cannot && !no.doit, 'privacy is never switched by the chat');
+  for (const id of ['whosees', 'support', 'nightaudit', 'cardterminal', 'dnr', 'rates', 'backup', 'otas']) assert.equal(H.DO[id], undefined, id);
+  assert.ok(Object.keys(H.DO).every(id => H.TOPICS.some(x => x.id === id)));
+});
+await t('orders are prepared by our own rules, without any AI; nothing happens before Confirm; housekeeping cannot', async () => {
+  const before = aiCalls.length;
+  assert.equal((await ok(O, '/help/act', { q: 'hello there' })).json.matched, false);
+  const no = (await ok(O, '/help/act', { q: '999', need: { action: 'check_out' } })).json; assert.ok(!no.card, 'no such room: no card');
+  assert.equal((await ok(O, '/help/act', { q: 'x', need: { action: 'deleteStay', id: 1 } })).json.matched, false); assert.equal((await ok(O, '/help/act', { q: 'x', need: [1] })).json.matched, false);
+  assert.equal(aiCalls.length, before, 'the AI is never asked');
+});
 await t('picture: consent is required, and only a JPEG picture is taken', async () => {
   await consent(true); const before = aiCalls.length;
   for (const body of [{ image: JPG }, { image: JPG, consent: false }, { image: JPG, consent: 'yes' }, { consent: true }, { consent: true, image: 'data:image/png;base64,iVBORw0KGgo=' }, { consent: true, image: 'https://example.com/a.jpg' }])

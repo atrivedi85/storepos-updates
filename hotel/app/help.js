@@ -37,6 +37,7 @@ function hlpHere(keys, errText) {
 }
 const hlpAt = () => { const a = hlpHere(HLP.keys || hlpWhere(), '')[0]; return a ? a.id : ''; };
 const hlpItem = (t, note) => ({ q: '', a: { ok: true, summary: t.title, help: { id: t.id, title: t.title, steps: t.steps, tip: t.tip, go: t.go, note: note || '' } } });
+const hlpDoes = id => { const t = hlpTopic(id), d = t && t.act; return d && !(d.setup && !(typeof scMay === 'function' && scMay())) ? d : null; };
 
 // Open Help. `err`: the red message next to the button that was pressed. `id`: one topic.
 async function hlpOpen(o) {
@@ -66,6 +67,7 @@ function hlpStart() {
 // Parts of one answer that only Help has.
 function hlpExtra(j) {
   let h = '';
+  if (j.cannot) h += '<div class="ainote">I cannot do this one for you. These are the steps.</div>';
   if (j.offline || (j.matched === false && j.note)) h += `<div class="ainote">${esc(j.note)}</div>`;
   if (j.offAI) h += `<div class="ainote">The AI is off, because this hotel is private. The written how-to steps still work without it.</div>`
     + (HLP.data && HLP.data.owner ? '<button type="button" class="btn blue hlpbig" data-pv="open">Open “Who can see my hotel”</button>' : '<div class="hint">The owner can turn it on in Setup › Who can see my hotel.</div>');
@@ -79,10 +81,13 @@ const hlpSteps = steps => `<ol class="ashelp">${steps.map(x => `<li>${esc(x).rep
 async function hlpAsk(text, need) {
   if (!HLP.data) await hlpLoad();
   const at = hlpAt();
-  if (!need) { const g = await api('/help/ask', { q: text, mode: 'ask', at }); if (g.matched) return g; }
+  const last = [...ASK.items].reverse().find(x => x.a && x.a.help), lastId = last ? last.a.help.id : '', prev = ASK.items[ASK.items.length - 2];
+  if (prev && prev === last && hlpDoes(lastId) && /^(yes|yes please|yeah|yep|yup|sure|ok|okay|please|please do|go ahead|do it|you do it)[ .!]*$/i.test(text)) return hlpDo(lastId, true);
+  if (!need || /\bhow (do|to|can)\b/i.test(text)) { const g = await api('/help/ask', { q: text, mode: 'ask', at, last: lastId }); if (g.matched) { if (g.doit && g.help && hlpDoes(g.help.id)) return hlpDo(g.help.id, true); return g; } }
   await hlpLoad(true);   // the owner may have just switched the AI on or off
   if (HLP.data.ask && HLP.data.ai) return api('/assist/ask', need ? { q: text, need } : { q: text });
-  const g = await api('/help/ask', { q: text, mode: 'help', at });
+  if (HLP.data.ask) { const x = await api('/help/act', { q: text, ...(need ? { need } : {}) }); if (x.matched) return x; if (need) return { ok: true, summary: 'I did not get that. Say it like the example, or ask me something else.', need }; }
+  const g = await api('/help/ask', { q: text, mode: 'help', at, last: lastId });
   const off = HLP.data.ask && !HLP.data.ai;
   if (g.matched) return { ...g, offAI: off };
   return { ...g, summary: 'I do not have written steps for that. Try other words, or pick one below.', offAI: off };
@@ -122,6 +127,19 @@ async function hlpSend() {
   it.wait = false; ASK.busy = false; asDraw();
 }
 
+/* ---------- "Do it for me" (owner, Dec 24 2026) ----------
+   Rooms, prices, taxes, address and logins: the set-up chat, at that question. Check out, payments ...: it asks for what is missing and then shows
+   the usual card with Confirm. `reply` = give the answer back for the message being sent, instead of adding a new one. */
+const hlpOffer = hp => hlpDoes(hp.id) ? `<div class="hlpoffer"><b>Do you want me to take care of it for you?</b><button type="button" class="btn green" data-as="forme" data-id="${esc(hp.id)}">Yes, do it for me</button></div>` : '';
+function hlpDo(id, reply) {
+  const d = hlpDoes(id); if (!d) return reply ? hlpItem(hlpTopic(id)).a : null;
+  if (d.need) { const a = { ok: true, summary: d.ask, need: { action: d.need } }; if (!reply) { ASK.items.push({ q: 'Yes, do it for me', a }); asDraw(); const q = $('#asQ'); if (q) q.focus(); } return a; }
+  const a = { ok: true, summary: d.setup ? 'OK, I opened the set-up chat for you.' : 'OK, I opened it for you.' };
+  if (document.querySelector('#modal > .mback:not(#asBox)')) { const b = { ok: true, summary: 'Close the window behind this one first, then I can do it for you.' }; if (!reply) { ASK.items.push({ q: '', a: b }); asDraw(); } return b; }
+  setTimeout(() => { asClose(); if (d.setup) run(() => scOpen('', d)); else hlpGo(d.open === 'ai' && !(HLP.data && HLP.data.ai) ? 'walkin' : d.open); }, 0);
+  return a;
+}
+
 /* ---------- "Take me there" ---------- */
 function hlpGo(go) {
   asClose();
@@ -147,6 +165,7 @@ function hlpGo(go) {
 function hlpClick(a, el) {
   if (a === 'help') { run(() => hlpOpen({ id: el.dataset.id })); return true; }
   if (a === 'helpme') { const p = el.previousElementSibling, err = p && p.classList.contains('err') ? p.textContent : el.dataset.err || ''; run(() => hlpOpen({ err })); return true; }
+  if (a === 'forme') { hlpDo(el.dataset.id); return true; }
   if (a === 'topic') { const t = hlpTopic(el.dataset.id); if (t) { ASK.items.push(hlpItem(t)); asDraw(); } return true; }
   if (a === 'all') { HLP.all = !HLP.all; ASK.start = true; asDraw(); ASK.start = false; return true; }
   if (a === 'pick') { const f = $('#hlpFile'); if (f) f.click(); return true; }

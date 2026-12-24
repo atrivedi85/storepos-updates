@@ -18,7 +18,7 @@ function scLooks(text) {
 }
 function scFromAsk(text) { if (!scMay() || !scLooks(text)) return false; asClose(); run(() => scOpen(text)); return true; }
 
-async function scOpen(text) {
+async function scOpen(text, start) {
   if (!scMay()) return;
   if (view.name === 'setup' && typeof sdLeave === 'function' && !(await sdLeave())) return;   // words typed in the Setup table are saved or dropped first
   if (SC.hotel !== S.config.name + '|' + S.me.email) Object.assign(SC, { hotel: S.config.name + '|' + S.me.email, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false, last: null });
@@ -29,7 +29,9 @@ async function scOpen(text) {
       <div class="scfoot"><button type="button" class="btn sm" data-sc="skip">Skip this question</button><span id="scPhoto"></span><input type="file" id="scFile" accept="image/*" hidden></div></div></div>`;
   }
   scDraw();
-  if (!SC.items.length) await scWork(async () => { await scNext(true); }); else if (!SC.card && !SC.q) await scWork(() => scNext(false, true));
+  if (start && !SC.card && !SC.q) await scWork(async () => {   // from Help, "Yes, do it for me": go to that question at once
+    SC.state = (await op('setupChat', { act: 'state' })).state; if (!SC.items.length) scSay('Nothing is saved until you press “Yes, do it”.'); SC.step = start.setup; delete SC.skip[start.setup]; scSay(start.ask); });
+  else if (!SC.items.length) await scWork(async () => { await scNext(true); }); else if (!SC.card && !SC.q) await scWork(() => scNext(false, true));
   if (text) await scSend(text); else if (!matchMedia('(pointer: coarse)').matches) { const q = $('#scQ'); if (q) q.focus(); }
 }
 const scClose = () => { const b = $('#scBox'); if (b) b.remove(); render(); };

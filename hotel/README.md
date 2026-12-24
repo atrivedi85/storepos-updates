@@ -792,7 +792,7 @@ NOT built: the "Channel API" connect flow (the owner connects the sites in the C
 
 **Housekeeping screen (`hk.js`, `hk.css`, `cloud/src/hotel-hk.js`).** Roles already existed (`hk`, `hks`). Words: Dirty = cond D; Cleaning = cond D + `stage:'cleaning'`; Clean = cond C; Inspected = cond C + `stage:'inspected'` (only hks, desk, night, manager, owner / master). Room state also gets `markAt` / `markBy` (set by `setCond` on every condition change, which also clears `stage`). `/state` for `hk` / `hks` is unchanged from before this screen (owner's choice Dec 20: housekeepers need to know the guest details); the screen itself shows no money or names. Damage: table `hkdamage` (photo up to 1.4 MB JPEG / PNG / WebP + 90 KB thumb, note masked for card numbers, 30 per room, kept 120 days); ops `hkDamageAdd` (any login), `hkDamageList` / `hkDamageGet` (desk side), `hkDamageDelete` (owner, manager). Tests: `hotel/test/hk.test.mjs`, `offline-ui.test.mjs`; pictures: `hotel/test/hk-shots.mjs`.
 
-## Help (Dec 23 2026, branch `hotel-help-photo`, NOT live)
+## Help (LIVE Dec 24 2026)
 "Help" in the Ask Hotel Desk box, for every login. Server: `cloud/src/hotel-help.js` (the hand-written guide and our own typo-forgiving matching), `cloud/src/hotel-guide.js` (the three routes), screen: `hotel/app/help.js`.
 - `GET /help/topics` the guide for this role. `POST /help/ask {q, mode, at}` answers from the guide; nothing goes to any AI. `mode: 'ask'` (the Ask box) only takes how-to / "I am stuck" questions; orders with a room number and questions about guests or numbers still go to `/assist/ask`.
 - Private hotel without AI: the guide works; anything that needs the AI shows a short explanation and a button to Setup > Who can see my hotel.
@@ -923,7 +923,7 @@ A tablet at the front desk runs the Hotel Desk Android app in kiosk mode. The gu
 - Automatic erase: the existing 15-minute timer (`hotelCron` in `cloud/src/index.js`) calls `/internal/binSweep`, which erases hotels with `deleted.at` 180 days or more ago (never earlier) and logs it. There is no separate daily alarm; the check is cheap.
 - The kill switch (**Turn off / Turn on**) is unchanged, but refuses a hotel that is in the bin.
 
-## Set it up by chat (Dec 24 2026, branch `hotel-setup-chat`, NOT live)
+## Set it up by chat (LIVE Dec 24 2026)
 
 The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 to 130 queen queen 70") and the chat does the Setup typing.
 
