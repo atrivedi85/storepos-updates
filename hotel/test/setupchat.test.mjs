@@ -94,6 +94,7 @@ const CASES = [
   // floors, all, the rest
   ['all rooms are kings', '[all]:@K'], ['all rooms are kings except 105', '[all x=105]:@K'], ['second floor odd rooms two queens', '[floor=2 parity=odd]:@QQ'],
   ['floor 3 all suites', '[floor=3]:@STE'], ['101 to 110 are suites and the rest are kings', '101..110:@STE; [rest]:@K'],
+  ['my rooms are 101-106 odd ones king even ones two queens', '101,103,105:@K; 102,104,106:@QQ'], ['101 to 106, odd are king and the rest two queens', '101,103,105:@K; 102,104,106:@QQ'],
   ['even rooms 101 to 110 king, odd rooms 101 to 110 two queens', '102,104,106,108,110:@K; 101,103,105,107,109:@QQ'],
   // prices
   ['king 80', '$@K=80'], ['kings are 59 dollars and queens are 65 dollars', '$@K=59; $Q=65'], ['$75 for king', '$@K=75'], ['king $75, two queens $85', '$@K=75; $@QQ=85'],

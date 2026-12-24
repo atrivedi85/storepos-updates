@@ -283,6 +283,19 @@ function sentence(raw, ctx, types, out) {
     const seg = (l, kind) => [{ t: 'no', v: l[0], ...(l.length > 1 ? { to: l[l.length - 1], by: 'to' } : {}) }, { t: 'kind', v: kind }, { t: 'sep', v: ',' }];
     T.splice(r, end - r, ...(fromEnd ? [...seg(two, b), ...seg(one, a)] : [...seg(one, a), ...seg(two, b)])); break;
   }
+  // "101 to 125 odd ones king even ones double" (also "the rest" for the second half): both halves come from the range just said, never from the rooms the hotel happens to have
+  for (let f = 1; f < T.length; f++) {
+    if (T[f].t !== 'parity') continue;
+    const skipP = i => { while (T[i] && (T[i].t === 'sep' || (T[i].t === 'word' && /^(are|is|the|a|be|will|then|ones?|rooms?|numbers?|side)$/.test(T[i].v)))) i++; return i; };
+    let r = f - 1; while (r >= 0 && (T[r].t === 'sep' || (T[r].t === 'word' && /^(are|is|the|then|with|rooms?)$/.test(T[r].v)))) r--;
+    const range = r >= 0 && T[r].t === 'no' && T[r].to ? rangeOf(T[r].v, T[r].to) : null; if (!range || !range.list) continue;
+    let i = skipP(f + 1); if (!T[i] || T[i].t !== 'kind') continue; const a = T[i].v; let end = i + 1; i = skipP(end);
+    if (!T[i] || !(T[i].t === 'rest' || (T[i].t === 'parity' && T[i].v !== T[f].v))) continue;
+    i = skipP(i + 1); if (!T[i] || T[i].t !== 'kind') continue; const b = T[i].v; end = i + 1;
+    const even = no => +no.replace(/\D/g, '') % 2 === 0, L = range.list, want = T[f].v === 'even';
+    const seg = (l, kind) => [...l.map(v => ({ t: 'no', v })), { t: 'kind', v: kind }, { t: 'sep', v: ',' }];
+    T.splice(r, end - r, ...seg(L.filter(x => even(x) === want), a), ...seg(L.filter(x => even(x) !== want), b)); break;
+  }
   // "jacuzzi suite": a describing word before a kind is let through and named on the card
   const desc = []; for (let i = T.length - 1; i >= 0; i--) if (T[i].t === 'word' && DESC.test(T[i].v) && T[i + 1] && T[i + 1].t === 'kind') { desc.push(T[i].v); T.splice(i, 1); }
   if (desc.length) out.desc.push(...desc);
