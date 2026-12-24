@@ -13,6 +13,7 @@ import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
 import { boInit, boUser } from './office.js';
+import { eraseRetired } from './retired.js';
 import { restInit, restDevice, restUser } from './rest.js';   // Restaurant Desk accounts (Dec 23 2026)
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
@@ -206,6 +207,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    eraseRetired(this);
     migrateMedia(this);
     privacyInit(this.sql); aiConsentInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers

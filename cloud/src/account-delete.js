@@ -1,7 +1,7 @@
 // Deleting a Trivedi account and EVERYTHING that belongs to that person (owner's decision, Dec 21 2026). Runs inside the Ledger object.
 //
 // Used by two doors: the owner's "Delete" on the logins screen (/api/admin/delete) and the person's own "Delete my account"
-// (/api/me/delete, trivedipos.com/delete-account). Things other people use (shared books, a store, a hotel, a FlyFast company)
+// (/api/me/delete, trivedipos.com/delete-account). Things other people use (shared books, a store, a hotel)
 // are never taken away from them: the deletion is refused until they are handed over.
 //
 // Data kept elsewhere is removed by a queue (table del_purge) that is tried again until that place confirms:
@@ -44,16 +44,6 @@ function companiesOf(L, names) {   // books this person owns (also ones set asid
   }
   return { mine, shared };
 }
-// The removed transport booking program's tables: only databases made while it existed have them.
-const hasFf = L => !!L.one("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='ff_co'");
-function flyfastOf(L, names) {
-  const mine = [], shared = [];
-  if (!hasFf(L)) return { mine, shared };
-  for (const c of L.rows('SELECT id, name FROM ff_co WHERE owner IN (' + marks(names) + ')', ...names)) {
-    (count(L, 'ff_member WHERE co=? AND user NOT IN (' + marks(names) + ')', c.id, ...names) ? shared : mine).push(c);
-  }
-  return { mine, shared };
-}
 async function hotelsOf(L, u) {   // { owned: [hotel names other people use], master, linked }  (null = Hotel Desk did not answer)
   const email = emailOf(u); if (!email || !L.env.HOTEL) return { owned: [], master: false, linked: [] };
   try {
@@ -78,8 +68,6 @@ export async function blockersFor(L, u, self) {
   if (stores.length) out.push((self ? 'You are' : (u.name || u.username) + ' is') + ' the only owner of ' + stores.join(', ') + ', and other people use it. Make someone else an owner first (or unlink the store on the store PC), then delete the ' + (self ? 'account.' : 'login.'));
   const rest = restDeleteBlockers(L, names);
   if (rest.length) out.push((self ? 'You own' : (u.name || u.username) + ' owns') + ' the restaurant ' + rest.join(', ') + ' in Restaurant Desk, and other people can see its numbers. Remove those people first (My restaurants > People).');
-  const ff = flyfastOf(L, names).shared;
-  if (ff.length) out.push((self ? 'You own' : (u.name || u.username) + ' owns') + ' the FlyFast company ' + ff.map(c => c.name).join(', ') + ', and other people work in it. Remove them or hand the company over first.');
   return out;
 }
 
@@ -118,12 +106,6 @@ export function eraseUser(L, u, by, H) {
     // Kids Math
     for (const k of L.rows('SELECT id FROM math_kids WHERE user IN ' + IN, ...names)) for (const t of ['math_skill', 'math_days', 'math_ksess']) x('DELETE FROM ' + t + ' WHERE kid=?', k.id);
     drop('children', 'math_kids WHERE user IN ' + IN, ...names); drop('scores', 'math_scores WHERE user IN ' + IN, ...names);
-    // FlyFast: a company nobody else works in goes; otherwise only their membership
-    for (const c of flyfastOf(L, names).mine) {
-      for (const t of ['ff_member', 'ff_branch', 'ff_party', 'ff_lr', 'ff_ls', 'ff_inv', 'ff_cash', 'ff_seq', 'ff_log']) x('DELETE FROM ' + t + ' WHERE co=?', c.id);
-      x('DELETE FROM ff_co WHERE id=?', c.id); what.flyfastCompanies = (what.flyfastCompanies || 0) + 1;
-    }
-    if (hasFf(L)) x('DELETE FROM ff_member WHERE user IN ' + IN, ...names);
     x('DELETE FROM bo_member WHERE user IN ' + IN, ...names);
     const rests = restDeleteUser(L, names); if (rests) what.restaurants = rests;   // Restaurant Desk: their places with the daily totals, and their access to other places
     // invitations they sent or used, or that were sent to their address
@@ -203,7 +185,7 @@ export const goneBefore = (L, H, email) => !!L.one('SELECT 1 x FROM del_gone WHE
 /* ---------- self-service: GET /api/me/delete (what will happen), POST /api/me/delete/code, POST /api/me/delete ---------- */
 const tfaKind = (L, u) => !L.tfaRequired(u) ? '' : u.tfa && u.tfa.method === 'app' ? 'app' : u.email ? 'email' : '';
 async function preview(L, me) {
-  const names = namesOf(L, me), IN = '(' + marks(names) + ')', books = companiesOf(L, names), ff = flyfastOf(L, names), h = await hotelsOf(L, me);
+  const names = namesOf(L, me), IN = '(' + marks(names) + ')', books = companiesOf(L, names), h = await hotelsOf(L, me);
   const n = q => count(L, q + IN, ...names), del = ['Your sign-in: user name, name, e-mail, password, two-step sign-in and every signed-in device.'];
   const own = books.mine.length;
   if (own) del.push(plural(own, 'company of books', 'companies of books') + ' in Ledger Desk that only you use, with their receipt photos. They are erased for good: save a backup first if you may ever need them.');
@@ -217,7 +199,6 @@ async function preview(L, me) {
   del.push('TrivediAI pictures, videos, documents, brand kit and uploaded files on our AI computers. They are removed when that computer is next online.');
   const kids = n('math_kids WHERE user IN ');
   del.push('Kids Math: ' + (kids ? plural(kids, 'child profile') + ' and their scores.' : 'your children\'s profiles and scores, if any.'));
-  if (ff.mine.length) del.push('FlyFast: ' + ff.mine.map(c => c.name).join(', ') + ' with all its bookings.');
   const rests = restOwned(L, names); if (rests.length) del.push('Restaurant Desk: ' + rests.join(', ') + ' with the daily totals on the website. The restaurant PC is disconnected; the menu and orders on that PC stay there.');
   const kept = ['Signed documents that other people already received by e-mail or downloaded.', 'Books, stores and companies that belong to other people, and records a business keeps (for example hotel guest and booking records).'];
   if (h && (h.linked || []).length) kept.push('Your separate Hotel Desk sign-in (' + h.linked.join(', ') + '). Ask that hotel\'s owner to remove it.');

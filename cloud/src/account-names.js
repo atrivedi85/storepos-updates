@@ -1,6 +1,6 @@
 // EVERY place in the Ledger object's database that holds a person's sign-in name is listed HERE, once (Dec 22 2026).
 // A rename ("raj" -> raj@example.com) used to be a hand-written list that new features forgot: TrivediAI memory, scheduled tasks,
-// reported answers, FlyFast and the Back Office stayed under the old name. ADDING A TABLE WITH A PERSON IN IT? Add its column below;
+// reported answers and the Back Office stayed under the old name. ADDING A TABLE WITH A PERSON IN IT? Add its column below;
 // cloud/test/rename.test.mjs fails until you do. A table listed here that does not exist yet (another branch) is simply skipped.
 //
 // The AI computers (Mac / PC) keep each person's pictures, videos, documents and brand kit under the name they were first told.
@@ -15,7 +15,6 @@ export const NAME_COLUMNS = [
   ['tai_chat', 'user'], ['tai_proj', 'user'], ['tai_mem', 'user'], ['tai_memset', 'user', 'replace'], ['tai_sched', 'user'], ['tai_report', 'user'],
   ['acct_activity', 'user'],   // Sign-in activity (branch privacy-fixes)
   ['tai_conn', 'user'], ['tai_priv', 'user'], ['tai_gone', 'user'], ['tai_jobdel', 'user'], ['tai_safety', 'user', 'replace'], ['tai_rdkey', 'user'],   // e-mail / calendar and safety (branch ai-combined)
-  ['ff_co', 'owner'], ['ff_member', 'user'], ['ff_lr', 'by'], ['ff_ls', 'by'], ['ff_inv', 'by'], ['ff_cash', 'by'], ['ff_log', 'by'],
   ['bo_member', 'user'], ['bo_entry', 'by'], ['bo_entry', 'voidBy'], ['bo_gdep', 'by'], ['bo_gdep', 'voidBy'],
   ['rest_places', 'owner'], ['rest_members', 'user'], ['rest_members', 'added_by'], ['rest_link', 'user'], ['rest_ask', 'user', 'replace'],   // Restaurant Desk (rest.js)
 ];
