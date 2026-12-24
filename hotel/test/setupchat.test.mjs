@@ -308,9 +308,10 @@ async function talker(count) {
   const c = ck(r), S = { me: { email: who + '@example.com', role: 'owner' }, config: {} }, modal = {};
   const refresh = async () => { S.config = await cfg(c); };
   const api = async (p, body) => { const x = await call(body ? 'POST' : 'GET', p, body || null, c); if (x.status !== 200) throw new Error(x.json.error); return x.json; };
-  const box = { S, view: {}, can: () => true, esc: x => String(x), $: q => q === '#modal' ? modal : null, run: f => f(), api, op: (name, a) => okOp(c, name, JSON.parse(JSON.stringify(a))), refresh, render() {}, asClose() {}, openNew() {}, matchMedia: () => ({ matches: true }),
+  const waited = [];
+  const box = { setTimeout: (f, ms) => { waited.push(ms); f(); }, S, view: {}, can: () => true, esc: x => String(x), $: q => q === '#modal' ? modal : null, run: f => f(), api, op: (name, a) => okOp(c, name, JSON.parse(JSON.stringify(a))), refresh, render() {}, asClose() {}, openNew() {}, matchMedia: () => ({ matches: true }),
     document: { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} } } };
-  vm.createContext(box); vm.runInContext(screenCode + '\nthis.talk = { SC, scOpen, scSend, scYes, scNo, scAnswer, scSkip, scUndo };', box); await refresh();
+  vm.createContext(box); vm.runInContext(screenCode + '\nthis.talk = { SC, scOpen, scSend, scYes, scNo, scAnswer, scSkip, scUndo, scSendPhoto, scStripPlan };', box); await refresh();
   const T = box.talk; await T.scOpen();
   const log = [];
   const show = it => it.me ? 'HE: ' + it.me : it.card ? 'CARD: ' + it.card.lines.map(l => l.t).join(' | ') + (it.card.problems.length ? ' !! ' + it.card.problems.join(' | ') : '') : it.saved ? 'SAVED: ' + it.saved.join(' | ') : 'AI: ' + it.bot + ((it.problems || []).length ? ' !! ' + it.problems.join(' | ') : '') + (it.steps ? ' [' + it.steps.length + ' steps]' : '');
@@ -322,7 +323,7 @@ async function talker(count) {
     else await T.scSend(line);
     log.push('> ' + line, ...T.SC.items.slice(had).map(show));
   };
-  return { say, log, T, cfg: () => cfg(c), c };
+  return { say, log, T, cfg: () => cfg(c), c, box, waited };
 }
 // what was saved, short: "101..104:K 105:QQ+sm" · "K=59.99 QQ=70"
 // (the made-up starter rooms of a new hotel come marked "smoking allowed": smoking is only compared where the talk is about it)
@@ -428,6 +429,104 @@ await t(TALKS.length + ' whole talks end with exactly the rooms, types and price
     } catch (e) { wrong.push(name + ': ' + e.message + '\n' + (x ? x.log.join('\n') : '')); }
   }
   assert.ok(!wrong.length, wrong.length + ' wrong:\n' + wrong.join('\n\n'));
+});
+/* ---------- a photo of 26 rooms, the REAL screen code against the real server, with a stand-in AI PC (program version 3 and version 4) ---------- */
+// Made-up rooms only. A "picture" here is just a number saying which piece of the photo it is; the stand-in answers with the rows of that piece.
+const ROOMS26 = [];
+for (const floor of [1, 2]) for (let i = 1; i <= 13; i++) ROOMS26.push([String(floor * 100 + i), ['KING NS', 'QUEEN NS', '2 QUEEN SM', 'KING NS HC'][(i + floor) % 4]]);
+const WANT = Object.fromEntries(ROOMS26);
+const ROWS = ['ROOM LIST', ...ROOMS26.map(r => r.join(' '))];   // the heading is a row of print too
+const pic = i => '/9j/' + 'A'.repeat(4 + i), picNo = b => b.length - 8;
+const fieldsOf = (rows, style) => ({ title: 'Room list', summary: '', review: '', fields: rows.filter(r => /^\d/.test(r)).flatMap(r => {
+  const [no, ...d] = r.split(' '), desc = d.join(' ');
+  return style === 0 ? [{ label: no, value: desc }] : style === 1 ? [{ label: 'Row', value: no + ' ' + desc }] : style === 2 ? [{ label: 'Room Number', value: no }, { label: 'Room Type', value: desc }] : [{ label: 'Room ' + no, value: desc }];
+}).slice(0, 30) });
+// pc: { version, off, alter(rows, i) -> rows, fail(i, try) -> Error or null }
+async function photoTalk(pc) {
+  const x = await talker(12); await call('POST', '/op', { op: 'aiConsent', a: { on: true } }, x.c);
+  const box = x.box, T = x.T, asked = [], tries = {}; let plan = [];
+  const whole = [[0, 12], [8, 20], [17, ROWS.length], [0, ROWS.length]];   // three pieces that overlap, and everything once more
+  site.ai = async (kind, b) => {
+    asked.push(kind);
+    if (pc.off) { const e = new Error('off'); e.off = true; throw e; }
+    if (kind === 'listStatus') return { way: pc.version === 4 || pc.liar ? 'copy' : 'strips' };
+    if (kind === 'list' && pc.version !== 4) { const e = new Error('old'); e.update = true; e.code = 503; throw e; }
+    const i = picNo(b.image), t = tries[kind + i] = (tries[kind + i] || 0) + 1, bad = pc.fail && pc.fail(i, t); if (bad) throw bad;
+    const [from, to] = kind === 'list' ? whole[i] : plan[i]; let rows = ROWS.slice(from, to); if (pc.alter) rows = pc.alter(rows, i, kind);
+    if (kind === 'list') { assert.ok(b.prompt.includes('Copy the list')); return { text: rows.join('\n'), ...(pc.cut === i ? { cut: true } : {}) }; }
+    assert.equal(kind, 'vision'); assert.equal(b.hint, undefined, 'no hint: the plain picture model'); return fieldsOf(rows, i % 4);
+  };
+  T.SC.photo = { pieces: () => whole.map((_, i) => pic(i)), strips: () => { plan = T.scStripPlan(ROWS.length); return plan.map((_, i) => pic(i)); } };
+  await T.scSendPhoto(true);
+  const rooms = () => Object.fromEntries(T.SC.changes.filter(c => c.do === 'rooms' && !c.pick).flatMap(c => c.nos.map(no => [no, c])));
+  const said = () => T.SC.items.map(i => i.bot || '').join('\n');
+  // never a wrong room without a question: everything already decided is what is really on the list
+  const truth = () => { for (const [no, c] of Object.entries(rooms())) { const d = WANT[no]; assert.ok(d, 'invented room ' + no); const k = d.startsWith('2') ? 'QQ' : d.startsWith('KING') ? 'K' : 'Q'; assert.equal(c.kind.code || c.kind.bed, k, no + ' saved as the wrong kind'); assert.equal(c.flags.nosmoke, d.includes('NS'), no + ' smoking'); assert.equal(!!c.flags.accessible, d.includes('HC'), no + ' accessible'); } };
+  return { ...x, asked, plan: () => plan, rooms, said, truth, whole, tries };
+}
+const finish = async x => {   // answer what is asked (the right answer), take the offered prices out of the way, and say yes
+  for (let i = 0; i < 40 && x.T.SC.q; i++) {
+    const q = x.T.SC.q, m = /^pick:(\d+)$/.exec(q.id);
+    if (m) { const d = WANT[m[1]], want = (d.startsWith('2') ? 'Two Queens|Two ' : d.startsWith('KING') ? 'King' : 'Queen'); const j = q.buttons.findIndex(b => new RegExp('^(' + want + ')', 'i').test(b.label) && /no smoking/.test(b.label) === d.includes('NS') && /accessible/.test(b.label) === d.includes('HC')); if (j < 0) await x.T.scSkip(); else await x.T.scAnswer(j); }
+    else await x.T.scAnswer(0);
+  }
+  if (x.T.SC.card) await x.T.scYes();
+  return (await x.cfg()).rooms;
+};
+const same = rooms => { const by = Object.fromEntries(rooms.map(r => [r.no, r])); for (const [no, d] of ROOMS26) { assert.ok(by[no], 'room ' + no + ' missing'); assert.equal(!!by[no].nosmoke, d.includes('NS'), no); assert.equal(!!by[no].accessible, d.includes('HC'), no); } };
+await t('the small strips: about 8 rows, every row in two of them, never more than the limits', () => {
+  const box = {}; vm.createContext(Object.assign(box, { document: { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} } } })); vm.runInContext(screenCode + '\nthis.f = { scStripPlan, scStripCuts, scRows };', box);
+  for (let n = 1; n <= 75; n++) { const p = JSON.parse(JSON.stringify(box.f.scStripPlan(n))), times = Array(n).fill(0); for (const [a, b] of p) for (let i = a; i < b; i++) times[i]++; assert.ok(times.every(v => v >= 2), n + ' rows: ' + times); assert.ok(p.length <= 18, n + ' rows: ' + p.length + ' strips'); if (n <= 60) assert.ok(p.every(([a, b]) => b - a <= 8), n + ': ' + p.map(([a, b]) => b - a)); }
+  const ink = Array(1000).fill(0); for (let r = 0; r < 27; r++) for (let y = 30 + r * 34; y < 30 + r * 34 + 16; y++) ink[y] = 40;
+  assert.equal(box.f.scRows(ink).length, 27);
+  const cuts = JSON.parse(JSON.stringify(box.f.scStripCuts(ink))); for (const [a, b] of cuts) for (const y of [a, b]) assert.ok(!ink[y], 'a cut goes between rows, not through one: ' + y);
+  const cover = Array(27).fill(0); for (const [a, b] of cuts) for (let r = 0; r < 27; r++) if (a <= 30 + r * 34 && b >= 30 + r * 34 + 16) cover[r]++; assert.ok(cover.every(v => v >= 2), 'every row whole in two strips: ' + cover);
+  assert.equal(box.f.scStripCuts(Array(640).fill(0)).length, box.f.scStripPlan(32).length, 'rows not found: equal slices');
+});
+for (const version of [3, 4]) await t('AI PC version ' + version + ': all 26 rooms of a photo are read and saved, each as printed', async () => {
+  const x = await photoTalk({ version }); assert.equal(x.T.SC.q && x.T.SC.q.id.startsWith('pick') || false, false, x.said()); x.truth();
+  assert.match(x.said(), /I read 26 rooms/); assert.ok(!/only once|between the others|twice/.test(x.said()), x.said());
+  assert.equal(x.asked.filter(k => k === (version === 3 ? 'vision' : 'list')).length, version === 3 ? 8 : 4); assert.ok(!x.asked.includes(version === 3 ? 'list' : 'vision'));
+  same(await finish(x));
+});
+await t('version 3 with every way of writing label and value', async () => {
+  for (const style of [0, 1, 2, 3]) assert.equal(SC.fromList(SC.linesFromFields(fieldsOf(ROWS, style)).join('\n'), []).count, style === 2 ? 15 : 26, 'style ' + style);   // 30 fields hold 15 rooms as pairs: why strips are 8 rows
+  assert.deepEqual(SC.linesFromFields({ fields: [{ label: 'Address', value: '100 Main Street, Exampleville, KY 40000' }, { label: 'Phone', value: '555-555-0100' }, { label: 'Rooms', value: '101 KING NS, 102 QUEEN SM' }, { label: 'KING', value: '103' }, { label: 'Room Number', value: '104' }, { label: 'Total', value: '26' }, { label: 'Date', value: '12/24/2026' }] }),
+    ['ADDRESS: 100 Main Street, Exampleville, KY 40000', 'PHONE: 555-555-0100', '101 KING NS', '102 QUEEN SM', '103 KING', '104 ?']);
+});
+await t('rows slipped by one in one strip (a tilted photo): the rooms that differ are asked, none is saved wrong', async () => {
+  const slip = rows => { const nos = rows.map(r => r.split(' ')[0]); return rows.map((r, i) => /^\d/.test(r) && rows[i + 1] ? nos[i] + ' ' + rows[i + 1].split(' ').slice(1).join(' ') : r); };
+  for (const version of [3, 4]) {
+    const x = await photoTalk({ version, alter: (rows, i) => (i === 2 ? slip(rows) : rows) }); x.truth();
+    if (version === 3) { assert.ok(x.T.SC.q && x.T.SC.q.id.startsWith('pick:'), x.said()); assert.match(x.said(), /could not read .* for sure/); }
+    same(await finish(x));
+  }
+});
+await t('a half answer: the rooms only one strip saw are asked, not saved by themselves', async () => {
+  const x = await photoTalk({ version: 3, alter: (rows, i) => (i === 3 ? rows.slice(0, 2) : rows) }); x.truth(); assert.ok(x.T.SC.q && x.T.SC.q.id.startsWith('pick:'), x.said()); same(await finish(x));
+});
+await t('a room left out by every reading is said, and one with an unreadable kind is asked', async () => {
+  const x = await photoTalk({ version: 3, alter: rows => rows.filter(r => !r.startsWith('105 ')).map(r => (r.startsWith('108 ') ? '108 K1N6 ??' : r)) }); x.truth();
+  assert.match(x.said(), /I saw no room 105 between the others/); assert.equal(x.T.SC.q.id, 'pick:108'); assert.ok(!('105' in x.rooms()) && !('108' in x.rooms()));
+});
+await t('a repeating answer counts once, and a reading that was stopped is said', async () => {
+  const x = await photoTalk({ version: 4, cut: 3, alter: (rows, i) => (i === 3 ? [...rows, ...Array(40).fill('101 2 QUEEN SM')] : rows) });
+  x.truth(); assert.match(x.said(), /101 showed up twice/); assert.match(x.said(), /could not be read to the end/); same(await finish(x));
+});
+const err = extra => Object.assign(new Error('x'), extra);
+await t('one piece that fails is read by the next one; two that fail stop it all', async () => {
+  const x = await photoTalk({ version: 3, fail: i => (i === 3 ? err({ code: 502 }) : null) }); assert.equal(x.tries.vision3, 2, 'tried twice'); assert.match(x.said(), /could not be read to the end/); x.truth(); same(await finish(x));
+  const y = await photoTalk({ version: 3, fail: i => (i === 3 || i === 4 ? err({ code: 502 }) : null) }); assert.match(y.said(), /could not read the photo/); assert.equal(y.T.SC.changes.length, 0); assert.equal(y.T.SC.card, null);
+});
+await t('the AI PC off, from the start or in the middle: said in plain words, and nothing is kept', async () => {
+  for (const pc of [{ version: 4, off: true }, { version: 3, fail: i => (i === 2 ? err({ off: true }) : null) }]) {
+    const x = await photoTalk(pc); assert.match(x.said(), /The AI PC is off\. You can still type the rooms\./); assert.equal(x.T.SC.changes.length, 0); assert.equal(x.T.SC.busy, false);
+    await x.say('101 to 104 king'); assert.ok(x.T.SC.card || x.T.SC.q, 'typing still works');
+  }
+});
+await t('busy (too many at once): the page waits and reads the same piece again; an old program found late: cut small', async () => {
+  const x = await photoTalk({ version: 3, fail: (i, n) => (i === 2 && n < 3 ? err({ code: 429 }) : null) }); assert.equal(x.tries.vision2, 3); assert.ok(x.waited.some(ms => ms >= 20000)); same(await finish(x));
+  const y = await photoTalk({ version: 3, liar: true }); assert.equal(y.asked.filter(k => k === 'list').length, 1); assert.equal(y.asked.filter(k => k === 'vision').length, 8); same(await finish(y));
 });
 export const sentences = CASES.length + BAD.length;
 export const count = n; console.log(n + ' setup chat checks passed');

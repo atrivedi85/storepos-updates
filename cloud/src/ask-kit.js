@@ -170,9 +170,6 @@ async function oneRound(L, messages, wait = WAIT_MS) {
   }
 }
 
-// Copy a printed list off a photo (Hotel Desk, set up by chat): the picture reader on the owner's Mac. One picture in, plain lines out; nothing is kept.
-export const readList = (L, prompt, image) => oneRound(L, [{ role: 'user', content: prompt, images: [image] }], 95000);
-
 export const RULES = 'You turn ONE sentence into ONE JSON object. You answer with JSON only: no words before or after it, no code fences, no thinking out loud. ' +
   'Never call a tool and never search the web; ignore any other line that talks about tools or the internet.\n' +
   'The sentence may be English, Indian English, or Hindi or Gujarati typed in English letters.\n' +

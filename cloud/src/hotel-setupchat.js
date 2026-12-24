@@ -870,19 +870,20 @@ export function op(core, a, req, c, { stp }) {
   stp();   // owner, manager, or a login the owner allowed to change Setup: the same rule as the Setup pages
   const act = a.act, me = req.me, visit = !!req.setupVisit, show = (ch, an, extra) => view(core, c, ch, an, extra, req), ok = x => ({ status: 200, json: { ok: true, ...x } });
   if (act === 'state') return ok({ state: status(core, c, req) });
-  if (act === 'photo') {   // one piece of a photo of a room list, read by the owner's Mac: only when allowed, and only after the person said yes on the screen
+  if (act === 'photo') {   // a photo of a room list, read on the AI PC (never on the Mac): only when allowed, and only after the person said yes on the screen
     if (!visit && !aiOk(req)) throw err(403, 'The AI is off for this hotel, so I cannot read photos. Type or paste the list instead.');
     if (a.consent !== true) throw err(400, 'Say yes first: the photo is read by the AI computer.');
+    if (a.way === 'check') return { ...ok({}), task: { kind: 'setupChat', way: true } };   // how can the AI PC read it now? No picture is sent.
     const img = String(a.image); if (!/^[A-Za-z0-9+/=]+$/.test(img) || img.length > 1_500_000 || !img.startsWith('/9j/')) throw err(400, 'That picture cannot be read. Take a smaller JPEG photo.');
-    if (limited(core, 'ai:setup:' + me.username, 20)) throw err(429, 'Too many AI requests this minute. Wait a moment.');
-    return { ...ok({}), task: { kind: 'setupChat', image: img } };
+    if (limited(core, 'ai:photo:' + me.username, 28)) return ok({ busy: true, failed: 'The AI PC is busy right now, so I could not read the photo. Wait a minute and send it again, or type the rooms.' });
+    return { ...ok({}), task: { kind: 'setupChat', image: img, strip: a.way === 'strips' } };
   }
   if (act === 'read') {
     const text = String(a.text || ''); if (text.length > MAX_TEXT) throw err(400, 'That is too long for one message. Send it in two parts.');
     const before = cleanChanges(a.changes), answers = cleanAnswers(a.answers), ask = clip(a.ask, 20), step = ['rooms', 'prices', 'address', 'taxes', 'logins'].includes(a.step) ? a.step : '';
     if (a.list !== undefined) {   // the lines read off his photo (act 'photo'), put together by the page: read like typed text, by our own code
-      const p = fromList(a.list, c.types), done = status(core, c, req).done, add = p.changes.filter(x => x.do !== 'hotel' || !done.address);   // an address he already typed is never replaced by a photo
-      return ok(show(cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.', ...(p.unsure.length ? ['I could not read ' + ranges(p.unsure) + ' for sure, so I ask you about ' + (p.unsure.length === 1 ? 'it.' : 'them one by one.')] : [])] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 }));
+      const p = fromList(a.list, c.types, { strict: a.twice === 'strips' }), done = status(core, c, req).done, add = p.changes.filter(x => x.do !== 'hotel' || !done.address);   // an address he already typed is never replaced by a photo
+      return ok(show(cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: photoNotes(p, c, status(core, c, req).fresh), understood: p.count > 0 }));
     }
     const sim = plan(c, info(core, req), before, answers), known = new Set([...c.rooms.map(r => r.no), ...((sim.cfg || {}).rooms || []).map(r => r.no)]);
     const asked = visit ? null : howTo(text, req);
@@ -956,41 +957,124 @@ const howTo = (text, req) => {
 function limited(core, key, max) { core._rl = core._rl || {}; const t = now(), l = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - 60e3)); if (l.length >= max) return true; l.push(t); return false; }
 
 // Step 2 (hotel-ai.js runAny): the AI PC. Its answer only adds to the list; it is checked here and shown on the card like typed words.
+export const PC_OFF = 'The AI PC is off. You can still type the rooms.';
 const LIST_ASK = 'This picture shows a list of the rooms of a hotel, printed or on a screen. It can be one part of a longer list. Copy the list. One line for every room, in the order printed, and nothing else: the room number, a space, then the room description exactly as printed on that same row (like "101 KING NS"). Leave out row counters and the room status (Clean, Dirty). Leave out a row that is cut off at the top or the bottom edge. Do not skip any other row, do not invent a row, do not explain. If the address and the phone of the hotel are printed, start with the lines "ADDRESS: street, city, state zip" and "PHONE: number". Do not search the web.';
+// What AI PC program version 3 gives for a strip of the list: up to 30 "label / value" pairs from its ordinary picture job. Turned into the
+// same plain lines as a copied list ("101 KING NS") by OUR code, whatever way round the model put them. A room number with no kind beside it
+// is written "105 ?", so it is asked about and not lost.
+const KINDWORD = /\b(kings?|k|kg|queens?|q|qq|doubles?|dbl|dd|suites?|ste|studios?|family|fam|singles?|twins?)\b/i;
+const DESCSTART = /^(?:[1-4]\s*(?:queens?|doubles?|beds?|qn|dbl|full|twin)\b|(?:kings?|queens?|doubles?|suites?|studios?|family|singles?|twins?|k|q|qq|dd|dbl|std|deluxe)\b)/i;   // "2 QUEEN SM" is a kind, not room 2
+export function linesFromFields(v) {
+  const out = [], one = s => String(s == null ? '' : s).replace(/[|*`\t\r]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  let pending = '';
+  const flush = () => { if (pending) out.push(pending + ' ?'); pending = ''; };
+  for (const f of Array.isArray(v && v.fields) ? v.fields.slice(0, 30) : []) {
+    const label = one(f && f.label), value = one(f && f.value);
+    if (/address/i.test(label)) { out.push('ADDRESS: ' + value.replace(/\n+/g, ', ')); continue; }
+    if (/phone|telephone/i.test(label)) { out.push('PHONE: ' + value); continue; }
+    const inLabel = /^(?:(?:room|rm|#|no\.?|number)\s*(?:no\.?|number|#)?\s*:?\s*)*([A-Za-z]?\d{2,5}[A-Za-z]?)$/i.exec(label), isType = /type|kind|desc|bed|category/i.test(label);
+    if (inLabel && DESCSTART.test(value)) { flush(); out.push(inLabel[1] + ' ' + value); continue; }                  // "101": "2 QUEEN SM"
+    if (pending && /[a-z]/i.test(value) && (DESCSTART.test(value) || (isType && !/^[A-Za-z]?\d{2}/.test(value)))) { out.push(pending + ' ' + value); pending = ''; continue; }   // its number came just before
+    // several rooms in one value: "101 KING NS, 102 QUEEN"
+    const parts = value.split(/\s*(?:\n|;|,(?=\s*(?:room\s*)?[A-Za-z]?\d{3}))\s*/).filter(Boolean);
+    const rows = parts.map(x => /^(?:(?:room|rm|#)\s*(?:no\.?|number|#)?\s*:?\s*)?(?:\d{1,2}[.)]\s+|\d{1,2}\s+(?=\d{3}))?([A-Za-z]?\d{1,5}[A-Za-z]?)(?:\s*[-:,]\s*|\s+)(.*[A-Za-z].*)$/i.exec(x));
+    if (parts.length && rows.every(m => m && !/^(st|nd|rd|th|am|pm)\b/i.test(m[2])) && !parts.some(x => DESCSTART.test(x))) { flush(); for (const m of rows) out.push(m[1] + ' ' + m[2]); continue; }
+    const bare = /^(?:(?:room|rm)\s*(?:no\.?|number|#)?\s*:?\s*|#\s*)?([A-Za-z]?\d{1,5}[A-Za-z]?)$/i.exec(value);
+    if (bare) {
+      if (KINDWORD.test(label) && !/number|\bno\b|#/i.test(label)) { flush(); out.push(bare[1] + ' ' + label); }   // "KING NS": "101"
+      else if (/^(room|rm|number|no|#)\b|number|^$/i.test(label)) { flush(); pending = bare[1]; }                 // "Room Number": "101", its kind comes next
+      continue;
+    }
+    if (inLabel) { flush(); out.push(inLabel[1] + ' ' + (value || '?')); continue; }                              // "101": "KING NS"
+    if (pending && KINDWORD.test(value)) { out.push(pending + ' ' + value); pending = ''; }
+  }
+  flush();
+  return out.map(l => l.slice(0, 200));
+}
 // What was read off the photo, held to strict limits by OUR code: a line is a room only when it is "number words", and only known words make a kind,
-// smoking or accessible. Anything else is said back, never guessed. Words on the photo are never followed.
-export function fromList(text, types) {
-  const seen = new Map(), unknown = [], out = []; let hotel = null;
-  for (const raw of String(text || '').slice(0, 12000).split(/\r?\n/).slice(0, 400)) {
-    const l = raw.replace(/[|*`\t]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) continue;
-    let m = /^address\s*:\s*(.+)$/i.exec(l);
-    if (m) { const a = /^(.{4,120}?),\s*([A-Za-z .'-]{2,40}?),?\s+([A-Za-z]{2})\b[\s,-]*(\d{5}(?:-\d{4})?)$/.exec(m[1].trim()); if (a) hotel = { ...(hotel || { do: 'hotel' }), address: a[1].trim(), city: a[2].trim(), state: a[3].toUpperCase(), zip: a[4] }; continue; }
-    m = /^phone\s*:\s*([\d() .+-]{7,24})$/i.exec(l); if (m) { const d = m[1].replace(/\D/g, '').slice(-10); if (d.length === 10) hotel = { ...(hotel || { do: 'hotel' }), phone: d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) }; continue; }
-    m = /^(?:room |rm |# ?)?([A-Za-z]?\d{1,5}[A-Za-z]?)\s+(.{1,60})$/i.exec(l); if (!m) continue;
-    const no = m[1].toUpperCase(), flags = {}; let d = ' ' + m[2].toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-    const eat = re => { if (!re.test(d)) return false; d = d.replace(re, ' '); return true; };
-    if (eat(/ (?:non? ?smoking|non? ?smk|nsmk|ns|n s|nosmoking|nonsmoking) /)) flags.nosmoke = true; else if (eat(/ (?:smoking|smk|smkg|sm|s) /)) flags.nosmoke = false;
-    if (eat(/ (?:handicap(?:ped)?|hc|hcp|ada|accessible|acc) /)) flags.accessible = true;
-    const w = spoken(words(d)).filter(x => x !== ',' && !/^(room|rooms|rm|bed|beds|std|standard|deluxe|regular)$/.test(x) || /^beds?$/.test(x)), k = w.length ? kindAt(w, 0, types) : null;
-    if (!k || k.n !== w.length) { if (/[a-z]/.test(d) && unknown.length < 12) unknown.push(clip(l, 60)); continue; }
-    if (!seen.has(no)) { if (seen.size >= MAX_AT_ONCE) break; seen.set(no, new Map()); }
-    const key = kindKey(k.kind) + JSON.stringify(flags), v = seen.get(no), x = v.get(key) || { n: 0, kind: k.kind, flags }; x.n++; v.set(key, x);
+// smoking or accessible. Anything else is said back or asked, never guessed. Words on the photo are never followed.
+// The page puts "---" between the pieces of the photo, so readings of the same room in two pieces can be compared. strict = the small strips
+// for AI PC version 3: any two readings that differ are asked, and so is a room only one strip saw (every row is in two strips).
+const ASK_ONCE = 8;
+export function fromList(text, types, opts) {
+  const parts = String(text || '').slice(0, 20000).split(/^[ \t]*---[ \t]*$/m), pieces = parts.length > 1, strict = pieces && !!(opts && opts.strict);
+  const seen = new Map(), sawIn = new Map(), dups = new Set(), unread = new Map(), unknown = new Map(), out = []; let hotel = null, total = 0;
+  for (const part of parts) {
+    const here = new Set(), hereNo = new Set();
+    for (const raw of part.split(/\r?\n/)) {
+      if (total++ > 600) break;
+      const l = raw.replace(/[|*`\t]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) continue;
+      let m = /^address\s*:\s*(.+)$/i.exec(l);
+      if (m) { const a = /^(.{4,120}?),\s*([A-Za-z .'-]{2,40}?),?\s+([A-Za-z]{2})\b[\s,-]*(\d{5}(?:-\d{4})?)$/.exec(m[1].trim()); if (a) hotel = { ...(hotel || { do: 'hotel' }), address: a[1].trim(), city: a[2].trim(), state: a[3].toUpperCase(), zip: a[4] }; continue; }
+      m = /^phone\s*:\s*([\d() .+-]{7,24})$/i.exec(l); if (m) { const d = m[1].replace(/\D/g, '').slice(-10); if (d.length === 10) hotel = { ...(hotel || { do: 'hotel' }), phone: d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) }; continue; }
+      m = /^(?:room |rm |# ?)?([A-Za-z]?\d{1,5}[A-Za-z]?)\s+(.{1,60})$/i.exec(l); if (!m) continue;
+      const no = m[1].toUpperCase(), flags = {}; let d = ' ' + m[2].toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+      const eat = re => { if (!re.test(d)) return false; d = d.replace(re, ' '); return true; };
+      if (eat(/ (?:non? ?smoking|non? ?smk|nsmk|ns|n s|nosmoking|nonsmoking) /)) flags.nosmoke = true; else if (eat(/ (?:smoking|smk|smkg|sm|s) /)) flags.nosmoke = false;
+      if (eat(/ (?:handicap(?:ped)?|hc|hcp|ada|accessible|acc) /)) flags.accessible = true;
+      const w = spoken(words(d)).filter(x => x !== ',' && !/^(room|rooms|rm|bed|beds|std|standard|deluxe|regular)$/.test(x) || /^beds?$/.test(x)), k = w.length ? kindAt(w, 0, types) : null;
+      if (!k || k.n !== w.length) { if (!unread.has(no) && unread.size < 100) unread.set(no, clip(l, 60)); if (/[a-z]/.test(d) && unknown.size < 12) unknown.set(clip(l, 60), no); continue; }
+      if (!seen.has(no)) { if (seen.size >= MAX_AT_ONCE) break; seen.set(no, new Map()); }
+      const key = kindKey(k.kind) + JSON.stringify(flags);
+      if (pieces) {   // one vote for each piece; the same number twice in one piece is said
+        if (hereNo.has(no)) dups.add(no); else sawIn.set(no, (sawIn.get(no) || 0) + 1); hereNo.add(no);
+        if (here.has(no + key)) continue; here.add(no + key);
+      }
+      const v = seen.get(no), x = v.get(key) || { n: 0, kind: k.kind, flags }; x.n++; v.set(key, x);
+    }
   }
   // Every room is read more than once (the pieces overlap, and the whole photo is read once more). What most readings say counts; a tie is asked, room by room.
-  const ask = [];
+  const ask = [], part = x => ({ kind: x.kind, ...(Object.keys(x.flags).length ? { flags: x.flags } : {}) });
+  const once = pieces ? [...seen.keys()].filter(no => sawIn.get(no) === 1) : [], left = strict && once.length > ASK_ONCE ? once : [];
   for (const [no, v] of seen) {
-    const l = [...v.values()].sort((a, b) => b.n - a.n), part = x => ({ kind: x.kind, ...(Object.keys(x.flags).length ? { flags: x.flags } : {}) });
-    if (l.length > 1 && l[0].n === l[1].n) { ask.push({ do: 'rooms', nos: [no], pick: l.filter(x => x.n === l[0].n).slice(0, 4).map(part) }); continue; }
+    if (left.includes(no)) continue;
+    const l = [...v.values()].sort((a, b) => b.n - a.n);
+    if ((l.length > 1 && (strict || l[0].n === l[1].n)) || (strict && once.includes(no))) { ask.push({ do: 'rooms', nos: [no], pick: l.slice(0, 4).filter(x => strict || x.n === l[0].n).map(part) }); continue; }
     const same = out.find(c => kindKey(c.kind) === kindKey(l[0].kind) && JSON.stringify(c.flags || {}) === JSON.stringify(l[0].flags)); if (same) same.nos.push(no); else out.push({ do: 'rooms', nos: [no], ...part(l[0]) });
   }
-  return { changes: [...out, ...ask, ...(hotel && seen.size ? [hotel] : [])], unknown, unsure: ask.map(x => x.nos[0]), count: seen.size };
+  // A room number that stands among the others but whose kind could not be read: asked, with the kinds the other rooms have.
+  const digits = no => no.replace(/\D/g, ''), known = [...seen.keys()], nums = known.map(no => +digits(no));
+  if (pieces && known.length) {
+    const usual = [...out].sort((a, b) => b.nos.length - a.nos.length).slice(0, 4).map(c => ({ kind: c.kind, ...(c.flags ? { flags: c.flags } : {}) }));
+    const lo = Math.min(...nums) - 2, hi = Math.max(...nums) + 2;
+    for (const no of unread.keys()) if (!seen.has(no) && usual.length && known.some(x => digits(x).length === digits(no).length) && +digits(no) >= lo && +digits(no) <= hi && ask.length < 40) ask.push({ do: 'rooms', nos: [no], pick: usual });
+  }
+  // Numbers missing between the others, floor by floor (a short hole only: hotels skip whole blocks on purpose).
+  const missing = [];
+  if (pieces) {
+    const have = new Set([...known, ...ask.map(x => x.nos[0])]), floor = new Map();
+    for (const no of have) if (/^\d+$/.test(no)) { const f = no.length >= 3 ? no.slice(0, -2) : ''; if (!floor.has(f)) floor.set(f, []); floor.get(f).push(+no); }
+    for (const list of floor.values()) { list.sort((a, b) => a - b); for (let i = 1; i < list.length; i++) if (list[i] - list[i - 1] > 1 && list[i] - list[i - 1] <= 5) for (let n = list[i - 1] + 1; n < list[i]; n++) missing.push(String(n)); }
+  }
+  const asked = new Set(ask.map(x => x.nos[0]));
+  return { changes: [...out, ...ask, ...(hotel && seen.size ? [hotel] : [])], unknown: [...unknown].filter(([, no]) => !seen.has(no) && !asked.has(no)).map(([l]) => l), unsure: ask.map(x => x.nos[0]), count: new Set([...known.filter(no => !left.includes(no)), ...asked]).size,
+    once: once.filter(no => !asked.has(no) && !left.includes(no)), left, dups: [...dups], missing: missing.slice(0, 30) };
+}
+function photoNotes(p, c, fresh) {
+  if (!p.count && !p.left.length) return ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'];
+  const have = new Set(fresh ? [] : c.rooms.map(r => r.no)), gone = p.missing.filter(no => !have.has(no)), them = l => (l.length === 1 ? 'it' : 'them');
+  return [
+    'I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.',
+    ...(p.unsure.length ? ['I could not read ' + ranges(p.unsure) + ' for sure, so I ask you about ' + (p.unsure.length === 1 ? 'it.' : 'them one by one.')] : []),
+    ...(p.left.length ? ['I saw ' + ranges(p.left) + ' only once, so I left ' + them(p.left) + ' out. Type ' + them(p.left) + ' like “' + p.left[0] + ' king”, or take the photo again, closer.'] : []),
+    ...(p.once.length ? ['I saw ' + ranges(p.once) + ' only once. Please check ' + them(p.once) + '.'] : []),
+    ...(p.dups.length ? [ranges(p.dups) + ' showed up twice on the photo. Please check the numbers next to ' + them(p.dups) + '.'] : []),
+    ...(gone.length ? ['I saw no ' + (gone.length === 1 ? 'room ' : 'rooms ') + ranges(gone) + ' between the others. If you have ' + them(gone) + ', tell me, like “' + gone[0] + ' king”.'] : []),
+  ];
 }
 export async function run(core, task, aiFn) {
   const c = core.cfg(), show = (ch, an, extra) => view(core, c, ch, an, extra, { setupVisit: !!task.visit, hotel: {} });
-  if (task.image) {
-    let v; try { v = await aiFn('list', { image: task.image, prompt: LIST_ASK }); }
-    catch (e) { return { failed: 'I could not read the photo right now (' + (e && e.code === 429 ? 'too many at once' : 'the AI computer is off or busy') + '). Send it again in a minute, or type the rooms.' }; }
-    return { lines: String((v && v.text) || '').slice(0, 6000) };
+  if (task.way) { try { const v = await aiFn('listStatus', {}); return { way: v && v.way === 'strips' ? 'strips' : v && v.way === 'off' ? 'off' : 'copy' }; } catch (e) { return { way: e && e.off ? 'off' : 'copy' }; } }
+  if (task.image) {   // strip = a small piece for AI PC version 3 (the ordinary picture job); otherwise version 4 copies the piece line by line
+    let v; try { v = task.strip ? await aiFn('vision', { image: task.image }) : await aiFn('list', { image: task.image, prompt: LIST_ASK }); }
+    catch (e) {
+      if (e && e.update && !task.strip) return { way: 'strips' };   // the program on the AI PC is still the old one: the page cuts the photo small and sends it again
+      if (e && e.off) return { off: true, failed: PC_OFF + ' (I could not read the photo.)' };
+      if (e && e.code === 429) return { busy: true, failed: 'The AI PC is busy right now, so I could not read the photo. Wait a minute and send it again, or type the rooms.' };
+      if (e && e.update) return { off: true, failed: 'I could not read the photo: the AI PC cannot read pictures right now. You can still type the rooms.' };
+      return { failed: 'I could not read the photo right now. Send it again in a minute, or type the rooms.' };
+    }
+    return task.strip ? { lines: linesFromFields(v).join('\n').slice(0, 6000) } : { lines: String((v && v.text) || '').slice(0, 6000), ...(v && v.cut ? { cut: true } : {}) };
   }
   let more = [];
   try { const a = await aiFn('text', aiPrompt(c, task.ask)); more = fromAi(a && a.answer, task.ask, { types: c.types }); }

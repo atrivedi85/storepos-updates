@@ -942,6 +942,21 @@ The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 t
 - It never removes, renumbers or retypes a room that has a guest or a reservation.
 - When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
 
+### A photo of a room list: read on the AI PC, never on the Mac (branch `hotel-pcai`, NOT live)
+
+Owner, Dec 24: "make sure it all does in the RTX 5080 graphic card, not in the Mac". Every Hotel Desk AI job now runs on the AI PC.
+
+- The page asks how the PC can read now (`photo` with `way: 'check'`, no picture sent): `copy` (AI PC program 4), `strips` (program 3) or `off`.
+- **Program 4:** three overlapping pieces and the whole photo, each copied line by line (`/api/ai/copy-list`).
+- **Program 3 (until the owner updates the PC):** the photo is turned straight, its rows are found and it is cut between rows into strips of 8 rows, every row in two
+  strips (8 strips for 26 rooms, 16 for 60). Each goes to the ordinary picture job (`vision`, no hint); `linesFromFields` turns its label / value pairs into lines.
+- `fromList` compares the pieces. Strips: any two readings that differ are asked, and so is a room seen by one strip only (more than 8 of those: left out and listed).
+  Both ways: a number with an unreadable kind is asked, numbers missing between others and numbers seen twice are said.
+- One failed piece: its rows are in the next one, and the person is told to count. Two failed, or the PC off: nothing is read. Off says
+  "The AI PC is off. You can still type the rooms." Too many requests: the page waits 20 seconds and reads the same piece again.
+- Tests: `hotel/test/setupchat.test.mjs` (26 rooms, stand-in PC 3 and 4), `cloud/test/hotel-nomac.test.mjs` (real Worker, a stand-in Mac that must get nothing),
+  `cloud/test/ai-pc-list.test.mjs`. **Not tried on the real PC:** how well qwen2.5vl:7b reads a real photo, either way.
+
 ## Setup help until the hotel goes live (branch `hotel-setup-help`, LIVE Dec 24 2026)
 
 A private hotel is "Being set up" or "Live". While it is being set up and its owner has setup help on, the master sees a

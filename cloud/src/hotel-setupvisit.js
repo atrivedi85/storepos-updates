@@ -14,7 +14,7 @@ export const ONLY_SETUP = 'Setup help can only set up rooms, prices, taxes, addr
 export const LIVE_NOW = 'This hotel is live: setup help is closed.';
 const WRONG = 'Something went wrong on the server.';
 // what of a set-up chat message is passed on: no PIN, no "yes, go ahead" answers, nothing else
-const FIELDS = ['act', 'text', 'changes', 'answers', 'ask', 'step', 'last', 'list', 'image', 'consent', 'stamp', 'id'];
+const FIELDS = ['act', 'text', 'changes', 'answers', 'ask', 'step', 'last', 'list', 'image', 'way', 'twice', 'consent', 'stamp', 'id'];
 
 // Has a reservation (or check-in) ever been saved here? Once seen it is remembered, also if the stay is deleted later.
 function hadStay(core) {
@@ -59,7 +59,7 @@ export async function handle(core, req, io) {
     let json = r.json;
     if (r.task && r.task.kind === 'setupChat') {
       // the picture is the master's own, so the AI computer reads it also when the hotel has not allowed the AI; the hotel's own data goes only if it has
-      const ai = async (kind, body) => { if (kind === 'list' || (kind === 'text' && req.hotel.aiOk)) return io.ai(kind, body); const e = new Error('The AI is off for this hotel.'); e.off = true; throw e; };
+      const ai = async (kind, body) => { if (kind === 'list' || kind === 'listStatus' || (kind === 'vision' && r.task.image) || (kind === 'text' && req.hotel.aiOk)) return io.ai(kind, body); const e = new Error('The AI is off for this hotel.'); e.off = true; throw e; };
       try { json = { ...json, ...(await runAny(core, r.task, io.fetchFn, ai)) }; } catch (e) { return no(502, 'The AI computer did not answer. Try again.'); }
     }
     const undone = clean.act === 'undo' && json.undone;

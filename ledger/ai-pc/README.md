@@ -1,6 +1,6 @@
 # Ledger Desk AI (`ledger/ai-pc/`)
 
-The AI for trivedipos.com/books runs on the owner's AI PC (the golf sim PC, RTX 4060, Ollama with qwen2.5:7b and qwen2.5vl:7b).
+The AI for trivedipos.com/books and for Hotel Desk runs on the owner's AI PC ("trivediai", RTX 5080 with 16 GB, Ollama with qwen2.5:7b and qwen2.5vl:7b).
 `ledger-desk-ai.js` connects OUT to `wss://trivedipos.com/api/ai-pc?key=…` (no open ports), receives jobs
 `{t:'job', id, path, body}` for /api/ai/categorize, ask, check, explain, review, document and **statement-page** (one page of a scanned bank statement, vision model, copies the printed numbers; the website does the adding up), runs them one at a time on Ollama,
 and answers `{t:'done', id, result|error}`. It sends `{t:'status'}` every 2 minutes and `{t:'ping'}` every 30 s, and reconnects by itself.
@@ -13,6 +13,27 @@ Installed on the AI PC in `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai\
 
 **Version 3 (Dec 23, 2026), optional copy:** answers `{t:'load'}` for Ledger Desk's "How busy is the AI computer?" panel with graphics use and memory
 (`nvidia-smi`), processor, memory and the loaded model (Ollama `/api/ps`). Numbers only, at once, not in the job line, 2 s limit, silent without `nvidia-smi`.
+
+**Version 4 (Dec 24, 2026):** two changes, both for Hotel Desk.
+- New job `/api/ai/copy-list` `{image, prompt}` -> `{text, cut}`: copies a printed list (a hotel's room list) off one photo, line by line, plain text, room for about 60 rows
+  (`num_predict` 3000, `num_ctx` 8192 like the other picture jobs). Local picture model only, one JPEG, nothing kept; the log says only that it ran. The answer is read
+  as it is written and stopped when it starts repeating itself (`cut: true`: maybe not complete). The status says `copyList: true`.
+- A job the website marks `urgent` (every Hotel Desk job: someone is waiting at a front desk) goes ahead of jobs still **waiting**. It never stops the running job, and after
+  3 in a row one waiting other job gets its turn. The program sends `{t:'start', id}` when it takes a job, for the busy panel.
+
+Until the PC has version 4, Hotel Desk still reads a room list on this PC: it cuts the photo into small strips and uses the old picture job (slower, asks more questions).
+
+## Owner's steps: update the AI PC to version 4
+
+Do this once, on the AI PC, **after** the change is live on the website. It takes about five minutes.
+1. On the AI PC open Chrome and go to `https://trivedipos.com/ai-pc/ledger-desk-ai.js`. Press **Ctrl+S**. In "Save as type" choose **All files**, keep the name `ledger-desk-ai.js`, and save it to Downloads.
+2. Press the **Windows key + R**, paste `%LOCALAPPDATA%\Programs\Ledger Desk Server\ledger-ai` and press **Enter**. A folder opens.
+3. In that folder, rename `ledger-desk-ai.js` to `ledger-desk-ai.old.js` (if an older `.old` one is there, delete that one first). Do not touch `config.json`.
+4. Move the new `ledger-desk-ai.js` from Downloads into the folder.
+5. Wait one minute. If nothing happens, double-click **Start Ledger Desk AI.cmd** (or restart the PC).
+6. Open `ledger-desk-ai.log` in the same folder. At the bottom you should see `Ledger Desk AI version 4.` and then `connected`.
+
+If something is wrong: delete the new file and rename `ledger-desk-ai.old.js` back to `ledger-desk-ai.js`.
 
 ## Updating this program (by hand)
 

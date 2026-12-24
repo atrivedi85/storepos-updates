@@ -4,7 +4,7 @@
    Run with the Ledger Desk Server runtime:  ELECTRON_RUN_AS_NODE=1 "Ledger Desk Server.exe" ledger-desk-ai.js  (or any Node 18+). */
 'use strict';
 // Raise this number with EVERY change to this file that should reach the AI PC: the PC only takes a higher number (see "updating itself" below).
-const PROGRAM_VERSION = 3;
+const PROGRAM_VERSION = 4;
 const http = require('http'), https = require('https'), vm = require('vm'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const DIR = process.env.LDAI_HOME || __dirname, CONFIG_PATH = path.join(DIR, 'config.json'), LOG_PATH = path.join(DIR, 'ledger-desk-ai.log');
 // ledgerModel / hotelAskModel / idReadModel / guestReplyModel: the models the AI PC trained for itself (ai-train/evaluate.py writes them here only when they beat the plain model). Empty = use textModel / visionModel.
@@ -68,7 +68,7 @@ async function aiStatus() {
     const have = (t.models || []).map(m => m.name);
     const has = n => have.some(h => h === n || h === n + ':latest');
     TAGS = new Set(have); tagsAt = Date.now();
-    return { ok: true, version: PROGRAM_VERSION, load: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
+    return { ok: true, version: PROGRAM_VERSION, load: true, textModel: CFG.textModel, visionModel: CFG.visionModel, hasText: has(CFG.textModel), hasVision: has(CFG.visionModel), pdfstudioScan: canRunPdfStudioScan() && has(CFG.visionModel), copyList: canRunPdfStudioScan() && has(CFG.visionModel), reply: has(CFG.textModel), transcribe: whisperAvailable() ? true : undefined, training: trainingActive() ? true : undefined,
       trained: { ledger: modelFor('ledger') !== CFG.textModel, hotelAsk: modelFor('hotelAsk') !== CFG.textModel, idRead: modelFor('idRead') !== CFG.visionModel } };
   } catch (e) { return { ok: false, reason: e.message, load: true, transcribe: whisperAvailable() ? true : undefined }; }
 }
@@ -282,6 +282,64 @@ async function aiPdfStudioScan({ task, image, hint }) {
   };
 }
 
+// ---------------- copying a printed list off a photo (Hotel Desk "Set it up by chat", version 4) ----------------
+// One picture in, plain text out, line by line. Only the local picture model, the same checks as the PdfStudio job, nothing stored.
+// The answer is read as it is written, so a model that starts to repeat itself is stopped at once and what it had before is returned
+// with cut: true (the website then knows the list may not be complete).
+const LIST_CTX = 8192;          // as the other picture jobs, so the model is not loaded again; room for the picture and about 3000 words out (16 GB card)
+const LIST_PREDICT = 3000;      // about 60 rows with room to spare
+const LIST_LINES = 90, LIST_LINE = 200, LIST_SAME = 3;
+function listRunaway(text) {    // -> true when the answer so far is clearly going round in circles
+  const lines = text.split('\n'), last = lines.pop();
+  if (last.length > LIST_LINE || lines.length > LIST_LINES) return true;
+  const seen = new Map();
+  for (const l of lines) { const k = l.trim().toLowerCase().replace(/\s+/g, ' '); if (!k) continue; const n = (seen.get(k) || 0) + 1; if (n >= LIST_SAME) return true; seen.set(k, n); }
+  return false;
+}
+function listClean(text, cut) {   // no line twice; after a stop, the unfinished last line is dropped
+  const lines = String(text).split('\n'); if (cut) lines.pop();
+  const seen = new Set(), out = [];
+  for (const raw of lines) { const l = raw.trim(), k = l.toLowerCase().replace(/\s+/g, ' '); if (!l || /^```/.test(l) || l.length > LIST_LINE || seen.has(k)) continue; seen.add(k); out.push(l); if (out.length >= LIST_LINES) break; }
+  return out.join('\n').slice(0, 12000);
+}
+// Ollama's streamed chat: one JSON object per line. `stop(text so far)` true = hang up, which makes Ollama stop writing.
+function ollamaText(body, timeoutMs, stop) {
+  return new Promise((resolve, reject) => {
+    const u = new URL('/api/chat', CFG.ollama), data = JSON.stringify(body);
+    let text = '', buf = '', over = false, req = null;
+    const finish = (err, cut) => { if (over) return; over = true; clearTimeout(timer); if (req) req.destroy(); if (err) reject(err); else resolve({ text, cut }); };
+    const timer = setTimeout(() => finish(text.includes('\n') ? null : new Error('The AI took too long to answer.'), true), timeoutMs);
+    const line = s => {
+      if (over || !s.trim()) return;
+      let j; try { j = JSON.parse(s); } catch (e) { return finish(new Error('Ollama sent an unreadable answer')); }
+      if (j.error) return finish(new Error('Ollama: ' + j.error));
+      text += (j.message && j.message.content) || '';
+      if (j.done) return finish(null, j.done_reason === 'length' || stop(text));
+      if (stop(text)) finish(null, true);
+    };
+    req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, res => {
+      res.setEncoding('utf8');
+      res.on('data', c => { if (res.statusCode >= 400) { buf += c; return; } buf += c; let i; while (!over && (i = buf.indexOf('\n')) >= 0) { const s = buf.slice(0, i); buf = buf.slice(i + 1); line(s); } });
+      res.on('end', () => { if (over) return; if (res.statusCode >= 400) return finish(new Error('Ollama: ' + buf.slice(0, 200))); line(buf); finish(null, true); });   // ended without "done": not complete
+      res.on('error', e => finish(e));
+    });
+    req.on('error', e => finish(e.code === 'ECONNREFUSED' ? new Error('The AI program (Ollama) is not running on the AI PC.') : e));
+    req.end(data);
+  });
+}
+async function aiCopyList({ image, prompt }) {
+  if (!canRunPdfStudioScan()) throw httpErr(503, 'Copying a list needs a vision model running locally on the AI PC.');
+  const ask = clip(prompt, 1500).trim();
+  if (!ask || typeof image !== 'string' || image.length > 1_500_000 || !image.startsWith('/9j/')) throw httpErr(400, 'Send one JPEG picture.');
+  let r;
+  try {
+    r = await ollamaText({ model: CFG.visionModel, messages: [{ role: 'user', content: ask, images: [image] }], stream: true, options: { temperature: 0, num_ctx: LIST_CTX, num_predict: LIST_PREDICT }, keep_alive: '10m' }, 90e3, listRunaway);
+  } catch {
+    throw httpErr(502, 'The local vision model could not read this picture. Check Ollama and try again.');
+  }
+  return { text: listClean(r.text, r.cut), cut: !!r.cut };
+}
+
 // ---------------- teaching this PC (ai-train/README.md) ----------------
 // Everything here stays in a folder on THIS PC: <trainDir>/data/private. Nothing is uploaded; nothing is written to the log except counts.
 const trainDir = () => CFG.trainDir || path.join(DIR, '..', 'ai-train');
@@ -420,9 +478,24 @@ process.on('exit', () => { try { if (W) W.proc.kill(); } catch (e) { /* gone */ 
 // A recording is deleted as soon as it is text. If this PC was switched off in the middle, the leftover file goes at the next start.
 function removeOldRecordings() { try { for (const n of fs.readdirSync(os.tmpdir())) if (/^ldai-[a-f0-9]{16}\.wav$/.test(n)) fs.unlinkSync(path.join(os.tmpdir(), n)); } catch (e) { /* ignore */ } }
 
-const JOBS = {'/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect, '/api/ai/train-forget': aiTrainForget, '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
-let chain = Promise.resolve();
-const oneAtATime = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+const JOBS = {'/api/ai/copy-list': aiCopyList, '/api/ai/transcribe': aiTranscribe, '/api/ai/train-collect': aiTrainCollect, '/api/ai/train-forget': aiTrainForget, '/api/ai/pdfstudio/scan': aiPdfStudioScan, '/api/ai/categorize': aiCategorize, '/api/ai/ask': aiAsk, '/api/ai/reply': aiReply, '/api/ai/check': aiCheck, '/api/ai/explain': aiExplain, '/api/ai/review': aiReview, '/api/ai/document': aiDocument, '/api/ai/statement-page': aiStatementPage };
+// One job at a time on the graphics card. `urgent` (the website says so for Hotel Desk: somebody is waiting at a front desk) goes ahead of
+// jobs that are still WAITING, never stops the one that is running, and after URGENT_IN_A_ROW of them one waiting other job gets its turn.
+const URGENT_IN_A_ROW = 3;
+const waiting = [];
+let working = false, urgentRun = 0;
+function oneAtATime(fn, urgent) {
+  return new Promise((resolve, reject) => { waiting.push({ fn, urgent: !!urgent, resolve, reject }); nextJob(); });
+}
+function nextJob() {
+  if (working || !waiting.length) return;
+  const u = waiting.findIndex(w => w.urgent), o = waiting.findIndex(w => !w.urgent);
+  const i = o >= 0 && (u < 0 || urgentRun >= URGENT_IN_A_ROW) ? o : u;
+  const [w] = waiting.splice(i, 1);
+  urgentRun = w.urgent && o >= 0 ? urgentRun + 1 : 0;   // only counted while another job is being passed
+  working = true;
+  Promise.resolve().then(w.fn).then(w.resolve, w.reject).finally(() => { working = false; nextJob(); });
+}
 
 // ---------------- updating itself ----------------
 // OFF unless config.json says "autoUpdate": true (owner's decision, Dec 21 2026: he copies this file over by hand). When off, the
@@ -552,7 +625,7 @@ async function onMessage(text) {
   if (!/train-(collect|forget)$/.test(m.path) && trainingActive()) { send({ t: 'done', id: m.id, error: 'The AI PC is teaching itself right now (this is the weekly training). It answers again when that is finished, usually within a few hours.' }); return; }
   const t0 = Date.now();
   jobsRunning++;
-  try { const result = await oneAtATime(() => fn(m.body || {})); send({ t: 'done', id: m.id, result }); log('done', m.path, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
+  try { const result = await oneAtATime(() => { send({ t: 'start', id: m.id }); return fn(m.body || {}); }, m.urgent === true); send({ t: 'done', id: m.id, result }); log('done', m.path, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
   catch (e) { send({ t: 'done', id: m.id, error: e.message }); log('error', m.path, logSafe(e)); }
   finally { jobsRunning--; }
 }
@@ -611,4 +684,4 @@ function start() {
 const ledgerNote = () => ['ledgerModel', 'hotelAskModel', 'idReadModel', 'guestReplyModel'].filter(k => CFG[k]).map(k => k + ': ' + CFG[k]).join(', ');
 if (require.main === module && process.argv.includes('--self-test')) { console.log(Object.keys(JOBS).every(k => typeof JOBS[k] === 'function') ? 'SELFTEST OK ' + PROGRAM_VERSION : 'SELFTEST FAILED'); process.exit(0); }
 else if (require.main === module) start();
-else module.exports = { PROGRAM_VERSION, checkForUpdate, updateStartup, updateHealthy, CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, JOBS, privDir, loadReport };
+else module.exports = { PROGRAM_VERSION, checkForUpdate, updateStartup, updateHealthy, CFG: () => CFG, modelFor, isHotelAsk, aiReply, aiTrainCollect, trainingActive, pollExportRequest, aiTranscribe, whisperStop, whisperTick, whisperAvailable, onTrainData, onMessage, setTags: t => { TAGS = t; tagsAt = Date.now(); }, reloadConfig: () => { CFG = Object.assign({}, DEFAULTS, readJSON(CONFIG_PATH, {})); CFG.aiEnabled = true; }, setSocket: s => { sock = s; }, aiAsk, aiCategorize, aiPdfStudioScan, aiCopyList, listRunaway, oneAtATime, aiStatus, JOBS, privDir, loadReport };
