@@ -10,6 +10,7 @@ import * as RP from './hotel-reports.js';
 import * as LR from './hotel-learn.js';
 import * as HP from './hotel-help.js';
 import * as ACT from './hotel-act.js';
+import * as MORE from './hotel-actmore.js';
 
 const HK = ['hk', 'hks'];
 export const assistAllowed = me => !!(me && me.role && !HK.includes(me.role));
@@ -172,14 +173,19 @@ export function prepare(core, c, me, b, limited) {
   if (!assistAllowed(me)) throw err(403, 'Ask Hotel Desk is for the front desk, the night auditor, a manager or the owner. Housekeeping logins use the housekeeping screen.');
   if (limited(core, 'ai:assist:' + me.username, 20, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < (b.need ? 1 : 3)) throw err(400, 'Type your question.');   /* an answer to a question back can be short: "80", "MC" */
-  core.log(me.username, 'Ask Hotel Desk: "' + clip(text, 120) + '"');
-  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
+  core.log(me.username, 'Ask Hotel Desk: "' + clip(text.replace(/(?:\d[ -]?){13,19}/g, '[removed] '), 120) + '"');
+  const prev = b.prev && typeof b.prev === 'object' && !Array.isArray(b.prev) && JSON.stringify(b.prev).length <= 20000 ? JSON.parse(JSON.stringify(b.prev)) : null;
+  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, prev, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
 }
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
 export async function run(core, task, aiFn, fail) {
   const c = core.cfg(), me = task.me, rec = (o, resp) => ({ ...resp, qid: LR.recordAsk(core, c, me, { q: task.q, ...o }) });   // the question is kept (masked) for "What staff asked"; never the answer
   // "How do I ...?" and orders this chat cannot carry out ("check them in for the NK", "refund room 202") get the written steps at once,
   // without the AI PC (so they work even when it is off). Check-in orders also get a button that opens AI Check-in with the same words.
+  // The chat's own orders (hotel-actmore.js): new reservations, changes, several jobs, follow-ups ... our rules only, a card comes back.
+  const writing = /^\s*(?:please\s+)?(translate|reply|respond|answer|draft)\b|^\s*(?:please\s+)?write (a |an )?(short )?(reply|response|e-?mail|letter|answer)\b/i.test(task.q);
+  const more = !writing && MORE.handle(core, c, me, task.q, { need: task.need, prev: task.prev });
+  if (more) { core.log(task.who, 'Ask Hotel Desk prepared ' + (more.card ? more.card.action : more.cards ? 'several jobs' : 'an answer')); return rec({ outcome: more.problem && !more.card ? 'problem' : 'answered', tool: 'do_more', total: 1 }, more); }
   // Writing help (owner, Dec 4): "reply to this review: ...", "write a reply to this guest e-mail: ...", "translate to Spanish: ...".
   // The AI PC writes a draft; it is shown with a Copy button. Nothing is sent: the person copies it into the e-mail or the review site.
   const wm = /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.exec(task.q);
@@ -198,12 +204,16 @@ export async function run(core, task, aiFn, fail) {
   // The answer to "How did the guest pay?" / "Tell me the room number": the half-done order (task.need, checked again by fromAi) gets the new piece.
   const prevNeed = task.need ? ACT.fromAi(task.need, c) : null, own = !asking && ACT.parseLocal(task.q, c);
   const px = own || (prevNeed && ACT.fill(task.q, prevNeed, c));
-  if (px) { const out = ACT.card(core, c, me, px); if (!(px.action === 'check_in' && !px.room && out.problem)) { core.log(task.who, 'Ask Hotel Desk prepared ' + px.action); return rec({ outcome: out.problem ? 'problem' : 'answered', tool: 'do_' + px.action, total: 1 }, out); } }
+  if (px) { const out = MORE.actCard(core, c, me, px); if (!(px.action === 'check_in' && !px.room && out.problem)) { core.log(task.who, 'Ask Hotel Desk prepared ' + px.action); return rec({ outcome: out.problem ? 'problem' : 'answered', tool: 'do_' + px.action, total: 1 }, out); } }
   const how = HP.isHowTo(task.q), cmd = HP.isCommand(task.q), hm = (how || cmd) && HP.match(task.q, me);
+  // Our rules did not understand an order: the AI PC may pick from a short list and copy words; hotel-actmore.js checks every one of them.
+  const pick = !asking && !how && !writing && typeof aiFn === 'function' && MORE.aiAsk(task.q);
+  if (pick) { let out = null; try { const a = await aiFn('text', pick.prompt); out = MORE.aiCard(core, c, me, task.q, pick, a && a.answer); } catch (e) { /* the AI PC is off: the older answers below still work */ }
+    if (out) { core.log(task.who, 'Ask Hotel Desk prepared ' + (out.card ? out.card.action : 'a question') + ' (AI PC helped)'); return rec({ outcome: out.problem ? 'problem' : 'answered', tool: 'do_more_ai', total: 1 }, out); } }
   if (hm) { const ci = cmd && ['checkin', 'walkin', 'aicheckin'].includes(hm.topic.id), out = HP.answer(ci ? HP.TOPICS.find(t => t.id === 'aicheckin') : hm.topic, cmd ? { note: ci ? 'I cannot check guests in from this chat: I only look things up. Open AI Check-in with what you typed, or follow these steps.' : 'I cannot do that from this chat: I only look things up. Here is how to do it.', aiText: ci ? task.q : '' } : {});
     core.log(task.who, 'Ask Hotel Desk answered with how_to'); return rec({ outcome: 'answered', tool: 'how_to', params: { topic: out.help.id }, total: 1 }, out); }
   if (typeof aiFn !== 'function') return rec({ outcome: 'ai_off' }, fail({ off: true }));
-  let raw; try { const a = await aiFn('text', promptFor(c, me, task.q)); raw = parseJson(a && a.answer); } catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, { ...f, error: f.offline ? 'The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now.' : f.error }); }
+  let raw; try { const a = await aiFn('text', promptFor(c, me, task.q.replace(/(?:\d[ -]?){13,19}/g, '[removed] '))); raw = parseJson(a && a.answer); } catch (e) { const f = fail(e); return rec({ outcome: f.offline ? 'ai_off' : 'error' }, { ...f, error: f.offline ? 'The AI PC is off, so I cannot answer questions now. Use Find and Reports in the menu for now.' : f.error }); }
   const tool = raw && typeof raw === 'object' && typeof raw.tool === 'string' ? raw.tool : '', params = raw && raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params) ? raw.params : {};
   if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) { const m = HP.match(task.q, me); if (m && m.score >= 4) return rec({ outcome: 'answered', tool: 'how_to', params: { topic: m.topic.id }, total: 1 }, HP.answer(m.topic)); }
   if (!tool || tool === 'none' || !Object.prototype.hasOwnProperty.call(RUNNERS, tool)) return rec({ outcome: 'none', tool: '' }, { ok: true, understood: false, summary: 'I could not match that to something I can look up or explain. You can ask me how to do things ("how do I give a refund"). I can also find stays by room, date, guest or company, list arrivals and departures, show balances, give hotel numbers, check housekeeping and Do Not Rent, show weekly guests due and revenue by room type, and open reports. Try again with one of those, or use Find and Reports in the menu.' });

@@ -7,6 +7,7 @@ import { err, clip } from './hotel-rules.js';
 import * as HP from './hotel-help.js';
 import * as LR from './hotel-learn.js';
 import * as ACT from './hotel-act.js';
+import * as MORE from './hotel-actmore.js';
 
 export const PHOTO_MAX = 1_100_000;   // bytes: about 1.47 million characters, under the AI job's 1.5 million limit
 const AI_PC_OFF = 'The computer that reads pictures is off right now. Type your question instead: the written steps still work.';
@@ -33,8 +34,11 @@ export function act(core, c, me, b, req, limited) {
   if (limited(core, 'help:act:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const q = clip(b.q, 300); if (!q) throw err(400, 'Type your answer.');
   const need = b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? ACT.fromAi(JSON.parse(JSON.stringify(b.need).slice(0, 2000)), c) : null;
+  const prev = b.prev && typeof b.prev === 'object' && !Array.isArray(b.prev) && JSON.stringify(b.prev).length <= 20000 ? b.prev : null;
+  const more = MORE.handle(core, c, me, q, { need: b.need, prev });
+  if (more) { core.log(me.username, 'Ask Hotel Desk prepared ' + (more.card ? more.card.action : more.cards ? 'several jobs' : 'an answer')); return { status: 200, json: { ...more, matched: true } }; }
   const x = ACT.parseLocal(q, c) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
-  core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...ACT.card(core, c, me, x), matched: true } };
+  core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...MORE.actCard(core, c, me, x), matched: true } };
 }
 
 const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, nearest: HP.nearest(q, me, o) } });
@@ -47,6 +51,7 @@ export function ask(core, c, me, b, req, limited) {
   // "can you do it for me?" after an answer, or "can you add my rooms for me"
   const want = HP.wantsDone(q), last = HP.TOPICS.find(t => t.id === b.last && HP.allowed(t, me, o));
   if (want && HP.justIt(q) && last) return { status: 200, json: { ...HP.answer(last, {}, me, o), matched: true, ...(doFor(last.id, me) ? { doit: true } : { cannot: true }) } };
+  if (b.mode === 'ask' && !want && !HP.isHk(me) && MORE.claims(core, c, me, q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // the chat does this itself
   if (b.mode === 'ask' && !want && !HP.forGuide(q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };
   const all = HP.rank(q, HP.TOPICS.filter(t => !t.priv || o.priv), hint), mine = all.find(x => HP.allowed(x.topic, me, o));
   let best = mine && mine.score >= 2 ? mine.topic : null;
