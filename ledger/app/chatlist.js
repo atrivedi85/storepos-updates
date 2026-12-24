@@ -272,6 +272,7 @@
 
   // -> true when the words are answered here
   function handle(q) {
+    if (!(ST.bk && ST.bk.cur) && ST.openReport && ST.openReport(q)) return true;
     const u = R.understand(q, vocab(), today()); if (!u) return false;
     const BK = ST.bk, card = BK && BK.cur, x = current();
     const takesWords = card && ['group', 'doc'].includes(card.type);

@@ -11,6 +11,7 @@
 // fingerprint of the e-mail so signing in to Hotel Desk does not quietly make the Trivedi account again.
 import { forgetCompany } from './ai-consent.js';   // what the AI computer learned from deleted books is removed too
 import { posDeleteBlockers, posDeleteUser } from './pos.js';
+import { restDeleteBlockers, restDeleteUser, restOwned } from './rest.js';
 import { studioRpc, studioOnline } from './studio.js';
 
 const RETRY_AFTER = 10 * 60e3, CONFIRM = 'DELETE';
@@ -72,6 +73,8 @@ export async function blockersFor(L, u, self) {
   }
   const stores = posDeleteBlockers(L, u.username);
   if (stores.length) out.push((self ? 'You are' : (u.name || u.username) + ' is') + ' the only owner of ' + stores.join(', ') + ', and other people use it. Make someone else an owner first (or unlink the store on the store PC), then delete the ' + (self ? 'account.' : 'login.'));
+  const rest = restDeleteBlockers(L, names);
+  if (rest.length) out.push((self ? 'You own' : (u.name || u.username) + ' owns') + ' the restaurant ' + rest.join(', ') + ' in Restaurant Desk, and other people can see its numbers. Remove those people first (My restaurants > People).');
   const ff = flyfastOf(L, names).shared;
   if (ff.length) out.push((self ? 'You own' : (u.name || u.username) + ' owns') + ' the FlyFast company ' + ff.map(c => c.name).join(', ') + ', and other people work in it. Remove them or hand the company over first.');
   return out;
@@ -118,6 +121,7 @@ export function eraseUser(L, u, by, H) {
       x('DELETE FROM ff_co WHERE id=?', c.id); what.flyfastCompanies = (what.flyfastCompanies || 0) + 1;
     }
     x('DELETE FROM ff_member WHERE user IN ' + IN, ...names); x('DELETE FROM bo_member WHERE user IN ' + IN, ...names);
+    const rests = restDeleteUser(L, names); if (rests) what.restaurants = rests;   // Restaurant Desk: their places with the daily totals, and their access to other places
     // invitations they sent or used, or that were sent to their address
     for (const r of L.rows('SELECT id, data FROM invites')) {
       const i = JSON.parse(r.data);
@@ -210,6 +214,7 @@ async function preview(L, me) {
   const kids = n('math_kids WHERE user IN ');
   del.push('Kids Math: ' + (kids ? plural(kids, 'child profile') + ' and their scores.' : 'your children\'s profiles and scores, if any.'));
   if (ff.mine.length) del.push('FlyFast: ' + ff.mine.map(c => c.name).join(', ') + ' with all its bookings.');
+  const rests = restOwned(L, names); if (rests.length) del.push('Restaurant Desk: ' + rests.join(', ') + ' with the daily totals on the website. The restaurant PC is disconnected; the menu and orders on that PC stay there.');
   const kept = ['Signed documents that other people already received by e-mail or downloaded.', 'Books, stores and companies that belong to other people, and records a business keeps (for example hotel guest and booking records).'];
   if (h && (h.linked || []).length) kept.push('Your separate Hotel Desk sign-in (' + h.linked.join(', ') + '). Ask that hotel\'s owner to remove it.');
   kept.push('A short note that this account was deleted (name, date, kinds of data) and our security log.');

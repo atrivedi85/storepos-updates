@@ -3,110 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Restaurant POS for a Windows PC and Android tablets · Trivedi POS</title>
-<meta name="description" content="Restaurant Desk is a restaurant POS for a Windows PC at the counter and Android tablets for servers and the kitchen: tables, kitchen screen, split checks and tips.">
-<meta name="theme-color" content="#0b1526">
-<meta name="color-scheme" content="dark">
+<title>Restaurant Desk: a restaurant POS with AI built in · Trivedi POS</title>
+<meta name="description" content="Restaurant Desk is a restaurant POS for a Windows PC and Android tablets, with an AI assistant powered by TrivediAI: tables, kitchen screen, split checks and tips. Test version.">
+<meta name="theme-color" content="#0b1437">
 <link rel="icon" href="/icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/site.css?v=20261222c">
-<style>
-.rd{max-width:1080px}
-.rd h1{margin:6px 0 0;font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;line-height:1.1;text-wrap:balance}
-.rd .lead{font-size:19px;color:var(--muted);max-width:720px;margin:12px 0 0}
-.rd .tag{display:inline-block;font-weight:700;font-size:14px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:6px 12px}
-.rd .note{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:12px;padding:14px 16px;margin:22px 0;max-width:820px}
-.rd .note a{color:var(--accent)}
-.rd h2{font-size:24px;letter-spacing:-.01em;margin:44px 0 6px}
-.rd h2+p{color:var(--muted);margin:0 0 14px;max-width:720px}
-.rd figure{margin:0}
-.rd figure img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
-.rd figcaption{color:var(--muted);font-size:15px;margin-top:8px}
-.rd .rdhero{margin-top:26px}
-.rd .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;margin-top:8px}
-.rd .side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,280px);gap:26px;align-items:center}
-.rd .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:8px 0}
-.rd .grid div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.rd .grid b{display:block;margin-bottom:4px}
-.rd .grid span{color:var(--muted);font-size:15px}
-.rd ul{padding-left:22px;display:grid;gap:6px;max-width:720px}
-.rd .small{color:var(--muted);font-size:14px;margin-top:40px;max-width:820px}
-@media (max-width:720px){.rd .side{grid-template-columns:1fr}.rd .side figure:last-child{max-width:300px}}
-</style>
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css?v=20261223ai">
+<link rel="stylesheet" href="/home.css?v=20261223ai">
 </head>
-<body class="acct">
+<body class="home">
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
-    <a href="/download"><b>Store POS</b><span>Download for Windows</span></a>
-    <a href="/pos/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
-    <a href="/restaurant/"><b>Restaurant POS</b><span>Tables, kitchen screen and tablets</span></a>
-    <a href="/books/"><b>Ledger Desk</b><span>Bookkeeping and accounts</span></a>
+    <a href="/store-pos/"><b>Store POS</b><span>The register, with AI built in</span></a>
+    <a href="/pos/"><b>Store POS back office</b><span>Reports, items and Ask Store POS</span></a>
+    <a href="/hotel-desk/"><b>Hotel Desk</b><span>Hotel front desk, with AI built in</span></a>
+    <a href="/hotel/"><b>Open Hotel Desk</b><span>Sign in to your hotel</span></a>
+    <a href="/restaurant/"><b>Restaurant POS</b><span>Restaurant Desk, with AI built in</span></a>
+    <a href="/books/"><b>Ledger Desk</b><span>Bookkeeping with an AI bookkeeper</span></a>
     <a href="/pdfstudio/"><b>PdfStudio</b><span>Edit and sign PDFs</span></a>
     <a href="/draft/"><b>DraftStudio</b><span>2D and 3D drafting in the browser</span></a>
-    <a href="/hotel/"><b>Hotel Desk</b><span>Front desk for hotels</span></a>
+    <a href="/flyfast/"><b>FlyFast</b><span>Transport and parcel booking (LR)</span></a>
+    <a href="/ai/"><b>TrivediAI</b><span>Your own AI assistant, on our own computer</span></a>
     <a href="/math/"><b>Math Quest</b><span>Free math adventure game, grades 1 to 6. No sign-in.</span></a>
     <a href="/phonevault/"><b>PhoneVault Backup</b><span>Back up your phone to your own NAS</span></a>
     <a class="all" href="/#products">See all products</a>
   </div></details><a href="/ai/">TrivediAI</a><a href="/hotel/">Hotel Desk</a><a href="/books/">Ledger Desk</a><a href="/download">Download</a><a href="/#contact">Contact</a></nav>
   <div id="acctSlot"></div>
 </div></header>
-<main class="page"><div class="wrap rd">
-<span class="tag">Restaurant POS</span>
-<h1>Restaurant Desk: a restaurant POS for the counter, the floor and the kitchen.</h1>
-<p class="lead">One Windows PC at the counter, Android tablets for your servers and your kitchen. It is a separate product from Store POS, built for restaurants and cafés.</p>
 
-<div class="note"><b>Coming soon.</b> Restaurant Desk is being tested now and is not for sale yet. Want to hear when it is ready, or try it early? Email <a href="mailto:atrivedi2508@gmail.com?subject=Restaurant%20POS">atrivedi2508@gmail.com</a>.</div>
+<main class="p-page" style="--c:var(--rest)">
+<div class="h-top"><div class="h-w">
+  <section class="p-hero">
+    <span class="h-ai on-night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 21l-2.2-6.8L3.5 12l6.3-2.7z"/></svg>Powered by TrivediAI</span>
+    <h1>A restaurant POS you can ask.</h1>
+    <p class="h-lead">Restaurant Desk runs the counter, the floor and the kitchen from one Windows PC and your Android tablets. The assistant sits next to the menu and answers while you work.</p>
+    <div class="h-cta"><a class="h-btn sun" href="/signin?signup=1&amp;app=restaurant">Create an account</a><a class="h-btn glass" href="/restaurant/download">Download</a><a class="h-btn glass" href="/restaurant/office/">Back office</a></div>
+    <p class="p-test"><b>Test version.</b> Create an account, then <a href="mailto:atrivedi2508@gmail.com?subject=Restaurant%20POS">ask us to turn Restaurant Desk on for your account</a>.</p>
+    <figure class="p-shot"><img src="/restaurant/ai-register.webp" srcset="/restaurant/ai-register-800.webp 800w, /restaurant/ai-register.webp 1400w" sizes="(max-width:900px) 92vw, 1100px" alt="Restaurant Desk register with the AI assistant open beside the menu, showing the five best sellers of the week" width="1400" height="906" fetchpriority="high"></figure>
+  </section>
+</div></div>
+<div class="h-w">
 
-<figure class="rdhero"><img src="/restaurant/register.jpg" alt="Restaurant Desk register screen with menu items on the left and the open check on the right" width="1366" height="768"><figcaption>The register on the counter PC. The pictures on this page show a sample café, not a real business.</figcaption></figure>
+<section class="h-sec">
+  <h2>Ask, see it, then confirm</h2>
+  <p class="h-sub">For owners and managers, once the owner connects TrivediAI in Settings.</p>
+<div class="p-ask"><div><p class="q">What are my best sellers this week?</p><p class="r">A table from the restaurant’s own orders, with the dates it covers.</p></div><div><p class="q">Change the Butter Croissant price to $4.25</p><p class="r">The old and new price, with <b>Show me</b>, <b>Apply</b> and <b>Discard</b>.</p></div></div><div class="p-two"><figure class="p-fig "><img src="/restaurant/ai-price.webp" srcset="/restaurant/ai-price-800.webp 800w, /restaurant/ai-price.webp 1400w" sizes="(max-width:900px) 92vw, 570px" alt="The assistant beside the menu with a price change for Butter Croissant from $3.75 to $4.25, waiting for review" width="1400" height="906" loading="lazy"><figcaption>The change waits in the assistant.</figcaption></figure><figure class="p-fig "><img src="/restaurant/ai-show-me.webp" alt="Show me: a pointer on the croissant’s price on the Products screen, with Cancel and Confirm buttons" width="1400" height="598" loading="lazy"><figcaption><b>Show me</b> opens the Products screen and points at the price. Nothing is saved until you press Confirm.</figcaption></figure></div>  <p class="p-note">The assistant cannot take payments or give refunds. Your question and the figures needed to answer it are sent to TrivediAI on our own computer. The register works without it.</p>
+</section>
 
-<h2>Tables and the kitchen</h2>
-<p>See which tables are open, send an order, and the kitchen sees it right away.</p>
-<div class="two">
-<figure><img src="/restaurant/tables.jpg" alt="Tables screen showing which tables are free and which have open checks" width="1366" height="768" loading="lazy"><figcaption>Tables and open checks.</figcaption></figure>
-<figure><img src="/restaurant/kitchen.jpg" alt="Kitchen screen with order tickets for each table" width="1280" height="800" loading="lazy"><figcaption>The kitchen screen. A ticket turns amber, then red, the longer it waits.</figcaption></figure>
+<section class="h-sec">
+  <h2>Tables and the kitchen</h2>
+  <p class="h-sub">See which tables are open, send an order, and the kitchen sees it right away.</p>
+<div class="p-two"><figure class="p-fig "><img src="/restaurant/tables.jpg" alt="Tables screen showing which tables are free and which have open checks" width="1366" height="768" loading="lazy"><figcaption>Tables and open checks.</figcaption></figure><figure class="p-fig "><img src="/restaurant/kitchen.jpg" alt="Kitchen screen with order tickets for each table" width="1280" height="800" loading="lazy"><figcaption>A ticket turns amber, then red, the longer it waits.</figcaption></figure></div>
+</section>
+
+<section class="h-sec">
+  <h2>Servers take orders on a tablet</h2>
+  <p class="h-sub">Servers sign in with a PIN and send orders from the table. The tablets talk to the counter PC over the restaurant’s own Wi-Fi.</p>
+<div class="p-two"><figure class="p-fig "><img src="/restaurant/tip.jpg" alt="Payment screen with tip choices" width="1366" height="768" loading="lazy"><figcaption>Taking payment with a tip. Tips are kept apart from sales and are never taxed.</figcaption></figure><figure class="p-fig ph"><img src="/restaurant/tablet.jpg" alt="Server tablet held upright showing the menu and the order" width="800" height="1280" loading="lazy"><figcaption>The server tablet.</figcaption></figure></div>
+<dl class="p-cells"><div><dt>Item choices</dt><dd>Sizes and add-ons, with a note to the kitchen.</dd></div><div><dt>Split checks</dt><dd>Split a check and take more than one kind of payment.</dd></div><div><dt>Staff and permissions</dt><dd>Roles for owners, managers, servers and the kitchen.</dd></div><div><dt>Drawer and reports</dt><dd>Count the drawer at open and close, and see the day’s sales.</dd></div></dl></section>
+
+<section class="h-sec">
+  <h2>What you need</h2>
+  <p class="h-sub">Orders and sales are saved on your own PC.</p>
+<ul class="h-list"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>A Windows PC at the counter.</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Android tablets for servers and the kitchen (optional).</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Wi-Fi in the restaurant. The tablets and the PC must be on the same network.</span></li></ul>  <p class="p-note">The pictures show a sample café, not a real business. Card payments through a card terminal are still being built. Restaurant Desk is built on FloCafe, open-source software under the MIT license, and is a separate product from Store POS.</p>
+</section>
+
+<section class="h-acct">
+  <div><h2>Try the test version.</h2><p>Create an account, then ask us to turn Restaurant Desk on for it.</p></div><a class="h-btn dark" href="/signin?signup=1&amp;app=restaurant">Create an account</a><a class="h-btn plain" href="mailto:atrivedi2508@gmail.com?subject=Restaurant%20POS">Email us</a>
+</section>
 </div>
+</main>
 
-<h2>Servers take orders on a tablet</h2>
-<p>Servers sign in with a PIN and send orders from the table. The tablets talk to the counter PC over the restaurant's own Wi-Fi.</p>
-<div class="side">
-<figure><img src="/restaurant/tip.jpg" alt="Payment screen with tip choices" width="1366" height="768" loading="lazy"><figcaption>Taking payment with a tip. Tips are kept apart from sales and are never taxed.</figcaption></figure>
-<figure><img src="/restaurant/tablet.jpg" alt="Server tablet held upright showing the menu and the order" width="800" height="1280" loading="lazy"><figcaption>The server tablet.</figcaption></figure>
-</div>
-
-<h2>What it does</h2>
-<div class="grid">
-<div><b>Tables and open checks</b><span>A floor plan, a check for each table, and held orders.</span></div>
-<div><b>Item choices</b><span>Sizes and add-ons, with a note to the kitchen.</span></div>
-<div><b>Kitchen screen</b><span>Tickets by station on a tablet or a screen in the kitchen.</span></div>
-<div><b>Split checks</b><span>Split a check and take more than one kind of payment.</span></div>
-<div><b>Tips</b><span>Tip choices at payment, and a tips total for each person.</span></div>
-<div><b>Staff and permissions</b><span>PIN sign-in, with roles for owners, managers, servers and the kitchen.</span></div>
-<div><b>Cash drawer and reports</b><span>Count the drawer at open and close, and see the day's sales.</span></div>
-<div><b>Your data stays in the restaurant</b><span>Orders and sales are saved on your own PC.</span></div>
-</div>
-
-<h2>Ask the assistant</h2>
-<p>A manager can type a change in plain words, such as a new price. The screen shows the change, and nothing is saved until a person presses Confirm.</p>
-<figure><img src="/restaurant/assistant.jpg" alt="The assistant showing a price change on screen and waiting for the manager to confirm" width="1366" height="768" loading="lazy"><figcaption>The assistant shows a price change and waits. It cannot take payments or give refunds.</figcaption></figure>
-
-<h2>What you need</h2>
-<ul>
-<li>A Windows PC at the counter.</li>
-<li>Android tablets for servers and the kitchen (optional).</li>
-<li>Wi-Fi in the restaurant. The tablets and the PC must be on the same network.</li>
-</ul>
-
-<p class="small">Restaurant Desk is built on FloCafe, open-source software under the MIT license. Card payments through a card terminal are still being built.</p>
-</div></main>
 <footer class="foot" id="contact"><div class="wrap">
-  <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a></div>
-  <div><h4>Contact</h4><ul><li><a href="mailto:atrivedi2508@gmail.com">atrivedi2508@gmail.com</a></li></ul></div>
-  <div><h4>Products</h4><ul><li><a href="/#products">See all products</a></li><li><a href="/download">Store POS for Windows</a></li></ul></div>
-  <div class="legal">&copy; <span id="y"></span> Indo American LLC. All rights reserved.</div>
+  <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a><p style="margin:12px 0 0;max-width:320px">Software for the counter, the front desk and the kitchen, with AI built in.</p></div>
+  <div><h4>Products</h4><ul><li><a href="/store-pos/">Store POS</a></li><li><a href="/pos/">Store POS back office</a></li><li><a href="/hotel-desk/">Hotel Desk</a></li><li><a href="/restaurant/">Restaurant POS</a></li><li><a href="/books/">Ledger Desk</a></li><li><a href="/ai/">TrivediAI</a></li><li><a href="/pdfstudio/">PdfStudio</a></li><li><a href="/draft/">DraftStudio</a></li><li><a href="/flyfast/">FlyFast</a></li><li><a href="/math/">Math Quest</a></li><li><a href="/phonevault/">PhoneVault Backup</a></li></ul></div>
+  <div><h4>Contact</h4><ul><li><a href="mailto:atrivedi2508@gmail.com">atrivedi2508@gmail.com</a></li><li><a href="https://atrivedi85.github.io/storepos-updates/privacy-policy.html">Privacy policy</a></li><li><a href="/delete-account">Delete account</a></li></ul></div>
+  <div class="legal">© <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
-<script>document.getElementById('y').textContent = new Date().getFullYear();</script>
+<script>document.getElementById('y').textContent=new Date().getFullYear();</script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

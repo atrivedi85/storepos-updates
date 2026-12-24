@@ -243,6 +243,24 @@ try {
   await shot('income-3-phone');
   await page.setViewportSize({ width: 1280, height: 1000 });
 
+  // ---------- the button that starts it, and the Profit & Loss for the dates that were asked ----------
+  await reset();
+  const chip = page.locator('.ac-foot [data-act="yiStart"]');
+  ok(await chip.count() === 1 && /Record my income/.test(await chip.innerText()), 'the chat has a "Record my income" button'); await shot('income-button');
+  await chip.click(); await sleep(200); ok(/For which months/.test(await text()), 'it asks for which months');
+  const report = () => page.evaluate(() => { const L = window.ledgerDeskApp; return { view: L.view, range: L.reportRange().join(' '), text: document.querySelector('#main').innerText.replace(/\s+/g, ' ') }; });
+  await openChat(); await say('Show me the P&L for the first 6 months'); let rep = await report();
+  ok(rep.view === 'reports' && rep.range === '2026-01-01 2026-06-30' && /January (?:1 )?(?:through|-|–|to) June (?:30, )?2026/.test(rep.text), 'P&L for the first 6 months: ' + rep.range); await shot('report-6-months');
+  ok(/not recorded as income yet/.test(rep.text) && await page.locator('.yi-pl [data-act="yiStart"]').count() === 1, 'the P&L says income is still to be recorded, with the button');
+  await openChat(); ok(/from 01\/01\/2026 to 06\/30\/2026/.test(await text()), 'the chat says which dates it opened');
+  await say('no, just january to march'); rep = await report(); ok(rep.view === 'reports' && rep.range === '2026-01-01 2026-03-31', 'only new dates: the same report again, ' + rep.range);
+  await openChat(); await say('show me the p&l for 6 months'); rep = await report(); ok(rep.view === 'ai' && /Which dates/.test(await text()), 'dates it does not understand: asked, nothing else is shown');
+  await say('first half'); rep = await report(); ok(rep.range === '2026-01-01 2026-06-30', 'and the answer opens it');
+  await openChat(); await say('show me the balance sheet as of june 30'); rep = await report(); ok(rep.range.endsWith('2026-06-30') && /Balance Sheet/.test(rep.text), 'balance sheet as of June 30');
+  await openChat(); await say('show me the p&l'); rep = await report(); ok(rep.range === '2026-01-01 2026-12-23', 'no dates: this year so far'); ok(!jobs.length, 'no AI is needed');
+  await page.setViewportSize({ width: 390, height: 844 }); await sleep(200); await shot('report-phone'); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'nothing sticks out on a phone'); await page.setViewportSize({ width: 1280, height: 1000 });
+  await openChat(); await say('record income through november'); await press();
+
   // ---------- AI off, and view only ----------
   await reset();
   await page.evaluate(async () => { await window.ledgerServer.post('/api/me/ai-use', { file: window.ledgerServer.current().file, on: false }); await window.ledgerServer.flushed(); });

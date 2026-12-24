@@ -211,6 +211,19 @@
   // ---------------- "what is left", the month-end check, the deposits register ----------------
   // after income was recorded from deposits, lines already covered (and ones that are not income) are no longer "not recorded"
   ST.depositsWaiting = () => { const w = Y.waiting(books()); return w && { total: w.cents / 100, ids: new Set(w.ids) }; };
+  // money that came into the bank and is not on the Profit & Loss yet
+  const openIncome = () => {
+    const d = dep(); if (!d || !canEdit()) return 0;
+    const w = ST.depositsWaiting(), v = w ? w.total : C.natural(d, C.debits(L.live().concat(L.journals()))[d.id]);
+    return v >= 1 ? v : 0;
+  };
+  ST.incomeChip = () => (openIncome() ? '<button type="button" class="ac-chip" data-act="yiStart">Record my income</button>' : '');
+  const baseReports = views.reports;
+  views.reports = () => {
+    const html = baseReports(), v = L.viewState.reports.tab === 'pl' ? openIncome() : 0; if (!v) return html;
+    const i = html.indexOf('<div class="panel report'); if (i < 0) return html;
+    return html.slice(0, i) + `<div class="notice yi-pl">${L.money(v)} of bank deposits (all dates) is not recorded as income yet, so this report can show too little income. <button type="button" class="btn sm primary" data-act="yiStart">Record my income</button></div>` + html.slice(i);
+  };
   const baseReg = views.register;
   views.register = () => {
     const html = baseReg(), d = dep();
@@ -223,6 +236,8 @@
   css.textContent = `
   .ac .msg.a:has(.yi){justify-self:stretch;max-width:100%}
   .yi{container-type:inline-size}
+  .yi-pl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;max-width:760px;margin:0 auto 12px}
+  @media print{.yi-pl{display:none}}
   .yi p{margin:0 0 6px}
   .yi .yi-title{font-weight:600;font-size:15px}
   .yi-cat{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0}

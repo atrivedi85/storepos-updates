@@ -14,6 +14,7 @@ import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
 import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
+import { restInit, restDevice, restUser } from './rest.js';   // Restaurant Desk accounts (Dec 23 2026)
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
 import { aiOpenAI } from './ai-openai.js';   // Dec 22 2026: TrivediAI for Restaurant Desk (its own key, never the website sign-in)
@@ -204,7 +205,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
     migrateMedia(this);
     privacyInit(this.sql); aiConsentInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
@@ -428,6 +429,8 @@ export class Ledger extends DurableObject {
     // TrivediAI for Restaurant Desk: a PC program with a "Restaurant Desk AI key" (ai-openai.js). Everything under /api/tai/v1/ is answered there and goes no further,
     // so a key can never reach another route. It stands before the x-ld check because that program is not a browser page (no cookie is read, so no forged page can use it).
     if (p.startsWith('/api/tai/v1/')) return aiOpenAI(this, req, url, { json, now }, ip);
+    // The restaurant PC (rest.js /api/rest/device/*): a program with its own device token, no cookie is read there either.
+    { const r = await restDevice(this, req, url, { json, jbody, now, sha, rnd }, ip); if (r) return r; }
     if (req.method === 'POST' && req.headers.get('x-ld') !== '1') return json(403, { error: 'Blocked' });
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
@@ -609,6 +612,7 @@ export class Ledger extends DurableObject {
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
     { const r = await ffUser(this, req, p, me, H); if (r) return r; }
+    { const r = await restUser(this, req, url, me, H, ip); if (r) return r; }   // Restaurant Desk: places, people, daily totals, connecting a PC (rest.js)
     { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)   // FlyFast transport (trivedipos.com/flyfast)
     { const r = await aiUser(this, req, p, me, H); if (r) return r; }   // TrivediAI: chat answered on the owner's Mac (trivedipos.com/ai)
     { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
@@ -860,7 +864,7 @@ export class Ledger extends DurableObject {
       if (!me.admin) return json(403, { error: 'Only the owner can do this.' });
       { const r = await acctAdmin(this, req, p, me, { ...H, json, jbody }); if (r) return r; }   // approve / deny sign-ups, app switches
       const C = this.cfg();
-      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, apps: appsOf(u) })) });
+      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, wants: u.wants || '', apps: appsOf(u) })) });
       if (p === '/api/admin/invites') return json(200, { require2fa: !!C.require2fa, mailFrom: C.mail && C.mail.user ? C.mail.user : '', publicUrl: '', tailscaleInvite: '', aiPc: { connected: !!this.aiSocket(), hasKey: !!C.aiKeyHash, status: this.ai.status || null }, invites: this.invites().reverse().map(i => ({ id: i.id, name: i.name, note: i.note, sentTo: i.sentTo || '', shares: i.share ? i.share.files.length : 0, shareRole: i.share ? i.share.role : '', created: i.created, expires: i.expires, status: invStatus(i), usedBy: i.usedBy || '', usedAt: i.usedAt || '' })) });
       if (p === '/api/admin/invite' && req.method === 'POST') {
         const b = await jbody();

@@ -23,7 +23,7 @@
   const waitingTxns = () => L.live().filter(t => L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
     .sort((a, b) => b.date.localeCompare(a.date));
   const groups = () => L.similarGroups(waitingTxns());
-  const count = () => groups().length;
+  const count = () => groups().filter(g => !(ST.nameless && g.ts.every(ST.nameless))).length;   // a check with no name can't be looked up
   const txnsOf = r => { const set = new Set(r.ids); return S().txns.filter(t => set.has(t.id) && !t.ignored && L.isUncat(t)); };
   const info = () => S().payeeInfo || {};
   const categories = () => S().accounts.filter(a => !a.archived && !a.sys && (a.type === 'expense' || a.type === 'income' || a.type === 'equity'));

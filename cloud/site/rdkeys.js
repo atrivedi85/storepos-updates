@@ -24,17 +24,21 @@
   }
   /* Restaurant POS has its own tab on My account (owner, Dec 22 2026), so nobody takes it for Store POS. The tab row shows only to people who
      have something on it; everybody else sees My account exactly as before. Open it directly with /account#restaurant. */
-  var tabsBox = document.getElementById('acctTabs'), REST = ['ownerLinks', 'people', 'posCodes', 'app'], tab = location.hash === '#restaurant' ? 'r' : 'a';
-  function tabs(has) {
+  var tabsBox = document.getElementById('acctTabs'), REST = ['ownerLinks', 'people', 'posCodes', 'app'], MINE = ['restAdmin', 'restPlaces', 'rdKeys'], wantR = function () { return location.hash === '#restaurant' || /[?&]tab=restaurant(&|$)/.test(location.search); }, tab = wantR() ? 'r' : 'a';
+  var keysHas = false, restHas = false, waiting = 0;   // the tab shows for people with keys, and (Dec 23 2026) for people with Restaurant POS or a restaurant: restplaces.js and restadmin.js say so with "rest-tab"
+  function tabs(k) {
+    if (k !== undefined) keysHas = k; var has = keysHas || restHas;
     if (!tabsBox) return;
     var r = has && tab === 'r';
     REST.forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = r; });
-    box.hidden = has && !r;
+    MINE.forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = has && !r; });
     if (!has) { tabsBox.innerHTML = ''; return; }
     var b = function (k, label) { var on = tab === k; return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="' + on + '" style="font:inherit;font-weight:700;font-size:16px;min-height:48px;padding:10px 18px;cursor:pointer;background:none;border:0;border-bottom:3px solid ' + (on ? 'var(--accent)' : 'transparent') + ';color:' + (on ? 'var(--ink)' : 'var(--muted)') + '">' + label + '</button>'; };
-    tabsBox.innerHTML = '<div role="tablist" aria-label="My account sections" style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-top:18px">' + b('a', 'My account') + b('r', 'Restaurant POS') + '</div>';
-    Array.prototype.forEach.call(tabsBox.querySelectorAll('[data-tab]'), function (el) { el.onclick = function () { tab = el.dataset.tab; try { history.replaceState(null, '', tab === 'r' ? '#restaurant' : location.pathname); } catch (e) { /* the tab still changes */ } tabs(true); var now = tabsBox.querySelector('[aria-selected="true"]'); if (now) now.focus(); }; });
+    tabsBox.innerHTML = '<div role="tablist" aria-label="My account sections" style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-top:18px">' + b('a', 'My account') + b('r', 'Restaurant POS' + (waiting ? ' <span class="pill w" aria-label="' + waiting + ' waiting">' + waiting + '</span>' : '')) + '</div>';
+    Array.prototype.forEach.call(tabsBox.querySelectorAll('[data-tab]'), function (el) { el.onclick = function () { tab = el.dataset.tab; try { history.replaceState(null, '', tab === 'r' ? '#restaurant' : location.pathname); } catch (e) { /* the tab still changes */ } tabs(); var now = tabsBox.querySelector('[aria-selected="true"]'); if (now) now.focus(); }; });
   }
+  document.addEventListener('rest-tab', function (e) { var d = e.detail || {}; if ('has' in d) restHas = !!d.has; if ('waiting' in d) waiting = d.waiting; tabs(); });
+  window.addEventListener('hashchange', function () { if (location.hash === '#restaurant') { tab = 'r'; tabs(); } });
   function view() {
     if (!data || (!data.can && !data.keys.length && !(data.others || []).length)) { box.innerHTML = ''; tabs(false); return; }
     tabs(true);

@@ -38,6 +38,12 @@
     return L.live().filter(t => L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
       .sort((a, b) => b.date.localeCompare(a.date));
   }
+  // a check the bank names only "CHECK 1234", with no name read from a picture: there is nothing to sort or look up by.
+  // It is not counted in "Sort" and "Look up payees"; the checks have a button of their own (checkchat.js).
+  const nameless = t => C.isBankWording(t.payee) && !(t.checkRead || {}).payee && !!window.LedgerPayee && window.LedgerPayee.clean(t.payee, { own: [] }).skip === 'check';
+  const sortable = () => candidates().filter(t => !nameless(t));
+  ST.nameless = nameless; ST.sortable = sortable;
+  const checkButton = (cls, act) => (ST.checkButton ? ST.checkButton(cls, act) : '');
   function categoryList() {
     return S().accounts.filter(a => !a.archived && a.sys !== 'uncatIn' && a.sys !== 'uncatOut' && a.sys !== 'obe' && a.sys !== 'deposits')
       .map(a => ({ id: a.id, name: a.name, type: a.type === 'liability' ? (a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'liability') : a.type === 'asset' ? (a.detail === 'bank' ? 'bank account' : 'asset') : a.type }));
@@ -118,11 +124,12 @@
 
   function examples(batch) {
     const seen = new Set(), out = [], each = {}, R = window.LedgerDoBooksRules;
-    corrections().forEach(c => { seen.add(c.k); out.push({ payee: c.payee, category: c.category }); });
+    // a bank's general wording ("On-Us Check", written on every line by some banks) is nobody's name: it teaches nothing
+    corrections().filter(c => !C.isBankWording(c.e.py)).forEach(c => { seen.add(c.k); out.push({ payee: c.payee, category: c.category }); });
     const words = s => String(s || '').toUpperCase().split(/[^A-Z&]+/).filter(w => w.length >= 4);
     const want = new Set((batch || []).flatMap(t => words(t.payee))), near = t => (words(t.payee).some(w => want.has(w)) ? 1 : 0);
     S().txns.filter(t => !R || R.weight(t)).map(t => [near(t), t]).sort((a, b) => b[0] - a[0] || b[1].date.localeCompare(a[1].date)).forEach(([same, t]) => {
-      if (out.length >= 120 || t.ignored || L.isUncat(t) || t.source === 'income' || t.source === 'opening') return;
+      if (out.length >= 120 || t.ignored || C.isBankWording(t.payee) || L.isUncat(t) || t.source === 'income' || t.source === 'opening') return;
       const c = acc(t.categoryId); if (!c || c.sys === 'deposits' || (!same && (each[c.id] || 0) >= 15)) return;
       each[c.id] = (each[c.id] || 0) + 1;
       const k = C.normPayee(t.payee) + '|' + sgn(t);
@@ -136,12 +143,15 @@
     return SV.post('/api/ai/categorize', {
       business: S().company, notes: ST.h.notesFor(), categories: categoryList().map(c => ({ name: c.name, type: c.type })).concat(extra || []),
       rules: ST.h.rulesForAI(), examples: ex || examples(batch),
-      txns: batch.map(t => { const a = acc(t.accountId) || {}; return { id: t.id, date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: L.isBankDeposit(t) }; })
+      // a check is asked about by the name read on it
+      txns: batch.map(x => (x.checkRead && x.checkRead.payee && C.isBankWording(x.payee) ? Object.assign({}, x, { payee: x.checkRead.payee, memo: 'Paper check' + (x.checkRead.memo ? ': ' + x.checkRead.memo : '') }) : x))
+        .map(t => { const a = acc(t.accountId) || {}; return { id: t.id, date: t.date, payee: t.payee, memo: t.memo || '', amount: t.amount, account: a.name, accountKind: a.detail === 'credit' ? 'credit card' : a.detail === 'loan' ? 'loan' : 'bank', bankDeposit: L.isBankDeposit(t) }; })
     });
   }
   async function suggest() {
     if (scanFixes()) L.save();
-    const list = candidates().slice(0, 100);
+    // a check the bank names only "CHECK 1234": there is nothing to go by until its picture is read
+    const list = sortable().slice(0, 100);
     if (!list.length) { toast('Nothing is waiting for a category.'); return; }
     if (window.LedgerAI && !(await window.LedgerAI.ready())) return;
     const cats = categoryList(), byName = {}; cats.forEach(c => { if (!byName[c.name]) byName[c.name] = c.id; });
@@ -260,31 +270,25 @@
     (ST.ctxExtra || []).forEach(f => { try { out.push(f(question)); } catch (e) {} });
     return out.join('\n');
   }
-  // "Run the P&L for last year", "show me the balance sheet", "P&L for September in Excel": open the report instead of asking the AI
-  function reportCommand(q) {
-    const t = q.toLowerCase();
-    const pl = /\b(p\s*&\s*l|p\s*and\s*l|pnl|profit\s*(and|&)\s*loss|income statement)\b/.test(t), bs = /\bbalance sheet\b/.test(t);
-    if (!pl && !bs) return null;
-    if (!/\b(run|show|open|pull|give|make|get|see|print|download|export|need|want|create|generate)\b/.test(t) && t.split(/\s+/).length > 6) return null;
-    const MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-    const now = new Date(), Y = now.getFullYear(), pad = n => String(n).padStart(2, '0'), last = (y, m) => new Date(y, m, 0).getDate();
-    let range = 'ytd', from = '', to = '';
-    const yr = /\b(20\d\d)\b/.exec(t), mi = MON.findIndex(m => new RegExp('\\b' + m.slice(0, 3) + '(' + m.slice(3) + ')?\\b').test(t));
-    if (mi > -1) { const y = yr ? Number(yr[1]) : (mi <= now.getMonth() ? Y : Y - 1); range = 'custom'; from = `${y}-${pad(mi + 1)}-01`; to = `${y}-${pad(mi + 1)}-${last(y, mi + 1)}`; }
-    else if (yr) { range = 'custom'; from = yr[1] + '-01-01'; to = Number(yr[1]) === Y ? L.today() : yr[1] + '-12-31'; }
-    else if (/last year/.test(t)) range = 'lastYear'; else if (/last month/.test(t)) range = 'lastMonth'; else if (/this month/.test(t)) range = 'thisMonth';
-    else if (/this quarter|quarter/.test(t)) range = 'thisQuarter'; else if (/last 12|twelve months/.test(t)) range = 'last12'; else if (/all (time|dates)|since the start/.test(t)) range = 'all';
-    return { tab: pl ? 'pl' : 'bs', range, from, to, excel: /\bexcel|xlsx|spreadsheet|download\b/.test(t) };
-  }
+  // "Run the P&L for last year", "P&L for the first 6 months in Excel": open the report instead of asking the AI. The words are read in
+  // chatlist-rules.js (report). ST.lastReport: a sentence with only dates right after it ("no, just january to june") is about that report.
+  const REPORT = { pl: 'Profit & Loss', bs: 'Balance Sheet' };
+  ST.openReport = q => {
+    const R = window.LedgerChatRules, end = ST.chat[ST.chat.length - 1], just = ST.lastReport && end && end.n === ST.lastReport.n && ST.lastReport.book === L.S ? ST.lastReport.tab : '';
+    const cmd = R && R.report(q, L.today(), just); if (!cmd) return false;
+    const say = text => { const n = ST.stamp(); ST.chat.push({ n: ST.stamp(), role: 'user', text: q }, { n, role: 'assistant', text }); ST.lastReport = { n, tab: cmd.tab, book: L.S }; };
+    const el = document.querySelector('#askQ'); if (el) el.value = ''; ST.draft = '';
+    if (cmd.unclear) { say('Which dates should the ' + REPORT[cmd.tab] + ' be for? For example: January to June, the first 6 months, last year, or 1/1/2026 to 6/30/2026.'); L.render(); return true; }
+    const rp = L.viewState.reports;
+    Object.assign(rp, cmd.tab === 'bs' ? { tab: 'bs', range: 'custom', from: '', to: cmd.to && cmd.to < L.today() ? cmd.to : cmd.range === 'lastYear' ? cmd.to : L.today() } : { tab: 'pl', range: cmd.range, from: cmd.from, to: cmd.to });
+    const [from, to] = L.reportRange();
+    say('Opening the ' + REPORT[cmd.tab] + (cmd.tab === 'bs' ? ' as of ' + usDate(to) : from ? ' from ' + usDate(from) + ' to ' + usDate(to) : ' for all dates') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.'));
+    L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
+    return true;
+  };
   async function ask(q) {
     q = (q || '').trim(); if (!q || ST.asking) return;
-    const cmd = reportCommand(q);
-    if (cmd) {
-      ST.chat.push({ n: ST.stamp(), role: 'user', text: q }, { n: ST.stamp(), role: 'assistant', text: 'Opening the ' + (cmd.tab === 'pl' ? 'Profit & Loss' : 'Balance Sheet') + (cmd.excel ? ' and downloading it as an Excel file.' : '. Use "Download Excel" at the top to save it.') });
-      Object.assign(L.viewState.reports, cmd.tab === 'bs' ? { tab: 'bs', range: 'custom', from: '', to: cmd.to || L.today() } : { tab: 'pl', range: cmd.range, from: cmd.from, to: cmd.to });
-      L.go('reports'); if (cmd.excel) setTimeout(() => acts.exportXlsx && acts.exportXlsx(), 300);
-      return;
-    }
+    if (ST.openReport(q)) return;
     if (window.LedgerAI && !(await window.LedgerAI.ready())) { const el = $('#askQ'); if (el) el.value = q; ST.draft = q; return; }
     const history = ST.chat.filter(m => !m.err).slice(-6).map(m => ({ role: m.role, content: m.text }));
     ST.chat.push({ n: ST.stamp(), role: 'user', text: q }); ST.asking = true; L.render();
@@ -506,7 +510,7 @@
   }
   views.ai = () => {
     if (!ST.statusAt || Date.now() - ST.statusAt > 3000) { ST.statusAt = Date.now(); setTimeout(refreshStatus, 0); }
-    const st = ST.status, waiting = candidates().length;
+    const st = ST.status, waiting = sortable().length;
     const statusLine = !st ? '<span class="spin"></span>Checking the AI…'
       : !st.ok ? '<span class="ai-dot off"></span><b>The AI is not available.</b> ' + esc(st.reason) + (SV.me.admin ? ' Start <b>Ledger Desk AI</b> on your AI PC and make sure it is online.' : ' Ask the owner to check the AI PC.')
       : !st.hasText ? '<span class="ai-dot off"></span><b>The AI model is not downloaded yet.</b> ' + (SV.me.admin ? 'Ledger Desk AI on your AI PC is still downloading the model. It can take a while the first time.' : 'Ask the owner to finish the AI setup.')
@@ -520,17 +524,17 @@
   };
   const headRow = right => `<div class="ac-head"><span class="ac-spark" aria-hidden="true">✦</span><h1>AI bookkeeper</h1><span class="ac-co">${esc(S().company)}</span>${window.LedgerGauge ? window.LedgerGauge.slot() : ''}${right}</div>`;
   const toolButtons = () => `<button class="btn" data-act="aiNotes">Notes for the AI${S().aiNotes ? ' ✓' : ''}</button>${SV.me && SV.me.admin ? `<button class="btn" data-act="aiTeachPc" title="Let your AI PC learn from this company's categorized transactions (owner only)"${ST.teaching ? ' disabled' : ''}>Teach my AI PC from these books</button>` : ''}`;
-  ST.headRow = headRow; ST.toolButtons = toolButtons; ST.otherTabs = () => TABS.slice(1); ST.waiting = () => candidates().length;
+  ST.headRow = headRow; ST.toolButtons = toolButtons; ST.otherTabs = () => TABS.slice(1); ST.waiting = () => sortable().length;
 
   // ================= the "Ask the AI bookkeeper" card at the top of the opening page and the Dashboard =================
   const cardState = () => !ST.status ? '<span class="ai-dot"></span>Checking…' : aiReady() ? '<span class="ai-dot on"></span>Ready' : '<span class="ai-dot off"></span>Not available';
   ST.card = () => {
-    const use = window.LedgerAI && window.LedgerAI.use ? window.LedgerAI.use() : undefined, waiting = candidates().length;
+    const use = window.LedgerAI && window.LedgerAI.use ? window.LedgerAI.use() : undefined, waiting = sortable().length;
     const old = $('#aiCardQ'); if (old) ST.cardDraft = old.value;
     const body = use === false || use === null
       ? `<p class="ac-off">${use === false ? 'AI is turned off for this company.' : 'AI is not turned on for this company yet.'} <button class="link ac-link" data-act="aiTurnOn">Turn it on</button></p>`
       : `<div class="ac-ask"><input type="text" id="aiCardQ" placeholder="Ask, or tell me what to do…" aria-label="Ask the AI bookkeeper" maxlength="1000" enterkeyhint="send" autocomplete="off" value="${esc(ST.cardDraft || '')}"><button type="button" class="ac-send" data-act="aiCardSend" aria-label="Send">↑</button></div>
-        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button><button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
+        <div class="ac-chips">${waiting ? `<button type="button" class="ac-chip" data-act="aiCardSort">Sort ${waiting} waiting</button>` : ''}${checkButton('ac-chip', 'aiCardChecks')}${ST.lookupButton ? ST.lookupButton('ac-chip') : ''}<button type="button" class="ac-chip" data-act="aiCardFile">Add a statement</button>${ST.incomeChip ? ST.incomeChip() : ''}<button type="button" class="ac-chip" data-act="aiCardTop">Biggest expenses</button></div>`;
     return `<section class="ac-card" aria-label="Ask the AI bookkeeper"><div class="ac-card-head"><span class="ac-spark" aria-hidden="true">✦</span><h2>Ask the AI bookkeeper</h2>${use === false || use === null ? '' : `<span class="ac-state" id="aiCardState">${cardState()}</span>`}</div>${ST.doBooksButton ? ST.doBooksButton('card') : ''}${body}</section>`;
   };
   const openChat = () => { ST.tab = 'ask'; L.go('ai'); };
@@ -542,18 +546,19 @@
   acts.aiCardSend = () => { const el = $('#aiCardQ'), q = el ? el.value.trim() : ''; if (el) el.value = ''; ST.cardDraft = ''; sendFromCard(q); };
   acts.aiCardTop = () => sendFromCard('What were our biggest expenses last month?');
   acts.aiCardSort = () => { ST.tab = 'sort'; L.go('ai'); };
+  acts.aiCardChecks = b => { const words = b.textContent; openChat(); if (acts.ckStart) acts.ckStart({ textContent: words }); };
   acts.aiCardFile = () => { openChat(); const i = $('#bkIn'); if (i) i.click(); };   // still inside the tap, so the file picker may open
   document.addEventListener('keydown', e => { if (e.target.id === 'aiCardQ' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); acts.aiCardSend(); } });
   const monthPicker = () => `<label class="field" style="flex-direction:row;align-items:center;gap:8px">Month <select data-ai-month>${monthOptions(ST.month)}</select></label>`;
   const TAB_VIEW = {
     sort: () => {
       if (scanFixes()) setTimeout(L.save, 0);
-      const st = ST.status, waiting = candidates().length;
+      const st = ST.status, waiting = sortable().length;
       const open = ST.sugg.filter(x => x.state === 'new' && S().txns.some(t => t.id === x.id && L.isUncat(t)));
       const done = ST.sugg.filter(x => x.state === 'done').length, nHigh = open.filter(x => x.conf === 'high' && x.catId).length;
       return `<div class="panel"><div class="page-head" style="margin:0 0 8px"><div><h2 style="margin:0">Sort what's uncategorized</h2>
       <p class="sub small">${waiting} transaction${waiting === 1 ? '' : 's'} waiting. The AI learns from how you categorized before, your Bank Rules and your notes. Nothing changes until you approve.</p></div>
-      <div class="toolbar" style="margin:0">${open.length && nHigh ? `<button class="btn" data-act="aiApproveHigh">Approve all ${nHigh} high-confidence</button>` : ''}${open.length ? '<button class="link" data-act="aiClear">Clear</button>' : ''}
+      <div class="toolbar" style="margin:0">${checkButton('btn', 'aiCardChecks')}${open.length && nHigh ? `<button class="btn" data-act="aiApproveHigh">Approve all ${nHigh} high-confidence</button>` : ''}${open.length ? '<button class="link" data-act="aiClear">Clear</button>' : ''}
       <button class="btn primary" data-act="aiSuggest"${ST.busy || !waiting || !(st && st.ok && st.hasText) ? ' disabled' : ''}>${ST.busy ? '<span class="spin"></span>' + esc(ST.progress) : open.length ? 'Suggest more' : 'Get suggestions'}</button></div></div>
       ${learnPanel()}
       ${done ? `<p class="small pos" style="margin:0 0 8px">${done} approved so far. Next time, Ledger Desk remembers these payees on its own.</p>` : ''}

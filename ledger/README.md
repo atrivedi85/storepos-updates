@@ -360,3 +360,17 @@ and "is October done?", are now answered in the chat from the books by code. No 
 - Every step on the page has an Undo (kept until the page is reloaded). View only: no buttons. No AI is used.
 - "This week" (from Sunday) and "This month" go by when a line was filed (`auto.at`, or the last run's time), else by the line's date.
 - Tests: `node --test ledger/test/aihistory.test.mjs`; browser: `ledger/test/aihistory-e2e.mjs` (run like the other browser tests).
+
+## Reports from the chat (Dec 23 2026)
+`LedgerChatRules.report(q, today, tab)` reads the report and its dates; `ST.openReport` in `ai.js` opens it and says the dates. `unclear` = a time was named that is not understood: ask. `ST.incomeChip` (`yearincome.js`) is the "Record my income" button.
+
+## Checks need a picture (Dec 23 2026)
+The owner: being asked what a check was for, from its number and amount alone, is pointless without seeing the check.
+- A check with no picture (no `t.att`, no `t.checkRead`) is **not asked one by one**. Do my books and the chat show one card ("N checks need a picture"), with the months per bank account; the header and the button count it as one question. Buttons: Upload PDF statements (several files, jpg/png too, drag and drop), **I know them: ask me without pictures** (the old way, until the page is reloaded), Leave the checks for now.
+- That upload **only reads check pictures. It never imports or adds a transaction** (`app/checkpics.js`, reading in `checks.js` `readPdf` / `readScannedChecks`). Matching is `app/checkpics-rules.js` (`test/checkpics.test.mjs`): number and amount, else number with a warning, else the only check of that amount around that date; two equal candidates are not guessed.
+- A PDF added with "+" in the chat goes the same way when its months are already in the books and it has checks that wait for a picture.
+- **Nothing is ever suggested from a bank's own wording** ("On-Us Check", "Paid check"): not from past lines, AI examples or corrections (`ai.js`). A check's suggestion comes only from the name read on it: Bank Rule, that name's past, or the AI's reading (`LedgerCheckPics.suggestFor`).
+- Pictured checks are asked with the picture on top (tap to enlarge). The answer puts the name on the line (`ST.nameCheck`, `origPayee` kept). With "sort by myself" on, other waiting checks read as paid to the same name follow, with Undo.
+- Checks with no name are left out of the "Sort" and "Look up payees" counts; one button replaces them ("Upload statements for the N checks" / "Show me the N checks").
+- Test: `test/checkpics-e2e.mjs` (run like `checkchat-e2e.mjs`).
+- Limit: on a scanned page, a check on almost white paper with wide blank space may not be cut out; the card then says it found none (a screenshot of that check works).

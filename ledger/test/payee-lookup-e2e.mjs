@@ -90,7 +90,7 @@ async function main(width, height) {
   try {
     // ---------- the button ----------
     await goTx(page); await page.locator('.pl-start').waitFor();
-    ok((await page.locator('.pl-start').innerText()) === 'Look up payees (9)', 'Transactions has "Look up payees (9)", one for each group');
+    ok((await page.locator('.pl-start').innerText()) === 'Look up payees (8)', 'Transactions has "Look up payees (8)", one for each group (the check with no name is not counted)');
     ok((await page.locator('.pl-start').boundingBox()).height >= (width < 600 ? 40 : 30) && await noSideways(page), 'the button fits, no sideways scroll');
     await shot(w, 'button');
     await page.evaluate(() => { window.ledgerDeskApp.viewState.ai.tab = 'ask'; window.ledgerDeskApp.go('ai'); });

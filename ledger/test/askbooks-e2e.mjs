@@ -84,7 +84,7 @@ const setup = async state => {
     Object.keys(L.S).forEach(k => delete L.S[k]); Object.assign(L.S, JSON.parse(window.SEED)); L.save();
     ST.asking = false; ST.bk.busy = ''; ST.bk.checkUndo = null; ST.bk.auto = []; L.acts.aiClearAll(); ST.bk.q = []; ST.bk.cur = null; ST.draft = ''; ST.tab = 'ask'; L.go('ai');
   });
-  if (state === 'check') await page.evaluate(() => { window.ledgerDeskApp.acts.ckStart(); });
+  if (state === 'check') await page.evaluate(() => { window.LedgerCheckPics.noPics = true; window.ledgerDeskApp.acts.ckStart(); });   // no picture: the person chose "ask me without pictures"
   if (state === 'payee' || state === 'card') await page.evaluate(state => {
     const L = window.ledgerDeskApp, ST = L.viewState.ai, BK = ST.bk, S = L.S;
     const x = state === 'card' ? { type: 'cardpay', acct: 'amex', ids: S.txns.filter(t => /THANK YOU/.test(t.payee)).map(t => t.id), total: 750, dates: ['2026-12-02', '2026-12-09'] }

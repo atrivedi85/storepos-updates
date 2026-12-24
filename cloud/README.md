@@ -123,6 +123,17 @@ For store paperwork: "New accounts cannot create pictures or video unless the ac
 - iOS (`trivedi-suite-ios`): only `newChat()` / `focusComposer()` are called; `shareIn(text, files)` is not (words or files shared from
   another app do not reach the chat), nor `back()` (useful if it gets a swipe-back).
 
+## Restaurant Desk accounts (`/restaurant`, Dec 23 2026)
+
+Which restaurants a Trivedi account has, the counter PC of each, and the daily totals that PC sends (numbers and item names only).
+
+- **Server:** `src/rest.js`, inside the Ledger object. Web endpoints `/api/rest/*`; the restaurant PC uses `/api/rest/device/*` with its own token in `x-rest-device` (no cookie). Tables `rest_*`.
+- **Switch:** `rest` ("Restaurant POS") on a login, off for everybody until the site owner turns it on in People and logins. The first restaurant is active at once, more wait for his OK.
+- **Connecting a PC:** the program shows a code for 15 minutes, the person approves it on `/restaurant/link` while signed in, the program gets its token once. Only hashes are kept.
+- **"Off" and "unlinked"** are only ever said as status `off` (200) and code `unlinked` (401). Anything else is trouble on our side, and the program must keep working.
+- **Downloads:** `/restaurant/dl/windows` (signed in and turned on), `/restaurant/dl/tablet` (anyone), `/restaurant/dl/info`; streamed from the releases `restaurant-windows-latest` and `restaurant-tablet-latest`.
+- **Test:** `test/rest.test.mjs`.
+
 ## FlyFast (`/flyfast`, Dec 13 2026)
 
 Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.

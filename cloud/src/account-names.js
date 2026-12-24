@@ -17,6 +17,7 @@ export const NAME_COLUMNS = [
   ['tai_conn', 'user'], ['tai_priv', 'user'], ['tai_gone', 'user'], ['tai_jobdel', 'user'], ['tai_safety', 'user', 'replace'], ['tai_rdkey', 'user'],   // e-mail / calendar and safety (branch ai-combined)
   ['ff_co', 'owner'], ['ff_member', 'user'], ['ff_lr', 'by'], ['ff_ls', 'by'], ['ff_inv', 'by'], ['ff_cash', 'by'], ['ff_log', 'by'],
   ['bo_member', 'user'], ['bo_entry', 'by'], ['bo_entry', 'voidBy'], ['bo_gdep', 'by'], ['bo_gdep', 'voidBy'],
+  ['rest_places', 'owner'], ['rest_members', 'user'], ['rest_members', 'added_by'], ['rest_link', 'user'], ['rest_ask', 'user', 'replace'],   // Restaurant Desk (rest.js)
 ];
 // Columns that look like a person but are NOT moved, and why.
 export const NOT_MOVED = {

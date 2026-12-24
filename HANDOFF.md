@@ -152,6 +152,15 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - Seen, not changed: on the Hotel Desk kiosk's first screen the "Staff only" PIN window is emptied by the kiosk's one-second tick.
 
 ## Log
+- **2026-12-23, Claude (cloud): Restaurant POS accounts, back office and the AI website.** (1) `cloud/src/rest.js`: app switch `rest` ("Restaurant POS", OFF for everybody), one restaurant per account, more only with the owner's approval, people by role, connecting a counter PC with a code, daily totals, Windows download only for people switched on (`/restaurant/dl/...`, files from the releases `restaurant-windows-latest` / `restaurant-tablet-latest`). (2) Pages: Restaurant POS tab on My account with the owner's approval card, `/restaurant/link`, `/restaurant/download`, `/restaurant/terms` (test-version notes, NOT reviewed by a lawyer), `/restaurant/office/` (all restaurants in one place, read only). (3) Website: "with AI built in" on the home page, new `/store-pos/` and `/hotel-desk/`, `/restaurant/` redone, new real screenshots with sample data. Store POS has its AI only in the web back office, not in the register, and the site says so. Tests: website 620 (619 pass, 1 skipped), Hotel Desk 563. The program itself is on branch `restaurant-pos`.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: reports for the dates that were asked, and a "Record my income" button
+- "Show me the P&L for the first 6 months" opened the whole year. Report requests are now read in `chatlist-rules.js` (`report`, `takePart`): first/last N months, halves, quarters, day to day, "through June". Dates it cannot read are asked, never replaced by other dates. Right after a report, only the dates can be said ("no, just January to March"). Lists and money questions understand the same words.
+- "Record my income" button in the chat, on the ask card and on the Profit & Loss while bank deposits are not recorded as income.
+
+### Dec 23 2026 - Claude (claude.ai app) - Ledger Desk: checks need a picture (NOT live, on branch `ledger-check-pictures`)
+- A check without a picture is no longer asked one by one: one card asks for the PDF statements (several at once, or screenshots), reads only the check pictures (nothing is imported), then asks each check with its picture. Nothing is suggested from the bank's words "On-Us Check". Nameless checks left out of "Sort" / "Look up payees" counts.
+- Tested with a pretend AI computer and made-up PDFs (new `checkpics-e2e.mjs` 63 passes, 16 Ledger Desk browser tests and 138 unit tests pass). NOT tried with the real AI computer or a real bank PDF. Not merged, not published. Details: `ledger/README.md`.
 
 ### Dec 23 2026 - Claude (subagent) - Store POS "Ask Store POS": specials by one Yes, big AI button, speaking. NOT LIVE (branch `storepos-ai-deals`)
 - "Coke 2 for $5 through Sunday" makes a Mix & Match deal (Promos page, same deal maths) after a card with Yes; "stop the Coke special" and "what specials are running?" work; Undo for 10 minutes. Owner/manager with Promos only.

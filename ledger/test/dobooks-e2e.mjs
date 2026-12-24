@@ -203,6 +203,8 @@ try {
     else if (/big purchase/.test(t)) { seen.push('big'); await press('It lasts for years'); ok(/Make a new category “Furniture & Equipment”\?/.test(await title()), 'big purchase: a new category is asked about first'); await press('Yes'); }
     else if (/RAMESH/.test(t)) { seen.push('person'); for (const w of ['A worker', 'A contractor', 'To me', 'A loan', 'Something else']) if (!await btn(w).count()) ok(false, 'person card lacks ' + w); await press('A contractor'); }
     else if (/Which tax/.test(t)) { seen.push('tax'); await press('Payroll Taxes'); await press('Yes'); ok((await books()).accounts.find(a => a.name === 'Payroll Taxes').type === 'expense', 'a new tax category is a real expense, so it is on the profit and loss'); }
+    // a check without a picture is asked for through the upload card (checkpics-e2e.mjs); this person knows it
+    else if (/needs? a picture/.test(t)) await press('I know them: ask me without pictures');
     else if (/Check 1042/.test(t)) { seen.push('check'); await press('More…'); ok(await db().locator('h3').count() >= 3, 'More shows every category in groups'); await press('Repairs & Maintenance'); }
     else if (/Money came in/.test(t)) { seen.push('deposit'); ok(/Is this sales money\?/.test(await db().innerText()), 'deposit card asks if it is sales money'); await press('Just a deposit (not income)'); }
     else if (/Money moved/.test(t)) { seen.push('transfer'); await press('It was something else'); await press('Leave it out'); }
@@ -412,7 +414,7 @@ try {
   const kinds = await page.evaluate(() => window.LedgerDoBooks.queue().items.map(i => i.kind));
   ok(kinds.filter(k => k === 'check').length >= 40 && kinds.lastIndexOf('person') < kinds.indexOf('check') && kinds.slice(kinds.indexOf('check')).every(k => k === 'check'), 'nameless checks are checks, not people, and come last');
   const beforeChecks = (await books()).txns.filter(t => /^ou/.test(t.id));
-  await openFlow(); await cardFor(/what was it for/);
+  await openFlow(); await cardFor(/need a picture/); await press('I know them: ask me without pictures'); await cardFor(/what was it for/);
   await press('Skip all');
   ok(!/what was it for/.test(await title()), 'one press leaves all the checks for later: ' + await title());
   assert((await books()).txns.filter(t => /^ou/.test(t.id)), beforeChecks, 'and changes nothing about them in the books');
@@ -513,6 +515,7 @@ try {
   // skipping is not "done"
   await reset(page, { auto: emptyRun }); await openFlow(); await cardFor(/Which bank account/); await press('Skip');
   for (let i = 0; i < 30 && await btn('Skip').count(); i++) await press('Skip');
+  if (await btn('Leave the checks for now').count()) await press('Leave the checks for now');
   await screenIs('done');
   ok(await didB().count() === 0, 'everything skipped: no "See what was done"');
   await press('Close');
@@ -526,6 +529,7 @@ try {
   await cardFor(/BLUE HERON/); await press('Yes, make it');
   await cardFor(/Money moved:/); await press('It was something else'); await press('Leave it out'); await saved();
   for (let i = 0; i < 30 && await btn('Skip').count(); i++) await press('Skip');
+  if (await btn('Leave the checks for now').count()) await press('Leave the checks for now');
   await screenIs('done'); await didB().click(); await screenIs('did');
   const heads = await db().locator('.db-row b').allInnerTexts();
   txt = await db().innerText();
@@ -569,7 +573,7 @@ try {
     await btn('Decline').tap(); bad = await fits(); ok(!bad.length, name + ': decline screen fits ' + bad.join('; '));
     await btn('More…').tap(); bad = await fits(); ok(!bad.length, name + ': all categories fit ' + bad.join('; '));
     await db().locator('.db-grid .db-b').first().tap(); await saved();
-    for (let i = 0; i < 20 && await db().getAttribute('data-screen') === 'card'; i++) await btn('Skip').tap();
+    for (let i = 0; i < 20 && await db().getAttribute('data-screen') === 'card'; i++) await btn(await btn('Skip').count() ? 'Skip' : 'Leave the checks for now').tap();
     await screenIs('done'); bad = await fits(); ok(!bad.length, name + ': the end fits ' + bad.join('; '));
     await btn('Undo everything from this run').tap(); await saved();
     await btn('Close').tap();
