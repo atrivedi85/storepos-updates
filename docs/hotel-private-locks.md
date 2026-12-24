@@ -63,7 +63,7 @@ The master may use the set-up chat for a private hotel he has **not** opened: ro
 - **Consent.** New private hotels: on, and the owner is told before he makes the hotel and in the "Your hotel is private" window,
   with the switch there; it counts only after he has seen those words. Private hotels made before this: off until their own owner
   says yes. The master cannot turn it on; no script or migration does.
-- **Not the OTA page.** `roomSell`, `otaStop`, `otaPrice` and `GET /ota` are refused for a setup visit (tested in `hotel/test/otarooms.test.mjs`).
+- **Not the OTA page.** `roomSell`, `otaStop`, `otaPrice` and `GET /ota` are refused for a setup visit (covered by `hotel/test/setuphelp.test.mjs`, which tries every action).
 - **Route.** Only `POST /hotel/api/setupvisit/<hotel>/op` with `op: setupChat` and `act` = state, photo, read, apply or undo.
   Master sign-in, private hotel, switch, live state and the 30 days are checked on the server at **every** request
   (`hotel-dir.js` `/master/setupVisit`, then `cloud/src/hotel-setupvisit.js`). Everything else is refused, also what is added later.
