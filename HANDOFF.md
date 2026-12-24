@@ -153,7 +153,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
-### 2026-12-24 — Claude (cloud): Hotel Desk "Set it up by chat" (NOT live)
+### 2026-12-24 — Claude (cloud): Hotel Desk "Set it up by chat" (LIVE Dec 24 2026)
 
 - Branch `hotel-setup-chat`, made from `hotel-new-setup`, with `hotel-join` (Help guide) merged in. Nothing pushed to main, nothing published.
 - The owner or manager types or says rooms, kinds, prices, address, taxes and staff logins; a card shows every change; "Yes, do it" saves; "Undo" puts it back.
@@ -165,8 +165,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - Tested: api.test.mjs 604 passed, private-ui 11 passed, help-ui 10 passed, browser walk on computer and 390-wide phone with made-up data. `ui.test.mjs` not run (already out of date on main).
 - NOT tried: real microphone, real AI computer, real photo of a room list (stand-in only), a real phone or the Android app.
 
-- **Dec 24 2026, Claude: Hotel Desk, setting up rooms made easy (branch `hotel-new-setup`, NOT live yet).** A room number can be typed over (condition, out of order dates, work orders go along; not while a guest or reservation is in the room), a room type's code too (its rooms follow), Add Room / Add Many save right away, letters allowed (A1, 12B), new Change Many Rooms (type, smoking, remove), leaving a Setup table unsaved asks first. Tests: `hotel/test/roomsetup.test.mjs`. `hotel/test/ui.test.mjs` was already out of date on main (first step expects a link that private hotels do not show).
-### Dec 23 2026 - Claude (claude.ai app) - Hotel Desk Help and help from a picture (NOT live, branch `hotel-help-photo`)
+- **Dec 24 2026, Claude: Hotel Desk, setting up rooms made easy (branch `hotel-new-setup`, LIVE Dec 24 2026).** A room number can be typed over (condition, out of order dates, work orders go along; not while a guest or reservation is in the room), a room type's code too (its rooms follow), Add Room / Add Many save right away, letters allowed (A1, 12B), new Change Many Rooms (type, smoking, remove), leaving a Setup table unsaved asks first. Tests: `hotel/test/roomsetup.test.mjs`. `hotel/test/ui.test.mjs` was already out of date on main (first step expects a link that private hotels do not show).
+### Dec 23 2026 - Claude (claude.ai app) - Hotel Desk Help and help from a picture (LIVE Dec 24 2026, branch `hotel-help-photo`)
 - Ask Hotel Desk has Help: a written how-to guide (60 topics) that works for every hotel and login, also a private hotel without AI (nothing goes to any AI). A photo or screenshot can be sent (after consent) to the AI PC, which only reads the words; our code picks the steps.
 - Entry points: Help on Home, in the menu, on the phone screen, on the setup card, on red messages and setup pages.
 - NOT finished / to check: not merged, not live, not tried with the real AI PC or a real phone. Rooms steps are written for branch `hotel-new-setup` (check when joined). No "send to support" (the app has no way for that yet). Details: `hotel/README.md` "Help".
