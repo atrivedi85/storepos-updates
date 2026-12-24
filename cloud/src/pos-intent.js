@@ -186,6 +186,9 @@ export function checkAnswer(o, q) {
         x.from = from < to ? from : to; x.to = from < to ? to : from;
       }
       if (a.compare === true) x.compare = true;
+      // "today compared to yesterday": the period named first, with the one before it. The model likes to answer with two dates instead.
+      const two = x.ask === 'sales' && [['today', /\btoday\b.*\byesterday\b/i], ['week', /\bthis week\b.*\blast week\b/i], ['month', /\bthis month\b.*\blast month\b/i]].find(z => z[1].test(q.text || ''));
+      if (two) { x.range = two[0]; x.compare = true; delete x.from; delete x.to; }
       if (ITEM_LOOKUPS.includes(a.ask)) {
         const p = pick(a.ids === undefined ? [] : a.ids); if (!p) return { ok: false };
         if (!p.items.length) { actions.push({ kind: 'clarify', question: 'Which item do you mean? Say its name.', options: [] }); continue; }

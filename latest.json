@@ -1,7 +1,7 @@
 {
- "version": "1.28.5",
- "notes": "Password boxes now have an eye button to show what you type (PIN boxes stay hidden)",
- "url": "updates/StorePOS-Update-1.28.5.posupdate",
- "sha256": "2e3bc997e2afdf17a650f7448ba6d2e50e323c920478e44ed2ded154407a9560",
+ "version": "1.29.0",
+ "notes": "New AI button: type or say a price change, a stock count, a special like 2 for $4 through Sunday, or a question (owner and managers). Read a vendor invoice from a photo.",
+ "url": "updates/StorePOS-Update-1.29.0.posupdate",
+ "sha256": "c9a79d0591fb1c54727f21481cc06da8fb723598bae9866a6ceb5d338b52406b",
  "cloudUrl": "https://trivedipos.com"
 }

@@ -153,6 +153,11 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - Store POS 1.29.0 released to registers (owner said yes)
+- AI button and microphone on the Register screen and Home, specials (one Yes, Mix & Match deals), stop / list specials, prices, stock, questions, vendor invoice from a picture. Owner and managers only. The store must be linked to its Trivedi account.
+- Tried on the real Mac with made-up items: 40 sentences (specials with dates and weekdays, stop, prices, stock, questions, refusals); 4 to 17 seconds each. The update file was started in real Electron: AI box opens, microphone allowed for our page only, camera and location refused.
+- Not tried: a real register, a real voice, a real invoice picture. Android / iPad apps with the microphone still need a store release.
+
 ### Dec 23 2026 - Claude (claude.ai app) - Store POS AI (specials, front-screen button, speaking): website part LIVE (owner said yes, 7:09 pm)
 - Branch `storepos-ai-deals` put on main. Next: try it with the real Mac (made-up items), then the register update 1.29.0. Until then registers do not have it.
 - **2026-12-23, Claude (cloud): Restaurant POS accounts, back office and the AI website.** (1) `cloud/src/rest.js`: app switch `rest` ("Restaurant POS", OFF for everybody), one restaurant per account, more only with the owner's approval, people by role, connecting a counter PC with a code, daily totals, Windows download only for people switched on (`/restaurant/dl/...`, files from the releases `restaurant-windows-latest` / `restaurant-tablet-latest`). (2) Pages: Restaurant POS tab on My account with the owner's approval card, `/restaurant/link`, `/restaurant/download`, `/restaurant/terms` (test-version notes, NOT reviewed by a lawyer), `/restaurant/office/` (all restaurants in one place, read only). (3) Website: "with AI built in" on the home page, new `/store-pos/` and `/hotel-desk/`, `/restaurant/` redone, new real screenshots with sample data. Store POS has its AI only in the web back office, not in the register, and the site says so. Tests: website 620 (619 pass, 1 skipped), Hotel Desk 563. The program itself is on branch `restaurant-pos`.

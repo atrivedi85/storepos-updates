@@ -63,3 +63,9 @@ test('the model is given the next days written out and the specials by S number,
   assert.match(p, /S1 \| Coke 2 for \$4\nS2 \| 2 Liter deal/); assert.doesNotMatch(p, /m1|item:A2/);
   assert.match(SYSTEM, /Never make a special that gives things away for nothing/);
 });
+
+test('"today compared to yesterday" is today with the day before, whatever dates the model gives', () => {
+  const act = { kind: 'question', ask: 'sales', range: 'custom', from: '2026-03-04', to: '2026-03-05' };
+  assert.deepEqual(checkAnswer({ reply: 'r', actions: [act] }, { ...q, text: 'sales today compared to yesterday' }).actions, [{ kind: 'question', ask: 'sales', range: 'today', compare: true }]);
+  assert.deepEqual(checkAnswer({ reply: 'r', actions: [act] }, { ...q, text: 'sales from march 4 to march 5' }).actions, [act]);
+});

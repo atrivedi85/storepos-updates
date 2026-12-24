@@ -719,7 +719,7 @@
     if (deal.length) { startDeal(text, deal[0], sentIds, picked, others > 1); return; }
     if (stop) { startStop(text, (Array.isArray(stop.deals) ? stop.deals : []).map(String), others > 1); return; }
     var ch = buildChanges(acts, sentIds);
-    if (ch.rows.length) { setView({ type: 'confirm', text: text, reply: res.reply, rows: ch.rows, notes: ch.notes, allowed: mayAll(ch.rows) }); return; }
+    if (ch.rows.length) { setView({ type: 'confirm', text: text, reply: 'Is this right? Nothing changes until you tap Yes.', rows: ch.rows, notes: ch.notes, allowed: mayAll(ch.rows) }); return; }
     setView({ type: 'msg', cls: '', text: text, reply: res.reply || 'I didn\u2019t find anything to change.', notes: ch.notes });
   }
   async function pickOption(id) {   // a tapped "which one?" answer: ask again about just that item
