@@ -1043,4 +1043,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)
 { const SH = await import('./setuphelp.test.mjs'); n += SH.count; }   // setup help until a private hotel goes live: the master's set-up chat for a hotel he cannot open, and everything else refused
 { const CM = await import('./chatmore.test.mjs'); n += CM.count; }   // "do everything in the chat": sentences -> exact cards, things that must do nothing, talks, roles, private hotel, stand-in AI, Confirm changes the hotel
+{ const WS = await import('./website.test.mjs'); n += WS.count; }   // the Hotel website tab: the link and button, who may change what, only the website changes
 console.log('\nALL ' + n + ' PASSED');
