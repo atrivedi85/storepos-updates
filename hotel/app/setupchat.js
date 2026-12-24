@@ -1,0 +1,220 @@
+// Hotel Desk: "Set it up by chat" (Dec 24 2026). A chat window that asks one plain question at a time (rooms, prices, address, taxes, staff logins),
+// shows every change as a card, and saves only after "Yes, do it". The server side is cloud/src/hotel-setupchat.js (op setupChat).
+// Loaded after app.js, voice.js and assistant.js. Every button uses data-sc="...". The chat lives only in this page: nothing of it is stored.
+'use strict';
+const SC = { hotel: '', items: [], changes: [], answers: {}, stamp: '', card: null, q: null, step: '', state: null, skip: {}, busy: false, saved: null, photo: null };
+const scMay = () => !!S && !!S.me && can('setup') && !(typeof offIsDown === 'function' && offIsDown());
+const scBig = () => scMay() ? `<button type="button" class="scbig" data-sc="open"><span aria-hidden="true">💬</span><span><b>Set it up by chat</b><small>Just say your rooms and prices. It does the typing.</small></span></button>` : '';
+const scSetupBtn = tab => ['rooms', 'types', 'taxes'].includes(tab) && scMay() ? `<div class="bar scbar"><button type="button" class="btn blue" data-sc="open">💬 Set it up by chat</button></div>` : '';
+
+// From Ask Hotel Desk: does the sentence set the hotel up ("104 king 103 double"), and is not a question or an order about a guest?
+function scLooks(text) {
+  const t = String(text || '').toLowerCase().trim();
+  if (!t || /\?|^(who|which|what|how|when|where|is|are|was|were|does|did|do i|can|show|list|find|any)\b/.test(t)) return false;
+  if (/\b(check|checked|charge|refund|extend|move|moved|reservation|book|booking|clean|dirty|ready|guests?|pay|paid|deposit|balance|cancel|arrivals?|departures?|report|translate|reply|write|draft|answer|nights?|week|month|tonight|adults?|stay|audit|order|blocking|shift|cash|visa|broken|revenue|sold)\b/.test(t)) return false;
+  return /\bset ?up (my )?(hotel|rooms)\b/.test(t) || /\d[^?]*\b(kings?|queens?|doubles?|suites?)\b|\b(kings?|queens?|doubles?|suites?)\b[^?]*\d/.test(t) || /\btax(es)? (is|are)\b|(%|percent)[^?]*\btax\b/.test(t)
+    || /\b(remove|delete) (the )?(sample rooms|rooms? \w*\d)/.test(t) || /^(room )?\w?\d+ should be \w?\d+$/.test(t) || /\bchange all \w+( \w+)? to \w+/.test(t) || /\bour (hotel )?(phone|address)( number)? is\b/.test(t)
+    || /\badd (my |a |an )?(manager|front desk|housekeeper|night auditor)\b[^?]*@/.test(t) || /\d[^?]*\b(handicap|accessible|non ?smoking|smoking)\b/.test(t);
+}
+function scFromAsk(text) { if (!scMay() || !scLooks(text)) return false; asClose(); run(() => scOpen(text)); return true; }
+
+async function scOpen(text) {
+  if (!scMay()) return;
+  if (view.name === 'setup' && typeof sdLeave === 'function' && !(await sdLeave())) return;   // words typed in the Setup table are saved or dropped first
+  if (SC.hotel !== S.config.name + '|' + S.me.email) Object.assign(SC, { hotel: S.config.name + '|' + S.me.email, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false });
+  if (!$('#scBox')) {
+    $('#modal').innerHTML = `<div class="mback" id="scBox"><div class="mbox scbox" role="dialog" aria-label="Set up by chat"><div class="schead"><b>Set it up by chat</b><button type="button" class="scx" data-sc="close" aria-label="Close">✕</button></div>
+      <div id="scLog" class="sclog" aria-live="polite"></div>
+      <form id="scForm" class="scform"><textarea id="scQ" rows="1" maxlength="6000" placeholder="Type or talk" aria-label="Your message"></textarea>${typeof micBtn === 'function' ? micBtn('scQ', true) : ''}<button type="submit" class="btn blue" id="scGo">Send</button></form>
+      <div class="scfoot"><button type="button" class="btn sm" data-sc="skip">Skip this question</button><span id="scPhoto"></span><input type="file" id="scFile" accept="image/*" hidden></div></div></div>`;
+  }
+  scDraw();
+  if (!SC.items.length) await scWork(async () => { await scNext(true); }); else if (!SC.card && !SC.q) await scWork(() => scNext(false, true));
+  if (text) await scSend(text); else if (!matchMedia('(pointer: coarse)').matches) { const q = $('#scQ'); if (q) q.focus(); }
+}
+const scClose = () => { const b = $('#scBox'); if (b) b.remove(); render(); };
+const scSay = (text, extra) => SC.items.push({ bot: text, ...(extra || {}) });
+async function scWork(fn) {
+  if (SC.busy) return; SC.busy = true; scDraw();
+  try { await fn(); } catch (e) { if (!e.cancelled) scSay(e.message, { bad: true }); }
+  SC.busy = false; scDraw();
+}
+
+/* ---------- what is done, and the next question ---------- */
+const SC_STEPS = ['rooms', 'prices', 'address', 'taxes', 'logins'];
+const scBoss = () => S.me.master || ['owner', 'manager'].includes(S.me.role);
+async function scNext(hello, quiet) {
+  const st = SC.state = (await op('setupChat', { act: 'state' })).state;
+  let users = 0; if (scBoss()) { try { users = (await api('/account/users')).users.length; } catch (e) { /* skip that question */ } }
+  st.done.logins = !scBoss() || users > 1;
+  const step = SC_STEPS.find(k => !st.done[k] && !SC.skip[k] && !(k === 'prices' && !st.rooms)) || '';
+  if (quiet && step === SC.step) return;
+  if (hello) scSay('Hi! Tell me about your hotel in your own words and I set it up for you. Nothing is saved until you press “Yes, do it”.' + (st.rooms && !st.fresh ? ' You have ' + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' now.' : ''));
+  SC.step = step;
+  if (!step) return scReady(st);
+  const names = st.needPrices.map(t => t.name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
+  const ex = { rooms: ['101 to 110 king, 111 to 120 two queens', '104 king, 103 double'], prices: [names.length ? names.map((n, i) => n.toLowerCase() + ' is ' + (59 + i * 10) + '.99').slice(0, 2).join(', ') : st.examples.prices], address: [st.examples.address], taxes: [st.examples.taxes, 'no tax'], logins: [st.examples.logins] }[step];
+  const q = { rooms: 'Which room numbers do you have, and what kind of room is each one?', prices: 'What do you charge a night for ' + list + '?', address: 'What is your hotel’s address and phone number? They go on receipts.', taxes: 'What taxes do you charge on a room?', logins: 'Do you want a login for someone who works with you? Say their name, job and e-mail.' }[step];
+  scSay(q, { ex, note: step === 'rooms' && st.ai ? 'You can also paste a list, or send a photo of one.' : step === 'rooms' ? 'You can also paste a list.' : '' });
+}
+function scReady(st) {
+  const kinds = st.types.map(t => t.n + ' ' + t.name).join(', '), skipped = SC_STEPS.filter(k => SC.skip[k] && !st.done[k]).map(k => ({ rooms: 'rooms', prices: 'prices', address: 'address and phone', taxes: 'taxes', logins: 'staff logins' })[k]);
+  if (!st.rooms) return scSay('There are no rooms yet. When you are ready, tell me the numbers, like “101 to 120 king”.');
+  scSay('Your hotel is ready: ' + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' (' + kinds + ').', { ready: true, note: (skipped.length ? 'Skipped for now: ' + skipped.join(', ') + '. You find them in Setup. ' : '') + 'You can still tell me changes, like “104 should be 105”.' });
+}
+
+/* ---------- a message ---------- */
+async function scSend(text) {
+  text = String(text || '').trim(); if (!text || SC.busy) return;
+  const box = $('#scQ'); if (box) { box.value = ''; scGrow(box); }
+  SC.items.push({ me: text });
+  const low = text.toLowerCase().replace(/[^a-z ]+/g, ' ').trim();
+  if (SC.card && !SC.q && /^(yes|yes do it|do it|ok|okay|yes please|yep|yeah|save|save it)$/.test(low)) return scYes();
+  if (SC.card && !SC.q && /^(no|nope|cancel|dont|no thanks)$/.test(low)) return scNo();
+  if (/^(skip|skip it|skip this|skip that|skip for now|next|later|not now|pass)$/.test(low)) return scSkip(true);
+  await scWork(async () => scShow(await op('setupChat', { act: 'read', text, changes: SC.changes, answers: SC.answers, ask: SC.q ? SC.q.id : '', step: SC.step })));
+}
+function scShow(j) {
+  SC.changes = j.changes; SC.answers = j.answers; SC.stamp = j.stamp; SC.q = j.question; SC.card = j.card && j.card.lines.length ? j.card : null;
+  if (j.unknown && j.unknown.length) scSay('I did not understand: “' + j.unknown.join('”, “') + '”.', { bad: true, note: 'Say it like: “' + j.example + '”.' });
+  for (const n of j.notes || []) scSay(n);
+  if (SC.q) return scSay(SC.q.text, { q: SC.q, problems: j.card ? j.card.problems : [] });
+  if (SC.card) return SC.items.push({ card: SC.card });
+  if (j.card && j.card.problems.length) { SC.changes = []; return scSay('I did not change anything.', { problems: j.card.problems }); }
+  if (SC.changes.length) { SC.changes = []; return scSay('That is already set up that way. Nothing to change.'); }
+  if (!(j.unknown || []).length && !(j.notes || []).length) scSay('I did not find anything to change in that.', { note: 'Say it like: “' + j.example + '”.' });
+}
+async function scAnswer(i) {
+  if (!SC.q || !SC.q.buttons[i] || SC.busy) return; const b = SC.q.buttons[i]; SC.items.push({ me: b.label });
+  Object.assign(SC.answers, b.answer);
+  await scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+}
+async function scSkip(typed) {
+  if (SC.busy) return; if (!typed) SC.items.push({ me: 'Skip' });
+  if (SC.q && SC.q.id.startsWith('price:')) return scAnswerSkipPrice();
+  const had = SC.card || SC.q; SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.q = null; SC.photo = null;
+  if (had) scSay('OK, I left that out. Nothing was changed.');
+  if (SC.step) SC.skip[SC.step] = true;
+  await scWork(() => scNext(false));
+}
+async function scAnswerSkipPrice() { Object.assign(SC.answers, SC.q.buttons[0].answer); await scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step }))); }
+const scKeep = () => SC.answers.double ? { double: SC.answers.double } : {};
+async function scNo() { SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.q = null; scSay('OK, nothing was changed. Tell me how it should be.'); scDraw(); }
+function scFix() { scSay('Tell me what to change, for example “104 is a double” or “remove 113”. Nothing is saved yet.'); scDraw(); const q = $('#scQ'); if (q) q.focus(); }
+
+/* ---------- Yes, do it ---------- */
+async function scYes() {
+  if (!SC.card || SC.q || SC.busy) return;
+  await scWork(async () => {
+    const card = SC.card, j = await op('setupChat', { act: 'apply', changes: SC.changes, answers: SC.answers, stamp: SC.stamp });
+    if (j.changed) { scSay('Someone changed the setup while you were looking, so I saved nothing. Here it is again.'); return scShow(j); }
+    SC.changes = []; SC.answers = scKeep(); SC.card = null; card.used = true;
+    const done = [...(j.saved || [])], made = [], links = [];
+    if ((j.logins || []).length) {
+      let have = []; try { have = (await api('/account/users')).users.map(u => String(u.email).toLowerCase()); } catch (e) { scSay('I could not add the logins: ' + e.message, { bad: true }); }
+      for (const l of j.logins) {
+        if (have.includes(l.email)) { scSay(l.email + ' already has a login here, so I did not change it.'); continue; }
+        try { const r = await api('/account/userSave', { email: l.email, name: l.name, role: l.role }); made.push(l); done.push('Login for ' + l.name + ' (' + l.email + ')' + (r.sent ? ': we e-mailed a link to choose a password' : '')); if (!r.sent && r.link) links.push({ email: l.email, link: r.link }); }
+        catch (e) { scSay('I could not add ' + l.email + ': ' + e.message, { bad: true }); }
+      }
+    }
+    if (done.length) { SC.saved = { undo: j.undo, made }; SC.items.push({ saved: done, links, key: SC.saved }); }
+    await scReload();
+    await scNext(false);
+  });
+}
+async function scReload() { if (view.name === 'setup') SD = null; await refresh(); if (typeof pvLoadUsers === 'function' && typeof PV !== 'undefined' && PV.h) PV.usersAt = 0; }
+async function scUndo() {
+  const u = SC.saved; if (!u || SC.busy) return; SC.items.push({ me: 'Undo' });
+  await scWork(async () => {
+    if (u.undo) await op('setupChat', { act: 'undo', id: u.undo });
+    for (const l of u.made) await api('/account/userSave', { email: l.email, name: l.name, role: l.role, disabled: true });
+    SC.saved = null; SC.changes = []; SC.card = null; SC.q = null;
+    scSay('Undone. It is as it was before.' + (u.made.length ? ' The new login is turned off.' : ''));
+    await scReload(); await scNext(false);
+  });
+}
+
+/* ---------- a photo of a room list (only when the hotel may use the AI, and only after a yes) ---------- */
+async function scPick(file) {
+  if (!file || SC.busy) return;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); let max = 1600, data = '';
+    for (let i = 0; i < 4; i++, max = Math.round(max * 0.75)) { const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); data = cv.toDataURL('image/jpeg', 0.8).split(',')[1]; if (data.length <= 1400000) break; }
+    SC.photo = data; scSay('Send this photo to the AI computer to read the list? It is not kept.', { consent: true });
+  } catch (e) { scSay('I could not open that picture. Take a normal photo (JPEG).', { bad: true }); }
+  scDraw();
+}
+async function scSendPhoto(yes) {
+  const img = SC.photo; SC.photo = null; if (!img || SC.busy) return; SC.items.push({ me: yes ? 'Yes, send it' : 'No' });
+  if (!yes) { scSay('OK, the photo was not sent.'); return scDraw(); }
+  await scWork(async () => scShow(await op('setupChat', { act: 'read', image: img, consent: true, changes: SC.changes, answers: SC.answers, step: SC.step })));
+}
+
+/* ---------- drawing ---------- */
+function scItem(it, last, lastCard) {
+  if (it.me) return `<div class="scme">${esc(it.me)}</div>`;
+  if (it.card) {
+    const on = it === lastCard && it.card === SC.card && !SC.q;
+    return `<div class="sccard${on ? '' : ' old'}"><b>${on ? 'Here is what I will do:' : it.card.used ? 'You said yes to this' : 'Not saved'}</b><ul>${it.card.lines.filter(l => l.k !== 'same').map(l => `<li class="${l.k === 'remove' ? 'scwarn' : ''}">${esc(l.t)}</li>`).join('')}</ul>${it.card.lines.filter(l => l.k === 'same').map(l => `<div class="hint">${esc(l.t)}</div>`).join('')}${scProblems(it.card.problems)}`
+      + (on ? `<div class="scbtns"><button type="button" class="btn green" data-sc="yes">Yes, do it</button><button type="button" class="btn" data-sc="fix">Change something</button><button type="button" class="btn" data-sc="no">No</button></div>` : '') + '</div>';
+  }
+  if (it.saved) return `<div class="scbot"><div class="scok">✓ Saved</div><ul>${it.saved.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${it.links.map(l => `<div class="hint">E-mail could not be sent. Give ${esc(l.email)} this link:</div><textarea class="sclink" rows="2" readonly aria-label="Sign-in link">${esc(l.link)}</textarea>`).join('')}${it.key === SC.saved ? '<button type="button" class="btn sm" data-sc="undo">↩ Undo</button>' : ''}</div>`;
+  return `<div class="scbot${it.bad ? ' bad' : ''}">${esc(it.bot)}`
+    + (it.ex ? `<div class="scex">${it.ex.map(x => `<button type="button" data-sc="ex" data-t="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>` : '')
+    + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
+    + (it.q && it.q === SC.q && it.q.buttons.length ? `<div class="scbtns">${it.q.buttons.map((b, i) => `<button type="button" class="btn blue" data-sc="ans" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : '')
+    + (it.consent && SC.photo && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="send">Yes, send it</button><button type="button" class="btn" data-sc="nosend">No</button></div>' : '')
+    + (it.ready && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="walkin">Walk-In</button><button type="button" class="btn blue" data-sc="newres">Create Reservation</button></div>' : '') + '</div>';
+}
+const scProblems = p => (p || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('');
+function scDraw() {
+  const log = $('#scLog'); if (!log) return;
+  const lastCard = [...SC.items].reverse().find(x => x.card);
+  log.innerHTML = SC.items.map((it, i) => scItem(it, i === SC.items.length - 1, lastCard)).join('') + (SC.busy ? '<div class="scbot"><i>Working…</i></div>' : '');
+  const p = $('#scPhoto'); if (p) p.innerHTML = SC.state && SC.state.ai ? '<button type="button" class="btn sm" data-sc="photo">📷 Photo of a room list</button>' : '';
+  const go = $('#scGo'); if (go) go.disabled = SC.busy;
+  // a long answer is read from its top; a short one stays at the bottom
+  const mine = log.querySelectorAll('.scme'), from = mine.length ? mine[mine.length - 1].offsetTop - 8 : 0;
+  log.scrollTop = SC.busy ? log.scrollHeight : Math.min(from, log.scrollHeight - log.clientHeight);
+  const card = !SC.busy && SC.card && !SC.q ? [...log.querySelectorAll('.sccard:not(.old)')].pop() : null;
+  if (card) { const end = card.offsetTop + card.offsetHeight + 8 - log.clientHeight; if (end > log.scrollTop) log.scrollTop = end; }   // the Yes button is on screen
+}
+const scGrow = t => { t.style.height = 'auto'; t.style.height = Math.min(120, Math.max(44, t.scrollHeight + 2)) + 'px'; };
+
+document.addEventListener('submit', e => { if (e.target && e.target.id === 'scForm') { e.preventDefault(); run(() => scSend(($('#scQ') || {}).value)); } });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'scQ') scGrow(e.target); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target && e.target.id === 'scQ' && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); run(() => scSend(e.target.value)); } });
+document.addEventListener('change', e => { if (e.target && e.target.id === 'scFile' && e.target.files && e.target.files[0]) scPick(e.target.files[0]); });
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-sc]'); if (!el) return; e.preventDefault(); const a = el.dataset.sc;
+  if (a === 'open') return run(() => scOpen());
+  if (a === 'close') return scClose();
+  if (a === 'ex') { const q = $('#scQ'); if (q) { q.value = el.dataset.t; scGrow(q); q.focus(); } return; }   // an example goes into the box to be changed, it is not sent
+  if (a === 'ans') return run(() => scAnswer(+el.dataset.i));
+  if (a === 'skip') return run(() => scSkip());
+  if (a === 'yes') { SC.items.push({ me: 'Yes, do it' }); return run(() => scYes()); }
+  if (a === 'no') { SC.items.push({ me: 'No' }); return run(() => scNo()); }
+  if (a === 'fix') return scFix();
+  if (a === 'undo') return run(() => scUndo());
+  if (a === 'photo') { const f = $('#scFile'); if (f) { f.value = ''; f.click(); } return; }
+  if (a === 'send' || a === 'nosend') return run(() => scSendPhoto(a === 'send'));
+  if (a === 'walkin' || a === 'newres') { scClose(); return openNew(a === 'walkin' ? 'walkin' : 'new'); }
+});
+(function () {
+  const s = document.createElement('style');
+  s.textContent = 'body:has(#scBox) #chFab,body:has(#scBox) #asFab,body:has(#scBox) #wnPop{display:none}'
+    + '#modal .mbox.scbox{width:min(640px,100%);height:min(720px,90vh);height:min(720px,90dvh);display:flex;flex-direction:column;padding:0;overflow:hidden}'
+    + '.schead{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px 20px;border-bottom:1px solid #e2e8f0;flex:none}.schead b{font-size:20px}.scx{border:0;background:#f2f2f7;width:40px;height:40px;border-radius:50%;font-size:16px;cursor:pointer;color:#3c3c43}'
+    + '.sclog{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#f2f2f7;position:relative}.sclog>*{flex:none}'
+    + '.scme{align-self:flex-end;max-width:85%;background:#007aff;color:#fff;padding:9px 14px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;overflow-wrap:anywhere}'
+    + '.scbot,.sccard{align-self:flex-start;max-width:92%;background:#fff;padding:11px 14px;border-radius:18px 18px 18px 4px;line-height:1.45;overflow-wrap:anywhere}.scbot.bad{background:#fff4d6;color:#5c4200}.scbot ul,.sccard ul{margin:6px 0;padding-left:20px}.scbot li,.sccard li{margin:3px 0}.scbot .hint,.sccard .hint{margin-top:6px}'
+    + '.sccard{border:2px solid #007aff;width:92%}.sccard.old{border-color:#e2e8f0;color:#6d6d72}.scwarn{color:#b3261e;font-weight:600}.scok{color:#0c7a3d;font-weight:700}'
+    + '.scex{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}.scex button{border:1px solid #c6d4ea;background:#f4f8ff;color:#0a4fa8;border-radius:12px;padding:8px 12px;min-height:40px;text-align:left;cursor:pointer;font:inherit;font-size:14.5px}'
+    + '.scbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.scbtns .btn{min-height:44px}.scbot>.btn{min-height:40px;margin-top:6px}.sclink{width:100%;font:12px Consolas,monospace}'
+    + '.scform{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 6px;flex:none}#modal .scform textarea{flex:1;min-width:0;height:44px;resize:none;border-radius:14px;padding:10px 12px;margin:0;font-size:16px;line-height:1.35}.scform .btn{min-height:44px;flex:none}'
+    + '.scfoot{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:0 12px 12px;flex:none}.scfoot .btn{min-height:40px}'
+    + '.scbig{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:14px;background:#007aff;color:#fff;padding:14px 18px;margin:10px 0 8px;cursor:pointer;font:inherit}.scbig>span:first-child{font-size:30px}.scbig b{display:block;font-size:18px}.scbig small{display:block;font-size:14px;opacity:.95}.scbar{margin-bottom:10px}.scbar .btn{min-height:40px}'
+    + '@media (max-width:820px){#modal .mbox.scbox{height:94vh;height:94dvh;max-height:94dvh;padding:8px 0 env(safe-area-inset-bottom)}.scbot,.sccard{max-width:100%}.sccard{width:100%}}';
+  document.head.appendChild(s);
+})();
