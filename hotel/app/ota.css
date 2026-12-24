@@ -1,0 +1,46 @@
+/* The OTA page (channels.js, ota.js) and the "OTA only" window. Works on the desk screens (main.ios) and the phone (main.phmain). */
+.otahead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.otahead h1{margin:0 0 8px}#otaStopBox .btn{min-height:44px;font-size:16px;font-weight:700;padding:0 18px}
+main.ios .chtabs,main.phmain .chtabs{display:inline-flex;flex-wrap:wrap;gap:2px;background:#e3e3e8;border-radius:11px;padding:3px;max-width:100%;margin:0 8px 6px 0}
+main.ios .chtabs button,main.phmain .chtabs button{flex:0 0 auto;min-height:38px;padding:6px 18px;border:0;border-radius:8px;background:none;font-weight:600;font-size:15px;color:#000;cursor:pointer}
+main.ios .chtabs button.on,main.phmain .chtabs button.on{background:#fff;color:#0a59c9;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.chtabs.sub{display:flex!important;width:fit-content}
+.otawarn{background:#fde0e0;color:#8f1d1d;border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:600}.otawarn.soft{background:#fff4d6;color:#6b4300;font-weight:500}
+.otacards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:8px 0 12px}
+.otanum b{display:block;font-size:30px;line-height:1.2}.otanum b.ok{color:#157a3f}.otanum b.no{color:#c4281c}
+.otahead2{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.otarooms .otatypes{display:inline-flex;flex-wrap:wrap;margin:0 0 8px;background:#e3e3e8;border-radius:9px;padding:2px}
+.otarooms .otatypes button{border:0;background:none;border-radius:7px;min-height:36px;padding:4px 14px;font-weight:600;cursor:pointer;color:#000}.otarooms .otatypes button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.card table.otat{width:100%;border-collapse:collapse}.otat th{text-align:left;font-size:13px;color:var(--mut);padding:6px 8px;border-bottom:1px solid var(--line)}
+.otat td{padding:7px 8px;border-bottom:1px solid #eceef3;text-align:left}.otat tr.set td{background:#fff8e6}
+.otat input[type=checkbox]{width:20px;height:20px;min-height:0}
+.otaseg{display:inline-flex;background:#ececf0;border-radius:9px;padding:3px;gap:2px}
+.otaseg button{border:0;background:none;border-radius:7px;min-height:36px;padding:4px 14px;font-weight:600;font-size:14px;color:#4b5263;cursor:pointer;white-space:nowrap}
+.otaseg button.on.ota{background:#0a66e8;color:#fff}.otaseg button.on.walkin{background:#8a4b00;color:#fff}.otaseg button.on.both{background:#157a3f;color:#fff}
+.otabig{display:flex;flex-direction:column;gap:8px}.otabig .btn{min-height:48px}
+.otaprice{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:8px 0 12px}
+.otaprice .otapl{flex:1 1 240px}.otaprice input{width:90px}.otaprice select{width:auto;max-width:100%}.otaprice label.inl{margin:0}
+.otaprice .c12{flex-basis:100%}
+.otagrid .wrap{border:0}
+main table.otag{width:100%;border-collapse:collapse;text-align:center}
+main table.otag th{white-space:nowrap;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}
+main table.otag tr th:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:1}
+main table.otag th span{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+main table.otag td{padding:0;min-width:78px;border-bottom:1px solid var(--line)}
+main table.otag td button{display:block;width:100%;min-height:62px;background:none;border:0;cursor:pointer;padding:6px 4px;line-height:1.3;color:var(--ink)}
+main table.otag td button span{display:block;font-size:12.5px;color:var(--mut)}main table.otag td button b{font-size:15px}
+main table.otag td button:hover{background:#eef4ff}main table.otag td.out{background:#fde6e3}main table.otag td.out button,main table.otag td.out button span{color:#a11b12}
+.otaask h2{margin:0 0 10px;font-size:21px;text-align:center}.otaask .mfoot .btn{min-height:44px}
+.otaonly{color:#8a4b00;font-weight:600}
+main.phmain .card{margin:0 0 10px}main.phmain .wrap table{font-size:13px}main.phmain table.arit td{min-width:64px}
+@media (max-width:760px){
+  .otacards{grid-template-columns:1fr}.otanum b{font-size:24px}
+  .card table.otat,.otat tbody{display:block}.otat tr:first-child{display:flex;align-items:center;gap:8px}.otat tr:first-child th{border:0}.otat tr:first-child th:nth-child(n+2){display:none}
+  .otat tr:first-child th:first-child::after{content:" Tick all";vertical-align:4px}
+  .otat tr:not(:first-child){display:grid;grid-template-columns:34px auto 1fr;gap:6px 8px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+  .otat tr.set:not(:first-child){background:#fff8e6}
+  .otat td,.otat tr.set td{border:0;padding:0;background:none}
+  .otat td.who{grid-column:1/-1}.otaseg{display:flex}.otaseg button{flex:1;min-height:44px;padding:4px 6px}
+  .otat td.tn,.otat td.sh{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.otat td.tn::before,.otat td.sh::before{content:attr(data-l) ":";min-width:66px}
+  main.ios .chtabs button,main.phmain .chtabs button{padding:6px 11px;font-size:14px;min-height:42px}
+}

@@ -1,34 +1,46 @@
-// Hotel Desk: the "Online selling" screen (Manage > Channels). Loaded after app.js, so it shares its helpers: S, op, api, run, esc, money, toast, $, addDays, dshort.
+// Hotel Desk: the frame of the OTA page (top menu "OTA", also Manage > Channels) and its older tabs. ota.js adds the rest. Loaded after app.js, so it shares its helpers: S, op, api, run, esc, money, toast, $, addDays, dshort.
 // Tabs: Rates and availability (grid + bulk editor), Channels (Expedia, Booking.com, Agoda), Calendar links (iCal), Channel bookings, Booking requests, Online booking (settings).
 // Every button here uses data-ca="..." (not data-act) so the main screen's click handler never sees it.
 'use strict';
-const CHN = { tab: 'ari', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, chx: null, open: '', msg: '', web: null, reqFilter: 'pending' };
-const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking'], ['chx', 'Booking sites (Channex)']];
+const CHN = { tab: 'rooms', from: '', days: 14, sell: null, ari: null, feeds: null, bk: null, req: null, log: null, chx: null, open: '', msg: '', web: null, reqFilter: 'pending' };
+const CH_TABS = [['ari', 'Rates and availability'], ['chan', 'Channels'], ['feeds', 'Calendar links'], ['cb', 'Channel bookings'], ['req', 'Booking requests'], ['web', 'Online booking website'], ['chx', 'Booking sites (Channex)']];
 const cm = v => v === '' || v == null ? '' : (Math.round(toCents(v)) / 100).toFixed(2);   // dollars text -> normalised dollars text
 const dol = c => c ? (c / 100).toFixed(2) : '';
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function vChannels() { setTimeout(chLoad, 0); return `<h1>Online selling</h1><div class="chtabs segc" role="group">${CH_TABS.map(t => `<button type="button" data-ca="tab" data-tab="${t[0]}" class="${CHN.tab === t[0] ? 'on' : ''}">${t[1]}${t[0] === 'req' && CHN.sell && CHN.sell.requests ? ' (' + CHN.sell.requests + ')' : ''}</button>`).join('')}</div><div id="chBox"><div class="empty">Loading…</div></div>`; }
+// The OTA page (ota.js draws "Rooms to sell", "Rates" and "Rules"). The tabs this screen had before sit under "Bookings" and "Connections".
+const CH_GROUPS = [['Rooms to sell', ['rooms']], ['Rates', ['ari']], ['Rules', ['rules']], ['Bookings', ['cb', 'req']], ['Connections', ['chan', 'feeds', 'web', 'chx']]];
+const chTabBtn = (id, label, on) => `<button type="button" data-ca="tab" data-tab="${id}" class="${on ? 'on' : ''}">${label}</button>`;
+const chReqN = () => CHN.sell && CHN.sell.requests ? ' (' + CHN.sell.requests + ')' : '';
+function vChannels() {
+  setTimeout(chLoad, 0);
+  const g = CH_GROUPS.find(x => x[1].includes(CHN.tab)) || CH_GROUPS[0];
+  return `<div class="otahead"><h1>OTA Center</h1><div id="otaStopBox"></div></div><div class="chtabs segc" role="group">${CH_GROUPS.map(x => chTabBtn(x[1].includes(CHN.tab) ? CHN.tab : x[1][0], x[0] + (x[0] === 'Bookings' ? chReqN() : ''), x === g)).join('')}</div>
+  <p class="hint">Online means the booking sites and your own booking website.</p><div id="otaNote"></div>
+  ${g[1].length > 1 ? `<div class="chtabs segc sub" role="group">${g[1].map(id => chTabBtn(id, CH_TABS.find(t => t[0] === id)[1] + (id === 'req' ? chReqN() : ''), CHN.tab === id)).join('')}</div>` : ''}<div id="chBox"><div class="empty">Loading…</div></div>`;
+}
 
 async function chLoad() {
   const box = $('#chBox'); if (!box) return;
   const seq = CHN.seq = (CHN.seq || 0) + 1;   // only the newest load may draw (an older, slower one must not overwrite it)
   await run(async () => {
-    const T = CHN.tab; CHN.sell = await api('/sell');
-    if (T === 'ari') { CHN.from = CHN.from || S.config.bdate; CHN.ari = await api('/ari?from=' + CHN.from + '&days=' + CHN.days); }
+    const T = CHN.tab; CHN.sell = await api('/sell'); CHN.ota = await api('/ota');
+    if (T === 'ari') { CHN.from = CHN.from || S.config.bdate; CHN.ari = await api('/ari?from=' + CHN.from + (CHN.old ? '&days=' + CHN.days : '&days=7&list=' + encodeURIComponent(CHN.list || CHN.ota.list))); }
+    if (T === 'rules') CHN.ari = await api('/ari?from=' + S.config.bdate + '&days=60');
     if (T === 'chx') CHN.chx = (await op('chxStatus', {})).channex;
     if (T === 'feeds') CHN.feeds = await api('/feeds');
     if (T === 'cb') CHN.bk = await api('/chbookings');
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
     if (T === 'chan' && CHN.open) CHN.log = await api('/chlog?channel=' + CHN.open);
     if (T === 'web' && !CHN.web) chWebStart();
-    if (seq !== CHN.seq || T !== CHN.tab) return; const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = '';
+    if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); chDraw();
   });
 }
+function chDraw() { const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = ''; }
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
 
 function chBody() {
-  switch (CHN.tab) { case 'ari': return chAri(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); case 'chx': return chChx(); }
+  switch (CHN.tab) { case 'rooms': return otaRooms(); case 'rules': return otaRules(); case 'ari': return otaRates(); case 'chan': return chChan(); case 'feeds': return chFeeds(); case 'cb': return chCb(); case 'req': return chReq(); case 'web': return chWeb(); case 'chx': return chChx(); }
   return '';
 }
 
@@ -201,9 +213,9 @@ document.addEventListener('click', async e => {
   if (a === 'chxSync' || a === 'chxFull') return run(async () => { toast('Working...'); const r = await op(a, {}); CHN.chx = r.channex || CHN.chx; toast(a === 'chxFull' ? 'Full sync sent.' : 'Synced.'); await chLoad(); });
   if (a === 'chxMk') return run(async () => { const r = await op('chxSwitch', { markup: Number($('#chx_mk').value || 0) }); CHN.chx = r.channex || CHN.chx; toast('Saved.'); await chLoad(); });
   if (a === 'chxRecover') return run(async () => { const r = await op('chxRecover', { since: $('#chx_since').value }); CHN.chx = r.channex || CHN.chx; const o = r.recovered || {}; toast((o.created || 0) + ' missing booking(s) added.'); await chLoad(); const b = $('#chxOut'); if (b) b.textContent = 'Checked ' + o.checked + ', added ' + o.created + ', already here ' + o.have + '.'; });
-  if (a === 'chGo') { CHN.tab = d.tab; CHN.open = ''; view.name = 'channels'; return render(); }
+  if (a === 'chGo') { CHN.tab = d.tab; CHN.open = ''; CHN.old = false; view.name = 'channels'; $('#modal').innerHTML = ''; return render(); }
   if (a === 'close') { $('#modal').innerHTML = ''; return; }
-  if (a === 'tab') { CHN.tab = d.tab; CHN.open = ''; return render(); }
+  if (a === 'tab') { CHN.tab = d.tab; CHN.open = ''; CHN.old = false; return render(); }
   if (a === 'gridMove') { CHN.from = +d.d ? addDays(CHN.from || S.config.bdate, +d.d) : S.config.bdate; return chLoad(); }
   if (a === 'bulkOpen') return chBulk(); if (a === 'bulkSave') return run(chBulkSave);
   if (a === 'chOpen') { CHN.open = CHN.open === d.id ? '' : d.id; return chLoad(); }
