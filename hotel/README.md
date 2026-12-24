@@ -985,7 +985,7 @@ Tabs: Rooms to sell, Rates, Rules, Bookings, Connections (the older Channels scr
 - Owners and managers can set the Channex price extra here (before, only the master could, in the Channex panel; switching Channex on is still master only).
 - Tests: `hotel/test/otarooms.test.mjs` (inside `api.test.mjs`).
 
-## Say what is sold online (branch `hotel-ota-chat`, NOT live)
+## Say what is sold online (branch `hotel-join`, NOT live)
 In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "110 walk-in only", "take 110 off the OTA", "all kings OTA and walk-in",
 "second floor walk-in only", "OTA price for kings 79 on saturday", "minimum 2 nights on OTA for new years eve", "stop selling kings online tomorrow",
 "stop all OTA sales", "which rooms are OTA only", "what do the OTAs see tonight", "why is king sold out online".
@@ -996,6 +996,9 @@ In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "110 walk-in o
 - Follow-ups right after a card: "no, 110 not 109", "same for 111", "actually walk-in only", "undo".
 - Front desk logins cannot change anything; they can ask. When AI is allowed and the rules did not understand, the AI PC may only name one
   of the fixed requests, which the code checks against the words typed.
-- `otaSayBox()` (`hotel/app/otachat.js`) is a "Just say it" box for the OTA page (not placed on a page yet).
+- The "Just say it" box (`hotel/app/otachat.js`) sits at the top of the OTA page.
+- An OTA price for named days is typed into the '@ota' rate (the price the sites show). Without a day ("15 percent above walk-in",
+  "add $10 on OTA prices") it is the page's "walk-in price plus ..." setting (`otaPrice`). The walk-in price never changes.
+- Counting is the one in `hotel-ari.js`, so the card and answers match what the channels get.
 - Tests: `hotel/test/otachat.test.mjs` (also run by `api.test.mjs`).
 

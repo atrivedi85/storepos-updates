@@ -36,6 +36,7 @@ function otaAskBox(w) {
 /* ---------- the top of the page: stop button and notes ---------- */
 function otaTop() {
   const O = CHN.ota, box = $('#otaStopBox'), note = $('#otaNote'); if (!O || !box || !note) return;
+  if (!$('.otasay') && typeof otaSayBox === 'function') box.parentElement.insertAdjacentHTML('afterend', otaSayBox());   // once per page, so words being typed stay
   box.innerHTML = O.stop ? '<button type="button" class="btn green" data-ca="otaStart">Start selling again</button>' : '<button type="button" class="btn red" data-ca="otaStopAsk">Stop all OTA sales today</button>';
   note.innerHTML = (O.stop ? `<div class="otawarn">All OTA sales are stopped for tonight (${esc(dshort(O.bdate))}). Your front desk works as always. It ends by itself after the night audit.</div>` : '') +
     (O.connected.length ? '' : '<div class="otawarn soft">No booking site is connected yet, and your booking website is not switched on. You can set everything here now; it takes effect as soon as you connect.</div>');

@@ -1,4 +1,8 @@
-.otasay{border:1px solid #c7d2e0;border-radius:8px;padding:10px 12px;margin:0 0 12px;background:#f7faff}
-.otasay form{display:flex;gap:6px;margin:6px 0}
-.otasay input{flex:1;min-width:0}
-.otasayex{display:flex;flex-wrap:wrap;gap:6px}
+.card.otasay{padding:8px 12px;margin:0 0 8px}
+.otasay form{display:flex;align-items:center;gap:8px;margin:0}
+.otasay label{font-weight:700;white-space:nowrap;margin:0}
+.otasay input{flex:1;min-width:0;margin:0}
+.otasay form .btn{min-height:38px;margin:0;width:auto}
+.otasayex{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0;font-size:12.5px;color:var(--mut)}
+.otasayex button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 11px;font-size:13px;font-weight:600;color:#0a59c9;cursor:pointer}
+@media (max-width:760px){.otasay label{display:none}.otasayex span{display:none}.otasayex{flex-wrap:nowrap;overflow-x:auto}.otasayex button{white-space:nowrap;min-height:32px}}

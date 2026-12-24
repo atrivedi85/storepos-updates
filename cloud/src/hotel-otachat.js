@@ -639,7 +639,7 @@ export function plan(core, c, order) {
     const set = { pct: order.kind === 'pct' ? order.value : 0, amt: order.kind === 'amt' ? order.value : 0 };
     const extra = m => m.amt ? (m.amt < 0 ? 'minus ' : 'plus ') + usd(Math.abs(m.amt)) + (m.pct ? ' and ' + m.pct + '%' : '') : m.pct ? (m.pct < 0 ? 'minus ' : 'plus ') + Math.abs(m.pct) + '%' : 'the same';
     if (mine.every(x => x.pct === set.pct && x.amt === set.amt)) return { nothing: 'Nothing to change: the OTA price is already your walk-in price ' + extra(set).replace('the same', '(no extra)') + '.' };
-    for (const x of mine) lines.push(x.name + ': your walk-in price ' + extra(set).replace('the same', 'with no extra') + ' (was ' + extra(x).replace('the same', 'no extra') + ')');
+    for (const x of order.list === 'all' && mine.every(y => y.pct === mine[0].pct && y.amt === mine[0].amt) ? [{ ...mine[0], name: 'All OTAs' }] : mine) lines.push(x.name + ': your walk-in price ' + extra(set).replace('the same', 'with no extra') + ' (was ' + extra(x).replace('the same', 'no extra') + ')');
     const cx = ctxFor(core, c, c.bdate, c.bdate), list = order.list === 'all' ? listOf(core) : order.list, m = { ...c, otaAll: set, selling: { ...c.selling, webMarkup: set.pct, webMarkupAmt: set.amt }, channels: (c.channels || []).map(x => ({ ...x, markup: set.pct, markupAmt: set.amt })) };
     for (const t of c.types.filter(t => c.rooms.some(r => r.type === t.code)).slice(0, 6)) lines.push(t.name + ' tonight: ' + usd(nightRateFor(core, m, cx, t.code, c.bdate, 'BAR', list).v) + ' on the OTAs (walk-in stays ' + usd(nightBase(core, c, cx, t.code, c.bdate, 'BAR').v) + ')');
     lines.push('This is for every night from now on. Walk-in prices do not change.');
