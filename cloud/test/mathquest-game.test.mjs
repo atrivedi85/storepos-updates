@@ -14,7 +14,7 @@ const read = f => fs.readFileSync(path.join(dir, f), 'utf8');
 const memory = () => { const m = {}; return { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; };
 
 test('the page needs no sign-in, calls no server and loads nothing from other sites', () => {
-  for (const f of ['index.html', 'style.css', 'core.js', 'audio.js', 'fx.js', 'game.js', 'duel.js', 'questions.js', 'art.js', 'guj.css', 'guj-data.js', 'guj-art.js', 'guj.js', 'guj-trace.js', 'guj-arcade.js', 'guj-puzzles.js']) {
+  for (const f of ['index.html', 'style.css', 'core.js', 'audio.js', 'fx.js', 'game.js', 'duel.js', 'questions.js', 'art.js', 'guj.css', 'guj-data.js', 'guj-art.js', 'guj-voice.js', 'guj.js', 'guj-trace.js', 'guj-arcade.js', 'guj-puzzles.js']) {
     const s = read(f);
     assert.doesNotMatch(s, /\/api\/|fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|account-bar|\/signin/, f);
     assert.doesNotMatch(s.replace(/http:\/\/www\.w3\.org\/[^'"\s]*/g, ''), /https?:\/\//, f);

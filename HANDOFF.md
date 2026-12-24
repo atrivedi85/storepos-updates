@@ -153,6 +153,12 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### 2026-12-24 — Claude (cloud): spoken Gujarati for Kid Quest. Branch `gujarati-clips`, NOT live, waiting for the clips
+- **What:** owner does not want to record his own voice; he asked for an open model. Chosen: AI4Bharat **Indic Parler-TTS** (Apache 2.0), already on his Mac Studio for the Ad Maker. `home/gujarati-voice/make-voice.sh` makes 511 short clips there, a Gujarati speech recogniser picks the best take, and a zip lands in Downloads with a `Listen.html` page.
+- **Game:** `cloud/site/math/guj.js` plays our clips first (`guj-voice.js` lists them, files in `math/voice/`), then the device's Gujarati or Hindi voice.
+- **Next:** owner runs it on the Mac, listens, sends the zip; then `node home/gujarati-voice/install.mjs <folder>`, raise the `?v=` numbers, test, merge. After changing words, run `build.mjs` again.
+- **Tested:** with a pretend voice only. The real voice on single letters has NOT been heard yet.
+
 ### 2026-12-24 — Claude (cloud) + helpers: Gujarati world inside the kids' game, now called Kid Quest. LIVE on main (owner said yes)
 - **What:** owner asked to teach Gujarati inside the kids' math game, with games. New "Gujarati" button on the Math Quest home: 23 lessons (letters, vowels, numbers, words, colors), tap-to-hear cards, and 8 games (Trace It, Letter Hunt, Kite Festival, Mango Basket, Memory Match, Word Builder, Barakhadi Train, Monster Battle). Stars, coins and XP go to the same player; saved on the device only, no server calls.
 - **Where:** `cloud/site/math/guj*.js`, `guj.css`; small hooks in `game.js` (`fight(..., guj)`), `core.js` (`guj` in the save), `index.html`; font `cloud/site/fonts/baloo-bhai-gujarati.woff2` (open licence beside it).

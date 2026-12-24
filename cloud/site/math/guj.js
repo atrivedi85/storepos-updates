@@ -6,18 +6,38 @@ const D = window.MQGujData, M = window.MQ, C = window.MQCore, F = window.MQFx, S
 const esc = M.esc, icon = M.icon;
 const games = [];
 let cleanups = [], world = 'letters', now = null;
-const leave = () => { const c = cleanups; cleanups = []; c.forEach(f => { try { f(); } catch (e) { /* already gone */ } }); if (window.speechSynthesis) speechSynthesis.cancel(); };
+const leave = () => { const c = cleanups; cleanups = []; c.forEach(f => { try { f(); } catch (e) { /* already gone */ } }); hush(); };
 
-/* ---------- voice: a Gujarati voice if the device has one, else a Hindi voice reading the same sounds ---------- */
+/* ---------- voice: our own recorded clips first (guj-voice.js lists them), then the device's voice ---------- */
+const clips = window.MQGujVoice || {};
+const clipKey = t => Array.from(t, c => c.codePointAt(0).toString(16)).join('-');
+const clipList = text => { const k = String(text).split('. ').map(clipKey); return k.every(x => clips[x]) ? k : null; };
+let player = null, turn = 0;
+/* phones only let a page play sound after a tap, so the one player is woken up by the first tap */
+if (Object.keys(clips).length) {
+  player = new Audio(); player.preload = 'auto';
+  addEventListener('pointerdown', () => { if (player.paused && !player.src) { player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; player.play().catch(() => {}); } }, { once: true, capture: true });
+}
+const hush = () => { turn++; if (player) player.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); };
+function playClips(list) {
+  const mineNow = ++turn; let i = 0;
+  const go = () => { if (mineNow !== turn || i >= list.length) return; player.src = 'voice/' + list[i++] + '.mp3'; player.onended = () => setTimeout(go, 160); player.play().catch(() => {}); };
+  go();
+}
+/* a Gujarati voice if the device has one, else a Hindi voice reading the same sounds ---------- */
 let voices = [];
 const loadVoices = () => { try { voices = speechSynthesis.getVoices() || []; } catch (e) { voices = []; } };
 if (window.speechSynthesis) { loadVoices(); if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', loadVoices); }
 const byLang = l => voices.find(v => String(v.lang).toLowerCase().replace('_', '-').startsWith(l));
 /* the two alphabets sit in the same order, so each Gujarati letter has its Hindi twin a fixed distance away */
 const toHindi = s => s.replace(/જ્ઞ/g, 'ગ્ન').replace(/ઋ/g, 'રુ').replace(/ફ/g, 'ફ઼').replace(/ૅ/g, 'ૈ').replace(/[\u0A81-\u0AEF]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x180));
-const canSpeak = () => !M.data.muted && !!(byLang('gu') || byLang('hi'));
+const canSpeak = () => !M.data.muted && !!(player || byLang('gu') || byLang('hi'));
 function sayText(text) {
   if (!canSpeak()) return false;
+  const list = player && clipList(text);
+  hush();
+  if (list) { playClips(list); return true; }
+  if (!byLang('gu') && !byLang('hi')) return false;
   const gu = byLang('gu'), v = gu || byLang('hi');
   try {
     speechSynthesis.cancel();
