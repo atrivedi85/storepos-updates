@@ -134,15 +134,3 @@ Which restaurants a Trivedi account has, the counter PC of each, and the daily t
 - **Downloads:** `/restaurant/dl/windows` (signed in and turned on), `/restaurant/dl/tablet` (anyone), `/restaurant/dl/info`; streamed from the releases `restaurant-windows-latest` and `restaurant-tablet-latest`.
 - **Test:** `test/rest.test.mjs`.
 
-## FlyFast (`/flyfast`, Dec 13 2026)
-
-- **"✨ Ask"** (also in the Back Office, `/office`): type or speak a question or a payment. See `docs/ask-flyfast-backoffice.md`.
-
-Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.
-- **Server:** `src/flyfast.js`, inside the Ledger object (same sign-in). Endpoints `/api/ff/*`; the page sends the company in the `x-ff-co` header.
-  Who can open it: app switch `fly` (owner: always), or being a member of a FlyFast company. Roles per company: owner, manager (all branches), clerk (one branch; the server forces their branch).
-- **Flow:** booking (Paid / To Pay / TBB / FOC) -> loading sheet + truck hire (LHPV) -> receive truck (missing LRs = SHORT) -> delivery -> TBB bill and payments.
-  Every rupee is a line in `ff_cash` (paid booking, To Pay collected, hire advance / balance, bill payments, hand-written expenses), so the cash book and dashboard are sums of it.
-  Days are Indian days (`dayIST`). LR numbers run per branch (`JND-1`), LS per branch (`LS-JND-1`), bills per company (`INV-1`).
-- **Screens:** `site/flyfast/` (`app.js`, one page, `#/screen`). Prints LR (2 copies), loading sheet, bill, cash book, reports. Keys: F7-F10 booking types, F2 find LR, Alt+S save.
-- **Test:** `test/flyfast.test.mjs`. **Still to build (v2):** vehicle and truck-owner masters, crossing agents, DDM, branch fund transfer, LR credit, rate master, expense heads master, manual LR, e-way bill.

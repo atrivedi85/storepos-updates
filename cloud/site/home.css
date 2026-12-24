@@ -4,7 +4,7 @@
 @font-face{font-family:"Instrument Sans";src:url(/fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
 body.home{--font:"Instrument Sans","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;--disp:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
   --h-ink:#101a36;--h-mut:#56607a;--h-line:#e4e7f0;--h-night:#0b1437;--h-sun:#ffc531;
-  --store:#e4572e;--hotel:#0f7a5f;--books:#6b3fd4;--pdf:#c2185b;--fly:#0a7fb8;
+  --store:#e4572e;--hotel:#0f7a5f;--books:#6b3fd4;--pdf:#c2185b;
   background:#fff;color:var(--h-ink);font-size:17px}
 body.home .top{background:rgba(11,20,55,.92)}
 body.home main h1,body.home main h2,body.home main h3{font-family:var(--disp);text-wrap:balance}
@@ -66,6 +66,8 @@ body.home main p{text-wrap:pretty}
 .h-more a:hover{box-shadow:inset 0 0 0 1.5px var(--h-ink)}.h-more b{font:700 19px var(--disp);display:block;margin-bottom:4px;color:var(--h-ink)}
 .h-more i{display:block;width:26px;height:6px;border-radius:3px;background:var(--c,#aeb6cc);margin-bottom:12px}
 .h-more{margin-top:8px}.h-acct{margin-top:56px}
+.h-more a:first-child{grid-column:span 2}
+@media(min-width:701px){.nav .ddm a:nth-last-child(2):nth-child(odd){grid-column:1/-1}}
 
 /* why + account */
 .h-why{background:var(--h-night);color:#fff;border-radius:28px;padding:48px;margin:60px 0 22px;display:grid;grid-template-columns:1fr 1.6fr;gap:44px}
@@ -87,7 +89,7 @@ body.home main p{text-wrap:pretty}
 
 /* AI built in (Dec 23 2026): the "what you can ask" bubbles, the AI badge, and the product pages (/store-pos/, /hotel-desk/, /restaurant/), which share this look */
 body.home{--rest:#2456d6}
-.h-launch{grid-template-columns:repeat(7,1fr)}
+.h-launch{grid-template-columns:repeat(6,1fr)}
 .h-ai{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:700 14px var(--font);color:#5c4300;background:var(--h-sun);border-radius:999px;padding:6px 13px 6px 9px}
 .h-ai svg{width:17px;height:17px;fill:currentColor}
 .h-ai.on-night{margin:0 0 18px}
@@ -123,7 +125,7 @@ body.home{--rest:#2456d6}
 .p-cells{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 28px;margin:30px 0 0}
 .p-cells dt{font:700 19px var(--disp);padding-top:12px;border-top:4px solid var(--c)}.p-cells dd{margin:4px 0 0;color:var(--h-mut);font-size:15.5px}
 @media(max-width:1200px){.h-w1{right:-20px;width:560px}}
-@media(max-width:1080px){.h-w1{width:500px}.h-w2{width:290px}.h-ph{width:130px}.h-launch{grid-template-columns:repeat(4,1fr)}.h-tile.all{grid-column:span 2}}
+@media(max-width:1080px){.h-w1{width:500px}.h-w2{width:290px}.h-ph{width:130px}.h-launch{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.h-stage{width:100%;max-width:560px;margin-left:auto;margin-right:auto}.h-w1{left:auto;right:-14px;width:96%;top:0}.h-w2{left:0;width:58%;top:46%}.h-ph{right:6px;left:auto;width:24%;bottom:-40px}
   .h-prod .h-pic,.h-prod.flip .h-pic{padding:0 0 22px 18px}.h-prod.flip .h-pic img{border-radius:14px 0 0 14px}
   .p-hero{padding-top:34px}.p-shot{margin-top:30px}.p-page .h-sec{padding-top:48px}.p-two{flex-direction:column}.p-fig{flex:none;width:100%}.p-fig.ph{flex:none;width:min(280px,100%)}.p-cells{grid-template-columns:1fr 1fr}}

@@ -44,8 +44,11 @@ function companiesOf(L, names) {   // books this person owns (also ones set asid
   }
   return { mine, shared };
 }
+// The removed transport booking program's tables: only databases made while it existed have them.
+const hasFf = L => !!L.one("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='ff_co'");
 function flyfastOf(L, names) {
   const mine = [], shared = [];
+  if (!hasFf(L)) return { mine, shared };
   for (const c of L.rows('SELECT id, name FROM ff_co WHERE owner IN (' + marks(names) + ')', ...names)) {
     (count(L, 'ff_member WHERE co=? AND user NOT IN (' + marks(names) + ')', c.id, ...names) ? shared : mine).push(c);
   }
@@ -120,7 +123,8 @@ export function eraseUser(L, u, by, H) {
       for (const t of ['ff_member', 'ff_branch', 'ff_party', 'ff_lr', 'ff_ls', 'ff_inv', 'ff_cash', 'ff_seq', 'ff_log']) x('DELETE FROM ' + t + ' WHERE co=?', c.id);
       x('DELETE FROM ff_co WHERE id=?', c.id); what.flyfastCompanies = (what.flyfastCompanies || 0) + 1;
     }
-    x('DELETE FROM ff_member WHERE user IN ' + IN, ...names); x('DELETE FROM bo_member WHERE user IN ' + IN, ...names);
+    if (hasFf(L)) x('DELETE FROM ff_member WHERE user IN ' + IN, ...names);
+    x('DELETE FROM bo_member WHERE user IN ' + IN, ...names);
     const rests = restDeleteUser(L, names); if (rests) what.restaurants = rests;   // Restaurant Desk: their places with the daily totals, and their access to other places
     // invitations they sent or used, or that were sent to their address
     for (const r of L.rows('SELECT id, data FROM invites')) {

@@ -1,7 +1,7 @@
 // "✨ Ask" in the Back Office (POST /api/bo/ask, called from office.js after it has checked who is asking).
 // Money comes from the Back Office's own GET /api/bo/book as the same person (`get`), for the places that login can open and no others.
 // A payout card's Yes posts to the ordinary route /api/bo/entry; Undo is the ordinary "Remove" (/api/bo/entry/void, kept with a reason).
-// Docs: docs/ask-flyfast-backoffice.md.
+// Docs: docs/ask-backoffice.md.
 import { askRoute, aiRequest, RULES, clip, words, saidIt, amountSaid, parseWhen, matchNames, pick, namedPlace, mark, dayName, addDays, isDay, PERIODS } from './ask-kit.js';
 
 const KINDS = ['money', 'payout', 'help'];

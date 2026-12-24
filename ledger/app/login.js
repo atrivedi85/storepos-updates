@@ -15,7 +15,7 @@
   const DEFNEXT = SERVERPC ? '/' : '/account';
   const NEXT = (() => { const n = params.get('next') || ''; return /^\/(?!\/)[A-Za-z0-9_\-./?=&%]*$/.test(n) && !/^\/(books\/(login|invite)|sign(in|up))/.test(n) ? n : DEFNEXT; })();
   // The card always says Trivedi. A small line under it says which app opens next, when the person came from one.
-  const TOAPP = [['books', 'Ledger Desk'], ['pdfstudio', 'PdfStudio'], ['hotel', 'Hotel Desk'], ['pos', 'Store POS'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['flyfast', 'FlyFast'], ['ai', 'TrivediAI'], ['restaurant', 'Restaurant POS']]
+  const TOAPP = [['books', 'Ledger Desk'], ['pdfstudio', 'PdfStudio'], ['hotel', 'Hotel Desk'], ['pos', 'Store POS'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['ai', 'TrivediAI'], ['restaurant', 'Restaurant POS']]
     .reduce((found, [dir, name]) => found || (new RegExp('^/' + dir + '([/?]|$)').test(NEXT) ? name : ''), '');
   // Restaurant Desk (Dec 23 2026): /signup?app=restaurant, or "Create an account" pressed on the way to a /restaurant page. The owner then sees "Wants: Restaurant POS".
   const RESTAURANT = params.get('app') === 'restaurant' || TOAPP === 'Restaurant POS';

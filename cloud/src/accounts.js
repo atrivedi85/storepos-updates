@@ -12,10 +12,10 @@ import { moveName, moveNameInMemory } from './account-names.js';
 //   (u.escrow, locked with a key only this server has), so after an email reset the books open with the new password.
 //   People whose copy isn't stored yet (they haven't signed in since) are asked for their recovery code, as before.
 
-export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'fly', 'ai', 'aimedia', 'aicode', 'aidesk', 'rest'];   // rest = Restaurant Desk (trivedipos.com/restaurant, rest.js, Dec 23 2026).   aidesk = TrivediAI desktop helpers: Browser and Computer mode in the Windows app (Dec 19 2026). aicode = TrivediAI coding, build websites and apps on their own PC (Dec 19 2026)
-//    // aimedia = TrivediAI pictures, video and ads (Dec 16 2026; owner's family first)   // ai = TrivediAI (trivedipos.com/ai, Dec 15 2026)   // fly = FlyFast (trivedipos.com/flyfast, Dec 2026)
+export const APPS = ['books', 'pos', 'pdf', 'draft', 'math', 'hotel', 'ai', 'aimedia', 'aicode', 'aidesk', 'rest'];   // rest = Restaurant Desk (trivedipos.com/restaurant, rest.js, Dec 23 2026).   aidesk = TrivediAI desktop helpers: Browser and Computer mode in the Windows app (Dec 19 2026). aicode = TrivediAI coding, build websites and apps on their own PC (Dec 19 2026)
+//    // aimedia = TrivediAI pictures, video and ads (Dec 16 2026; owner's family first)   // ai = TrivediAI (trivedipos.com/ai, Dec 15 2026)
 // draft = DraftStudio (trivedipos.com/draft, its own Worker asks /api/me)
-const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
+const LEGACY = u => ({ books: !u.posOnly, pos: true, pdf: true, draft: true, math: !u.posOnly, hotel: true, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false });   // hotel: Hotel Desk still needs a Hotel Desk login with the same e-mail
 export function appsOf(u) { const d = LEGACY(u), a = u.apps || {}; const o = {}; for (const k of APPS) o[k] = u.admin ? true : (k in a ? !!a[k] : d[k]); return o; }
 const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tick box gives chat, coding and desktop helpers. Dec 21 2026 (owner): pictures, video and ads ('aimedia') are their OWN switch, off for new people
 // "Add your own hotel" (owner, Dec 22 2026): only after the site admin turns the Hotel Desk box from OFF to ON (u.hotelGrant).
@@ -23,7 +23,7 @@ const AI_ALL = ['aicode', 'aidesk'];   // Dec 19 2026 (owner): the TrivediAI tic
 export const canAddHotel = u => !!u && !u.admin && !u.disabled && !u.pending && !!u.hotelGrant && appsOf(u).hotel && !!emailProved(u);
 export const appOn = (u, app) => { const a = appsOf(u); return !!a[app] || (AI_ALL.includes(app) && !!a.ai) || (app === 'ai' && !!a.aimedia); };   // old data: a login that only had the pictures box still counts as TrivediAI on, so nobody loses access (not transitive: it does not also get coding / helpers)
 const cleanApps = (x, base) => { const o = { ...base }; for (const k of APPS) if (x && typeof x[k] === 'boolean') o[k] = x[k]; return o; };
-export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, fly: false, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false };   // owner's choice for approved sign-ups: PdfStudio only
+export const DEFAULT_APPS = { books: false, pos: false, pdf: true, draft: true, math: false, hotel: false, ai: false, aimedia: false, aicode: false, aidesk: false, rest: false };   // owner's choice for approved sign-ups: PdfStudio only
 import { restPlaces, restSwitched } from './rest.js';
 const WANTS = { rest: 'Restaurant Desk' };   // what a person may say they came for when they sign up (kept as u.wants, shown to the owner)
 import { note, tell, siteDate, emailFor, emailProved, dropResetLinks, IF_NOT_YOU } from './privacy.js';
@@ -171,7 +171,7 @@ export async function acctPublic(L, req, p, H, ip) {
     let u = id.includes('@') ? (L.usersWithEmail(id)[0] || L.findUser(id)) : L.findUser(id);
     if (u && !u.disabled && !u.pending && u.email && !limit(L, 'fg:' + u.username, 3, 36e5, H)) {
       const t = newToken(L, H, u.username, 'reset');
-      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft|pos|ai|flyfast|office|studio|restaurant)\/[A-Za-z0-9_\-./]*(\?c=[A-Za-z0-9-]{1,20})?$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
+      const want = String(b.next || ''), next = /^\/(hotel|books|math|pdfstudio|draft|pos|ai|office|studio|restaurant)\/[A-Za-z0-9_\-./]*(\?c=[A-Za-z0-9-]{1,20})?$/.test(want) ? want : !appOn(u, 'books') && appOn(u, 'hotel') ? '/hotel/' : '';
       await mail(L, H, u.email, 'Reset your Trivedi POS password', 'Hello ' + (u.name || '') + ',\n\nSomeone asked to reset the password for your Trivedi POS account (' + u.email + ').\nOpen this link to choose a new password. It works for 30 minutes, one time:\n\n' + SITE + '/signin?reset=' + t + (next ? '&next=' + encodeURIComponent(next) : '') + '\n\nIf you didn\'t ask for this, ignore this email: your password stays the same.\n');
       L.log('password reset link sent:', u.username);
     }
@@ -337,7 +337,7 @@ export async function acctAdmin(L, req, p, me, H) {
   if (p === '/api/admin/approve') {
     if (!u.pending) return j(400, { error: 'This login is already approved.' });
     delete u.pending; u.approvedBy = me.username; u.approvedAt = new Date().toISOString(); L.saveUser(u); restSwitched(L, u, H, false);
-    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk', fly: 'FlyFast', ai: 'TrivediAI', aimedia: 'TrivediAI pictures, video and ads', aicode: 'TrivediAI coding (build websites and apps)', aidesk: 'TrivediAI desktop helpers (browser and computer control)', rest: 'Restaurant Desk' };
+    const names = { books: 'Ledger Desk', pos: 'Store POS back office', pdf: 'PdfStudio', draft: 'DraftStudio', math: 'Kids Math', hotel: 'Hotel Desk', ai: 'TrivediAI', aimedia: 'TrivediAI pictures, video and ads', aicode: 'TrivediAI coding (build websites and apps)', aidesk: 'TrivediAI desktop helpers (browser and computer control)', rest: 'Restaurant Desk' };
     const on = APPS.filter(k => apps[k]).map(k => names[k]);
     await mail(L, H, u.email, 'Your Trivedi POS account is ready', 'Hello ' + u.name + ',\n\nYour Trivedi POS account was approved' + (on.length ? '. You can use: ' + on.join(', ') : '') + '.\n\nSign in with your email and password here:\n' + SITE + '/signin?next=/account\n');
     L.log(me.username, 'approved sign-up', u.username, 'apps:', on.join(', ')); return j(200, { ok: true });

@@ -89,7 +89,6 @@
     if (A.pdf) more.push(appRow('PdfStudio', '<span class="apsub">Edit and sign PDFs</span>', openBtn('/pdfstudio/', 'Open')));
     if (A.draft) more.push(appRow('DraftStudio', '<span class="apsub">Drafting (CAD)</span>', openBtn('/draft/', 'Open')));
     if (A.math) more.push(appRow('Kids Math', '', openBtn('/math/', 'Open')));
-    if (A.fly) more.push(appRow('FlyFast', '<span class="apsub">Transport / LR booking</span>', openBtn('/flyfast/', 'Open')));
     if (more.length) h += appHead('Other apps') + more.join('');
     if (!h) h = none('Nothing is turned on for this account yet. Ask the site owner.');
     return h;

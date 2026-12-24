@@ -20,9 +20,9 @@ export async function startWorld(answers) {
   const h = await start(); await fetch(h.url + '/api/setup-needed'); const L = h.inst('ledger|main');
   let n = 0, agent = null, fake = null, tmp = null; const seen = [];
   class Br {
-    constructor() { this.jar = {}; this.co = 0; this.ip = '10.9.0.' + (++n); }
+    constructor() { this.jar = {}; this.ip = '10.9.0.' + (++n); }
     async call(method, p, body) {
-      const r = await fetch(h.url + p, { method, redirect: 'manual', headers: { 'x-ld': '1', 'cf-connecting-ip': this.ip, ...(this.co ? { 'x-ff-co': String(this.co) } : {}), cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      const r = await fetch(h.url + p, { method, redirect: 'manual', headers: { 'x-ld': '1', 'cf-connecting-ip': this.ip, cookie: Object.entries(this.jar).map(([k, v]) => k + '=' + v).join('; '), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
       for (const c of r.headers.getSetCookie()) { const m = /^([a-z_]+)=([^;]*)/.exec(c); if (m && m[2]) this.jar[m[1]] = m[2]; }
       let data = {}; try { data = await r.json(); } catch (e) { /* none */ }
       return { status: r.status, data };

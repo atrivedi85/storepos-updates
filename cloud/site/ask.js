@@ -1,4 +1,4 @@
-/* "✨ Ask": the button and panel both FlyFast and the Back Office use. Server: cloud/src/ask-kit.js, flyfast-ask.js, office-ask.js.
+/* "✨ Ask": the button and panel the Back Office uses. Server: cloud/src/ask-kit.js, office-ask.js.
    The server answers with plain data; this only draws it. Nothing is saved until "Yes" on a card, and Yes posts to the same route the
    screen's own button uses. Everything shown goes in as text, never as HTML. */
 (function () {
@@ -57,7 +57,6 @@
 
   function show(r) {
     var out = q('#askOut'); out.textContent = '';
-    if (r.open) { close(); q('#askText').value = ''; say('The booking form is filled. Check it and press Save.'); r.open.fill.notes = r.notes || []; cfg.fill(r.open); return; }
     if (r.card) { out.appendChild(card(r.card)); return; }
     if (r.title) out.appendChild(el('h3', '', r.title));
     if (r.note) out.appendChild(el('p', 'ask-soft', r.note));

@@ -3963,7 +3963,7 @@ def links_worker(text, bd):
             photos.extend(got)
             l.update(state='ok', note=(so['name'] + ' — ' if so['name'] else '') + ('about text' if so['about'] else 'name only') + (', 1 picture' if got else ''))
         if not links:
-            raise ValueError('Nothing to read. Type your website (like flyfast.in), or your business name and city.' if not rest or places_key() else
+            raise ValueError('Nothing to read. Type your website (like yourbusiness.com), or your business name and city.' if not rest or places_key() else
                              'To find a business by its name, the Mac needs the Google key. Type the website instead.')
         info.update(links=links, maps=maps, social=social, photos=photos, typed=text[:2000], read=int(time.time() * 1000))
         with open(os.path.join(bd, 'site.json'), 'w', encoding='utf-8') as fh:

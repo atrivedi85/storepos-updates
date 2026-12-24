@@ -431,10 +431,10 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   const bup = async (kind, off, body, total, name) => (await fetch(h.url + '/api/tai/brand/upload?kind=' + kind + '&offset=' + off + '&total=' + total + '&name=' + encodeURIComponent(name), { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body })).json();
   assert.match((await bup('logo', 0, Buffer.from('x'), 1, 'logo.exe')).error, /does not fit/);
   const logo = Buffer.from('PNGLOGO-1234567890');
-  assert.deepEqual(await bup('logo', 0, logo.subarray(0, 9), logo.length, 'FlyFast logo.png'), { got: 9, done: false });
-  assert.deepEqual(await bup('logo', 9, logo.subarray(9), logo.length, 'FlyFast logo.png'), { got: logo.length, done: true });
+  assert.deepEqual(await bup('logo', 0, logo.subarray(0, 9), logo.length, 'BlueKite logo.png'), { got: 9, done: false });
+  assert.deepEqual(await bup('logo', 9, logo.subarray(9), logo.length, 'BlueKite logo.png'), { got: logo.length, done: true });
   await bup('end', 0, Buffer.from('ENDCARD'), 7, 'ending.jpg'); await bup('music', 0, Buffer.from('MUSIC'), 5, 'tune.mp3');
-  const kit = (await owner.call('GET', '/api/tai/brand')).data; assert.equal(kit.logo.name, 'FlyFast logo.png'); assert.equal(kit.end.size, 7); assert.equal(kit.music.type, 'audio/mpeg');
+  const kit = (await owner.call('GET', '/api/tai/brand')).data; assert.equal(kit.logo.name, 'BlueKite logo.png'); assert.equal(kit.end.size, 7); assert.equal(kit.music.type, 'audio/mpeg');
   assert.equal(await (await fetch(h.url + '/api/tai/brand/file?kind=logo', { headers: owner.hdr() })).text(), 'PNGLOGO-1234567890');
 
   // round 1: the script is split into scenes (the AI's empty scene is dropped); nothing is made until the owner says so
@@ -467,7 +467,7 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   const v = await fetch(h.url + '/api/tai/file?job=' + ad.id, { headers: owner.hdr({ range: 'bytes=0-1' }) }); assert.equal(v.status, 206); assert.equal(v.headers.get('content-type'), 'video/mp4'); assert.equal(await v.text(), 'AD');
 
   // my own recording instead of the AI voice; and an ad can be dropped at the checking step
-  const r = await owner.call('POST', '/api/tai/ad', { script: 'Send parcels with FlyFast, fast and safe.', voice: 'upload', shape: 'wide', length: 20 }); assert.equal(r.data.job.state, 'new');
+  const r = await owner.call('POST', '/api/tai/ad', { script: 'Send parcels with BlueKite, fast and safe.', voice: 'upload', shape: 'wide', length: 20 }); assert.equal(r.data.job.state, 'new');
   assert.equal((await owner.call('POST', '/api/tai/ad/start', { job: r.data.job.id })).status, 400, 'not before the recording is there');
   const up = await (await fetch(h.url + '/api/tai/ad/upload?job=' + r.data.job.id + '&offset=0&total=4&name=voice.m4a', { method: 'POST', headers: owner.hdr({ 'content-type': 'application/octet-stream' }), body: Buffer.from('VOIC') })).json(); assert.deepEqual(up, { got: 4, done: true });
   assert.equal((await owner.call('POST', '/api/tai/ad/start', { job: r.data.job.id })).status, 200);
@@ -529,9 +529,9 @@ test('TrivediAI: a message after a video changes THAT video: quick edits on the 
 test('TrivediAI brand kit from a website: logo, name, phone, address and photos are taken; a scene can start from a website photo; an ending card is drawn from it', async () => {
   const big = n => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(40000, n)]);
   const site = http.createServer((req, res) => {
-    if (req.url === '/') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(`<html><head><title>FlyFast | Parcels</title><meta property="og:image" content="/hero.png">
-      <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"FlyFast Logistics","telephone":"+91 99097 06464","address":{"streetAddress":"Gandhi Chowk","addressLocality":"Junagadh"},"logo":"/brand/logo.png"}</script></head>
-      <body><img src="/brand/logo.png" class="site-logo"><img src="/icon.png" width="32" height="32"><img src="/truck.png" alt="Our truck"><img src="/tiny.png"><a href="mailto:hello@flyfast.test">mail</a></body></html>`); }
+    if (req.url === '/') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(`<html><head><title>BlueKite | Parcels</title><meta property="og:image" content="/hero.png">
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"BlueKite Logistics","telephone":"+91 99097 06464","address":{"streetAddress":"Gandhi Chowk","addressLocality":"Junagadh"},"logo":"/brand/logo.png"}</script></head>
+      <body><img src="/brand/logo.png" class="site-logo"><img src="/icon.png" width="32" height="32"><img src="/truck.png" alt="Our truck"><img src="/tiny.png"><a href="mailto:hello@bluekite.test">mail</a></body></html>`); }
     const imgs = { '/hero.png': big(1), '/truck.png': big(2), '/brand/logo.png': big(3), '/icon.png': big(4), '/tiny.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]) };
     if (imgs[req.url]) { res.setHeader('content-type', 'image/png'); return res.end(imgs[req.url]); }
     res.statusCode = 404; res.end();
@@ -544,12 +544,12 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     assert.equal((await owner.call('POST', '/api/tai/brand/site', { url: 'http://192.168.1.1/' })).status, 400, 'never the home network');
     const r = await owner.call('POST', '/api/tai/brand/site', { url }); assert.equal(r.status, 200, JSON.stringify(r.data));
     const kit = await until(async () => { const k = (await owner.call('GET', '/api/tai/brand')).data; return k.site && k.site.state === 'done' ? k : null; }, 'the website to be read');
-    assert.equal(kit.site.name, 'FlyFast Logistics'); assert.equal(kit.site.phone, '+91 99097 06464'); assert.equal(kit.site.address, 'Gandhi Chowk, Junagadh'); assert.equal(kit.site.email, 'hello@flyfast.test');
+    assert.equal(kit.site.name, 'BlueKite Logistics'); assert.equal(kit.site.phone, '+91 99097 06464'); assert.equal(kit.site.address, 'Gandhi Chowk, Junagadh'); assert.equal(kit.site.email, 'hello@bluekite.test');
     assert.deepEqual(kit.site.photos.map(p => p.id), ['p1', 'p2'], 'the hero and the truck; not the logo, the small icon or the tiny picture');
-    assert.equal(kit.logo.name, 'FlyFast logo.png', 'an uploaded logo is kept');
+    assert.equal(kit.logo.name, 'BlueKite logo.png', 'an uploaded logo is kept');
     const ph = await fetch(h.url + '/api/tai/brand/file?kind=photo:p2', { headers: owner.hdr() }); assert.equal(ph.status, 200); assert.equal((await ph.arrayBuffer()).byteLength, 40004);
     await owner.call('POST', '/api/tai/brand/delete', { kind: 'end' });
-    const a = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
+    const a = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with BlueKite today.', voice: 'none', shape: 'tall', length: 10 });
     const plan = await adState(owner, a.data.job.id, ['review']); const sc = plan.scenes.slice(0, 2); sc[0].photo = 'p2'; sc[1].photo = '../../etc';
     const c0 = cliCalls().length;
     await owner.call('POST', '/api/tai/ad/go', { job: a.data.job.id, scenes: sc, photos: 'still' });   // "Show as they are" (since Dec 18 the default is "Bring to life")
@@ -560,11 +560,11 @@ test('TrivediAI brand kit from a website: logo, name, phone, address and photos 
     assert.ok(!cliCalls().slice(c0).some(c => /s1\.(png|mp4)$/.test(arg(c, '--output') || '')), 'no AI picture or video for scene 1');
     assert.ok(cliCalls().slice(c0).some(c => c.includes('--frames') && /s2\.png$/.test(arg(c, '--image'))), 'scene 2 (no photo) is still made by the AI');
     const capl = fs.readFileSync(path.join(tmp, 'caption.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); const endc = capl.filter(c => c.includes('--end')).pop();
-    assert.ok(endc, 'an ending card was drawn'); assert.equal(arg(endc, '--text'), 'FlyFast Logistics'); assert.equal(arg(endc, '--phone'), '+91 99097 06464'); assert.match(arg(endc, '--logo'), /brand[\/\\]logo\.png$/);
+    assert.ok(endc, 'an ending card was drawn'); assert.equal(arg(endc, '--text'), 'BlueKite Logistics'); assert.equal(arg(endc, '--phone'), '+91 99097 06464'); assert.match(arg(endc, '--logo'), /brand[\/\\]logo\.png$/);
     assert.ok(ffCalls().some(c => c[c.length - 1].endsWith('part_end.mp4') && c.some(x => /endcard\.png$/.test(x))), 'and used at the end');
     // Dec 18 2026 (owner: "it just posted different pictures... I need people moving inside the gun range"): by default his photo comes to life:
     // the video AI starts from the photo itself (first frame) and is told to keep the place; no camera-move-only slideshow
-    const a2 = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with FlyFast today.', voice: 'none', shape: 'tall', length: 10 });
+    const a2 = await owner.call('POST', '/api/tai/ad', { script: 'Send your parcel with BlueKite today.', voice: 'none', shape: 'tall', length: 10 });
     const plan2 = await adState(owner, a2.data.job.id, ['review']); const sc2 = plan2.scenes.slice(0, 1); sc2[0].photo = 'p2';
     const c1 = cliCalls().length, f1 = ffCalls().length;
     await owner.call('POST', '/api/tai/ad/go', { job: a2.data.job.id, scenes: sc2 });

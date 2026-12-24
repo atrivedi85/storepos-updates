@@ -1,4 +1,4 @@
-// "✨ Ask" for FlyFast and the Back Office: the parts both use (flyfast-ask.js, office-ask.js). Docs: docs/ask-flyfast-backoffice.md.
+// "✨ Ask" for the Back Office: reading the person's words and talking to the AI (office-ask.js). Docs: docs/ask-backoffice.md.
 // The rule: the AI only turns ONE sentence into ONE request from a fixed list, as JSON. Our code checks every part of it, does the look-up and
 // all the arithmetic as the person who asked, and builds the answer. The AI never sees a result and never writes a number: an amount, a count,
 // an LR number or a date is a COPY of words the person typed, which this file reads itself (parseAmount, parseWhen).

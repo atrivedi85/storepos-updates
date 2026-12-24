@@ -6,7 +6,7 @@ photos and videos) run on his own Mac. Photos, videos and the job list stay on t
 | Part | Where |
 |---|---|
 | The page | `cloud/site/studio/` |
-| The website side (passes requests to the Mac, keeps nothing) | `cloud/src/studio.js` (inside the Ledger object, like FlyFast) |
+| The website side (passes requests to the Mac, keeps nothing) | `cloud/src/studio.js` (inside the Ledger object, like the Back Office) |
 | The program on the Mac | `home/agent/trivedi_home.py` (only the Python that comes with macOS) |
 | Test (starts the real Mac program with a pretend engine) | `cloud/test/studio.test.mjs` |
 

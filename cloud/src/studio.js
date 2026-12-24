@@ -5,7 +5,7 @@
 // "anything for me?" (POST /api/studio-agent/poll, waits up to 25 s). The owner's phone or PC talks to /api/studio/*; each
 // request is handed to the Mac and the Mac's answer is handed back. Photos, videos and the job list live ON THE MAC only:
 // this server passes the bytes along and keeps nothing (no table, no file). No port is opened at the owner's house.
-// Runs inside the Ledger Durable Object (like FlyFast), so the owner signs in with his Trivedi account.
+// Runs inside the Ledger Durable Object (like the Back Office), so the owner signs in with his Trivedi account.
 //
 // Agent key: made by the owner on the page (shown once); the server keeps only its SHA-256 in cfg.studioKeyHash.
 

@@ -93,9 +93,6 @@ async function giveEverything(user, other) {
   q("INSERT INTO pos_push_pref(store_id,user,data) VALUES('st1',?,'{}')", user);
   q("INSERT INTO math_kids(user,name,grade,at) VALUES(?,'Sam kid',5,?)", user, now);
   q("INSERT INTO math_scores(at,user,name,nkey,grade,topic,points,correct,secs) VALUES(?,?,'Sam kid','k1',5,'add',10,5,30)", now, user);
-  q("INSERT INTO ff_co(id,name,owner,data,at) VALUES(3,'Sample Freight',?,'{}',?)", user, now);
-  q("INSERT INTO ff_member(co,user,role,at) VALUES(3,?,'owner',?)", user, now);
-  q("INSERT INTO ff_log(co,at,by,what) VALUES(3,?,?,'made')", now, user);
   q("INSERT INTO bo_place(id,name,data) VALUES(4,'Sample Inn','{\"openDay\":\"2026-12-01\",\"openCash\":0}')");
   q('INSERT INTO bo_member(place,user,at) VALUES(4,?,?)', user, now);
   q("INSERT INTO bo_entry(place,day,kind,payee,amount,by,at) VALUES(4,'2026-12-20','people','Pat',500,?,?)", user, now);
@@ -133,7 +130,6 @@ test('everything a person has is still theirs after the rename, on the website a
     await schedTick(L, Date.now() + 2 * 864e5);   // when it came due, the timer used to delete a task left under the old name
     assert.deepEqual((await dev.call('GET', '/api/tai/sched')).data.tasks.map(t => t.id), ['task1']);
     assert.equal(all('SELECT user FROM tai_report')[0].user, NEW);
-    assert.equal((await dev.call('GET', '/api/ff/me')).data.companies.length, 1);
     assert.deepEqual((await dev.call('GET', '/api/bo/me')).data.places.map(x => x.name), ['Sample Inn']);
     assert.equal(L.hasBooks(NEW), true);
     assert.equal(L.findUser(NEW).tfa.trusted.length, 1); assert.equal(L.findUser(NEW).tfa.method, 'app');
@@ -151,10 +147,10 @@ test('everything a person has is still theirs after the rename, on the website a
   // deleting the renamed account leaves nothing under either name
   const del = await boss.call('POST', '/api/admin/delete', { username: 'dev@example.com' });
   assert.equal(del.status, 409, 'owns books first');
-  q("DELETE FROM companies WHERE file LIKE 'c-00000000000000a%'"); q('DELETE FROM ff_member WHERE co=3 AND user<>?', 'dev@example.com');
+  q("DELETE FROM companies WHERE file LIKE 'c-00000000000000a%'");
   q("DELETE FROM store_members WHERE user='pal'");
   assert.equal((await boss.call('POST', '/api/admin/delete', { username: 'dev@example.com' })).status, 200);
-  const kept = ['del_audit', 'del_purge', 'ff_log', 'bo_entry', 'bo_gdep'];   // records of what was done, and the queue for the computers
+  const kept = ['del_audit', 'del_purge', 'bo_entry', 'bo_gdep'];   // records of what was done, and the queue for the computers
   const o = L.findUser('pal'); delete o.invitedBy; L.saveUser(o);
   assert.deepEqual(mentions('dev@example.com', kept), []); assert.deepEqual(mentions('dev', kept), []);
 });

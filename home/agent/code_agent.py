@@ -21,7 +21,6 @@ PROJECTS = {
                        '(run from the same place, kept in kv so it runs once). Tests for charges: hotel/test/charge.test.mjs.'},
     'books': {'home': '/books/', 'name': 'Ledger Desk', 'edit': ['ledger/', 'cloud/src/ledger.js'], 'look': ['ledger/README.md'], 'tests': ['cloud']},
     'office': {'home': '/office/', 'name': 'Back Office', 'edit': ['cloud/site/office/', 'cloud/src/office.js'], 'look': ['cloud/site/office/'], 'tests': ['cloud']},
-    'fly': {'home': '/flyfast/', 'name': 'FlyFast', 'edit': ['cloud/site/flyfast/', 'cloud/src/flyfast.js'], 'look': ['cloud/site/flyfast/'], 'tests': ['cloud']},
     'math': {'home': '/math/', 'name': 'Kids Math', 'edit': ['cloud/site/math/', 'cloud/src/math.js'], 'look': ['cloud/site/math/'], 'tests': ['cloud']},
     'ai': {'home': '/ai/', 'name': 'TrivediAI page', 'edit': ['cloud/site/ai/', 'cloud/src/ai.js'], 'look': ['cloud/site/ai/'], 'tests': ['cloud']},
     'pdf': {'name': 'PdfStudio', 'edit': ['pdfstudio/'], 'look': ['pdfstudio/README.md', 'pdfstudio/HANDOFF.md'], 'tests': []},
@@ -410,8 +409,8 @@ def read_shots(paths, j, c, ollama, tmp, logf):
 
 # ---------- pictures of the change (Dec 16 2026): "before" and "after" of the pages it touched, with sample data ----------
 PAGE_OF = [('cloud/site/office/', '/office/'), ('cloud/src/office.js', '/office/'), ('hotel/app/', '/hotel/'), ('cloud/src/hotel', '/hotel/'),
-           ('ledger/', '/books/'), ('cloud/src/ledger.js', '/books/'), ('source/app/', '/pos/'), ('shopbonus/', '/shop/'), ('cloud/site/flyfast/', '/flyfast/'),
-           ('cloud/src/flyfast.js', '/flyfast/'), ('cloud/site/math/', '/math/'), ('cloud/src/math.js', '/math/'), ('cloud/site/ai/code/', '/ai/code/'),
+           ('ledger/', '/books/'), ('cloud/src/ledger.js', '/books/'), ('source/app/', '/pos/'), ('shopbonus/', '/shop/'), 
+           ('cloud/site/math/', '/math/'), ('cloud/src/math.js', '/math/'), ('cloud/site/ai/code/', '/ai/code/'),
            ('cloud/site/ai/', '/ai/'), ('cloud/src/ai.js', '/ai/'), ('cloud/site/account', '/account'), ('cloud/site/download', '/download'),
            ('cloud/site/index.html', '/'), ('cloud/site/site.css', '/')]
 

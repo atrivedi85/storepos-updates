@@ -111,7 +111,7 @@ test('authenticator: new set-ups are named Trivedi with the e-mail; a secret sav
 });
 
 test('nothing on the website or in its e-mails still sends people to the Ledger Desk sign-in address', () => {
-  for (const f of ['cloud/src/accounts.js', 'cloud/site/index.html', 'cloud/site/account.js', 'cloud/site/math/index.html', 'cloud/site/office/app.js', 'cloud/site/flyfast/app.js', 'cloud/site/studio/studio.js',
+  for (const f of ['cloud/src/accounts.js', 'cloud/site/index.html', 'cloud/site/account.js', 'cloud/site/math/index.html', 'cloud/site/office/app.js', 'cloud/site/studio/studio.js',
     'ledger/app/bridge.js', 'ledger/app/server-ui.js', 'hotel/app/app.js', 'draftstudio/worker/index.js', 'pdfstudio/worker/app-login.html', 'pdfstudio/src/renderer/index.html', 'pdfstudio/src/renderer/app.ts'])
     assert.doesNotMatch(read(f), /books\/login/, f);
 });

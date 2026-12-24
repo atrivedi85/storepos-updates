@@ -551,7 +551,7 @@ export async function aiUser(L, req, p, me, H) {
       const kq = url.searchParams.get('kind') || '', kind = ['logo', 'end', 'music'].includes(kq) || /^photo:[pgfi]\d{1,3}$/.test(kq) ? kq : '';
       if (p === '/api/tai/brand/site' && req.method === 'POST') {   // read the business's links into the brand kit (done on the Mac): website, or name and city, or any links (Dec 18 2026)
         const b = await H.jbody(), site = String(b.url || '').trim();
-        if (site.length < 3 || site.length > 2000) return H.json(400, { error: 'Type your website (like flyfast.in), or your business name and city.' });
+        if (site.length < 3 || site.length > 2000) return H.json(400, { error: 'Type your website (like yourbusiness.com), or your business name and city.' });
         L.log(me.username, 'TrivediAI: brand kit from business links');
         return H.json(200, (await studioRpc(L, 'brand_site', { ...WHO, url: site })).data);
       }

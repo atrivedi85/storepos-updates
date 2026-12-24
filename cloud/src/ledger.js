@@ -12,7 +12,6 @@ import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js'
 import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
-import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
 import { restInit, restDevice, restUser } from './rest.js';   // Restaurant Desk accounts (Dec 23 2026)
 import { studioAgent, studioUser } from './studio.js';
@@ -206,7 +205,7 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
     migrateMedia(this);
     privacyInit(this.sql); aiConsentInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
@@ -612,9 +611,8 @@ export class Ledger extends DurableObject {
     { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
-    { const r = await ffUser(this, req, p, me, H); if (r) return r; }
     { const r = await restUser(this, req, url, me, H, ip); if (r) return r; }   // Restaurant Desk: places, people, daily totals, connecting a PC (rest.js)
-    { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)   // FlyFast transport (trivedipos.com/flyfast)
+    { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)
     { const r = await aiUser(this, req, p, me, H); if (r) return r; }   // TrivediAI: chat answered on the owner's Mac (trivedipos.com/ai)
     { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
 

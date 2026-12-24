@@ -88,7 +88,7 @@ test('with two-step sign-in the code is needed too', async () => {
   const ok = await del(jar, 'tess', { code }); assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(L.findUser('tess'), null);
 });
 
-test('what other people use has to be handed over first: books, a hotel, a FlyFast company', async () => {
+test('what other people use has to be handed over first: books, a hotel', async () => {
   await makeUser('olga', { email: 'olga@real.test' }); await makeUser('friend'); const jar = await signIn('olga');
   company('shared1', 'olga', ['olga', 'friend']);
   let r = await call(jar, 'GET', '/api/me/delete'); assert.equal(r.data.allowed, false); assert.match(r.data.blockers.join(' '), /other people use \(friend\)/);
@@ -99,10 +99,6 @@ test('what other people use has to be handed over first: books, a hotel, a FlyFa
   D.saveUser({ email: 'olga@real.test', hotel: 'h1', role: 'owner' }); D.saveUser({ email: 'clerk@real.test', hotel: 'h1', role: 'desk' });
   r = await call(jar, 'GET', '/api/me/delete'); assert.equal(r.data.allowed, false); assert.match(r.data.blockers.join(' '), /Sample Inn/);
   D.sql.exec("DELETE FROM d_users WHERE email='clerk@real.test'");
-  q("INSERT INTO ff_co(id,name,owner,data,at) VALUES(7,'Sample Freight','olga','{}',1)"); q("INSERT INTO ff_member(co,user,role,at) VALUES(7,'olga','owner',1)"); q("INSERT INTO ff_member(co,user,role,at) VALUES(7,'friend','clerk',1)");
-  r = await call(jar, 'GET', '/api/me/delete'); assert.match(r.data.blockers.join(' '), /Sample Freight/);
-  r = await call(boss, 'POST', '/api/admin/delete', { username: 'olga' }); assert.equal(r.status, 409); assert.match(r.data.error, /FlyFast/);
-  q("DELETE FROM ff_member WHERE user='friend'");
   r = await call(jar, 'GET', '/api/me/delete'); assert.equal(r.data.allowed, true, JSON.stringify(r.data.blockers));
   assert.match(r.data.kept.join(' '), /Hotel Desk sign-in \(Sample Inn\)/);
 });
@@ -124,7 +120,6 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
   for (const [i, u] of [['rp1', 'raj@real.test'], ['rp2', 'mina']]) q("INSERT INTO tai_report(id,user,name,chat,msg,reason,at) VALUES(?,?,'n','c','m','other',1)", i, u);
   company('solo', 'raj@real.test', ['raj@real.test']); company('minas', 'mina', ['mina', 'raj@real.test']);
   q("INSERT INTO blobs(name,n,data) VALUES('att:solo:aa',0,'x'),('att:minas:bb',0,'x')");   // receipt photos
-  q("INSERT INTO ff_co(id,name,owner,data,at) VALUES(8,'Solo Freight','raj@real.test','{}',1)"); q("INSERT INTO ff_member(co,user,role,at) VALUES(8,'raj@real.test','owner',1)");
   q("INSERT INTO invites(id,hash,data) VALUES('i1','h',?)", JSON.stringify({ by: 'boss', sentTo: 'raj@real.test' })); q("INSERT INTO invites(id,hash,data) VALUES('i2','h',?)", JSON.stringify({ by: 'mina' }));
   pdfUser('u1', 'raj@real.test'); pdfUser('u2', 'mina');
   pdfDown = false;
@@ -134,7 +129,7 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
   assert.ok(r.set.some(c => /^ld_s=;.*Max-Age=0/.test(c)));
   assert.equal(L.findUser('raj@real.test'), null);
   assert.equal((await call(jar, 'GET', '/api/me')).status, 401);
-  for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_memset', 'tai_sched', 'tai_report', 'math_kids', 'bo_member', 'ff_member', 'sessions']) assert.equal(n(t, "user IN ('raj@real.test','raj')"), 0, t);
+  for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_memset', 'tai_sched', 'tai_report', 'math_kids', 'bo_member', 'sessions']) assert.equal(n(t, "user IN ('raj@real.test','raj')"), 0, t);
   for (const t of ['tai_chat', 'tai_proj', 'tai_mem', 'tai_sched', 'tai_report', 'math_kids', 'bo_member']) assert.equal(n(t, "user='mina'"), 1, t);
   assert.equal(n('math_days', 'kid=1'), 0); assert.equal(n('math_days', 'kid=2'), 1);
   assert.equal(n('usettings', "username='raj@real.test'"), 0);
@@ -142,7 +137,7 @@ test('deleting removes each kind of data and leaves everyone else alone', async 
   assert.equal(n('blobs', "name='att:solo:aa'"), 0); assert.equal(n('blobs', "name='att:minas:bb'"), 1);
   assert.equal(n('companies', "file='minas'"), 1); assert.equal(n('blobs', "name='books:minas'"), 1);
   assert.deepEqual(Object.keys(JSON.parse(L.one("SELECT keys FROM companies WHERE file='minas'").keys).members), ['mina']);
-  assert.equal(n('ff_co', 'id=8'), 0); assert.equal(n('invites', "id='i1'"), 0); assert.equal(n('invites', "id='i2'"), 1);
+  assert.equal(n('invites', "id='i1'"), 0); assert.equal(n('invites', "id='i2'"), 1);
   // PdfStudio
   for (const [t, col, v] of [['users', 'id', 'u1'], ['sessions', 'user_id', 'u1'], ['files', 'user_id', 'u1'], ['esign_requests', 'owner_id', 'u1'], ['esign_signers', 'request_id', 'ru1'], ['esign_templates', 'owner_id', 'u1'], ['esign_signatures', 'owner_id', 'u1'], ['esign_contacts', 'owner_id', 'u1'], ['esign_profile', 'owner_id', 'u1']]) {
     assert.equal(pdfCount(t, col + '=?', v), 0, t); assert.equal(pdfCount(t, col + '=?', v.replace('u1', 'u2')), 1, t + ' other');

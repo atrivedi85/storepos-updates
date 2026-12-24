@@ -25,7 +25,6 @@ The owner turns these on or off himself. Today: the master's **Hotels → Edit h
 | `hotel/app/` | **Hotel Desk** screens (hotel front desk, served at trivedipos.com/hotel); the server is `cloud/src/hotel.js` + `hotel-core.js` | `hotel/README.md` |
 | `pdfstudio/` | **PdfStudio** PDF editor: desktop app + web version at trivedipos.com/pdfstudio (sign in with Ledger Desk); published by `pdfstudio.yml` | `pdfstudio/README.md` |
 | `draftstudio/` | **DraftStudio** drafting (CAD) program in the browser at trivedipos.com/draft: the open-source CADCraft, built and published by `draftstudio.yml`, behind the Trivedi account | `draftstudio/README.md` |
-| `cloud/site/flyfast/` + `cloud/src/flyfast.js` | **FlyFast** transport / LR booking system at trivedipos.com/flyfast (web only, Trivedi account, app switch `fly`); test `cloud/test/flyfast.test.mjs` | `cloud/README.md` (FlyFast) |
 | `cloud/site/studio/` + `cloud/src/studio.js` + `home/` | **Studio** at trivedipos.com/studio: the site owner's private page for jobs on his own Mac at home (face swap, personal use). Files stay on the Mac; test `cloud/test/studio.test.mjs` | `home/README.md` |
 | `cloud/site/math/` | **Math Quest**, the free math adventure game at trivedipos.com/math (grades 1 to 6, no sign-in, no server calls; saved only on the child's device). Tests `cloud/test/mathquest-*.mjs` | |
 | `ledger/server-pc/` | the old Ledger Desk Server from the golf sim PC (kept for reference) | `ledger/README.md` |
@@ -41,7 +40,6 @@ The owner turns these on or off himself. Today: the master's **Hotels → Edit h
 - https://trivedipos.com/account — My account: password, two-step sign-in, signed-in devices, my stores
 - https://trivedipos.com/books — Ledger Desk (invite only)
 - https://trivedipos.com/hotel — Hotel Desk (logins made by the hotel's manager)
-- https://trivedipos.com/flyfast — FlyFast transport / LR booking (people are added by the company owner in Masters → People)
 - Updates for registers: `https://raw.githubusercontent.com/atrivedi85/storepos-updates/main/latest.json`
 
 ## How to make a change (checklist)
