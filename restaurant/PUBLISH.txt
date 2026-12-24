@@ -9,5 +9,5 @@
 # the same version with different contents is refused.
 # If a check failed, fix it, raise the version and change the line here again.
 
-windows: no
-tablet: no
+windows: 1.0.0-test.1
+tablet: 1.0.0-test.1
