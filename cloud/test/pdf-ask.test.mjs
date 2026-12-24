@@ -83,12 +83,12 @@ after(async () => {
   await sleep(100); h.close(); fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('owner only (like AI scan tools); other logins are refused; one switch opens it to PdfStudio logins', async () => {
-  assert.equal((await clerk.call('GET', '/api/ai/pdfstudio/ask')).status, 403);
-  assert.equal((await ask(clerk, 'RENT how much is the rent?')).status, 403);
-  RIGHTS.ownerOnly = false;
-  try { const r = await clerk.call('GET', '/api/ai/pdfstudio/ask'); assert.equal(r.status, 200); assert.equal(r.data.consent, false); }
-  finally { RIGHTS.ownerOnly = true; }
+test('every login with PdfStudio, after its own yes; one switch closes it to all but the owner', async () => {
+  const r = await clerk.call('GET', '/api/ai/pdfstudio/ask'); assert.equal(r.status, 200); assert.equal(r.data.consent, false);
+  const no = await ask(clerk, 'RENT how much is the rent?'); assert.equal(no.status, 403); assert.equal(no.data.needConsent, true, 'the owner\'s yes is not theirs');
+  RIGHTS.ownerOnly = true;
+  try { assert.equal((await clerk.call('GET', '/api/ai/pdfstudio/ask')).status, 403); assert.equal((await ask(clerk, 'RENT how much is the rent?')).status, 403); }
+  finally { RIGHTS.ownerOnly = false; }
   assert.equal((await new Br('10.0.2.9').call('GET', '/api/ai/pdfstudio/ask')).status, 401);
 });
 test('AI computer off: a plain message', async () => {

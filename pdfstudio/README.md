@@ -122,7 +122,7 @@ Regression test: build PdfStudio, then run `node scripts/t-pdf-editing.js` with 
 
 The **Ask AI** button (toolbar; the star button in a document's top bar on phones, also under More) opens a side panel, a bottom sheet on a phone. It summarizes, answers with page numbers you can tap, explains, translates a page into the panel, and can ask to do things: turn, delete, move or extract pages, combine open files, add page numbers or a watermark, highlight words, fill form boxes, open the signing screens. Every change is shown first, needs **Yes**, and is one step of **Undo**. It never signs, sends, prints or saves. It cannot black out (redact) words, because PdfStudio has no real redaction.
 
-- Who: only the account owner for now, like AI scan tools. One switch in `cloud/src/pdf-intent.js` (`RIGHTS.ownerOnly`) opens it to every login that has PdfStudio.
+- Who: every login that has PdfStudio, after its own yes (owner's decision, Dec 23 2026). `RIGHTS.ownerOnly = true` in `cloud/src/pdf-intent.js` closes it to all but the owner.
 - Needs: the Mac AI program 1.33.0 or newer (its raw doorway: no internet or other tools, nothing logged). Voice needs the AI PC.
 - What leaves the device: only after the person's yes, only when they ask; at most 20 pages / 30,000 letters of words, chosen in `src/renderer/ask-logic.ts`. Update `cloud/site/pdfstudio-privacy.html` if this changes.
 - Safety: words inside a PDF are data. The server and the page both keep an action only if it is on the list, the person's own sentence asks for that kind, and the pages, boxes and files exist.

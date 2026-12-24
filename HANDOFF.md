@@ -153,6 +153,9 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+### Dec 23 2026 - Claude (claude.ai app) - PdfStudio Ask AI open to every PdfStudio login (owner: "Make it live for everyone", 9:08 pm)
+- `RIGHTS.ownerOnly = false`. Each person is still asked once. AI scan tools stay owner-only. Play Data safety already lists Files and docs (optional, App functionality), so no form change was needed for documents; `docs/play-pdfstudio/listing.md` note updated.
+
 ### Dec 23 2026 - Claude (claude.ai app) - PdfStudio 1.4.0 (Windows): Ask AI (owner said yes, 9:03 pm)
 - Version raised; pdfstudio-publish sends the installer and update out by itself. The program was started once in real Electron up to the sign-in screen; Ask AI signed in on Windows not tried. Owner's login only.
 - Also today: Ask in Back Office / FlyFast never assumes a hotel or branch nobody named (99d66e4d), tried on the real Mac for Back Office.

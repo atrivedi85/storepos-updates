@@ -12,8 +12,8 @@ import { appOn } from './accounts.js';
 import { uncensored } from './ai-safety.js';
 import * as SPEECH from './speech.js';
 
-// Who may use it. Today the same as "AI scan tools" in PdfStudio: the owner only. Set false to let every login that has PdfStudio use it.
-export const RIGHTS = { ownerOnly: true };
+// Who may use it. Since Dec 23 2026 (owner: "make it live for everyone") every login that has PdfStudio, after its own yes. true = the owner's login only.
+export const RIGHTS = { ownerOnly: false };
 
 export const MAX_TEXT = 500, MAX_PAGES = 20, PAGE_CHARS = 8000, ALL_CHARS = 30000, MAX_FIELDS = 80, MAX_FILES = 10, MAX_ACTIONS = 6;
 export const PER_MINUTE = 20, VOICE_PER_MINUTE = 10, MAX_VOICE_SECONDS = 60, WAIT_MS = 105000;

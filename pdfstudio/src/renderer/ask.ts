@@ -37,7 +37,7 @@ interface Msg {
 }
 
 const EXAMPLES = ['Summarize this document', 'Find the dates and amounts', 'Explain this page in simpler words', 'Translate this page to Spanish'];
-const CONSENT = 'When you ask something, PdfStudio sends your question and the words of the pages it needs (not the file, not pictures of the pages) through this website to the Trivedi POS owner\'s own AI computer. If the form or other open files matter, their box names or file names go too. If you speak, the recording goes to his other AI computer to be turned into words. Your question and the words of your document are not kept and not written in any log.';
+const CONSENT = 'When you ask something, PdfStudio sends your question and the words of the pages it needs (not the file, not pictures of the pages) through this website to the Trivedi POS owner\'s own AI computer. If the form or other open files matter, their box names or file names go too. If you speak, the recording goes to another of the owner\'s AI computers to be turned into words. Your question and the words of your document are not kept and not written in any log. Nobody reads them, and they are not used to train an AI.';
 
 export class AskPanel {
   private logs = new WeakMap<DocTab, Msg[]>();

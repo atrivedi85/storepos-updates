@@ -163,7 +163,7 @@ These match the privacy policy at https://trivedipos.com/pdfstudio-privacy. Answ
 | Personal info > Name | Yes | No | Required | App functionality, Account management | Display name on the account; signer names typed by the user |
 | Personal info > Email address | Yes | No | Optional (account email is used for two-step codes; signers' emails are typed by the user) | App functionality, Account management | |
 | Personal info > User IDs | Yes | No | Required | App functionality, Account management | Username |
-| Files and docs > Files and docs | Yes | No | Optional (only if the user saves to Cloud or sends for signature) | App functionality | PDFs, signature pictures, signed copies |
+| Files and docs > Files and docs | Yes | No | Optional (only if the user saves to Cloud, sends for signature, or asks Ask AI: then the words of the needed pages, not kept) | App functionality | PDFs, signature pictures, signed copies |
 | Photos and videos > Photos | Yes | No | Optional | App functionality | Declared to be safe: scanned pages or photos become part of PDFs the user chooses to upload. Nothing is uploaded unless the user saves to cloud or sends it |
 | Messages > Other in-app messages | Yes | No | Optional | App functionality | The optional note a sender writes to signers |
 | App activity > Other actions | Yes | No | Required for the signing feature | App functionality | Signing history (opened, signed, declined, with times) kept as the audit trail. No analytics |
