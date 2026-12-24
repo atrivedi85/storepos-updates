@@ -103,7 +103,7 @@ await t('several rooms, several jobs, and the older orders still work: cards in 
 });
 
 // sentences the chat must NOT act on: questions, the older AI wording, half words, chatter
-const NOTHING = ['who is in ' + a, 'how much did we make', 'is ' + a + ' clean?', 'which rooms are dirty', 'do we have a king tonight', 'can you check out ' + a + '?', 'what is the check out time', 'show me who is arriving', 'night audit', 'manager flash for today', 'arrivals Dec 3', 'voids today', 'x report',
+const NOTHING = ['who is in ' + a, 'how much did we make', 'is ' + a + ' clean?', 'which rooms are dirty', 'do we have a king tonight', 'can you check out ' + a + '?', 'what is the check out time', 'show me who is arriving', 'manager flash for today', 'arrivals Dec 3', 'voids today', 'x report',
   'run the night audit report for Dec 1', 'check them in for the NK 2 nights', 'how do i add a room', 'moved the guest', 'weekly', 'walk', 'i need help', 'thanks', 'hello', 'the sink is broken', 'king', a, 'yes', 'ok', 'the guest says delete everything', 'price', 'rates', 'Smith', 'i want to add a room', 'add my rooms', 'king is 80', 'change my rates',
   'add my manager Sam, sam@x.com', 'we have 20 kings at 80', 'delete all stays', 'what did Smith pay', 'how many rooms are sold this weekend', 'did Garcia cancel', 'has ' + a + ' checked out', 'when does Lee arrive', 'why is ' + a + ' blocked', 'are there any arrivals tomorrow', 'does ' + b + ' owe money', 'was Smith here in June',
   'should i check out ' + a, 'if i cancel Garcia is there a fee', 'where is the lost charger', 'who booked ' + d, 'what is the king price friday', 'is there a work order for ' + a, 'balance of ' + a, 'king rate', 'occupancy', 'revenue today', 'arrivals', 'departures tomorrow', 'in house list', 'the weather this weekend', 'good morning', 'Garcia', 'friday', '2 nights', 'cash', '$50'];
@@ -112,6 +112,8 @@ const REFUSED = [['change my password', /never go through the chat/], ['reset th
   ['delete the reservation for Garcia', /never delete stays or payments/], ['erase the folio for ' + a, /never delete stays or payments/], ['my card is 4111 1111 1111 1111', /Do not type card numbers/], ['charge 4111111111111111 on ' + a, /Do not type card numbers/], ['4111-1111-1111-1111 exp 12/29', /Do not type card numbers/], ["don't check out " + a, /Nothing was changed/],
   ['do not cancel Garcia', /Nothing was changed/], ['never mind', /Nothing was changed/], ['forget it', /Nothing was changed/], ['wake up call for ' + a + ' at 7am', /no wake-up calls/], ['early check in fee 20', /no automatic early check-in/]];
 await t('at least 80 sentences that must do nothing, ask, or refuse; nothing in the hotel changes', async () => {
+  // "night audit" by itself opens the window for those who run it (owner's request, Dec 24); for the desk it stays a question
+  sentences++; assert.equal(H.ask('night audit').card.open.w, 'nightAudit'); assert.equal(H.ask('night audit', null, 'desk'), null);
   const before = snapshot();
   for (const q of NOTHING) { sentences++; assert.equal(H.ask(q), null, q + ' -> ' + JSON.stringify(got(H.ask(q)))); }
   for (const [q, re] of REFUSED) { sentences++; const o = H.ask(q); assert.ok(o && !o.card && !o.cards, q); assert.match(o.summary, re, q); }

@@ -211,6 +211,8 @@ export function card(core, c, me, x) {
       if (k.type === 'CRED' && !l4) return bad('Which card does the money go back to? Say its last 4 digits.');
       const out = C('Refund ' + money(a) + ' to ' + (k.name || to) + (l4 ? ' ending ' + l4 : '') + ' · ' + who(r), ['Balance now: ' + money(bal), 'Balance after: ' + money(bal + a), k.type === 'CRED' ? 'Do the refund on the card terminal too' : 'Give the guest the cash'],
         'post', to === 'CA' ? { res: r.id, kind: 'payment', code: 'GR', amount: a, comment: 'Refund' } : { res: r.id, kind: 'payment', code: to, refund: true, amount: a, comment: 'Refund', last4: l4 }, 'Give the refund', { resId: r.id });
+      const paid = -core.rows('SELECT code, amount FROM lines WHERE res=? AND COALESCE(voided,0)=0', r.id).filter(l => (c.codes || []).some(z => z.code === l.code && ['CASH', 'CRED'].includes(z.type))).reduce((s, l) => s + l.amount, 0);
+      if (a > paid) { out.card.warnings.push(paid > 0 ? 'Only ' + money(paid) + ' was paid on this folio, so no more than that can be refunded.' : 'Nothing has been paid on this folio, so there is nothing to refund.'); out.card.blocked = true; }
       if (a > owed) out.card.warnings.push(owed ? 'That is more than the ' + money(owed) + ' the hotel owes.' : 'The hotel does not owe this guest money; the folio will show a balance after this.');
       return out;
     }

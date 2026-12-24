@@ -11,6 +11,7 @@ import { typeMatch, liveTypes, typePhrases } from './hotel-types.js';
 import { build, say, ACTS, otaWarn } from './hotel-actcards.js';
 import { seenOf, setsOf, changed } from './hotel-actseen.js';
 import { plain } from './hotel-actspeech.js';
+import { named } from './hotel-actname.js';
 import { low, cap, dates, amountOf, PHONE, EMAIL, nameRun, roomsIn, NUMW, numOf } from './hotel-actwords.js';
 
 const CARDNO = /(?:\d[ -]?){13,19}/;
@@ -81,6 +82,7 @@ function setting(t, c) {
   if ((m = /\bdeposit (?:is |of |to |percent )*(\d{1,3}) ?(%|percent)/.exec(t) || /\b(\d{1,3}) ?(%|percent) deposit\b/.exec(t))) return S('depPct', +m[1]);
   if (/\bdeposit (is|amount|should be|to)\b/.test(t) && changing && !roomsIn(t.replace(/\$\s*\d+/, ' '), c).length && amountOf(t)) return S('depFixed', amountOf(t));
   if (/\bpet (fee|charge)\b/.test(t) && /\b(set|change|update|make)\b|\bpet (fee|charge) (is|should be)\b/.test(t)) return S('petFee', money());
+  if (/\bpets? (are|is|costs?) (now )?\$?\d+(\.\d\d)? ?(dollars?|bucks)?( now| each| a night)? $/.test(t) && !roomsIn(t, c).length) return S('petFee', money() || Math.round(parseFloat(/\d+(\.\d\d)?/.exec(t)[0]) * 100));
   if (/\bsmoking (fee|charge)\b/.test(t) && /\b(set|change|update|make)\b|\bsmoking (fee|charge) (is|should be)\b/.test(t)) return S('smokingFee', money());
   if (/\bcleaning fee\b/.test(t) && /\b(set|change|update|make)\b|\bcleaning fee (is|should be)\b/.test(t)) return S('cleaningFee', money());
   if (/\brollaway (bed )?(fee|charge|price)\b/.test(t) && changing) return S('rollawayFee', money());
@@ -185,6 +187,16 @@ export function parse(text, c, core) {
   if (/^ (auto[ -]?)?assign (the )?(all )?(rooms?|arrivals?)\b.*\b(arrivals?|today|tomorrow)\b|^ (auto[ -]?assign|assign) (all |the )?(arrivals|rooms) *$|^ auto[ -]?assign\b/.test(t)) return { a: 'optimize', from: dates(t, c.bdate).from };
   // ---- out of order with dates, back in order
   const rm = roomsIn(t, c);
+  // "105 needs towels": a note on the room for housekeeping
+  if (rm.length === 1 && (m = /\b(?:needs?|wants?|asking for|asked for) (?:more |some |extra |new |fresh )?((?:bath )?towels?|sheets?|linens?|pillows?|blankets?|soap|shampoo|toilet paper|tissues?)\b/.exec(t)) && !amountOf(t)) { const was = (core.roomState()[rm[0]] || {}).note || '', want = 'Needs ' + m[1]; return { a: 'hk_note', rooms: rm, text: clip(was && !was.includes(want) ? was + '; ' + want : want, 200) }; }
+  // "the toilet in 107 is leaking" opens a work order; "107 toilet fixed" closes it
+  if (rm.length === 1 && !/\b(out of order|ooo|block(ed)?|unblock|charge|fee|pay|paid|refund|post|damages?|show|print|report)\b/.test(t)) {
+    const thing = /\b(toilet|sink|shower|tub|faucet|drain|water|ac|a\/c|air|heat|heater|heating|cooling|tv|television|remote|lock|door|window|glass|mirror|phone|curtains?|drapes?|blinds?|paint|light|lamp|fridge|microwave|bed|fan|outlet)\b/.exec(t);
+    if (thing && /\b(fixed|repaired|working (again|now))\b/.test(t)) { if (core.woList().some(w => w.status === 'open' && w.room === rm[0])) return { a: 'wo_done', rooms: rm }; if (!/\b(is|are) (fixed|repaired)\b/.test(t)) return { say: 'I found no open work order for room ' + rm[0] + '. Nothing was changed.' }; }
+    if (!amountOf(t) && !/\b(today|tonight|tomorrow|until|till|days?|nights?|week)\b/.test(t) && (/\b(leak(s|ing|y)?|not working|doesn'?t work|isn'?t working|won'?t (work|flush|turn on|lock)|not cooling|not heating|no hot water|clogged|stopped up|overflow\w*)\b/.test(t) || (thing && /\b(broken|broke)\b/.test(t)))) {
+      return { a: 'wo_add', rooms: rm, text: clip(raw, 300) };
+    }
+  }
   if (rm.length && (/\bback (in|into) (order|service)\b|^ unblock\b|\bremove (the )?(block|out of order)\b|\bend (the )?block\b|\b(is|are) (fixed|repaired)\b/.test(t) || /\btake .* off out of order\b/.test(t))) return { a: 'unblock', rooms: rm };
   if (rm.length && /\b(out of order|ooo)\b|^ (block|close) /.test(t) && !/^ (block|hold|reserve) \d+ (kings?|queens?|rooms?|doubles?|suites?|two|accessible)\b/.test(t) && !amountOf(t)) {
     const d = dates(t, c.bdate); if (d.from || d.to) { const why = (/\b(?:for|because|reason)\s+([a-z][a-z ,'-]{2,60})$/.exec(d.rest.trim()) || [])[1] || ''; return { a: 'block_dates', rooms: roomsIn(d.rest, c), from: d.from, to: d.to, nights: nightsOf(t), reason: why }; }
@@ -223,7 +235,7 @@ export function parse(text, c, core) {
   if ((m = /^ (.+?) (?:is |are )?(?:not coming|won'?t (?:be coming|come|make it)|will not come) $/.exec(t)) && nameRun(m[1])) { const n = nameRun(m[1]); return { say: 'Should ' + cap1(n) + ' be marked as a no show, or is the reservation cancelled?', choices: [{ label: 'No show', q: 'no show ' + n }, { label: 'Cancel the reservation', q: 'cancel the reservation for ' + n }] }; }
   // ---- prices for days
   if (/\bnew year\b/.test(t) && (x = price(t.replace(/\bnew year\b/, 'new years eve'), c)) && !x.say) return { say: 'New Year: do you mean New Year\'s Eve (Dec 31) or New Year\'s Day (Jan 1)?', choices: [{ label: 'New Year\'s Eve', q: t.trim().replace('new year', 'new years eve') }, { label: 'New Year\'s Day', q: t.trim().replace('new year', 'new years day') }] };
-  if ((x = price(t, c))) return x;
+  if ((x = price(deskPrice(t, c) ? t.replace(DESK_ONLY, ' ') : t, c))) return x;
   // ---- change a reservation
   return change(raw, t, c, core);
 }
@@ -240,6 +252,13 @@ function stay(a, raw, t, c, core) {
   const nights = nightsOf(s); let from = d.from, to = d.to; if (a === 'walk_in') { if (d.from && !to && d.from > c.bdate) to = d.from; from = ''; }
   return { a, ...(n ? splitName(n) : {}), type: typeOf(d.rest, c), room: rm || '', from, to, nights, amount, phone: ph ? ph[0] : '', email: mail ? mail[0].toLowerCase() : '', adults: adults ? numOf(adults[1]) : 0 };
 }
+// "two queens at 89 ... for the desk only": a room TYPE's name, then at / for / to and a number that is not a room = a price
+const DESK_ONLY = /\b(only )?(for |at )?(the )?(front[ -]?desk|desk|walk[ -]?ins?)( (only|guests?|customers?))?\b/g;
+export function deskPrice(text, c) {
+  const t = low(text).replace(/\b(\w+?)s\b/g, '$1');
+  const rooms = new Set((c.rooms || []).map(r => String(r.no).toLowerCase()));
+  return liveTypes(c).some(y => typePhrases(y).some(k => { const m = new RegExp('(^| )' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/s\b/g, '') + ' (?:room )?(?:at|for|to) \\$?(\\d{1,4}(?:\\.\\d\\d)?)(?![\\w.])(?! ?(?:night|day|people|person|adult|guest|week|room))').exec(t); return !!m && !rooms.has(m[2]); }));
+}
 // "king 79 this weekend" · "all rooms up 10 dollars on new years eve"
 function price(t, c) {
   if (/\b(booking\.com|expedia|agoda|airbnb|ota|otas|online|channex|channel)\b/.test(t)) return null;
@@ -255,10 +274,11 @@ function price(t, c) {
     const bare = (/(?<![\w$.])\$?(\d{1,4}(?:\.\d\d)?)(?![\w.%])/.exec(s) || [])[1];
     amount = amountOf(s) || (bare ? Math.round(parseFloat(bare) * 100) : 0);
     if (to && !by) { mode = 'set'; amount = Math.round(parseFloat(to[1]) * 100); } else if (by) { amount = Math.round(parseFloat(by[1]) * 100); mode = down ? 'down' : 'up'; } else if (up && amount && amount <= 5000) mode = 'up'; else if (down && amount && amount <= 5000) mode = 'down';
-    if (mode === 'set' && amount && amount < 1500) return null;
+    if (types.length && /\$ ?0+(\.0+)?(?![\d.])|(^| )0+ (dollars?|bucks)\b|\b(price|rate)s? (is |to |at )?0+(\.0+)?(?![\d.])/.test(s)) return { say: 'A price of $0 is not allowed. Nothing was changed.' };
+    if (mode === 'set' && amount && amount < 1500 && !word && !amountOf(s)) return null;
   }
   if (!amount && !pct && !/\b(change|set|raise|lower|increase|drop)\b/.test(t)) return null;
-  if (!d.from && !d.to) { if (!word && !/\b(raise|lower|increase|up|down)\b/.test(t)) return null; if (mode === 'set') return { say: 'Is that the price for some nights, or the everyday price?', choices: [{ label: 'Tonight only', q: s.trim() + ' tonight' }, { label: 'This weekend', q: s.trim() + ' this weekend' }, ...(types.length === 1 && amount ? [{ label: 'Everyday price', q: (liveTypes(c).find(z => z.code === types[0]) || {}).name + ' is ' + amount / 100 }] : [])] }; }
+  if (!d.from && !d.to) { if (!word && !/\b(raise|lower|increase|up|down)\b/.test(t) && !(amountOf(s) && /\b(make|set|change)\b/.test(t))) return null; const far = mode === 'set' && amount && types.some(y => { const p = (liveTypes(c).find(z => z.code === y) || {}).rate; return p && (amount < p / 2 || amount > p * 3); }); if (mode === 'set') return { say: 'Is that the price for some nights, or the everyday price?', choices: [{ label: 'Tonight only', q: s.trim() + ' tonight' }, { label: 'This weekend', q: s.trim() + ' this weekend' }, ...(types.length === 1 && amount && !far ? [{ label: 'Everyday price', q: (liveTypes(c).find(z => z.code === types[0]) || {}).name + ' is ' + amount / 100 }] : [])] }; }
   let from = d.from || d.to, to = d.to || d.from; if (d.weekend) to = addDays(to, -1);
   return { a: 'price', types, mode, amount, pct, from: from || '', to: to || '' };
 }
@@ -511,6 +531,7 @@ function jobs(core, c, me, text) {
   const outs = []; let last = '';
   for (let p of parts) {
     p = p.replace(/^(also|then|and)\s+/i, '');
+    const who = named(core, c, p); if (who && who.text) p = who.text; else if (who) { outs.push(who.order ? moreCard(core, c, me, who.order) : say(who.say, who.choices)); continue; }
     const room = roomsIn(low(p), c)[0];
     if (!room && last && !/\b(for|to) [A-Z]/.test(p) && /^(check|take|post|print|e-?mail|send|mark|refund|charge|make)\b/i.test(p) && !/\ball\b/i.test(p)) p = p.replace(/\b(him|her|them|it|the room)\b/i, 'room ' + last).replace(/$/, /\b(him|her|them|it|the room)\b/i.test(p) ? '' : ' on ' + last);
     else if (room) last = room;
@@ -519,12 +540,8 @@ function jobs(core, c, me, text) {
   return several(outs);
 }
 
-// money said with a name and no room ("smith paid twenty dollars cash"): the room is added only when exactly one guest in the hotel has that name
-function withRoom(said, core) {
-  const t = low(said), stay = /^ extend\b/.test(t); if (!stay && (!/\b(paid|pays|take|took|collect|refund|charge|post)\b/.test(t) || !/\$\s*\d|\b\d+(\.\d\d)? dollars\b/.test(t)) || roomsIn(t.replace(/\$\s*[\d.]+|\b[\d.]+ dollars\b/g, ' '), core.cfg()).length) return said;
-  const words = new Set(t.replace(/'s\b/g, '').split(/[ ,.;:]+/)), hit = core.activeRes().filter(r => r.status === 'inhouse' && r.room && words.has(String(r.last || '').toLowerCase()));
-  return hit.length !== 1 ? said : stay ? said.replace(new RegExp('\\b' + hit[0].last + '(?:\'s)?\\b', 'i'), hit[0].room) : said + ' on ' + hit[0].room;
-}
+// a mistyped name is said on the card
+const tell = (out, note) => { if (note && out && out.card) out.card.warnings.push(note); return out; };
 
 /* ---------- the one door ---------- */
 // ctx: { need, prev } from the screen. Read only.
@@ -533,8 +550,18 @@ export function handle(core, c, me, text, ctx) {
   return safe(() => {
     if (cardTyped(text)) return say('Do not type card numbers in the chat. Take the card on the card terminal. Nothing was done.');
     const typed = String(text), said = plain(text, c), reworded = said !== typed.trim().replace(/[\s.!]+$/, '');
-    text = withRoom(said, core);
+    text = said;
     const fl = follow(core, c, me, text, prev); if (fl) return fl;
+    // the two words alone open the window for those who run the audit (for others they stay a question about the report)
+    if (/^\s*(the |my |our )?night audit( now| please| time)?\s*[.!]*$/i.test(text) && (me.master || ['owner', 'manager', 'night'].includes(me.role))) return moreCard(core, c, me, { a: 'window', w: 'nightAudit' });
+    const who = named(core, c, text);   // the guest's name instead of the room (hotel-actname.js)
+    if (who && who.say) return { ...say(who.say, who.choices), guest: true };
+    if (who && who.order) return tell(moreCard(core, c, me, who.order), who.note);
+    if (who && who.text) {   // the same order with the room number: the newer rules, else the older ones
+      let out = handle(core, c, me, who.text, ctx);
+      if (!out) { const x = ACT.parseLocal(who.text, c); if (x) out = actCard(core, c, me, x); }
+      return out ? tell(out, who.note) : null;
+    }
     const mine = need && need.kind === 'more' ? clean(need, c) : null;
     if (mine && !newOrder(text, c, core)) { if (/^\s*(no|never ?mind|cancel|stop|forget it)\s*[.!]*$/i.test(text)) return { ...say('OK. Nothing was changed.'), drop: true }; const x = fill(text, mine, c, core); if (x) return moreCard(core, c, me, x); }
     const j = jobs(core, c, me, text); if (j) return j;
@@ -546,7 +573,7 @@ export function handle(core, c, me, text, ctx) {
   });
 }
 // Is this something the chat does itself (so the written guide must not take it first)?
-export function claims(core, c, me, text, ctx) { if (ctx && ctx.prev && follow(core, c, me, text, ctx.prev)) return true; const o = handle(core, c, me, text, null); return !!(o && (o.card || o.cards || o.need)); }
+export function claims(core, c, me, text, ctx) { if (ctx && ctx.prev && follow(core, c, me, text, ctx.prev)) return true; const o = handle(core, c, me, text, null); return !!(o && (o.card || o.cards || o.need || o.guest)); }
 
 /* ---------- only when the rules do not understand: the owner's AI PC picks from a short list and copies words ---------- */
 const ASK_LIST = {

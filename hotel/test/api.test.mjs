@@ -1019,6 +1019,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 
 { const OC = await import('./otachat.test.mjs'); n += OC.count; }   // said to Ask Hotel Desk: who may rent a room, online prices, stop/start, undo, roles, private hotel, the AI (stand-in)
 { const CB = await import('./chatboth.test.mjs'); n += CB.count; }   // desk work and online selling in one sentence, and an "OTA only" room
+{ const CN = await import('./chatnames.test.mjs'); n += CN.count; }   // orders that name the guest, and plain price / repair / towel sentences
 { const SU = await import('./setupchat.test.mjs'); n += SU.count; }   // "Set up my hotel by chat": sentences, the card, undo, roles, private hotel, the AI
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)

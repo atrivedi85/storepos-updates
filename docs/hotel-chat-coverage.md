@@ -87,6 +87,12 @@ Words used below. **Chat** = it shows a card and the person presses the button. 
 yet is named in the answer. A card that puts a front desk guest in an "OTA only" room says so and names the other free room; the
 button then asks "use that room, or use it anyway".
 
+## Said by the guest's name, or plainly
+Extend, move, charge, payment, refund and notes also work by first, last or full name (`hotel-actname.js`): in house first, then
+reservations; two fits are asked about; a small typing mistake counts only when one guest fits. A refund is never more than was paid.
+"Two queens at 89" is a price; zero is refused and a price far from today's is warned about. "Toilet in 107 is leaking", "107 toilet
+fixed", "105 needs towels", "night audit" (those who run it), "pets are 15 dollars now", "don't give 106 to Expedia people".
+
 ## Never by chat
 Passwords, PINs, keys and codes; card numbers; the owner's protected switches and Master key; deleting stays or payments;
 giving anyone more rights (`permsSave`, `pinSet`, `pinReset`); a private hotel's locks and the AI consent (`aiConsent`,

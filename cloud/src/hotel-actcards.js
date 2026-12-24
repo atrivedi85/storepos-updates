@@ -272,7 +272,10 @@ const CARDS = {
       else lines.push(typeName(c, t) + ': ' + list.length + ' nights, now ' + money(Math.min(...list.map(e => e.old))) + ' to ' + money(Math.max(...list.map(e => e.old))) + ', new ' + money(Math.min(...list.map(e => e.v))) + ' to ' + money(Math.max(...list.map(e => e.v))));
     }
     if (bad) return say(bad + ' Nothing was changed.');
+    // a price far from today's is said on the card, in case it was mistyped or misheard
+    const far = []; for (const t of types) { const today = core.rateFor(c, t, c.bdate), v = add.filter(e => e.type === t).map(e => e.rate).find(r => today && (r < today / 2 || r > today * 3)); if (v != null) far.push(typeName(c, t) + ': ' + money(v) + ' is ' + (v < today ? 'less than half of' : 'more than three times') + ' today\'s price of ' + money(today) + '. Check the number before you press.'); }
     const out = K(x, 'Change the price for ' + (span === 1 ? day(x.from) : span + ' nights, ' + day(x.from) + ' to ' + day(to)), [...lines.slice(0, 12), lines.length > 12 ? 'and ' + (lines.length - 12) + ' more room types' : '', 'Reservations already made keep their price. It goes on Setup › Rates, where you can take it off.'], 'configSave', { config: { rateRules: [...(c.rateRules || []), ...add] } }, 'Change the price');
+    far.forEach(w => warn(out, w));
     if (!core.permsOf(me).setup) block(out, 'Only the owner, a manager, or a login allowed to change Setup, can change prices.');
     if ((c.rateRules || []).length + add.length > 300) block(out, 'The hotel\'s list of dated prices is full. Remove old lines in Setup › Rates.');
     // "undo" takes off only the lines this card adds, and only while each night still has the price this card gave it
@@ -358,7 +361,11 @@ const CARDS = {
     if (modOff(c, 'workOrders')) return say('Work orders are turned off at this hotel (Setup › Features).');
     if (!x.rooms || !x.rooms.length) return ask(x, 'Which room is the work order for?', [], 'rooms');
     const reasons = (c.woReasons || []).filter(r => r.active).map(r => r.name);
-    const reason = reasons.find(r => r.toLowerCase() === String(x.reason || '').toLowerCase()) || reasons.find(r => r.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2).some(w => (' ' + (x.text || '') + ' ').includes(' ' + w)));
+    let reason = reasons.find(r => r.toLowerCase() === String(x.reason || '').toLowerCase()) || reasons.find(r => r.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2).some(w => (' ' + (x.text || '') + ' ').includes(' ' + w)));
+    // the words of the problem say what kind it is; a sentence about something broken is not asked about it again
+    const said = ' ' + (x.text || '').toLowerCase() + ' ', k = x.reason ? null : [['Plumbing', /\b(toilet|sink|shower|tub|faucet|tap|drain|water|leak\w*|clog\w*|flush\w*|overflow\w*)\b/], ['Heat/Air Conditioning', /\b(ac|a\/c|a c|air|heat|heater|heating|cooling)\b/], ['Television', /\b(tv|television|remote)\b/], ['Door Lock', /\b(lock|door)\b/], ['Glass', /\b(window|glass|mirror)\b/], ['Telephone', /\bphone\b/], ['Drapes', /\b(curtains?|drapes?|blinds?)\b/], ['Painting', /\bpaint/]].find(y => y[1].test(said));
+    const guess = !reason && (reasons.find(r => k && r === k[0]) || (/\b(not working|broken|not cooling|clogged|leak\w*)\b/.test(said) ? reasons.find(r => /maintenance|other/i.test(r)) || reasons[0] : ''));
+    if (!reason && guess) reason = guess;
     if (!reason) return ask(x, 'What kind of problem is it?', reasons.slice(0, 12).map(r => chip(r)), 'reason');
     return K(x, 'Work order for room ' + x.rooms[0], ['Problem: ' + reason, x.text ? 'Note: ' + x.text : ''], 'woAdd', { room: x.rooms[0], reason, notes: x.text || '' }, 'Open the work order');
   },

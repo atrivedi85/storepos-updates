@@ -147,7 +147,10 @@ const forAll = (sites, r) => r && r.k === 'price' && sites.length ? { ...r, note
 
 /* ctx: { rooms:[{no,type,floor,sell}], types:[{code,name}], today } */
 export function read(sentence, ctx) {
-  const raw = String(sentence || '').trim(); if (!raw || raw.length > 300 || /@/.test(raw)) return null;
+  let raw = String(sentence || '').trim(); if (!raw || raw.length > 300 || /@/.test(raw)) return null;
+  // "dont give 106 to expedia people" = 106 is for walk-ins only
+  const keep = /^\s*(?:please )?(?:don'?t|do not|never) (?:give|let|offer|show|sell|rent) ((?:rooms? )?[a-z0-9 ,&]+?) (?:to|on|for) (?:the )?(?:booking\.com|booking com|expedia|agoda|airbnb|otas?|online)(?: (?:people|guests?|customers?|folks))?[\s.!]*$/i.exec(raw);
+  if (keep && !/\b(price|rate|minimum)\b|\$/i.test(keep[1])) raw = keep[1] + ' walk-in only';
   const { w, sites } = tokens(raw); if (!w.length) return null;
   const j = w.join(' '), has = x => w.includes(x), named = has('xota') || has('xwalk') || has('xsite');
   if (!named && !has('xboth')) return null;

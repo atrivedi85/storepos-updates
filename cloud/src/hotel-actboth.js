@@ -5,6 +5,7 @@ import * as OC from './hotel-otachat.js';
 import * as MORE from './hotel-actmore.js';
 import * as ACT from './hotel-act.js';
 import { plain } from './hotel-actspeech.js';
+import { named } from './hotel-actname.js';
 
 const HK = ['hk', 'hks'];
 // words that are only copied (a note, a message): never cut, never read as an online-selling order
@@ -13,7 +14,7 @@ const words = s => OC.tokens(s).w;
 const marked = s => words(s).some(w => w === 'xota' || w === 'xwalk' || w === 'xboth' || w === 'xsite');
 const ctxOf = c => ({ rooms: c.rooms.map(r => ({ no: String(r.no), type: r.type, floor: r.floor, sell: r.sell })), types: c.types.map(t => ({ code: t.code, name: t.name })), today: c.bdate });
 // ("no, ..." and "ok, ..." at the start of a follow-up are not jobs)
-const deskOrder = (core, c, s) => { if (/^\s*(no|nope|yes|yeah|ok|okay|sorry|actually|wait|please|hey|hi|so|and|thanks|thank you)?\s*[.!]*\s*$/i.test(s)) return false; const said = plain(s, c), x = MORE.parse(said, c, core); return x ? !x.drop : !!ACT.parseLocal(said, c); };
+const deskOrder = (core, c, s) => { if (/^\s*(no|nope|yes|yeah|ok|okay|sorry|actually|wait|please|hey|hi|so|and|thanks|thank you)?\s*[.!]*\s*$/i.test(s)) return false; const said = plain(s, c), x = MORE.parse(said, c, core); return x ? !x.drop : !!(ACT.parseLocal(said, c) || named(core, c, said)); };
 const otaOrder = (c, s) => { const x = OC.read(s, ctxOf(c)); return x && x.k !== 'unsure' ? x : null; };
 
 const VERB = /^\s*(?:please |pls |plz )?(?:also |then )?(check|book|walk|stop|start|open|close|block|unblock|make|mark|set|keep|put|sell|rent|move|cancel|charge|post|take|refund|extend|clean|new|add|print|e-?mail|send|remind|note|void|assign|raise|lower|change|show|run|tell|give|reserve)\b/i;
@@ -71,6 +72,8 @@ export function mixed(core, c, me, text) {
 // half read ("walk in Patel in a king") goes on to the desk.
 export function ota(core, c, me, text) {
   if (freeText(text)) return null;
+  // "two queens at 89 for the desk only" is a front desk price (online not said): the desk's reader has it
+  if (MORE.deskPrice(plain(text, c), c) && !words(text).some(w => w === 'xota' || w === 'xsite' || w === 'xboth')) { OC.forget(core, me); return null; }
   const x = OC.handle(core, c, me, text);
   if (x && x.unsure && !words(text).some(w => w === 'xota' || w === 'xsite' || w === 'only') && deskOrder(core, c, text)) { OC.forget(core, me); return null; }
   return x;

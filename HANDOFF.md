@@ -155,7 +155,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 - **Dec 24 2026, Claude (cloud): Hotel Desk, OTA and "do everything in the chat" joined on branch `hotel-join`. NOT LIVE** (not merged into
   main, not deployed). One sentence can hold desk work and OTA work (a card each); cards warn about "OTA only" rooms; automatic walk-in
-  room picks skip them; "105 OTA only and 106 too" now means OTA only for both. Tested: api.test.mjs, private and help screen tests, the
+  room picks skip them; "105 OTA only and 106 too" now means OTA only for both. Added after: orders by the guest's name, plain repair /
+  towel / pet fee / price sentences, and no refund can be more than what was paid on that folio. Tested: api.test.mjs, private and help screen tests, the
   hotel website tests. NOT tried: the real AI PC, a microphone, a printer, e-mail, the live site.
 
 - **Dec 24 2026, Claude helper: FlyFast removed. LIVE Dec 24 2026 (owner's yes), branch `remove-flyfast`.** Owner: "delete everything that has to do with the fly fast". Gone: `/flyfast/`, its server and Ask part, tests, menu entries, home tile, the app switch, Code mode's project; the Back Office Ask stays (`docs/ask-backoffice.md`). A second commit erases its saved data for good (owner said yes): `cloud/src/retired.js` drops ten tables at the first start after publishing; no undo from the code. Tests: 704 website (703 pass, 1 skipped), hotel 627, Ledger Desk 140. **Not done:** the Mac keeps its old Code mode list until the Mac program is next installed (program number not raised); the Android / iPhone apps only changed example words (no version raise).
