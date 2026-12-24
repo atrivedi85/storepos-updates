@@ -176,7 +176,7 @@ const unsure = why => ({ k: 'unsure', text: why || 'I did not understand that, s
 
 const isQuestion = t => /^\s*(which|what|whats|is|are|why|who|does|do (i|we|you)|how (many|much)|can (we|i|a|the|room|guests?)|show me|list(?! (room |rooms )?\d)|tell me)\b/.test(t) || /\?\s*$/.test(t);
 
-const forAll = (sites, r) => r && r.k === 'price' && sites.length ? { ...r, notes: ['An OTA price for certain nights is the same on all OTAs, not only ' + sites.join(' and ') + '.'] } : r;
+const forAll = (sites, r) => r && r.k === 'price' && sites.length && !r.mode.startsWith('rel') ? { ...r, notes: ['An OTA price for certain nights is the same on all OTAs, not only ' + sites.join(' and ') + '.'] } : r;
 
 /* ctx: { rooms:[{no,type,floor,sell}], types:[{code,name}], today } */
 export function read(sentence, ctx) {
