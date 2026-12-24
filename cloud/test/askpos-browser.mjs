@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-const { chromium } = createRequire('/opt/npm-tools/node_modules/')('playwright');
+// GitHub's checker has no browser: the tests that need one are skipped there, as in ai.test.mjs
+export const hasBrowser = fs.existsSync('/opt/npm-tools/node_modules/playwright');
+const { chromium } = hasBrowser ? createRequire('/opt/npm-tools/node_modules/')('playwright') : {};
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const app = path.join(root, 'source/app');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));

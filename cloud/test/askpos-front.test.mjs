@@ -5,11 +5,12 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, openRegister, root, sleep, ITEMS } from './askpos-browser.mjs';
+import { hasBrowser, launch, openRegister, root, sleep, ITEMS } from './askpos-browser.mjs';
 
 let B; const open = [];
-before(async () => { B = await launch(); });
-after(async () => { await B.close(); });
+const inBrowser = (name, fn) => test(name, { skip: hasBrowser ? false : 'needs a browser (run it on a PC with playwright)' }, fn);
+before(async () => { if (hasBrowser) B = await launch(); });
+after(async () => { if (B) await B.close(); });
 test.afterEach(async () => { for (const p of open.splice(0)) await p.close(); });
 const reg = async o => { const p = await openRegister(B, o); open.push(p); return p; };
 const says = actions => ({ status: 200, json: { reply: 'ok', actions } });
@@ -19,7 +20,7 @@ const has = (p, sel) => p.page.locator(sel).count();
 const cart = p => p.page.evaluate(() => JSON.stringify(S.cart));
 const midSale = p => p.page.evaluate(sku => { addItem(findSku(sku)); addItem(findSku(sku)); addItem(findSku('611269991000')); S.cart.payments.push({ type: 'Cash', amount: 2 }); render(); }, COKE);
 
-test('the Register has a big AI button and a mic beside the search box at every size; nothing is pushed off; the footer is not doubled', async () => {
+inBrowser('the Register has a big AI button and a mic beside the search box at every size; nothing is pushed off; the footer is not doubled', async () => {
   for (const [name, size, o] of [['pc', [1366, 768]], ['small pc', [1024, 768]], ['big pc', [1920, 1080]], ['iPad', [1180, 820], { touch: true }], ['iPad upright', [820, 1180], { touch: true }], ['Android tablet', [1280, 800], { touch: true, android: true }]]) {
     const p = await reg({ size, ...o });
     // several subcategories make the search row as full as it gets
@@ -40,7 +41,7 @@ test('the Register has a big AI button and a mic beside the search box at every 
   }
 });
 
-test('Home has an AI tile; other screens keep the small button; a cashier sees none of it', async () => {
+inBrowser('Home has an AI tile; other screens keep the small button; a cashier sees none of it', async () => {
   const p = await reg();
   await p.page.evaluate(() => { S.screen = 'home'; render(); });
   assert.equal(await has(p, '.htile.aitile'), 1); assert.equal(await has(p, 'footer #apBtn'), 0);
@@ -51,14 +52,14 @@ test('Home has an AI tile; other screens keep the small button; a cashier sees n
   await c.page.evaluate(() => { A.askOpen(); A.askMic(); }); await sleep(200); assert.equal(await has(c, '#askpos'), 0); assert.deepEqual(c.asked, []);
 });
 
-test('in the middle of a sale: open, type, close: the cart and payments are exactly as before', async () => {
+inBrowser('in the middle of a sale: open, type, close: the cart and payments are exactly as before', async () => {
   const p = await reg({ ai: dealAI }); await midSale(p); const before = await cart(p);
   await p.page.click('.gbar .aibtn'); await p.page.waitForSelector('#askpos .ap-mic'); await p.page.fill('#ap_text', 'coke 2 for 2.20'); await p.page.click('#askpos [data-ap=send]');
   await p.page.waitForSelector('#askpos .ap-yes'); assert.equal(await cart(p), before);
   await p.page.click('#askpos [data-ap=close]'); assert.equal(await cart(p), before); assert.deepEqual(p.errors, []);
 });
 
-test('a barcode scanned while the box is open rings on the register; it is never typed into the box or sent', async () => {
+inBrowser('a barcode scanned while the box is open rings on the register; it is never typed into the box or sent', async () => {
   const p = await reg({ ai: dealAI });
   await p.page.click('.gbar .aibtn'); await p.page.waitForSelector('#ap_text'); await sleep(100);
   await p.page.fill('#ap_text', 'we got '); await p.page.focus('#ap_text');
@@ -79,7 +80,7 @@ test('a barcode scanned while the box is open rings on the register; it is never
   await p.page.waitForFunction(() => !document.querySelector('#askpos') && /Age check/.test(document.querySelector('#modal').textContent)); assert.deepEqual(p.errors, []);
 });
 
-test('speak: listening, stops by itself after quiet, writes it down, sends it; the price is shown large; nothing saved without Yes', async () => {
+inBrowser('speak: listening, stops by itself after quiet, writes it down, sends it; the price is shown large; nothing saved without Yes', async () => {
   const p = await reg({ ai: async (k, b) => { if (k === 'voice') await sleep(700); return dealAI(k, b); } }); await midSale(p); const before = await cart(p);
   await p.page.click('.gbar .aimic');
   await p.page.waitForSelector('#askpos .ap-listen'); assert.match(await p.page.textContent('#askpos'), /Listening/); assert.equal(await has(p, '#askpos .ap-voice [data-ap=novoice]'), 1);
@@ -96,7 +97,7 @@ test('speak: listening, stops by itself after quiet, writes it down, sends it; t
   assert.deepEqual(p.errors, []);
 });
 
-test('speak: tap to stop; Cancel throws it away; a spoken price change shows the new price large', async () => {
+inBrowser('speak: tap to stop; Cancel throws it away; a spoken price change shows the new price large', async () => {
   const p = await reg({ ai: k => k === 'voice' ? { status: 200, json: { text: 'coke can is 1.75' } } : says([{ kind: 'price', ids: [COKE], set: 1.75 }]) });
   await p.page.click('.gbar .aibtn'); await p.page.click('#askpos .ap-mic'); await p.page.waitForSelector('#askpos .ap-mic.on'); await sleep(900);
   await p.page.click('#askpos [data-ap=novoice]'); await sleep(400); assert.equal(p.asked.filter(a => a.kind !== 'status').length, 0); assert.equal(await has(p, '#askpos .ap-mic.on'), 0);
@@ -107,7 +108,7 @@ test('speak: tap to stop; Cancel throws it away; a spoken price change shows the
   await p.page.fill('#ap_text', 'coke can is 1.75'); await p.page.click('#askpos [data-ap=send]'); await p.page.waitForSelector('#askpos .ap-yes'); assert.equal(await has(p, '#askpos .ap-spoken'), 0); assert.deepEqual(p.errors, []);
 });
 
-test('speak: refused permission, AI PC off, an older store PC, silence: a plain message, and typing still works', async () => {
+inBrowser('speak: refused permission, AI PC off, an older store PC, silence: a plain message, and typing still works', async () => {
   let voice = { status: 503, json: { error: 'Speaking is not available right now. You can type it.' } };
   const p = await reg({ ai: k => k === 'voice' ? voice : says([{ kind: 'price', ids: [COKE], set: 2 }]) });
   await p.page.click('.gbar .aibtn'); await p.page.waitForSelector('#askpos .ap-mic');
@@ -125,7 +126,7 @@ test('speak: refused permission, AI PC off, an older store PC, silence: a plain 
   await p.page.fill('#ap_text', 'coke is 2 dollars'); await p.page.click('#askpos [data-ap=send]'); await p.page.waitForSelector('#askpos .ap-yes'); assert.deepEqual(p.errors, []);
 });
 
-test('no microphone: no mic button anywhere, one small line, no error; plugging one in (and out) works without a restart', async () => {
+inBrowser('no microphone: no mic button anywhere, one small line, no error; plugging one in (and out) works without a restart', async () => {
   const p = await reg({ mics: 0, ai: dealAI });
   await sleep(200); assert.equal(await has(p, '.gbar .aibtn'), 1); assert.equal(await has(p, '.aimic'), 0);
   await p.page.click('.gbar .aibtn'); await p.page.waitForSelector('#askpos .ap-nomic:not([hidden])');
