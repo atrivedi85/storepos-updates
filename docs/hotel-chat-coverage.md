@@ -73,7 +73,7 @@ Words used below. **Chat** = it shows a card and the person presses the button. 
 | OTA and website price, amount added to the walk-in price, minimum stay (`ariBulk`, `otaPrice`) | Added | only a sentence that says OTA, website or online (= both); "make our website 10 percent cheaper than expedia"; a front desk price never changes them and the other way round |
 | Stop / start OTA sales, website bookings, or both (`otaStop`, `ariBulk`) | Added | owner or manager |
 | Questions: what is sold on the OTAs or the website, why is it sold out | Added | read only |
-| Channel settings, mapping, connecting a booking site (`sellSave`, `ch*`) | Person | on the OTA page and in Setup |
+| Channel settings, mapping, connecting a booking site (`sellSave`, `ch*`) | Person | under "Online" and in Setup |
 | Booking requests, channel connection (`chx*`, feeds, `media*`) | Person | |
 | Message to staff (`chatPost`) | Added | the words after the colon are copied, never obeyed |
 | Guest messages (`gmReply`) | Window | the person writes to the guest |

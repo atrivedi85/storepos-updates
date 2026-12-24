@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 24 (Claude, cloud), NOT live, branch `hotel-web3`: Hotel Desk "Online sales" page.** A room is sold on OTA, the hotel website and/or walk-in; each has its own count, the two online ones their own price and "stop today"; new Hotel website tab. NOT finished: Ask Hotel Desk still uses the old two-way words, and `otachat.test.mjs` and `chatboth.test.mjs` fail until it is updated. Do not merge to main before that.
+
 - **2026-12-24, Claude (branch `hotel-join`, NOT live).** The talk-to-it OTA part now knows three places: OTA, the hotel's own website, walk-in (any mix) - rooms, prices, minimum stay, stop/start, questions, undo (`cloud/src/hotel-otachat.js`, tests `hotel/test/otachat.test.mjs`). Nothing on main, nothing deployed; waits for the owner's OK.
 - **Dec 24 2026, Claude (branch hotel-web3-site, not live):** new "Hotel website" tab (`hotel/app/website.js`, `website.css`, test `hotel/test/website.test.mjs`): on/off, confirm or ask, tonight, stop today, website price, booking link and "Book now" button code, guest page settings. NOT finished: the OTA page must draw it for tab `web` (`case 'web': setTimeout(webTabStart, 0); return webTab();` in `channels.js`); Help topic `webbook` wording still names the old checkbox.
 

@@ -62,3 +62,8 @@ main table.otag th span{font-size:12.5px!important}
   .otacards{gap:8px}main.phmain .otacards .card{margin:0;padding:10px 14px}
 }
 .otahead{margin-bottom:8px}
+/* the phone screen has no look of its own for the two-way switches */
+main.phmain .webtab .segc{display:inline-flex;flex-wrap:wrap;background:#e3e3e8;border-radius:9px;padding:2px;gap:2px}
+main.phmain .webtab .segc button{border:0;background:none;border-radius:7px;min-height:44px;padding:4px 14px;font-weight:600;color:#000;cursor:pointer}
+main.phmain .webtab .segc button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);color:#0a59c9}
+.otaprice select#op_list{min-width:200px;padding-right:30px}
