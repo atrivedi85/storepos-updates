@@ -153,6 +153,9 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **Dec 24 2026, Claude: LIVE (owner's yes): Hotel Desk "Online" page, everything by chat, AI only on the AI PC.** Branch `hotel-join` merged to `main` (joins `hotel-pcai`, `hotel-ota`, `hotel-ota-chat`, `hotel-chatall`, `hotel-web3`; their entries below say "NOT live", they are live now). Rooms sold on OTA / hotel website / walk-in in any mix, own prices and stops, Hotel website tab (link, Book now), desk question, orders by room or guest name. Owners and managers may set the OTA price extra (was master only). Tests: api 768, private-ui, help-ui, a separate random double-booking check (no mistakes). **Left:** the owner updates the AI PC program to version 4 by hand (`ledger/ai-pc/README.md`; until then room list photos are read in strips); not tried with a real booking site, microphone or real list photo; `ui.test.mjs` is still out of date; "king 70 dec 24" without "on" is not read by our rules.
+
+
 - **2026-12-24, Claude (branch `hotel-join`, NOT live).** Chat safety: every room reading is checked against the refused/wanted places (asks instead of a wrong card); 832-mix test. Also "website same price as walk in", "turn website booking on/off", website bookings in chat get source Website, and a sentence with a date is never taken as set-up. api 768, private-ui, help-ui pass.
 - **Dec 24 (Claude, cloud), NOT live, branch `hotel-web3`: Hotel Desk "Online sales" page.** A room is sold on OTA, the hotel website and/or walk-in; each has its own count, the two online ones their own price and "stop today"; new Hotel website tab. NOT finished: Ask Hotel Desk still uses the old two-way words, and `otachat.test.mjs` and `chatboth.test.mjs` fail until it is updated. Do not merge to main before that.
 
