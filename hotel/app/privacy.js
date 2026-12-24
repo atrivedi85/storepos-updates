@@ -4,10 +4,12 @@
 //     and the hotel's own e-mail account.
 //   - While support is let in, everyone at the hotel sees a thin strip saying until when.
 //   - The seller's Hotels page: "Private" badge, Open locked until the owner lets him in.
+//   - "Setup help" until the hotel goes live: the owner's switch (pop-up, create screens, Home card, Who can see my hotel) and the seller's
+//     "Set up rooms" button (the chat itself is setupchat.js; the rules are cloud/src/hotel-setupvisit.js).
 // A hotel that is not private gets nothing new. Every server text goes through esc().
 'use strict';
 const PV = { h: null, at: 0, busy: false, data: null, info: null, masterAt: 0, creating: false, users: null };
-const pvFrom = w => { const h = w && w.hotel; PV.h = h ? { id: h.id, private: !!h.private, support: h.support || null, ack: !!h.privacyAck, setupCard: !!h.setupCard } : null; PV.at = Date.now(); if (h) PV.creating = false; };
+const pvFrom = w => { const h = w && w.hotel; PV.h = h ? { id: h.id, private: !!h.private, support: h.support || null, ack: !!h.privacyAck, setupCard: !!h.setupCard, setup: h.setup || null } : null; PV.at = Date.now(); if (h) PV.creating = false; };
 const pvPrivate = () => !!(S && S.me && PV.h && PV.h.private);
 const pvOwner = () => pvPrivate() && S.me.role === 'owner' && !S.me.master;
 const pvPending = () => pvOwner() && !PV.h.ack;
@@ -20,22 +22,35 @@ const pvWhen = t => { const o = { month: 'short', day: 'numeric' }, d = pvDay(t,
 const pvStamp = t => pvDay(t, { month: 'short', day: 'numeric' }) + ', ' + pvTime(t);
 const pvPlain = e => e && e.offline ? 'No internet connection. Nothing was changed.' : (e && e.message) || 'That did not work. Try again.';
 
+/* ---------- setup help until the hotel goes live ---------- */
+// The words the owner agrees to, everywhere the same. `live`: the hotel is live, so it is for 30 days (and a booked room can only be refused).
+const PV_SH_CANNOT = 'Support cannot see guests, reservations, payments, revenue or reports.';
+const PV_SH_WORDS = 'Until you go live, support can help set up your rooms, room types, prices, taxes and address. ' + PV_SH_CANNOT + ' You can turn this off now or any time.';
+const PV_SH_LIVE = 'For 30 days, support can help set up your rooms, room types, prices, taxes and address. ' + PV_SH_CANNOT + ' If a room has a guest or reservation, support is only told that it cannot be changed. You can turn this off any time.';
+const pvShWords = s => s && s.live ? PV_SH_LIVE : PV_SH_WORDS;
+const pvDate = t => pvDay(t, { month: 'long', day: 'numeric', year: 'numeric' });
+const pvSwitchHtml = (id, checked, label) => `<label class="chk pvsw"><input type="checkbox" id="${id}" role="switch"${checked ? ' checked' : ''}>${label}</label>`;
+// on "Set up your hotel" and the free trial form, BEFORE the hotel is made (app.js uses it too)
+const pvShConsent = id => `<div class="pvshbox"><p>${PV_SH_WORDS}</p>${pvSwitchHtml(id, true, 'Let support help me set up')}</div>`;
+
 /* ---------- the pop-up, once, for the owner ---------- */
-const pvFacts = () => `<div class="card pvc"><b>He cannot see</b><ul><li>Your sales, payments, rates and reports</li><li>Your guests and reservations</li><li>How full your hotel is</li></ul></div>
-  <div class="card pvc"><b>He can see</b><ul><li>Your hotel's name, your name and your e-mail</li><li>How many logins you have, and if your account is on</li></ul></div>`;
+const pvFacts = help => `<div class="card pvc"><b>He cannot see</b><ul><li>Your sales, payments, revenue and reports</li><li>Your guests and reservations</li><li>How full your hotel is</li></ul></div>
+  <div class="card pvc"><b>He can see</b><ul><li>Your hotel's name, your name and your e-mail</li><li>How many logins you have, and if your account is on</li>${help ? '<li>While setup help is on: your rooms, room types, prices, taxes, address and phone. He can change them.</li>' : '<li>Not your rooms or prices: setup help is off</li>'}</ul></div>`;
 const PV_LEAD = 'The owner of this software cannot open your hotel or see your numbers.';
 const PV_HELP = 'Need help? You can let support in for a short time. It turns off by itself, and you see every visit.';
 const PV_SERVERS = 'Your data is on servers the software company runs, like any online software.';
 function pvShowAsk() {
+  const s = PV.h.setup, sh = !!(s && s.isNew && !s.live), on = sh && s.on;   // a new hotel: setup help is on unless he switches it off here
   $('#modal').innerHTML = `<div class="mback pvback" id="pvAsk"><div class="mbox sm pvask" role="dialog" aria-modal="true" aria-labelledby="pvAskT" aria-describedby="pvAskL">
-    <div class="mtitle" id="pvAskT">Your hotel is private</div><p class="pvlead" id="pvAskL"><b>${PV_LEAD}</b></p>${pvFacts()}
+    <div class="mtitle" id="pvAskT">Your hotel is private</div><p class="pvlead" id="pvAskL"><b>${PV_LEAD}</b></p>${sh ? `<div class="card pvc pvshask"><b>Setup help</b><p>${PV_SH_WORDS}</p>${pvSwitchHtml('pv_sh_ack', on, 'Let support help me set up')}</div>` : ''}${pvFacts(on)}
     <p class="pvp">${PV_HELP}</p><p class="hint">${PV_SERVERS} You can read this again in Setup &rsaquo; Who can see my hotel.</p>
     <div class="err" id="pv_ackerr" role="alert"></div><div class="mfoot"><button type="button" class="btn blue" data-pv="ack" id="pvOk">OK, I understand</button></div></div></div>`;
   $('#pvOk').focus({ preventScroll: true });
 }
 async function pvAck() {
   const b = $('#pvOk'); if (!b || b.disabled) return; b.disabled = true;
-  try { await api('/account/privacyAck', {}); PV.h.ack = true; $('#modal').innerHTML = ''; render(); }
+  const box = $('#pv_sh_ack');
+  try { const r = await api('/account/privacyAck', box ? { setupHelp: box.checked } : {}); PV.h.ack = true; if (r.setup) PV.h.setup = r.setup; $('#modal').innerHTML = ''; render(); }
   catch (e) { b.disabled = false; const x = $('#pv_ackerr'); if (x) x.textContent = pvPlain(e); }
 }
 
@@ -59,12 +74,23 @@ function pvVisitRows(list) {
   }
   return rows.reverse().map(r => { const w = r.what.join(', ') || 'Not opened'; return { when: pvStamp(r.at), allowed: r.hours ? r.hours + (r.hours === 1 ? ' hour' : ' hours') : '', what: w.charAt(0).toUpperCase() + w.slice(1) }; });
 }
+// The setup help card in "Who can see my hotel"
+function pvHelpCard(s) {
+  if (!s) return '';
+  const state = s.live ? '<span class="badge g">LIVE</span>' : '<span class="badge a">BEING SET UP</span>';
+  const now = s.on ? `<p class="pvnow"><b>Setup help is on until ${s.live ? '' : 'you go live, at the latest '}${esc(pvDate(s.until))}.</b></p>` : '<p class="pvnow"><b>Setup help is off.</b> Support cannot set up your hotel.</p>';
+  return `<div class="card pvc pvshcard">${state} <b class="pvh">Setup help</b><p>${pvShWords(s)}</p>${now}<div class="pvbtns">${s.on
+    ? '<button type="button" class="btn red" data-pv="shOff">Turn off setup help</button>'
+    : `<button type="button" class="btn" data-pv="shOn">${s.live ? 'Let support help for 30 days' : 'Yes, let support help'}</button>`}${s.live ? '' : '<button type="button" class="btn green" data-pv="golive">My hotel is ready, go live</button>'}</div>
+    <p class="hint">${s.live ? 'Your hotel is live, so only you can switch this on again.' : 'Your hotel also goes live by itself at the first reservation or check-in, or 60 days after it was made.'} Every change support saves is in Change History and in the list below.</p></div>`;
+}
 function pvWindow() {
-  const d = PV.data, i = PV.info, m = i.mail || {}, on = d.support && pvOn(d.support.until), rows = pvVisitRows(d.visits);
-  const sw = (id, checked, label) => `<label class="chk pvsw"><input type="checkbox" id="${id}" role="switch"${checked ? ' checked' : ''}>${label}</label>`;
+  const d = PV.data, i = PV.info, m = i.mail || {}, on = d.support && pvOn(d.support.until), rows = pvVisitRows(d.visits), help = !!(d.setup && d.setup.on);
+  const sw = pvSwitchHtml;
   return `<div class="mback pvback" id="pvWin"><div class="mbox pvwin" role="dialog" aria-modal="true" aria-labelledby="pvWinT"><div class="mtitle" id="pvWinT">${PV_NAME}</div>
-  <div class="card pvc"><span class="badge g">PRIVATE</span> <b class="pvh">Only people you add can open this hotel.</b><p class="hint">The owner of the software cannot turn this off.</p>
-    <details class="pvmore"><summary>What can he see?</summary><p><b>${PV_LEAD}</b></p>${pvFacts()}<p>${PV_HELP}</p><p class="hint">${PV_SERVERS}</p></details></div>
+  <div class="card pvc"><span class="badge g">PRIVATE</span> <b class="pvh">Only people you add can open this hotel.</b><p class="hint">The owner of the software cannot turn this off.${help ? ' While setup help is on (below), support can also set up your rooms and prices without opening your hotel.' : ''}</p>
+    <details class="pvmore"><summary>What can he see?</summary><p><b>${PV_LEAD}</b></p>${pvFacts(help)}<p>${PV_HELP}</p><p class="hint">${PV_SERVERS}</p></details></div>
+  ${pvHelpCard(d.setup)}
   <div class="card pvc"><b>Let support in</b>${on
     ? `<p>Support can open this hotel until <b>${esc(pvWhen(d.support.until))}</b>. While it is on, support can see everything in your hotel.</p><div class="pvbtns"><button type="button" class="btn red" data-pv="stop">Stop now</button></div>`
     : '<p>Only if you need help. While it is on, support can see everything in your hotel.</p><div class="pvbtns"><button type="button" class="btn blue" data-pv="let" data-h="1">Let support in for 1 hour</button><button type="button" class="btn" data-pv="let" data-h="24">For 24 hours</button></div>'}</div>
@@ -86,7 +112,7 @@ function pvWindow() {
 async function pvDraw() {
   const [d, i] = await Promise.all([api('/account/privacy'), api('/privacy/info')]);
   PV.data = d; PV.info = i;
-  if (PV.h) { PV.h.support = d.support || null; PV.at = Date.now(); }
+  if (PV.h) { PV.h.support = d.support || null; PV.h.setup = d.setup || null; PV.at = Date.now(); }
   const old = $('#pvWin'), top = old ? old.scrollTop : 0, btop = old ? old.firstElementChild.scrollTop : 0;
   $('#modal').innerHTML = pvWindow();
   const now = $('#pvWin'); now.scrollTop = top; now.firstElementChild.scrollTop = btop;
@@ -99,6 +125,8 @@ async function pvAct(a, el) {
   const mail = a.startsWith('mail');
   try {
     if (a === 'let') { await api('/account/supportOpen', { hours: +el.dataset.h }); toast('Support is let in. You can stop it at any time.'); }
+    else if (a === 'shOn' || a === 'shOff') { const r = await api('/account/setupHelp', { on: a === 'shOn' }); PV.h.setup = r.setup; toast(a === 'shOn' ? 'Support can help set up your hotel now.' : 'Setup help is off. Support cannot set up your hotel.'); }
+    else if (a === 'golive') { if (!confirm('Go live now? Setup help closes: support can no longer set up your hotel.')) return; const r = await api('/account/goLive', {}); PV.h.setup = r.setup; toast('Your hotel is live. Setup help is closed.'); }
     else if (a === 'stop') { await api('/account/supportClose', {}); PV.h.support = null; toast('Stopped. Support cannot open your hotel now.'); }
     else if (a === 'mailSave') { await op('mailOwnSave', { host: $('#pv_host').value.trim(), port: +$('#pv_port').value, user: $('#pv_user').value.trim(), pass: $('#pv_pass').value, fromName: $('#pv_from').value.trim() }); toast('E-mail saved.'); }
     else if (a === 'mailTest') { err('#pv_mailmsg', 'Sending…'); const r = await op('mailOwnTest', {}); if (r && r.sent === false) throw new Error('The test e-mail could not be sent. ' + (r.error || 'Check the address and the app password.')); err('#pv_mailmsg', ''); toast(r && r.to ? 'Test e-mail sent to ' + r.to + '.' : 'Test e-mail sent.'); }
@@ -130,14 +158,20 @@ async function pvCheckVisit() {
   } finally { PV.checking = false; }
 }
 const pvLocked = h => !!(h.private && !pvOn(h.supportUntil));
-const pvBadge = h => h.private ? '<br><span class="badge pvb">Private</span>' : '';
-const pvCardBadge = h => h.private ? '<span class="badge pvb">Private</span>' : '';
+const pvBadge = h => h.private ? '<br><span class="badge pvb">Private</span>' + (pvSetupBadge(h) ? '<br>' + pvSetupBadge(h) : '') : '';
+const pvCardBadge = h => h.private ? '<span class="badge pvb">Private</span>' + pvSetupBadge(h) : '';
 const pvOpenBtn = (h, cls) => pvLocked(h) ? `<button type="button" class="${cls} pvlock" disabled>Open</button>` : `<button class="${cls}" data-act="mOpen" data-id="${h.id}">Open</button>`;
 const pvLeft = t => { const m = Math.max(1, Math.ceil((+new Date(t) - Date.now()) / 6e4)); return m < 60 ? m + ' min left' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min left'; };
-const pvWhy = h => !h.private ? '' : pvLocked(h) ? '<span class="hint pvwhy">Open is locked. Only the owner can let you in.</span>' : `<span class="hint pvwhy">The owner let you in until ${esc(pvWhen(h.supportUntil))} (${esc(pvLeft(h.supportUntil))}).</span>`;
+// "Set up rooms": the set-up chat for a private hotel whose owner has setup help on (setupchat.js). It does not open the hotel.
+const pvSetupOpen = h => h.status === 'active' && (h.setup === 'open' || h.setup === 'again');
+const pvSetupBtn = (h, cls) => pvSetupOpen(h) ? `<button type="button" class="${cls} pvsetup" data-sc="visit" data-id="${h.id}">Set up rooms</button>` : '';
+const pvSetupBadge = h => h.setup === 'open' ? '<span class="badge a pvsh">Being set up</span>' : h.setup === 'again' ? '<span class="badge a pvsh">Setup help on</span>' : '';
+const pvSetupWhy = h => !h.private || h.status !== 'active' ? '' : pvSetupOpen(h) ? `Setup help is on until ${h.setup === 'open' ? 'the hotel goes live' : esc(pvDate(h.setupUntil))}: rooms, prices, taxes, address and phone only.`
+  : h.setup === 'live' ? 'Live: setup help is closed.' : h.setupWait ? 'Its owner has not turned on setup help: he has to sign in and read the privacy window first.' : 'Its owner has not turned on setup help.';
+const pvWhy = h => !h.private ? '' : (pvLocked(h) ? '<span class="hint pvwhy">Open is locked. Only the owner can let you in.</span>' : `<span class="hint pvwhy">The owner let you in until ${esc(pvWhen(h.supportUntil))} (${esc(pvLeft(h.supportUntil))}).</span>`) + (pvSetupWhy(h) ? `<span class="hint pvwhy">${pvSetupWhy(h)}</span>` : '');
 const pvOwnerHasPrivate = email => !!email && !!(M && M.hotels.some(h => h.private && String(h.ownerEmail).toLowerCase() === String(email).toLowerCase()));
 const pvBoxLine = (h, isNew) => isNew
-  ? '<label class="c12 chk"><input type="checkbox" id="mh_own">This is my own hotel (I can open it)</label><p class="c12 hint" id="mh_ownhint">Leave it off for anyone else. Their hotel is private: you cannot open it or see its numbers. This cannot be changed later.</p>'
+  ? '<label class="c12 chk"><input type="checkbox" id="mh_own">This is my own hotel (I can open it)</label><p class="c12 hint" id="mh_ownhint">Leave it off for anyone else. Their hotel is private: you cannot open it or see its numbers. Until it goes live you can set up its rooms and prices, unless the owner switches that off. This cannot be changed later.</p>'
   : h.private ? '<p class="c12 hint pvnote"><b>This hotel is private.</b> You cannot open it or see its numbers. Only its owner can let you in. This cannot be changed.</p>' : '';
 // called by api(): adds the checkbox of the Add a hotel window to what is sent
 function pvOwnBody(path, body) { const b = path === '/master/hotelSave' && !body.id && !body.test ? $('#mh_own') : null; return b ? { ...body, own: b.checked } : body; }
@@ -157,12 +191,12 @@ function pvCreateScreen(who) {
   let mine = ''; try { mine = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* Eastern */ }
   const zones = PV_ZONES.some(z => z[0] === mine) || !mine ? PV_ZONES : [[mine, mine.replace(/_/g, ' ')], ...PV_ZONES];
   const first = String(who.name || '').trim().split(' ')[0];
-  $('#app').innerHTML = `<form class="login pvcreate" id="pvNew"><h1>Set up your hotel</h1><p class="hint">Welcome${first ? ', ' + esc(first) : ''}. You can add one hotel. It takes a minute, and you can change everything later.</p><label>Hotel name<input id="pvn_name" maxlength="80" autocomplete="organization" required></label><label>How many rooms?<input id="pvn_rooms" type="number" min="1" max="300" inputmode="numeric" placeholder="for example 40"></label><label>Time zone<select id="pvn_tz">${zones.map(z => `<option value="${esc(z[0])}"${z[0] === mine ? ' selected' : ''}>${esc(z[1])}</option>`).join('')}</select></label><button class="btn blue" type="submit" id="pvn_go">Create my hotel</button><div class="err" id="pvn_err" role="alert"></div><p class="hint" style="margin-top:14px">Work at a hotel that already uses Hotel Desk? Ask your manager to add your e-mail (${esc(who.email || '')}) instead.</p><p class="hint"><a href="#" data-pv="signout" class="pvout">Sign out</a></p></form>`;
+  $('#app').innerHTML = `<form class="login pvcreate" id="pvNew"><h1>Set up your hotel</h1><p class="hint">Welcome${first ? ', ' + esc(first) : ''}. You can add one hotel. It takes a minute, and you can change everything later.</p><label>Hotel name<input id="pvn_name" maxlength="80" autocomplete="organization" required></label><label>How many rooms?<input id="pvn_rooms" type="number" min="1" max="300" inputmode="numeric" placeholder="for example 40"></label><label>Time zone<select id="pvn_tz">${zones.map(z => `<option value="${esc(z[0])}"${z[0] === mine ? ' selected' : ''}>${esc(z[1])}</option>`).join('')}</select></label>${pvShConsent('pvn_help')}<button class="btn blue" type="submit" id="pvn_go">Create my hotel</button><div class="err" id="pvn_err" role="alert"></div><p class="hint" style="margin-top:14px">Work at a hotel that already uses Hotel Desk? Ask your manager to add your e-mail (${esc(who.email || '')}) instead.</p><p class="hint"><a href="#" data-pv="signout" class="pvout">Sign out</a></p></form>`;
   $('#pvNew').onsubmit = async e => {
     e.preventDefault(); const go = $('#pvn_go'), err = $('#pvn_err'); if (go.disabled) return;
     const name = $('#pvn_name').value.trim(); if (!name) { err.textContent = 'Type the name of your hotel.'; return; }
     go.disabled = true; err.textContent = '';
-    try { await api('/auth/own', { hotelName: name, rooms: $('#pvn_rooms').value, tz: $('#pvn_tz').value }); }
+    try { await api('/auth/own', { hotelName: name, rooms: $('#pvn_rooms').value, tz: $('#pvn_tz').value, setupHelp: $('#pvn_help').checked }); }
     catch (x) { go.disabled = false; err.textContent = pvPlain(x); return; }
     PV.creating = false; S = null; view.name = 'home'; view.setup = '';
     await run(refresh); if (typeof wnSeenNow === 'function' && S) wnSeenNow();   // a brand-new hotel has nothing "new" to read about
@@ -171,6 +205,30 @@ function pvCreateScreen(who) {
   $('#pvn_name').focus();
 }
 function pvSignOut() { PV.creating = false; setNoAutoSso(true); showLogin(); }
+
+/* ---------- Home: an existing private hotel's owner is asked once ---------- */
+function pvHelpAsk() {
+  const s = PV.h && PV.h.setup;
+  if (!pvOwner() || !PV.h.ack || !s || !s.ask) return '';
+  return `<section class="card pvshq" aria-label="Setup help"><b>Want support to help set up your hotel?</b><p>${pvShWords(s)}</p><div class="pvbtns"><button type="button" class="btn blue" data-pv="askYes">Yes, let support help</button><button type="button" class="btn" data-pv="askNo">No thanks</button></div></section>`;
+}
+async function pvAnswer(on) {
+  if (PV.busy) return; PV.busy = true;
+  try { const r = await api('/account/setupHelp', { on }); PV.h.setup = r.setup; toast(on ? 'Thank you. Support can help set up your hotel.' : 'OK. Support cannot set up your hotel.'); render(); }
+  catch (e) { toast(pvPlain(e), true); }
+  PV.busy = false;
+}
+async function pvGoLive() {
+  if (PV.busy || !confirm('Go live now? Setup help closes: support can no longer set up your hotel.')) return; PV.busy = true;
+  try { const r = await api('/account/goLive', {}); PV.h.setup = r.setup; toast('Your hotel is live. Setup help is closed.'); render(); }
+  catch (e) { toast(pvPlain(e), true); }
+  PV.busy = false;
+}
+// the last line of the "Finish setting up" card while the hotel is being set up
+function pvLiveLine() {
+  const s = PV.h.setup; if (!s || s.live) return '';
+  return `<div class="pvlive"><span class="hint">${s.on ? 'Support can help set up your rooms and prices until you go live.' : 'Setup help is off. Going live closes it for good.'}</span><button type="button" class="btn green" data-pv="cardLive">My hotel is ready, go live</button></div>`;
+}
 
 /* ---------- Home of a hotel its owner set up: "Finish setting up your hotel" ---------- */
 // The ticks come from the hotel's real settings. SAMPLE = the three room types a blank hotel starts with (hotel-core.js).
@@ -185,7 +243,7 @@ function pvSteps() {
     ['rooms', rooms > 0, 'Rooms', rooms ? rooms + (rooms === 1 ? ' room' : ' rooms') + ': check the room numbers' : 'Add many at once, like 101 to 120'],
     ['taxes', (c.taxes || []).some(t => t.pct > 0), 'Taxes', (c.taxes || []).some(t => t.pct > 0) ? 'Shown on every folio' : 'They start at 0'],
     ['users', PV.users > 1, 'Logins for your staff', 'Managers, front desk, housekeeping']];
-  return `<section class="card pvsteps" aria-label="Finish setting up your hotel"><div class="pvshead"><b>Finish setting up your hotel</b><button type="button" class="pvhelp" data-as="help" data-id="setupstart">❓ Help</button><button type="button" class="pvhide" data-pv="hide">Hide this</button></div>${typeof scBig === 'function' ? scBig() : ''}${steps.map(([tab, done, title, sub]) => `<div class="pvstep${done ? ' done' : ''}"><span class="pvtick" role="img" aria-label="${done ? 'Done' : 'Not done yet'}">${done ? '✓' : ''}</span><span class="pvswords"><b>${title}</b><span class="hint">${esc(sub)}</span></span><a href="#" class="pvhow" role="button" data-as="help" data-id="${{ property: 'property', types: 'roomtypes', rooms: 'rooms-add', taxes: 'taxes', users: 'logins' }[tab]}">How?</a><button type="button" class="btn sm${done ? '' : ' blue'}" data-act="setupGo" data-tab="${tab}">${done ? 'Change' : 'Open'}</button></div>`).join('')}</section>`;
+  return `<section class="card pvsteps" aria-label="Finish setting up your hotel"><div class="pvshead"><b>Finish setting up your hotel</b><button type="button" class="pvhelp" data-as="help" data-id="setupstart">❓ Help</button><button type="button" class="pvhide" data-pv="hide">Hide this</button></div>${typeof scBig === 'function' ? scBig() : ''}${steps.map(([tab, done, title, sub]) => `<div class="pvstep${done ? ' done' : ''}"><span class="pvtick" role="img" aria-label="${done ? 'Done' : 'Not done yet'}">${done ? '✓' : ''}</span><span class="pvswords"><b>${title}</b><span class="hint">${esc(sub)}</span></span><a href="#" class="pvhow" role="button" data-as="help" data-id="${{ property: 'property', types: 'roomtypes', rooms: 'rooms-add', taxes: 'taxes', users: 'logins' }[tab]}">How?</a><button type="button" class="btn sm${done ? '' : ' blue'}" data-act="setupGo" data-tab="${tab}">${done ? 'Change' : 'Open'}</button></div>`).join('')}${pvLiveLine()}</section>`;
 }
 // how many logins the hotel has, asked at most every few seconds while the card is on screen
 function pvLoadUsers() {
@@ -206,13 +264,15 @@ document.addEventListener('click', e => {
   if (a === 'open') return pvOpen();
   if (a === 'signout') return pvSignOut();
   if (a === 'hide') return pvHide();
+  if (a === 'askYes' || a === 'askNo') return pvAnswer(a === 'askYes');
+  if (a === 'cardLive') return pvGoLive();
   return pvAct(a, el);
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'pv_ai') pvSwitch(t, 'aiConsent', on => on ? 'The AI features are on.' : 'The AI features are off.');
   else if (t.id === 'pv_chx') pvSwitch(t, 'channexConsent', on => on ? 'Booking.com and Expedia are allowed.' : 'Booking.com and Expedia are not allowed.');
-  else if (t.id === 'mh_owner') { const box = $('#mh_own'); if (!box) return; const lock = pvOwnerHasPrivate(t.value); box.disabled = lock; if (lock) box.checked = false; $('#mh_ownhint').textContent = lock ? 'This owner has a private hotel, so this one is private too.' : 'Leave it off for anyone else. Their hotel is private: you cannot open it or see its numbers. This cannot be changed later.'; }
+  else if (t.id === 'mh_owner') { const box = $('#mh_own'); if (!box) return; const lock = pvOwnerHasPrivate(t.value); box.disabled = lock; if (lock) box.checked = false; $('#mh_ownhint').textContent = lock ? 'This owner has a private hotel, so this one is private too.' : 'Leave it off for anyone else. Their hotel is private: you cannot open it or see its numbers. Until it goes live you can set up its rooms and prices, unless the owner switches that off. This cannot be changed later.'; }
 });
 // The pop-up must be answered (no Escape, no click beside it), and the keyboard stays inside the pop-up and the "Who can see my hotel" window.
 window.addEventListener('keydown', e => {
@@ -258,9 +318,12 @@ setInterval(pvTick, 500);
     + '.pvr.pvrh{display:none}.pvr{display:block;padding:8px 0}.pvr span{display:block}.pvr span:empty{display:none}.pvr span[data-l]::before{content:attr(data-l);color:#6d6d72}}'
     + '.pvstrip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff4d6;border:1px solid #e8c46a;color:#5c4200;border-radius:10px;padding:4px 6px 4px 12px;margin-bottom:10px;font-size:14.5px;min-height:50px}'
     + '.pvstop{min-height:40px;min-width:72px;border:0;border-radius:8px;background:#d93a3a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}'
-    + '.badge.pvb{background:#0b1424;color:#fff}.grid .pvnote,#mh_ownhint{grid-column:1/-1;margin:0}.pvlock[disabled]{opacity:.4;cursor:not-allowed}.acts .pvwhy{flex-basis:100%}.mbtns .pvwhy{flex-basis:100%;grid-column:1/-1}';
+    + '.badge.pvb{background:#0b1424;color:#fff}.badge.pvsh{white-space:nowrap}.grid .pvnote,#mh_ownhint{grid-column:1/-1;margin:0}.pvlock[disabled]{opacity:.4;cursor:not-allowed}.acts .pvwhy{flex-basis:100%}.mbtns .pvwhy{flex-basis:100%;grid-column:1/-1}';
   s.textContent += '.pvcreate .err{margin-top:8px}.pvout{display:inline-flex;align-items:center;min-height:40px}'
     + '.pvsteps{margin-bottom:14px;padding:12px 20px 4px}.pvshead{display:flex;justify-content:space-between;align-items:center;gap:10px}.pvshead b{font-size:19px}.pvhide{background:none;border:0;min-height:40px;padding:0 4px;text-decoration:underline;color:#5b6b85;cursor:pointer;font-size:14px}'
+    + '.pvshq{margin-bottom:14px;padding:14px 20px 16px;border:2px solid #007aff;line-height:1.45}.pvshq b{font-size:19px}.pvshq p{margin:6px 0 12px}'
+    + '.pvshbox{margin:12px 0 4px;background:#f4f8ff;border:1px solid #c6d4ea;border-radius:12px;padding:10px 12px;line-height:1.45;text-align:left}.pvshbox p{margin:0 0 6px;font-size:14.5px}.pvshask{border:2px solid #007aff}#modal .pvsw,.pvshbox .pvsw{display:flex;align-items:center;gap:10px;min-height:40px;font-weight:600}.pvshbox .pvsw input{width:20px;height:20px;flex:none;margin:0}.pvnow{margin:6px 0 10px}'
+    + '.pvlive{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid #e2e8f0;padding:12px 0 8px}.pvlive .hint{flex:1;min-width:200px}.pvlive .btn{min-height:44px}@media (max-width:700px){.pvlive .btn{width:100%}.pvshq{padding:12px 12px 14px}.pvshq .btn{flex:1 1 100%;min-height:44px}}'
     + '.pvstep{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e2e8f0}.pvtick{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #c5d0e0}.pvstep.done .pvtick{background:#12a150;border-color:#12a150;color:#fff}.pvswords{flex:1;min-width:0;display:flex;flex-direction:column}.pvstep .btn{min-height:40px;min-width:76px;flex:none}'
     + '@media (max-width:700px){.pvsteps{padding:10px 12px 2px}.pvshead b{font-size:17px}}';
   document.head.appendChild(s);

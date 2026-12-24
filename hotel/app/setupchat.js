@@ -3,7 +3,14 @@
 // Loaded after app.js, voice.js and assistant.js. Every button uses data-sc="...". The chat lives only in this page: nothing of it is stored.
 'use strict';
 const SC = { hotel: '', items: [], changes: [], answers: {}, stamp: '', card: null, q: null, step: '', state: null, skip: {}, busy: false, saved: null, photo: null };
-const scMay = () => !!S && !!S.me && can('setup') && !(typeof offIsDown === 'function' && offIsDown());
+// SC.visit = { id, name }: setup help, the seller's chat for a private hotel he has NOT opened (Hotels > "Set up rooms"). Same window,
+// every request goes to /setupvisit/<id>, where the server allows the set-up chat and nothing else (cloud/src/hotel-setupvisit.js).
+const scMay = () => SC.visit && !S ? true : !!S && !!S.me && can('setup') && !(typeof offIsDown === 'function' && offIsDown());
+const scOp = a => SC.visit ? api('/setupvisit/' + SC.visit.id + '/op', { op: 'setupChat', a }) : op('setupChat', a);
+function scVisit(id) {
+  const h = typeof M !== 'undefined' && M && M.hotels.find(x => x.id === id); if (!h) return;
+  SC.visit = { id, name: h.name }; return run(() => scOpen());
+}
 const scBig = () => scMay() ? `<button type="button" class="scbig" data-sc="open"><span aria-hidden="true">💬</span><span><b>Set it up by chat</b><small>Just say your rooms and prices. It does the typing.</small></span></button>` : '';
 const scSetupBtn = tab => ['rooms', 'types', 'taxes'].includes(tab) && scMay() ? `<div class="bar scbar"><button type="button" class="btn blue" data-sc="open">💬 Set it up by chat</button></div>` : '';
 
@@ -19,50 +26,53 @@ function scLooks(text) {
 function scFromAsk(text) { if (!scMay() || !scLooks(text)) return false; asClose(); run(() => scOpen(text)); return true; }
 
 async function scOpen(text, start) {
+  if (S) SC.visit = null;   // inside a hotel it is always that hotel's own chat
   if (!scMay()) return;
-  if (view.name === 'setup' && typeof sdLeave === 'function' && !(await sdLeave())) return;   // words typed in the Setup table are saved or dropped first
-  if (SC.hotel !== S.config.name + '|' + S.me.email) Object.assign(SC, { hotel: S.config.name + '|' + S.me.email, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false, last: null });
+  if (!SC.visit && view.name === 'setup' && typeof sdLeave === 'function' && !(await sdLeave())) return;   // words typed in the Setup table are saved or dropped first
+  const key = SC.visit ? 'visit|' + SC.visit.id : S.config.name + '|' + S.me.email;
+  if (SC.hotel !== key) Object.assign(SC, { hotel: key, state: null, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false, last: null });
   if (!$('#scBox')) {
-    $('#modal').innerHTML = `<div class="mback" id="scBox"><div class="mbox scbox" role="dialog" aria-label="Set up by chat"><div class="schead"><b>Set it up by chat</b><button type="button" class="scx" data-sc="close" aria-label="Close">✕</button></div>
+    $('#modal').innerHTML = `<div class="mback" id="scBox"><div class="mbox scbox" role="dialog" aria-label="Set up by chat"><div class="schead">${SC.visit ? `<span class="scvt"><b>${esc(SC.visit.name)}</b><small>Setup help. You have not opened this hotel; its owner sees every change.</small></span>` : '<b>Set it up by chat</b>'}<button type="button" class="scx" data-sc="close" aria-label="Close">✕</button></div>
       <div id="scLog" class="sclog" aria-live="polite"></div>
-      <form id="scForm" class="scform"><textarea id="scQ" rows="1" maxlength="6000" placeholder="Type or talk" aria-label="Your message"></textarea>${typeof micBtn === 'function' ? micBtn('scQ', true) : ''}<button type="submit" class="btn blue" id="scGo">Send</button></form>
+      <form id="scForm" class="scform"><textarea id="scQ" rows="1" maxlength="6000" placeholder="${SC.visit ? 'Type here' : 'Type or talk'}" aria-label="Your message"></textarea>${typeof micBtn === 'function' && !SC.visit ? micBtn('scQ', true) : ''}<button type="submit" class="btn blue" id="scGo">Send</button></form>
       <div class="scfoot"><button type="button" class="btn sm" data-sc="skip">Skip this question</button><span id="scPhoto"></span><input type="file" id="scFile" accept="image/*" hidden></div></div></div>`;
   }
   scDraw();
   if (start && !SC.card && !SC.q) await scWork(async () => {   // from Help, "Yes, do it for me": go to that question at once
-    SC.state = (await op('setupChat', { act: 'state' })).state; if (!SC.items.length) scSay('Nothing is saved until you press “Yes, do it”.'); SC.step = start.setup; delete SC.skip[start.setup]; scSay(start.ask); });
+    SC.state = (await scOp({ act: 'state' })).state; if (!SC.items.length) scSay('Nothing is saved until you press “Yes, do it”.'); SC.step = start.setup; delete SC.skip[start.setup]; scSay(start.ask); });
   else if (!SC.items.length) await scWork(async () => { await scNext(true); }); else if (!SC.card && !SC.q) await scWork(() => scNext(false, true));
   if (text) await scSend(text); else if (!matchMedia('(pointer: coarse)').matches) { const q = $('#scQ'); if (q) q.focus(); }
 }
-const scClose = () => { const b = $('#scBox'); if (b) b.remove(); render(); };
+const scClose = () => { const b = $('#scBox'); if (b) b.remove(); if (SC.visit) { SC.visit = null; return run(() => masterLoad()); } render(); };
 const scSay = (text, extra) => SC.items.push({ bot: text, ...(extra || {}) });
 async function scWork(fn) {
   if (SC.busy) return; SC.busy = true; scDraw();
-  try { await fn(); } catch (e) { if (!e.cancelled) scSay(e.message, { bad: true }); }
+  try { await fn(); } catch (e) { if (!e.cancelled) scSay(e.message, { bad: true }); if (SC.visit && (e.status === 403 || e.status === 404)) { SC.changes = []; SC.card = null; SC.q = null; SC.saved = null; } }
   SC.busy = false; scDraw();
 }
 
 /* ---------- what is done, and the next question ---------- */
 const SC_STEPS = ['rooms', 'prices', 'address', 'taxes', 'logins'];
-const scBoss = () => S.me.master || ['owner', 'manager'].includes(S.me.role);
+const scBoss = () => !SC.visit && (S.me.master || ['owner', 'manager'].includes(S.me.role));
 async function scNext(hello, quiet) {
-  const st = SC.state = (await op('setupChat', { act: 'state' })).state;
+  const st = SC.state = (await scOp({ act: 'state' })).state;
   let users = 0; if (scBoss()) { try { users = (await api('/account/users')).users.length; } catch (e) { /* skip that question */ } }
   st.done.logins = !scBoss() || users > 1;
   const step = SC_STEPS.find(k => !st.done[k] && !SC.skip[k] && !(k === 'prices' && !st.rooms)) || '';
   if (quiet && step === SC.step) return;
-  if (hello) scSay('Hi! Tell me about your hotel in your own words and I set it up for you. Nothing is saved until you press “Yes, do it”.' + (st.rooms && !st.fresh ? ' You have ' + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' now.' : ''));
+  if (hello) scSay((SC.visit ? 'You are setting up “' + SC.visit.name + '”: rooms, prices, taxes, address and phone. Send a photo of its room list or type it.' : 'Hi! Tell me about your hotel in your own words and I set it up for you.') + ' Nothing is saved until you press “Yes, do it”.' + (st.rooms && !st.fresh ? (SC.visit ? ' It has ' : ' You have ') + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' now.' : ''));
   SC.step = step;
   if (!step) return scReady(st);
   const names = st.needPrices.map(t => t.name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
   const ex = { rooms: ['101 to 110 king, 111 to 120 two queens', '104 king, 103 double'], prices: [names.length ? names.map((n, i) => n.toLowerCase() + ' is ' + (59 + i * 10) + '.99').slice(0, 2).join(', ') : st.examples.prices], address: [st.examples.address], taxes: [st.examples.taxes, 'no tax'], logins: [st.examples.logins] }[step];
-  const q = { rooms: 'Which room numbers do you have, and what kind of room is each one?', prices: 'What do you charge a night for ' + list + '?', address: 'What is your hotel’s address and phone number? They go on receipts.', taxes: 'What taxes do you charge on a room?', logins: 'Do you want a login for someone who works with you? Say their name, job and e-mail.' }[step];
+  const q = SC.visit ? { rooms: 'Which room numbers does it have, and what kind of room is each one?', prices: 'What is the price a night for ' + list + '?', address: 'What is the hotel’s address and phone number?', taxes: 'What taxes does it charge on a room?' }[step]
+    : { rooms: 'Which room numbers do you have, and what kind of room is each one?', prices: 'What do you charge a night for ' + list + '?', address: 'What is your hotel’s address and phone number? They go on receipts.', taxes: 'What taxes do you charge on a room?', logins: 'Do you want a login for someone who works with you? Say their name, job and e-mail.' }[step];
   scSay(q, { ex, photo: step === 'rooms', note: step === 'rooms' ? 'You can also paste a list.' : '' });
 }
 function scReady(st) {
   const kinds = st.types.map(t => t.n + ' ' + t.name).join(', '), skipped = SC_STEPS.filter(k => SC.skip[k] && !st.done[k]).map(k => ({ rooms: 'rooms', prices: 'prices', address: 'address and phone', taxes: 'taxes', logins: 'staff logins' })[k]);
   if (!st.rooms) return scSay('There are no rooms yet. When you are ready, tell me the numbers, like “101 to 120 king”.');
-  scSay('Your hotel is ready: ' + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' (' + kinds + ').', { ready: true, note: (skipped.length ? 'Skipped for now: ' + skipped.join(', ') + '. You find them in Setup. ' : '') + 'You can still tell me changes, like “104 should be 105”.' });
+  scSay((SC.visit ? 'Set up so far: ' : 'Your hotel is ready: ') + st.rooms + (st.rooms === 1 ? ' room' : ' rooms') + ' (' + kinds + ').', { ready: !SC.visit, note: (skipped.length ? 'Skipped for now: ' + skipped.join(', ') + (SC.visit ? '. ' : '. You find them in Setup. ') : '') + 'You can still tell me changes, like “104 should be 105”.' });
 }
 
 /* ---------- a message ---------- */
@@ -77,7 +87,7 @@ async function scSend(text) {
   if (SC.card && !SC.q && /^(no|nope|cancel|dont|no thanks)$/.test(low)) return scNo();
   if (/^(skip|skip it|skip this|skip that|skip for now|next|next one|next question|later|not now|pass)$/.test(low)) return scSkip(true);
   if (/^(done|im done|i am done|all done|finish|finished|nothing else|thats all|thats it|no more|im good)$/.test(low)) return scDone();
-  await scWork(async () => scShow(await op('setupChat', { act: 'read', text, changes: SC.changes, answers: SC.answers, ask: SC.q ? SC.q.id : '', step: SC.step, last: scLast() })));
+  await scWork(async () => scShow(await scOp({ act: 'read', text, changes: SC.changes, answers: SC.answers, ask: SC.q ? SC.q.id : '', step: SC.step, last: scLast() })));
 }
 // the kind of the last change, for "101 and 102 too"
 const scLast = () => { const x = [...SC.changes].reverse().find(c => c.do === 'rooms' && c.kind); return x ? { kind: x.kind, flags: x.flags } : SC.last || null; };
@@ -101,18 +111,18 @@ function scShow(j) {
 async function scAnswer(i) {
   if (!SC.q || !SC.q.buttons[i] || SC.busy) return; const b = SC.q.buttons[i]; SC.items.push({ me: b.label });
   Object.assign(SC.answers, b.answer);
-  await scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+  await scWork(async () => scShow(await scOp({ act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
 }
 async function scSkip(typed) {
   if (SC.busy) return; if (!typed) SC.items.push({ me: 'Skip' });
   if (SC.q && SC.q.id.startsWith('price:')) return scAnswerSkipPrice();
   if (SC.q && SC.q.id.startsWith('pick:')) {   // one room of a photo that was not clear: only that room is left out
     const no = SC.q.id.slice(5); SC.changes = SC.changes.filter(x => !(x.pick && x.nos[0] === no)); SC.q = null; SC.card = null; scSay('OK, I left out room ' + no + '. You can add it later.');
-    return scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+    return scWork(async () => scShow(await scOp({ act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
   }
   if (SC.q && SC.q.id === 'kind') {   // only the rooms with no kind are left out
     SC.changes = SC.changes.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags)); SC.q = null; SC.card = null; scSay('OK, I left those out.');
-    if (SC.changes.length) return scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+    if (SC.changes.length) return scWork(async () => scShow(await scOp({ act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
     return scWork(() => scNext(false));
   }
   if (!SC.card && !SC.q && !SC.step) { scSay('There is nothing left to skip. Tell me any change you want.'); return scDraw(); }
@@ -121,7 +131,7 @@ async function scSkip(typed) {
   if (SC.step) SC.skip[SC.step] = true;
   await scWork(() => scNext(false));
 }
-async function scAnswerSkipPrice() { Object.assign(SC.answers, SC.q.buttons[0].answer); await scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step }))); }
+async function scAnswerSkipPrice() { Object.assign(SC.answers, SC.q.buttons[0].answer); await scWork(async () => scShow(await scOp({ act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step }))); }
 const scKeep = () => SC.answers.double ? { double: SC.answers.double } : {};
 // "undo", "go back", "never mind": first what is waiting on the screen, otherwise the last saved change
 async function scBack() {
@@ -147,7 +157,7 @@ function scFix() { scSay('Tell me what to change, for example “104 is a double
 async function scYes() {
   if (!SC.card || SC.q || SC.busy) return;
   await scWork(async () => {
-    const card = SC.card, last = scLast(), j = await op('setupChat', { act: 'apply', changes: SC.changes, answers: SC.answers, stamp: SC.stamp });
+    const card = SC.card, last = scLast(), j = await scOp({ act: 'apply', changes: SC.changes, answers: SC.answers, stamp: SC.stamp });
     if (j.changed) { scSay('Someone changed the setup while you were looking, so I saved nothing. Here it is again.'); return scShow(j); }
     SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.last = last; card.used = true;
     const done = [...(j.saved || [])], made = [], links = [];
@@ -164,11 +174,11 @@ async function scYes() {
     await scNext(false);
   });
 }
-async function scReload() { if (view.name === 'setup') SD = null; await refresh(); if (typeof pvLoadUsers === 'function' && typeof PV !== 'undefined' && PV.h) PV.usersAt = 0; }
+async function scReload() { if (SC.visit) return; if (view.name === 'setup') SD = null; await refresh(); if (typeof pvLoadUsers === 'function' && typeof PV !== 'undefined' && PV.h) PV.usersAt = 0; }
 async function scUndo(typed) {
   const u = SC.saved; if (!u || SC.busy) return; if (!typed) SC.items.push({ me: 'Undo' });
   await scWork(async () => {
-    if (u.undo) await op('setupChat', { act: 'undo', id: u.undo });
+    if (u.undo) await scOp({ act: 'undo', id: u.undo });
     for (const l of u.made) await api('/account/userSave', { email: l.email, name: l.name, role: l.role, disabled: true });
     SC.saved = null; SC.changes = []; SC.card = null; SC.q = null;
     scSay('Undone. It is as it was before.' + (u.made.length ? ' The new login is turned off.' : ''));
@@ -219,16 +229,16 @@ async function scSendPhoto(yes) {
     const lines = [];
     for (let i = 0; i < img.length; i++) {
       SC.doing = 'Reading your photo' + (img.length > 1 ? ', part ' + (i + 1) + ' of ' + img.length : '') + '… this takes up to a minute.'; scDraw();
-      const r = await op('setupChat', { act: 'photo', image: img[i], consent: true }); if (r.failed) return scSay(r.failed, { bad: true });   // half a list is worse than none
+      const r = await scOp({ act: 'photo', image: img[i], consent: true }); if (r.failed) return scSay(r.failed, { bad: true });   // half a list is worse than none
       lines.push(r.lines || '');
     }
-    scShow(await op('setupChat', { act: 'read', list: lines.join('\n'), changes: SC.changes, answers: SC.answers, step: SC.step }));
+    scShow(await scOp({ act: 'read', list: lines.join('\n'), changes: SC.changes, answers: SC.answers, step: SC.step }));
   });
   SC.doing = '';
 }
 // The camera button. In a private hotel the owner first has to allow the AI: his own switch, never turned on from here.
 async function scPhotoAsk() {
-  if (SC.busy) return; if (!SC.state || !SC.state.ai) { try { SC.state = (await op('setupChat', { act: 'state' })).state; } catch (e) { return toast(e.message, true); } }
+  if (SC.busy) return; if (!SC.state || !SC.state.ai) { try { SC.state = (await scOp({ act: 'state' })).state; } catch (e) { return toast(e.message, true); } }
   if (SC.state.ai) { scDraw(); const f = $('#scFile'); if (f) { f.value = ''; f.click(); } return; }
   scSay('I can read a photo of your room list and fill everything in. For that the AI has to be on. Your hotel is private, so only ' + (S.me.role === 'owner' ? 'you can turn it on: press the button, switch on “Use the AI features”, close that window and come back here.' : 'the owner can turn it on, in “Who can see my hotel”.'), { aiOff: S.me.role === 'owner' }); scDraw();
 }
@@ -273,7 +283,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey
 document.addEventListener('change', e => { if (e.target && e.target.id === 'scFile' && e.target.files && e.target.files[0]) scPick(e.target.files[0]); });
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-sc]'); if (!el) return; e.preventDefault(); const a = el.dataset.sc;
-  if (a === 'open') return run(() => scOpen());
+  if (a === 'open') { SC.visit = null; return run(() => scOpen()); }
+  if (a === 'visit') return scVisit(el.dataset.id);
   if (a === 'close') return scClose();
   if (a === 'ex') { const q = $('#scQ'); if (q) { q.value = el.dataset.t; scGrow(q); q.focus(); } return; }   // an example goes into the box to be changed, it is not sent
   if (a === 'ans') return run(() => scAnswer(+el.dataset.i));
@@ -290,6 +301,7 @@ document.addEventListener('click', e => {
   const s = document.createElement('style');
   s.textContent = 'body:has(#scBox) #chFab,body:has(#scBox) #asFab,body:has(#scBox) #wnPop{display:none}'
     + '#modal .mbox.scbox{width:min(640px,100%);height:min(720px,90vh);height:min(720px,90dvh);display:flex;flex-direction:column;padding:0;overflow:hidden}'
+    + '.scvt{display:flex;flex-direction:column;min-width:0}.scvt b{overflow-wrap:anywhere}.scvt small{font-size:13px;color:#6d6d72;line-height:1.35}.scx{flex:none}'
     + '.schead{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px 20px;border-bottom:1px solid #e2e8f0;flex:none}.schead b{font-size:20px}.scx{border:0;background:#f2f2f7;width:40px;height:40px;border-radius:50%;font-size:16px;cursor:pointer;color:#3c3c43}'
     + '.sclog{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#f2f2f7;position:relative}.sclog>*{flex:none}'
     + '.scme{align-self:flex-end;max-width:85%;background:#007aff;color:#fff;padding:9px 14px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;overflow-wrap:anywhere}'

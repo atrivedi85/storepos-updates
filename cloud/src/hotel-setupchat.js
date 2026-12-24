@@ -598,6 +598,7 @@ export function ranges(list) {   // 101,102,103,105 -> "101 to 103 and 105"
 
 /* c = the hotel's config now; info = { booked:Set of room numbers with a guest or reservation, bookedTypes:Set, anyRes } */
 export function plan(c, info, changes, answers) {
+  const visit = !!info.visit;   // setup help: nothing said may show who is booked
   const booked = info.booked || new Set(), bookedTypes = info.bookedTypes || new Set();
   const types = c.types.map(t => ({ ...t })), rooms = c.rooms.map(r => ({ ...r })), taxes = (c.taxes || []).map(t => ({ ...t })), was = new Map(), problems = [], logins = [], priced = new Set(), newCodes = new Set(), mentioned = new Set(), hotel = {};
   let question = null, noTax = false, sampleGone = false;
@@ -723,7 +724,7 @@ export function plan(c, info, changes, answers) {
     } else if (ch.do === 'removeType') {
       const code = resolve(ch.kind, false); if (!code) { problems.push('You have no room type like that.'); continue; }
       if (rooms.some(r => r.type === code)) problems.push(tname(code) + ' still has rooms (' + ranges(rooms.filter(r => r.type === code).map(r => r.no)) + '). Change or remove those rooms first.');
-      else if (bookedTypes.has(code)) problems.push(tname(code) + ' is used by a reservation, so it stays.');
+      else if (bookedTypes.has(code)) problems.push(tname(code) + (visit ? ' cannot be removed from here. Ask the hotel.' : ' is used by a reservation, so it stays.'));
       else if (types.length === 1) problems.push('The hotel needs at least one room type.');
       else types.splice(types.findIndex(t => t.code === code), 1);
     } else if (ch.do === 'sample') {
@@ -758,7 +759,8 @@ export function plan(c, info, changes, answers) {
   for (const r of rooms) if (r.connects && !rooms.some(x => x.no === r.connects)) r.connects = '';
   const changedNos = rooms.filter(r => { const o = c.rooms.find(x => x.no === (was.get(r.no) || r.no)); return !o || was.has(r.no) || ['type', 'floor', 'nosmoke', 'accessible', 'rentLast'].some(k => String(o[k] || '') !== String(r[k] || '')); }).length;
   if (changedNos > MAX_AT_ONCE) return { error: 'At most ' + MAX_AT_ONCE + ' rooms at a time. Do them in two goes.' };
-  for (const [why, set] of busy) problems.push((set.size === 1 ? 'Room ' : 'Rooms ') + ranges([...set]) + ' ' + (why.startsWith('keeps') && set.size > 1 ? why.replace('keeps its', 'keep their') : why) + ': ' + (set.size === 1 ? 'it has' : 'they have') + ' a guest or reservation.');
+  if (visit && busy.size) { const all = [...new Set([...busy.values()].flatMap(x => [...x]))]; problems.push((all.length === 1 ? 'Room ' : 'Rooms ') + ranges(all) + ' cannot be changed from here. Ask the hotel.'); }
+  else for (const [why, set] of busy) problems.push((set.size === 1 ? 'Room ' : 'Rooms ') + ranges([...set]) + ' ' + (why.startsWith('keeps') && set.size > 1 ? why.replace('keeps its', 'keep their') : why) + ': ' + (set.size === 1 ? 'it has' : 'they have') + ' a guest or reservation.');
   if (missing.size) problems.push('There is no room ' + ranges([...missing]) + ', so there is nothing to remove there.');
   rooms.sort((a, b) => collate(a.no, b.no));
 
@@ -833,19 +835,20 @@ export function fromAi(answer, text, ctx) {
 
 /* ============================================================ in the hotel's own object ============================================================ */
 const EXAMPLES = { rooms: '101 to 110 king, 111 to 120 two queens', prices: 'king is 59.99, double 69', address: '100 Main Street, Exampleville, KY 40000, phone 555-0100', taxes: '6 percent state and 7 city', logins: 'add my manager Sam, sam@example.com', '': '104 is a king, remove 113' };
-const info = core => { const act = core.activeRes(); return { booked: new Set(act.filter(r => r.room).map(r => r.room)), bookedTypes: new Set(act.map(r => r.type)), anyRes: !!core.one('SELECT 1 AS x FROM res LIMIT 1') }; };
+// In a setup visit (req.setupVisit, hotel-setupvisit.js) `anyRes` is always false, so nothing behaves differently for having reservations.
+const info = (core, req) => { const act = core.activeRes(), visit = !!(req && req.setupVisit); return { booked: new Set(act.filter(r => r.room).map(r => r.room)), bookedTypes: new Set(act.map(r => r.type)), anyRes: !visit && !!core.one('SELECT 1 AS x FROM res LIMIT 1'), visit }; };
 // may the AI be asked for this hotel? A private hotel: only with its owner's OK, and never in a support visit.
 export const aiOk = req => !(req.hotel && req.hotel.private && (!req.hotel.aiOk || (req.me && req.me.master)));
 export function status(core, c, req) {
-  const i = info(core), fresh = untouched(c, i.anyRes), told = new Set(core.kv('setupchat_priced', [])), used = c.types.filter(t => c.rooms.some(r => r.type === t.code));
+  const i = info(core, req), fresh = untouched(c, i.anyRes), told = new Set(core.kv('setupchat_priced', [])), used = c.types.filter(t => c.rooms.some(r => r.type === t.code));
   const need = used.filter(t => !t.rate || (!told.has(t.code) && isSample(t)));
   return { fresh, rooms: c.rooms.length, types: used.map(t => ({ code: t.code, name: t.name, rate: t.rate, n: c.rooms.filter(r => r.type === t.code).length })),
     done: { rooms: c.rooms.length > 0 && !fresh, prices: c.rooms.length > 0 && !fresh && !need.length, address: !!(c.address && c.phone), taxes: (c.taxes || []).some(t => t.pct > 0) || !!core.kv('setupchat_notax', false) },
-    needPrices: need.map(t => ({ code: t.code, name: t.name })), examples: EXAMPLES, ai: aiOk(req), private: !!(req.hotel && req.hotel.private) };
+    needPrices: need.map(t => ({ code: t.code, name: t.name })), examples: EXAMPLES, ai: !!req.setupVisit || aiOk(req), private: !!(req.hotel && req.hotel.private) };
 }
 const stamp = card => { const s = JSON.stringify([card.lines.map(l => l.t), card.problems]); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0) + '.' + s.length; };
-function view(core, c, changes, answers, extra) {
-  const p = plan(c, info(core), changes, answers);
+function view(core, c, changes, answers, extra, req) {
+  const p = plan(c, info(core, req), changes, answers);
   if (p.error) return { ok: true, changes: [], answers: {}, card: null, question: null, ...extra, notes: [...(extra.notes || []), p.error] };
   const card = { lines: p.lines, problems: p.problems, logins: p.logins };
   return { ok: true, changes, answers, question: p.question, card: p.lines.length || p.problems.length ? card : null, stamp: stamp(card), ...extra };
@@ -858,15 +861,17 @@ const print = c => JSON.stringify([c.types.map(t => [t.code, t.name, t.rate, t.w
 // The Setup pages' own save, with this person's login: same role check, same checks of the data, same change history.
 function save(core, req, config, extra) {
   const pass = {}; for (const k of ['ok', 'why', 'pin', 'mpin', 'reasonCode']) if (extra && extra[k] !== undefined) pass[k] = extra[k];
-  return core.handle({ ...req, body: { op: 'configSave', a: { config, ...pass } } });
+  const r = core.handle({ ...req, body: { op: 'configSave', a: { config, ...pass } }, ...(req.setupVisit ? { setupSave: true } : {}) });
+  // a setup visit is told nothing about why a save was refused (the sentence may name a reservation)
+  return r.status !== 200 && req.setupVisit ? { status: 409, json: { error: 'That could not be saved from here. Ask the hotel.' } } : r;
 }
 
 export function op(core, a, req, c, { stp }) {
   stp();   // owner, manager, or a login the owner allowed to change Setup: the same rule as the Setup pages
-  const act = a.act, me = req.me, ok = x => ({ status: 200, json: { ok: true, ...x } });
+  const act = a.act, me = req.me, visit = !!req.setupVisit, show = (ch, an, extra) => view(core, c, ch, an, extra, req), ok = x => ({ status: 200, json: { ok: true, ...x } });
   if (act === 'state') return ok({ state: status(core, c, req) });
   if (act === 'photo') {   // one piece of a photo of a room list, read by the owner's Mac: only when allowed, and only after the person said yes on the screen
-    if (!aiOk(req)) throw err(403, 'The AI is off for this hotel, so I cannot read photos. Type or paste the list instead.');
+    if (!visit && !aiOk(req)) throw err(403, 'The AI is off for this hotel, so I cannot read photos. Type or paste the list instead.');
     if (a.consent !== true) throw err(400, 'Say yes first: the photo is read by the AI computer.');
     const img = String(a.image); if (!/^[A-Za-z0-9+/=]+$/.test(img) || img.length > 1_500_000 || !img.startsWith('/9j/')) throw err(400, 'That picture cannot be read. Take a smaller JPEG photo.');
     if (limited(core, 'ai:setup:' + me.username, 20)) throw err(429, 'Too many AI requests this minute. Wait a moment.');
@@ -877,11 +882,11 @@ export function op(core, a, req, c, { stp }) {
     const before = cleanChanges(a.changes), answers = cleanAnswers(a.answers), ask = clip(a.ask, 20), step = ['rooms', 'prices', 'address', 'taxes', 'logins'].includes(a.step) ? a.step : '';
     if (a.list !== undefined) {   // the lines read off his photo (act 'photo'), put together by the page: read like typed text, by our own code
       const p = fromList(a.list, c.types), done = status(core, c, req).done, add = p.changes.filter(x => x.do !== 'hotel' || !done.address);   // an address he already typed is never replaced by a photo
-      return ok(view(core, c, cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.', ...(p.unsure.length ? ['I could not read ' + ranges(p.unsure) + ' for sure, so I ask you about ' + (p.unsure.length === 1 ? 'it.' : 'them one by one.')] : [])] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 }));
+      return ok(show(cleanChanges([...before, ...add]), answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.', ...(p.unsure.length ? ['I could not read ' + ranges(p.unsure) + ' for sure, so I ask you about ' + (p.unsure.length === 1 ? 'it.' : 'them one by one.')] : [])] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 }));
     }
-    const sim = plan(c, info(core), before, answers), known = new Set([...c.rooms.map(r => r.no), ...((sim.cfg || {}).rooms || []).map(r => r.no)]);
-    const asked = howTo(text, req);
-    if (asked) return ok({ ...view(core, c, before, answers, { unknown: [], notes: asked.notes || [] }), help: asked.help || null, aside: true });
+    const sim = plan(c, info(core, req), before, answers), known = new Set([...c.rooms.map(r => r.no), ...((sim.cfg || {}).rooms || []).map(r => r.no)]);
+    const asked = visit ? null : howTo(text, req);
+    if (asked) return ok({ ...show(before, answers, { unknown: [], notes: asked.notes || [] }), help: asked.help || null, aside: true });
     const need = step === 'prices' && !ask ? status(core, c, req).needPrices : [];
     const lastKind = a.last && cleanKind(a.last.kind), last = lastKind ? { kind: lastKind, flags: cleanFlags(a.last.flags) } : null;
     const p = parse(text, { types: (sim.cfg || {}).types || c.types, rooms: known, step, ask, last, priceFor: need.length === 1 ? need[0].code : undefined });
@@ -893,36 +898,39 @@ export function op(core, a, req, c, { stp }) {
       else if (ask === 'kind') kept = before.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags));
       else if (ask.startsWith('price:') && !p.changes.some(x => x.do === 'price')) answers.noPrice = [...(answers.noPrice || []), ask.slice(6)];
     }
-    const changes = cleanChanges([...kept, ...p.changes]), ans = cleanAnswers({ ...answers, ...p.answers });
+    if (visit && p.changes.some(x => x.do === 'login')) { p.changes = p.changes.filter(x => x.do !== 'login'); p.notes.push('Staff logins are not part of setup help. The owner makes them.'); }
+    const changes = noLogins(req, cleanChanges([...kept, ...p.changes])), ans = cleanAnswers({ ...answers, ...p.answers });
     const extra = { unknown: p.unknown, notes: p.notes, understood: p.changes.length > 0 || Object.keys(p.answers).length > 0 || !text.trim(), example: EXAMPLES[step] || EXAMPLES[''] };
-    if (p.unknown.length && aiOk(req) && !/@/.test(p.unknown.join(' ')) && !limited(core, 'ai:setup:' + me.username, 20)) return { ...ok({}), task: { kind: 'setupChat', ask: p.unknown.join('. ').slice(0, 1500), changes, answers: ans, extra } };
-    return ok(view(core, c, changes, ans, extra));
+    if (p.unknown.length && (visit ? !!req.hotel.aiOk : aiOk(req)) && !/@/.test(p.unknown.join(' ')) && !limited(core, 'ai:setup:' + me.username, 20)) return { ...ok({}), task: { kind: 'setupChat', ask: p.unknown.join('. ').slice(0, 1500), changes, answers: ans, extra, visit } };
+    return ok(show(changes, ans, extra));
   }
   if (act === 'apply') {
-    const changes = cleanChanges(a.changes), answers = cleanAnswers(a.answers), p = plan(c, info(core), changes, answers);
+    const changes = noLogins(req, cleanChanges(a.changes)), answers = cleanAnswers(a.answers), p = plan(c, info(core, req), changes, answers);
     if (p.error) throw err(400, p.error);
     const card = { lines: p.lines, problems: p.problems, logins: p.logins };
-    if (p.question || stamp(card) !== a.stamp) return ok({ ...view(core, c, changes, answers, { unknown: [], notes: [] }), changed: true });   // somebody else changed the setup meanwhile: look again first
+    if (p.question || stamp(card) !== a.stamp) return ok({ ...show(changes, answers, { unknown: [], notes: [] }), changed: true });   // somebody else changed the setup meanwhile: look again first
     let undo = '';
     if (Object.keys(p.cfg).length) {
       const before = snap(c), r = save(core, req, p.cfg, a); if (r.status !== 200) return r;
       const after = core.cfg(), back = Object.fromEntries(((p.cfg.rooms) || []).filter(x => x.was).map(x => [x.was, x.no]));
       undo = 'U' + now().toString(36);
       const list = core.kv('setupchat_undo', []).filter(u => now() - u.at < 864e5).slice(-4);
-      list.push({ id: undo, at: now(), before, after: print(after), back, keys: Object.keys(p.cfg), priced: core.kv('setupchat_priced', []), noTax: !!core.kv('setupchat_notax', false) }); core.setKv('setupchat_undo', list);
+      list.push({ id: undo, at: now(), by: visit ? 'support' : 'hotel', before, after: print(after), back, keys: Object.keys(p.cfg), priced: core.kv('setupchat_priced', []), noTax: !!core.kv('setupchat_notax', false) }); core.setKv('setupchat_undo', list);
     }
     if (p.priced.length) core.setKv('setupchat_priced', [...new Set([...core.kv('setupchat_priced', []), ...p.priced])]);
     if (p.noTax) core.setKv('setupchat_notax', true);
     return ok({ saved: p.lines.filter(l => l.k !== 'login' && l.k !== 'same').map(l => l.t), undo, logins: p.logins });
   }
   if (act === 'undo') {
-    const list = core.kv('setupchat_undo', []), u = list.find(x => x.id === a.id); if (!u) throw err(404, 'That can no longer be undone. Change it in Setup, or tell me what to change.');
+    const list = core.kv('setupchat_undo', []), u = list.find(x => x.id === a.id && (!visit || x.by === 'support')); if (!u) throw err(404, 'That can no longer be undone. Change it in Setup, or tell me what to change.');
     if (print(c) !== u.after) throw err(409, list[list.length - 1] !== u ? 'Undo the newest change first.' : 'The setup was changed after that, so I will not undo over it. Tell me what to change instead.');
-    const i = info(core), b = u.before, fwd = u.back;   // back = old number -> new number
+    const i = info(core, req), b = u.before, fwd = u.back;   // back = old number -> new number
     const oldByNow = new Map(b.rooms.map(r => [fwd[r.no] || r.no, r]));
     const hit = c.rooms.filter(r => i.booked.has(r.no) && (!oldByNow.has(r.no) || oldByNow.get(r.no).no !== r.no || oldByNow.get(r.no).type !== r.type)).map(r => r.no);
+    if (hit.length && visit) throw err(409, (hit.length === 1 ? 'Room ' + hit[0] : 'Rooms ' + ranges(hit)) + ' cannot be changed from here. Ask the hotel. Nothing was undone.');
     if (hit.length) throw err(409, (hit.length === 1 ? 'Room ' + hit[0] + ' has' : 'Rooms ' + ranges(hit) + ' have') + ' a guest or reservation now, so I did not undo. Nothing was changed.');
     const lost = c.types.filter(t => i.bookedTypes.has(t.code) && !b.types.some(x => x.code === t.code));
+    if (lost.length && visit) throw err(409, lost.map(t => t.name).join(', ') + ' cannot be removed from here. Ask the hotel. Nothing was undone.');
     if (lost.length) throw err(409, 'There is a reservation for ' + lost.map(t => t.name).join(', ') + ' now, so I did not undo. Nothing was changed.');
     const config = {}; for (const k of u.keys) if (k in b) config[k] = b[k];
     if (config.rooms) config.rooms = b.rooms.map(r => fwd[r.no] ? { ...r, was: fwd[r.no] } : r);
@@ -932,6 +940,8 @@ export function op(core, a, req, c, { stp }) {
   }
   throw err(400, 'Unknown action.');
 }
+// staff logins and the hotel's name are not setup help: the master cannot make, suggest or change them through the set-up chat
+const noLogins = (req, list) => req.setupVisit ? list.filter(x => x.do !== 'login').map(x => { if (x.do !== 'hotel' || !x.name) return x; const { name, ...rest } = x; return rest; }).filter(x => x.do !== 'hotel' || Object.keys(x).length > 1) : list;   // nor rename the hotel
 // "how i add room", "what is the wifi password": not a setup sentence. Answered from the written guide, without any AI; the chat stays as it is.
 const howTo = (text, req) => {
   const t = String(text || '').trim().replace(/^(?:(?:ok|okay|hey|hi|so|and|pls|please|also)[\s,]+)+/i, '');
@@ -976,7 +986,7 @@ export function fromList(text, types) {
   return { changes: [...out, ...ask, ...(hotel && seen.size ? [hotel] : [])], unknown, unsure: ask.map(x => x.nos[0]), count: seen.size };
 }
 export async function run(core, task, aiFn) {
-  const c = core.cfg();
+  const c = core.cfg(), show = (ch, an, extra) => view(core, c, ch, an, extra, { setupVisit: !!task.visit, hotel: {} });
   if (task.image) {
     let v; try { v = await aiFn('list', { image: task.image, prompt: LIST_ASK }); }
     catch (e) { return { failed: 'I could not read the photo right now (' + (e && e.code === 429 ? 'too many at once' : 'the AI computer is off or busy') + '). Send it again in a minute, or type the rooms.' }; }
@@ -984,7 +994,7 @@ export async function run(core, task, aiFn) {
   }
   let more = [];
   try { const a = await aiFn('text', aiPrompt(c, task.ask)); more = fromAi(a && a.answer, task.ask, { types: c.types }); }
-  catch (e) { return view(core, c, task.changes, task.answers, task.extra); }
-  if (!more.length) return view(core, c, task.changes, task.answers, task.extra);
-  return view(core, c, cleanChanges([...task.changes, ...more]), task.answers, { ...task.extra, unknown: [], understood: true, notes: [...task.extra.notes, 'I used the AI for: "' + clip(task.ask, 120) + '". Check the card well.'] });
+  catch (e) { return show(task.changes, task.answers, task.extra); }
+  if (!more.length) return show(task.changes, task.answers, task.extra);
+  return show(cleanChanges([...task.changes, ...more]), task.answers, { ...task.extra, unknown: [], understood: true, notes: [...task.extra.notes, 'I used the AI for: "' + clip(task.ask, 120) + '". Check the card well.'] });
 }

@@ -1072,10 +1072,7 @@ export class HotelCore {
     const d = permDefaults(me.role), o = this.kv('perms', {})[String(me.email || '').toLowerCase()] || {};
     return Object.fromEntries(PERM_KEYS.map(k => [k, k in o ? !!o[k] : d[k]]));
   }
-  route(req) {
-    const p = req.path, b = req.body || {}, POST = req.method === 'POST';
-    const me = req.me; if (!me || !me.role) throw err(401, 'Please sign in.');
-    me.username = clip(me.name || me.email, 60); me.can = this.permsOf(me);
+  firstConfig(req) {
     if (!this.kv('config', null)) {   // first visit: make the hotel from its starter setup
       const h = req.hotel || {}, c0 = starterConfig(h.template); c0.name = clip(h.name, 80) || 'My Hotel';
       const n0 = Math.min(300, Number(h.rooms0) || 0);   // a free trial says how many rooms it has: start with that many King rooms (101, 102 ... 30 to a floor) that the owner renames in Setup
@@ -1083,6 +1080,12 @@ export class HotelCore {
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
     }
+  }
+  route(req) {
+    const p = req.path, b = req.body || {}, POST = req.method === 'POST';
+    const me = req.me; if (!me || !me.role) throw err(401, 'Please sign in.');
+    me.username = clip(me.name || me.email, 60); me.can = this.permsOf(me);
+    this.firstConfig(req);
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     // Features the master can switch per hotel (stored with the hotel in the directory, hotel-dir.js hotelSave): OFF only when set to false.

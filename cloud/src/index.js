@@ -154,7 +154,7 @@ async function hotelLookup(env, origin, what) {   // -> the hotel (id, name, slu
   try { const r = await HOTEL_DIR(env).fetch(new Request(origin + '/hotel/api/internal/lookup?' + new URLSearchParams(what), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); if (!r.ok) return null; const h = (await r.json()).hotel; return h && h.status === 'active' ? h : null; } catch (e) { return null; }
 }
 function hotelPub(env, req, hotel, path, search, body) {   // send one public request to that hotel's own object (fresh headers: nothing from the browser is passed on, except Origin for the same-site check)
-  const h = new Headers({ 'x-hd-kind': 'pub', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz })), 'x-hd-ip': req.headers.get('cf-connecting-ip') || '', 'Content-Type': 'application/json' });
+  const h = new Headers({ 'x-hd-kind': 'pub', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz, ...(hotel.private ? { private: true } : {}) })), 'x-hd-ip': req.headers.get('cf-connecting-ip') || '', 'Content-Type': 'application/json' });
   if (req.headers.get('Origin')) h.set('Origin', req.headers.get('Origin'));
   return env.HOTEL.get(env.HOTEL.idFromName('h:' + hotel.id)).fetch(new Request(new URL('/hotel/api' + path + (search || ''), req.url), { method: req.method, headers: h, body: req.method === 'POST' ? body : undefined }));
 }
@@ -305,6 +305,15 @@ export default {
         if (sub === '/auth/reset') { try { const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: (r.headers.get('set-cookie') || '').split(';')[0], 'x-hd-kind': 'dir' } })); if (w.ok) email = String(((await w.json()).user || {}).email || '').toLowerCase(); } catch (e) { /* keep going */ } }
         if (email) { try { const a = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/hotel-allowed', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'x-tp-hotel-email': email }, body: '{}' })); if (a.ok && (await a.json()).allowed === false) return J({ error: 'Hotel Desk is turned off for ' + email + '. Ask the owner to turn it on.' }, 403); } catch (e) { /* Ledger Desk unreachable: don't lock the front desk out */ } }
         return r;
+      }
+      // Setup help (private hotels): the master's set-up chat for a hotel he has NOT opened. The directory says yes or no for every request,
+      // and the hotel object gets it as kind 'setup', which allows the set-up chat and nothing else (hotel-setupvisit.js).
+      const sv = /^\/setupvisit\/([a-f0-9]{1,40})(\/.*)$/.exec(sub);
+      if (sv) {
+        const w = await dir.fetch(new Request(new URL('/hotel/api/master/setupVisit?hotel=' + sv[1], req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
+        if (!w.ok) return w;
+        const who = await w.json(); h.set('x-hd-kind', 'setup'); h.set('x-hd-who', encodeURIComponent(JSON.stringify(who)));
+        return env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(new URL('/hotel/api' + sv[2] + new URL(req.url).search, req.url), new Request(req, { headers: h })));
       }
       if (/^\/(auth|master|account)\//.test(sub)) {
         if (sub === '/master/setup' || sub === '/auth/setup-needed') {

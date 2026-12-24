@@ -24,6 +24,7 @@ import * as CX from './hotel-channex.js';
 import * as CXO from './hotel-ota-channex.js';
 import * as AL from './hotel-alerts.js';
 import * as HP from './hotel-private.js';
+import * as SV from './hotel-setupvisit.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -56,6 +57,13 @@ export class Hotel extends DurableObject {
     } else if (req.method !== 'GET') return out(405, { error: 'Not allowed.' });
     const base = { method: req.method, path: u.pathname.replace(/^\/hotel\/api/, ''), query: Object.fromEntries(u.searchParams), body };
     const kind = req.headers.get('x-hd-kind');
+    if (kind === 'setup') {   // setup help: the master's set-up chat for a private hotel he has not opened (index.js asked the directory just now)
+      let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* none */ }
+      if (!who || !who.user || !who.user.master || !who.hotel || !who.hotel.private) return out(403, { error: 'Not allowed.' });
+      this.core = this.core || new HotelCore(this.ctx.storage.sql); this.chxFlags(this.core);
+      const r = await SV.handle(this.core, { ...base, me: who.user, hotel: who.hotel, origin: u.origin }, { dirCall: this.dirCall(u), ai: viaLedger(this.env, who.hotel.id), fetchFn: (a, b) => fetch(a, b) });
+      this.chxAlarm(); return out(r.status, r.json);
+    }
     if (kind === 'pub' || kind === 'cron') {   // the public booking page, calendar links and the 15-minute timer (index.js sets these headers; browsers cannot)
       let hotel = null; try { hotel = JSON.parse(decodeURIComponent(req.headers.get('x-hd-hotel') || '')); } catch (e) { /* none */ }
       if (!hotel || !hotel.id) return out(400, { error: 'Not found.' });
@@ -68,6 +76,7 @@ export class Hotel extends DurableObject {
         this.chxFlags(this.core); try { await CX.tick(this.core, this.chxDeps(u), hotel); } catch (e) { /* Channex is tried again in 15 minutes */ }   // Channex: send what is waiting, a full send after the night audit, read guest messages
         const t = this.core.cronTick(hotel); if (t.mails.length) { try { await this.sendMails(u, hotel.id, t.mails, hotel.private); } catch (e) { /* mail trouble is not an audit problem */ } }   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
         if (t.pushes && t.pushes.length) { try { await pushPrepare(this.core, this.dirCall(u)); this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || ''; this.core.hotelName = hotel.name || this.core.hotelName; for (const p of t.pushes) { try { await runAny(this.core, { kind: 'push', ...p }, (a, b) => fetch(a, b)); } catch (e) { /* one push failing is fine */ } } } catch (e) { /* no notifications this run */ } }   // the every-3-hour "room owes money" phone reminder (hotel-rulesrun.js owesJob)
+        await SV.noteLive(this.core, hotel, this.dirCall(u));
         this.chxAlarm(); return out(200, { feeds: r.length, jobs: t.done });
       }
       if (hotel.trialEnded && req.method === 'POST') return out(403, { error: 'Online booking is not available for this hotel right now. Please call the hotel.' });   // a free trial that ended: no new bookings from the public page
@@ -77,6 +86,7 @@ export class Hotel extends DurableObject {
       // (owner, Dec 16: the guest was let on but the page said "could not be verified" because the answer came too late).
       if (r.task && r.status === 200 && r.task.kind === 'unifi' && r.task.ext) { const job = UF.run(this.core, r.task, (x, y) => fetch(x, y)).catch(() => null); try { this.ctx.waitUntil(job); } catch (e) { /* the job still runs */ } }
       else if (r.task && r.status === 200 && r.task.kind === 'unifi') { try { r.json = { ...r.json, ...(await UF.run(this.core, r.task, (x, y) => fetch(x, y))) }; } catch (e) { r.json = { ok: false, error: 'The Wi-Fi did not answer. Ask the front desk.' }; } }   // the Wi-Fi sign-in page (hotel-unifi.js)
+      await SV.noteLive(this.core, hotel, this.dirCall(u));
       const mailed = await this.sendMails(u, hotel.id, r.mails || (r.mail ? [r.mail] : []), hotel.private);
       if (r.raw) return outRaw(r.status, r.raw);
       return out(r.status, mailed === false ? { ...r.json, mailSent: false } : r.json);
@@ -158,6 +168,7 @@ export class Hotel extends DurableObject {
     let r = this.core.handle({ ...base, me: who.user, hotel: who.hotel, origin: u.origin });
     if (r.cardKick) for (const id of r.cardKick) for (const w of this.ctx.getWebSockets('hid:' + id)) { try { w.close(4001, 'This helper was removed in Hotel Desk'); } catch (e) { /* gone */ } }
     if (r.dnrWrite) r = await dnrFinish(this.core, this.dirCall(u), who.hotel, who.user, r);
+    await SV.noteLive(this.core, who.hotel, this.dirCall(u));   // the first reservation or check-in: the hotel is live, setup help closes
     if (r.task && r.task.kind === 'weather') { delete r.task; if (r.status === 200) { try { r.json = await weatherGet(this.core, (x, y) => fetch(x, y)); } catch (e) { r.json = { ok: false, why: 'down' }; } } }   // Home weather (hotel-weather.js)
     if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: await this.posTotals(em) }; }   // Learning Center: Store POS daily totals (pos.js store-totals)
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }

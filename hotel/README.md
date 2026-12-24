@@ -942,3 +942,16 @@ The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 t
 - It never removes, renumbers or retypes a room that has a guest or a reservation.
 - When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
 
+## Setup help until the hotel goes live (branch `hotel-setup-help`, NOT live)
+
+A private hotel is "Being set up" or "Live". While it is being set up and its owner has setup help on, the master sees a
+**Set up rooms** button on the Hotels page. It opens the same set-up chat (photo, typing, Yes card, Undo) for that hotel without
+opening the hotel. The rules, the consent and what can still be learned: `docs/hotel-private-locks.md`, section 2a.
+
+- Server: `cloud/src/hotel-setupvisit.js` (the only way in, an allow list), `hotel-dir.js` (`helpOf`, `goLive`, `setupHelpSet`),
+  `hotel-setupchat.js` (what is different in a visit). Screens: `privacy.js` (the owner's switch and cards), `setupchat.js` (`SC.visit`).
+- "My hotel is ready, go live" is in Setup > Who can see my hotel, and on the "Finish setting up your hotel" card (only hotels
+  the owner made himself have that card).
+- Tests: `hotel/test/setuphelp.test.mjs` (runs with `api.test.mjs`) and `cloud/test/hotel-setuphelp.test.mjs` (real Worker).
+  **Adding a set-up chat action? It is refused in a setup visit until you add it to `ALLOW`.**
+

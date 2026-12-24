@@ -3,6 +3,8 @@
 // This file holds what a support visitor may NOT do inside a private hotel, and the small rules that go with it.
 // The full list of decisions, route by route, is in docs/hotel-private-locks.md. Keep both in step.
 //
+// (The other way in, "setup help" before a hotel goes live, is separate and far narrower: hotel-setupvisit.js.)
+//
 // Rule for anything new: it is refused for a support visitor until it is added to one of the ALLOW lists below.
 // Allowed = front desk help inside the hotel. Refused = anything that outlives the visit (logins, links, addresses,
 // pairing, settings for notifications or connections) or takes data away (downloads, exports, e-mails, secret links, AI).
@@ -73,6 +75,8 @@ const auditMailMoved = (core, a) => { const n = a.config || {}; if (!('auditMail
 export function gate(core, req) {
   if (!isPrivate(req)) return;
   const p = req.path, b = req.body || {}, POST = req.method === 'POST', op = p === '/op' ? String(b.op || '') : '', a = (p === '/op' && b.a) || {};
+  // Setup help (hotel-setupvisit.js, only server code sets these): the set-up chat, and the Setup save it makes itself. Nothing else.
+  if (req.setupVisit) { if (POST && (op === 'setupChat' || (op === 'configSave' && req.setupSave))) return; throw err(403, NOT_IN_VISIT); }
   if (visiting(req)) {
     if (p === '/op') {
       if (!VISIT_OPS.has(op)) throw err(403, NOT_IN_VISIT);

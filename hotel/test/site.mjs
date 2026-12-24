@@ -8,7 +8,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
   const { HotelCore, addDays } = await import(path.join(repo, 'cloud/src/hotel-core.js')); const { DirectoryCore } = await import(path.join(repo, 'cloud/src/hotel-dir.js'));
   const { dnrPrepare, dnrFinish } = await import(path.join(repo, 'cloud/src/hotel-dnr.js')); const PUSH = await import(path.join(repo, 'cloud/src/hotel-push.js')); const AL = await import(path.join(repo, 'cloud/src/hotel-alerts.js'));
   const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
-  const HP = await import(path.join(repo, 'cloud/src/hotel-private.js'));
+  const HP = await import(path.join(repo, 'cloud/src/hotel-private.js')), SV = await import(path.join(repo, 'cloud/src/hotel-setupvisit.js'));
   const CX = await import(path.join(repo, 'cloud/src/hotel-channex.js')), CXO = await import(path.join(repo, 'cloud/src/hotel-ota-channex.js')), HUB = await import(path.join(repo, 'cloud/src/hotel-channex-hub.js'));
   // like the website (Cloudflare Durable Object SQLite): at most 100 values in one question, so a report that asks about many guests at once fails here too
   const sqlOf = db => ({ exec(q, ...p) { if (p.length > 100) throw new Error('too many SQL variables (' + p.length + '; the website allows 100)'); const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
@@ -34,6 +34,12 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     const origin = 'http://localhost:' + (process.env.PORT || 8791);
     if (!privateByDefault && p === '/master/hotelSave' && body && !body.id && !('own' in body)) body = { ...body, own: true };
     if (!privateByDefault && p === '/auth/trial') { const r = await dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip }); if (r.status === 200) { const h = dir.hotel(r.json.hotel); delete h.private; dir.saveHotel(h); } return r; }
+    const sv = /^\/setupvisit\/([a-f0-9]{1,40})(\/.*)$/.exec(p);   // same as index.js + hotel.js kind 'setup'
+    if (sv) {
+      const d = await dir.handle({ method: 'GET', path: '/master/setupVisit', query: { hotel: sv[1] }, cookie: cookie || '', origin }); if (d.status !== 200) return d;
+      const who = d.json, core = coreOf(who.hotel.id); chxFlags(core, who.hotel.id);
+      return SV.handle(core, { method, path: sv[2], query: query || {}, body, me: who.user, hotel: who.hotel, origin }, { dirCall: dirOf(origin), ai: async (kind, b) => { site.aiCalls.push({ kind, hotel: who.hotel.id, body: b }); return site.ai(kind, b); }, fetchFn: site.fetchFn });
+    }
     if (/^\/(auth|master|account)\//.test(p)) return dir.handle({ method, path: p, query: query || {}, body, cookie: cookie || '', origin, ip, ledgerAdmin: !!owner, ssoEmail: sso || '', ssoProved: !!ssoProved, ssoId: ssoId || '', canAddHotel: !!canAddHotel, ssoName: ssoName || '' });
     if (p === '/overview' && method === 'GET') {   // same as index.js: ask every hotel this login may open (hotel-overview.js)
       const lr = await dir.handle({ method: 'GET', path: '/auth/overview', query: {}, cookie: cookie || '', origin, internal: true }); if (lr.status !== 200) return lr;
@@ -51,6 +57,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     await AL.flush(core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn });   // same as hotel.js: phone notifications queued by this request
     if (r.cardKick) for (const k of r.cardKick) (site.cardLive.get(id) || new Set()).delete(k);
     if (r.dnrWrite) r = await dnrFinish(core, dirOf(origin), w.json.hotel, w.json.user, r);
+    await SV.noteLive(core, w.json.hotel, dirOf(origin));   // same as hotel.js
     if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: site.posTotals ? await site.posTotals(em) : [] }; }   // same as hotel.js (tests give a stand-in Ledger Desk)
     if (r.task && r.status === 200 && r.task.kind === 'push') await PUSH.prepare(core, dirOf(origin));   // same as hotel.js
     if (r.task && r.task.kind === 'push') core.fcmKey = site.fcmKey || '';
@@ -66,7 +73,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
   // The public side (what index.js does for /hotel/book/<slug>/... and /hotel/ical/<id>/<token>.ics). url: path + query. -> { status, json | html | raw }
   async function pub(url, { method = 'GET', body = null, ip = '1.2.3.4', origin = 'http://localhost:' + (process.env.PORT || 8791) } = {}) {
     const u = new URL(url, origin), p = u.pathname.split('/').filter(Boolean), lookup = async q => { const r = await dir.handle({ method: 'GET', path: '/internal/lookup', query: q, internal: true, cookie: '', origin }); return r.status === 200 && r.json.hotel.status === 'active' ? r.json.hotel : null; };   // `private` comes with it, as in index.js
-    const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); core.visitor = false; await dnrPrepare(core, dirOf(origin), hotel, { path: '/op', body: { op: 'resSave' } }); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); if (r.task && r.status === 200 && r.task.kind === 'unifi') r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, null)) }; await AL.flush(core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn }); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
+    const ask = async (hotel, path, query, b) => { const core = coreOf(hotel.id); core.visitor = false; await dnrPrepare(core, dirOf(origin), hotel, { path: '/op', body: { op: 'resSave' } }); const r = publicHandle(core, { method, path, query, body: b, ip, origin, hotel }); if (r.task && r.status === 200 && r.task.kind === 'unifi') r.json = { ...r.json, ...(await runAny(core, r.task, site.fetchFn, null)) }; await AL.flush(core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn }); await SV.noteLive(core, hotel, dirOf(origin)); const mailed = await sendMails(hotel.id, r.mails || []); if (r.json && mailed === false) r.json = { ...r.json, mailSent: false }; return r; };
     if (p[1] === 'ical') { const m = /^([a-f0-9]{36})\.ics$/.exec(p[3] || ''); const hotel = m && await lookup({ id: p[2] }); if (!hotel) return { status: 404, json: { error: 'Not found' } }; return ask(hotel, '/pub/ical', { token: m[1] }); }
     const hotel = await lookup({ slug: p[2] }); if (!hotel) return { status: 404, json: { error: 'That booking page is not available.' } };
     if (!p[3]) { const r = await ask(hotel, '/pub/info', Object.fromEntries(u.searchParams)); return r.status === 200 ? { status: 200, html: renderBookPage(r.json), headers: BOOK_HEADERS } : { status: 404, json: r.json }; }
@@ -76,7 +83,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     return { status: 404, json: { error: 'Not found' } };
   }
   // The 15-minute timer (hotel.js, cron): calendar links, then the hotel's own timed rules. `ms` pretends it is another time; mails go through the directory like the real thing.
-  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; if ((dir.hotel(id) || {}).status === 'deleted') continue;   /* same as the real timer: a hotel in Deleted hotels is not in the directory's list, so nothing runs for it */ h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); chxFlags(h.core, id); try { await CX.tick(h.core, chxDeps(h.core.origin), { id, name: h.core.cfg().name, tz: tz || 'America/New_York', private: isPriv(id) }); } catch (e) { /* tried again next time */ } const t = h.core.cronTick({ id, tz: tz || 'America/New_York', private: isPriv(id) }, ms); await AL.flush(h.core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn, now: ms }); await sendMails(id, t.mails); done.push(...t.done); } return done; };
+  const cron = async (ms, tz) => { const done = []; for (const [id, h] of hotels) { if (!h.core.kv('config', null)) continue; if ((dir.hotel(id) || {}).status === 'deleted') continue;   /* same as the real timer: a hotel in Deleted hotels is not in the directory's list, so nothing runs for it */ h.core.origin = 'http://localhost:' + (process.env.PORT || 8791); await syncAllFeeds(h.core, h.core.cfg(), site.fetchFn); chxFlags(h.core, id); try { await CX.tick(h.core, chxDeps(h.core.origin), { id, name: h.core.cfg().name, tz: tz || 'America/New_York', private: isPriv(id) }); } catch (e) { /* tried again next time */ } const t = h.core.cronTick({ id, tz: tz || 'America/New_York', private: isPriv(id) }, ms); await AL.flush(h.core, { fcmKey: site.fcmKey || '', fetchFn: site.fetchFn, now: ms }); await sendMails(id, t.mails); await SV.noteLive(h.core, dir.hotel(id), dirOf(h.core.origin)); done.push(...t.done); } return done; };
   // The helper's own door (hotel.js kind 'card'): pair with a code, connect with a token, send a message.
   const CARD = await import(path.join(repo, 'cloud/src/hotel-card.js'));
   const helperCore = id => { const c = coreOf(id); c.hotelId = id; return c; };

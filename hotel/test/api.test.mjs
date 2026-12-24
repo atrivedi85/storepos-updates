@@ -1035,4 +1035,5 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const VT = await import('./voice.test.mjs'); n += VT.count; }   // voice to text on the AI PC: status flag, hint words, 3-minute limit, rate limit, off / old AI PC, nothing logged
 { const PV = await import('./private.test.mjs'); n += PV.count; }   // private hotels: the seller cannot open or see them without the owner's OK; "add your own hotel" (its own website stand-in and hotels)
 { const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)
+{ const SH = await import('./setuphelp.test.mjs'); n += SH.count; }   // setup help until a private hotel goes live: the master's set-up chat for a hotel he cannot open, and everything else refused
 console.log('\nALL ' + n + ' PASSED');

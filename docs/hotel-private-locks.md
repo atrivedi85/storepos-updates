@@ -2,6 +2,7 @@
 
 Private hotel = the hotel's master record has `private: true`. "Support" = the master login (the seller, who is also the site admin).
 A support visit is possible only while the hotel's own owner has let support in (1 or 24 hours).
+There is one other, narrow way in: **setup help** (section 2a). It never opens the hotel.
 Code: `cloud/src/hotel-private.js` (lists), `hotel-dir.js`, `hotel-core.js`, `hotel.js`. Anything not listed as allowed is **refused**.
 
 ## 1. Inside the hotel, during a support visit
@@ -52,12 +53,36 @@ The master's DELETE switch and Master key are unchanged; private hotels start wi
 ### Help (Dec 23 2026)
 The written guide works in a private hotel that has **not** allowed the AI: `/help/topics` and `/help/ask` never call any AI, and in such a hotel the questions are not written into "What staff asked" either (that list can train the AI PC). `/assist/ask`, `/ai/read`, `/ai/catchup`, `/voice/transcribe`, `/gm/suggest` and `/help/photo` still answer 403 there.
 
+## 2a. Setup help until the hotel goes live ("setup visit")
+The master may use the set-up chat for a private hotel he has **not** opened: rooms, room types, prices, taxes, address and phone.
+
+- **When.** The hotel is being set up and its owner has setup help on. It is **live**, and the master's way in closes by itself,
+  at the first of: the owner presses "My hotel is ready, go live"; the first reservation or check-in saved; 60 days after it was made.
+  After that only the hotel's owner can switch setup help on again, for 30 days (date shown).
+- **Consent.** New private hotels: on, and the owner is told before he makes the hotel and in the "Your hotel is private" window,
+  with the switch there; it counts only after he has seen those words. Private hotels made before this: off until their own owner
+  says yes. The master cannot turn it on; no script or migration does.
+- **Route.** Only `POST /hotel/api/setupvisit/<hotel>/op` with `op: setupChat` and `act` = state, photo, read, apply or undo.
+  Master sign-in, private hotel, switch, live state and the 30 days are checked on the server at **every** request
+  (`hotel-dir.js` `/master/setupVisit`, then `cloud/src/hotel-setupvisit.js`). Everything else is refused, also what is added later.
+- **Answers** hold setup data only. A change the Setup rules will not allow says "Room 102 cannot be changed from here. Ask the hotel."
+  No staff logins, no hotel name change, no microphone. The master's own photo is read by the AI computer even when the hotel has
+  not allowed the AI; the hotel's data is sent to the AI only if the hotel allowed it.
+- **The owner sees it all:** Change History as "Support (setup help)", a line under Support visits, and a bell alert.
+- **What can still be learned.** The master's Hotels list says "Live", so he knows the owner pressed the button, or a first
+  reservation was saved, or 60 days passed. If the owner switches help on again for a live hotel (or an older hotel that already
+  has stays says yes), support can find out **which rooms have a guest or reservation** by trying to change them: the room is
+  named in the refusal. No name, date, price paid or balance is shown. The owner is told this in that window.
+
 ## 2. Website and directory routes
 
 | Route | Private hotel |
 |---|---|
 | /master/open | refused without the owner's grant; every open and leave is listed for the owner |
-| /master/hotels | listed by name with "private" and the end of a grant; grant details, privacy answers and AI/Channex consent are removed |
+| /master/hotels | listed by name with "private", the end of a grant, and one word for setup help (open, again, live, off); grant details, privacy answers and AI/Channex consent are removed |
+| /master/setupVisit | master only; says yes or no for one setup-help request (section 2a) |
+| /account/setupHelp /goLive | the hotel's own owner only |
+| /internal/private/live /setupchange | only the hotel's own object can ask |
 | /master/hotelSave | new hotels are private unless "my own hotel"; editing never changes private or the owner's address |
 | /master/ownerInvite, the invite on a new hotel | e-mail only. If e-mail cannot be sent and the owner has never signed in, the first link is shown once (listed for the owner) |
 | /master/hotelDelete /binRestore /binErase /trialEnd /status | work as for any hotel; they show no guest data |
@@ -91,6 +116,7 @@ routes, not somebody who changes the code or reads the database. Also:
 - If e-mail is not working when the hotel is made, he is shown the first sign-in link once.
 - The AI computer and the Channex account are his, after the owner allows them.
 - Hotels that already exist are not private.
+- While setup help is on, he can read and change the hotel's rooms, room types, prices, taxes, address and phone.
 - During a visit he sees what is on the screen and can copy or print it. Guest photos from Staff Chat are visible then.
 - He can see a private hotel's name, number of logins, whether the owner has signed in, and the e-mail about a new hotel.
 

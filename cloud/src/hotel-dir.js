@@ -16,6 +16,10 @@ import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
 
+// Setup help until the hotel goes live (private hotels): while a hotel is being set up, its owner may let support (the master) set up
+// rooms, room types, prices, taxes, address and phone, and nothing else (hotel-setupvisit.js). "Live" closes it.
+const SETUP_DAYS = 60, AGAIN_DAYS = 30;   // live by itself 60 days after it was made; after that the owner can switch help on for 30 days
+const NO_HELP = { live: 'This hotel is live: setup help is closed.', off: 'Its owner has not turned on setup help.', wait: 'Its owner has not turned on setup help.' };
 const BIN_DAYS = 180;   // Deleted hotels bin (Dec 2026): a deleted hotel is kept this many days before it is erased for good
 const SESSION_DAYS = 400, RESET_MIN = 60, INVITE_DAYS = 7, TRIAL_DAYS = 7, TRIALS_PER_IP_DAY = 3, TRIALS_PER_DAY = 40;
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0 O 1 I L: nothing that looks like something else
@@ -112,10 +116,36 @@ export class DirectoryCore {
     if (g.until > now()) return g;
     this.visit(h.id, 'expired', 'The support time ran out. The provider can no longer open the hotel.', g.until); delete h.support; this.saveHotel(h); return null;
   }
+  // Where setup help stands for a private hotel (null for a hotel that is not private). Stored on the hotel's master record:
+  //   h.live      = { at, why: 'owner' | 'reservation' | 'days' }  once, never removed
+  //   h.setupHelp = { on, isNew (made after this change: on until he says no), asked (he answered the question), until (only after live) }
+  // Only the hotel's own owner changes `on` (/account/setupHelp, /account/privacyAck of a new hotel). Never the master, a script or a migration.
+  helpOf(h) {
+    if (!this.isPrivate(h)) return null;
+    if (!h.live && h.created && now() >= h.created + SETUP_DAYS * 864e5) this.goLive(h, 'days');
+    const s = h.setupHelp || {}, live = !!h.live;
+    if (live && s.on && s.until && s.until <= now()) { s.on = false; delete s.until; this.saveHotel(h); this.visit(h.id, 'setup', 'Setup help turned off by itself. Support cannot set up the hotel now.'); }
+    const on = !!s.on && (!live || s.until > now()), told = !s.isNew || !!h.privacyAck || !!s.asked;   // a new hotel: only after its owner has seen the words
+    return { open: on && told, on, live, liveAt: live ? h.live.at : 0, until: !on ? 0 : live ? s.until : (h.created || now()) + SETUP_DAYS * 864e5, isNew: !!s.isNew, ask: !s.isNew && !s.asked };
+  }
+  // The hotel goes live: the master's way in closes. A switch that was on "until live" goes off; only the owner can turn it on again.
+  goLive(h, why) {
+    if (!this.isPrivate(h) || h.live) return false;
+    const s = h.setupHelp, was = !!(s && s.on && !s.until); h.live = { at: now(), why }; if (was) s.on = false; this.saveHotel(h);
+    if (was || why === 'owner') this.visit(h.id, 'setup', (why === 'owner' ? 'The owner pressed "go live".' : why === 'reservation' ? 'The first reservation was saved, so the hotel is live.' : SETUP_DAYS + ' days after it was made, the hotel is live.') + ' Setup help is closed.');
+    return true;
+  }
+  setupHelpSet(h, on, by) {
+    this.helpOf(h); const s = h.setupHelp || (h.setupHelp = {}); s.asked = true; s.on = !!on; delete s.until;
+    if (on && h.live) s.until = now() + AGAIN_DAYS * 864e5;
+    this.saveHotel(h);
+    this.visit(h.id, 'setup', by + (on ? ' let support help set up the hotel' + (h.live ? ' for ' + AGAIN_DAYS + ' days' : ' until it goes live') : ' turned setup help off') + '.');
+  }
+
   // The list the owner sees in Setup > Who can see my hotel. The same line twice within 10 minutes is kept once, so it cannot be flooded.
   visit(hotelId, kind, text, at) {
     const data = JSON.stringify({ text: clip(text, 300) }), last = this.one('SELECT at, kind, data FROM d_visits WHERE hotel=? ORDER BY id DESC LIMIT 1', hotelId);
-    if (last && last.kind === kind && last.data === data && now() - last.at < 6e5) return;
+    if (kind !== 'setup' && last && last.kind === kind && last.data === data && now() - last.at < 6e5) return;
     this.sql.exec('INSERT INTO d_visits(hotel,at,kind,data) VALUES(?,?,?,?)', hotelId, at || now(), kind, data);
     this.sql.exec('DELETE FROM d_visits WHERE hotel=? AND id NOT IN (SELECT id FROM d_visits WHERE hotel=? ORDER BY id DESC LIMIT 1000)', hotelId, hotelId);
   }
@@ -140,7 +170,7 @@ export class DirectoryCore {
   // What the screens and the hotel object are told about privacy (beside hotelPub).
   privPub(h, u) {
     const p = this.isPrivate(h), g = p ? this.grantOf(h) : null;
-    return { private: p, support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email, ...(h.selfMade && !h.setupHidden && !!u && normEmail(h.ownerEmail) === u.email ? { setupCard: true } : {}) };
+    return { private: p, ...(p ? { setup: this.helpOf(h) } : {}), support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email, ...(h.selfMade && !h.setupHidden && !!u && normEmail(h.ownerEmail) === u.email ? { setupCard: true } : {}) };
   }
   // Sends a sign-in e-mail (invite, reset). A private hotel's own e-mail account is used when it has one.
   async loginMail(u, subject, text) {
@@ -354,6 +384,12 @@ export class DirectoryCore {
       const f = b.key === 'ai' ? 'aiOk' : 'chxOk'; h[f] = !!b.on; this.saveHotel(h);
       this.visit(h.id, b.key, (b.key === 'ai' ? 'The AI was turned ' + (h[f] ? 'on' : 'off') : 'Booking.com / Expedia through the provider was ' + (h[f] ? 'allowed' : 'stopped')) + ' by ' + clip(b.by, 80) + '.'); return ok();
     }
+    if (p === '/internal/private/live' || p === '/internal/private/setupchange') {   // from the hotel's own object (hotel-setupvisit.js)
+      if (!req.internal || !POST) throw err(404, 'Not found.'); const h = this.hotel(b.hotel); if (!this.isPrivate(h)) return ok();
+      if (p === '/internal/private/live') this.goLive(h, 'reservation');
+      else this.visit(h.id, 'setup', 'Support (setup help) ' + clip(b.text, 200) + '.');
+      return ok();
+    }
     const hasMaster = !!this.one("SELECT 1 x FROM d_users WHERE hotel=''");
     if (p === '/auth/setup-needed') return { status: 200, json: { needed: !hasMaster, owner: !!req.ledgerAdmin } };
     if (p === '/master/setup' && POST) {
@@ -396,7 +432,7 @@ export class DirectoryCore {
       let name = ''; try { name = clip(decodeURIComponent(req.ssoName || ''), 80); } catch (e) { /* none */ } name = name || email;
       let tz = clip(b.tz, 40) || 'America/New_York'; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = 'America/New_York'; }
       // everything below up to the e-mail runs without waiting, so two quick presses make one hotel
-      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Set up by the owner', payDelete: false, private: true, selfMade: true, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
+      const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Set up by the owner', payDelete: false, private: true, selfMade: true, setupHelp: { on: b.setupHelp !== false, isNew: true }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
       const u = { email, name, role: 'owner', hotel: h.id, trivedi: true, ssoId: req.ssoId || '', created: now(), createdBy: 'own setup' };
       this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
       const made = this.kv('ownmade', {}), k = this.acctKey(req.ssoId); made[email] = now(); if (k) made[k] = now(); this.setKv('ownmade', made);
@@ -416,7 +452,7 @@ export class DirectoryCore {
       if (tc.n >= TRIALS_PER_DAY || (ipKey && (tc.ip[ipKey] || 0) >= TRIALS_PER_IP_DAY)) throw err(429, 'Too many free trials were started today. Please try again tomorrow, or contact us.');
       const u = { email, name, role: 'owner', created: now(), createdBy: 'free trial' }; this.setPw(u, b.password);
       const h = { id: nc.randomBytes(9).toString('hex'), name: hotelName, status: 'active', created: now(), template: 'blank', tz, ownerEmail: email, paidThrough: '', note: 'Free trial', payDelete: false, trial: { started: now(), until: now() + TRIAL_DAYS * 864e5 }, rooms0: Math.max(0, Math.min(300, parseInt(b.rooms, 10) || 0)) };
-      h.private = true; u.hotel = h.id; this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
+      h.private = true; h.setupHelp = { on: b.setupHelp !== false, isNew: true }; u.hotel = h.id; this.saveHotel(h); this.ensureSlug(h); this.saveUser(u);
       tc.n++; if (ipKey) tc.ip[ipKey] = (tc.ip[ipKey] || 0) + 1; this.setKv('trialcount', tc);
       this.log(email, 'started a free trial: ' + hotelName);
       const m = this.masterEmail(); if (m) await this.mail(m, 'New Hotel Desk free trial: ' + hotelName, 'Someone started a ' + TRIAL_DAYS + '-day free trial of Hotel Desk.\n\nHotel: ' + hotelName + '\nName: ' + name + '\nE-mail: ' + email + '\nRooms (as typed): ' + clip(b.rooms, 10) + '\nPhone (as typed): ' + clip(b.phone, 30) + '\nTrial ends: ' + new Date(h.trial.until).toUTCString() + '\n\nAfter that the hotel is read-only until you turn it on in the master account (Hotels › Make paid).\n');
@@ -473,13 +509,19 @@ export class DirectoryCore {
     }
     if (p === '/auth/whoami') return { status: 200, json: this.whoami(s) };
     /* ----- private hotel: Setup > Who can see my hotel (the hotel's own owner) ----- */
-    if (p === '/account/privacy' || p === '/account/privacyAck' || p === '/account/supportOpen' || p === '/account/supportClose') {
+    if (p === '/account/privacy' || p === '/account/privacyAck' || p === '/account/supportOpen' || p === '/account/supportClose' || p === '/account/setupHelp' || p === '/account/goLive') {
       const w = this.whoami(s), h = w.hotel && this.hotel(w.hotel.id); if (!h) throw err(400, 'Open a hotel first.');
       if (me.role === 'master' || w.user.role !== 'owner' || normEmail(h.ownerEmail) !== me.email) throw err(403, 'Only the owner of this hotel can do that.');
-      if (p === '/account/privacy') { const g = this.isPrivate(h) ? this.grantOf(h) : null; return { status: 200, json: { private: this.isPrivate(h), ack: !!h.privacyAck, support: g ? { until: g.until, hours: g.hours, by: g.by } : null, visits: this.visits(h.id) } }; }
+      if (p === '/account/privacy') { const g = this.isPrivate(h) ? this.grantOf(h) : null; return { status: 200, json: { private: this.isPrivate(h), ack: !!h.privacyAck, support: g ? { until: g.until, hours: g.hours, by: g.by } : null, setup: this.helpOf(h), visits: this.visits(h.id) } }; }
       if (!POST) throw err(404, 'Not found.');
       if (!this.isPrivate(h)) throw err(400, 'This hotel is not a private hotel.');
-      if (p === '/account/privacyAck') { h.privacyAck = h.privacyAck || { email: me.email, at: now() }; this.saveHotel(h); return ok(); }
+      if (p === '/account/privacyAck') {   // a NEW hotel's window has the setup help switch on it; an older hotel's window has not, and nothing is turned on by it
+        const first = !h.privacyAck, s = h.setupHelp; h.privacyAck = h.privacyAck || { email: me.email, at: now() };
+        if (first && s && s.isNew && !s.asked && typeof b.setupHelp === 'boolean' && !h.live) { s.on = b.setupHelp; if (!b.setupHelp) s.asked = true; }
+        this.saveHotel(h); return ok({ setup: this.helpOf(h) });
+      }
+      if (p === '/account/setupHelp') { if (typeof b.on !== 'boolean') throw err(400, 'Pick yes or no.'); this.setupHelpSet(h, b.on, clip(me.name || me.email, 80)); this.log(me.email, 'setup help ' + (b.on ? 'on' : 'off') + ' for ' + h.id); return ok({ setup: this.helpOf(h) }); }
+      if (p === '/account/goLive') { this.helpOf(h); if (this.goLive(h, 'owner')) this.log(me.email, 'went live: ' + h.id); else if (h.setupHelp && h.setupHelp.on) this.setupHelpSet(h, false, clip(me.name || me.email, 80)); return ok({ setup: this.helpOf(h) }); }
       if (p === '/account/supportOpen') {
         const hours = Number(b.hours); if (hours !== 1 && hours !== 24) throw err(400, 'Pick 1 hour or 24 hours.');
         h.support = { until: now() + hours * 36e5, at: now(), by: clip(me.name || me.email, 80), hours }; this.saveHotel(h);
@@ -628,7 +670,7 @@ export class DirectoryCore {
     if (p === '/master/hotels') {
       const cnt = {}; for (const r of this.rows("SELECT hotel, COUNT(*) n FROM d_users WHERE hotel<>'' GROUP BY hotel")) cnt[r.hotel] = r.n;
       const all = this.liveHotels(), per = {}; for (const h of all) if (h.ownerEmail) per[h.ownerEmail] = (per[h.ownerEmail] || 0) + 1;
-      const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; const { support, privacyAck, aiOk, chxOk, ...shown } = h, g = this.grantOf(h); return { ...shown, private: this.isPrivate(h), supportUntil: g ? g.until : 0, trial: this.trialOf(h), users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
+      const hotels = all.map(h => this.ensureSlug(h)).sort((a, b) => a.name.localeCompare(b.name)).map(h => { const o = h.ownerEmail ? this.user(h.ownerEmail) : null; const s = this.helpOf(h), { support, privacyAck, aiOk, chxOk, setupHelp, live, ...shown } = h, g = this.grantOf(h); return { ...shown, ...(s ? { setup: s.open ? (s.live ? 'again' : 'open') : s.live ? 'live' : 'off', setupUntil: s.open ? s.until : 0, ...(s.on && !s.open ? { setupWait: true } : {}) } : {}), private: this.isPrivate(h), supportUntil: g ? g.until : 0, trial: this.trialOf(h), users: cnt[h.id] || 0, ownerName: o ? o.name : '', ownerSignedIn: !!(o && o.lastLogin), ownerHotels: h.ownerEmail ? per[h.ownerEmail] || 1 : 0 }; });
       const owners = this.rows("SELECT data FROM d_users WHERE hotel<>''").map(x => JSON.parse(x.data)).filter(u => u.role === 'owner' && !u.disabled).map(u => ({ email: u.email, name: u.name || u.email, hotels: per[u.email] || 0 })).sort((a, b) => a.name.localeCompare(b.name));
       const m = this.kv('mail', null) || {};
       return { status: 200, json: { hotels, owners, mkSet: this.mkSet(this.user(me.email)), mail: { host: m.host || 'smtp.gmail.com', port: m.port || 465, user: m.user || '', fromName: m.fromName || 'Hotel Desk', hasPass: !!m.pass } } };
@@ -663,6 +705,7 @@ export class DirectoryCore {
       // New hotels are private unless the master ticks "This is my own hotel". An owner who has a private hotel only gets private ones
       // (they share a Do Not Rent list). Nothing here ever changes a hotel that already exists.
       if (isNew && !h.test) h.private = b.own !== true || this.ownsPrivate(h.ownerEmail);
+      if (isNew && h.private) h.setupHelp = { on: true, isNew: true };   // the owner is told in "Your hotel is private" before it counts, and can switch it off there
       h.name = name; h.paidThrough = b.paidThrough || ''; h.note = clip(b.note, 500);
       if (!isNew && 'payDelete' in b) {   // the master's switch for this hotel (new hotels always start OFF). PROTECTED (owner's rule, Dec 20 2026): only the master may change it, and only with the Master key — see HANDOFF.md "Protected code".
         const was = h.payDelete !== false, want = !!b.payDelete;
@@ -739,6 +782,13 @@ export class DirectoryCore {
       this.log(me.email, 'turned ' + h.name + ' ' + b.status); return ok();
     }
     if (p === '/master/ownerInvite' && POST) { const h = this.hotel(b.id), u = h && h.status !== 'deleted' && h.ownerEmail && this.user(h.ownerEmail); if (!u) throw err(404, 'This hotel has no owner login.'); return ok(this.privateOf(u).length ? await this.privateInvite(u, req.origin, me.name) : await this.invite(u, req.origin, me.name)); }
+    // "Set up rooms": who the hotel object is told is visiting. Asked again for EVERY request (index.js), so off / live / expired count at once.
+    // It does not open the hotel: the session stays on the Hotels page, and hotel-setupvisit.js allows the set-up chat and nothing else.
+    if (p === '/master/setupVisit') {
+      const h = this.hotel((req.query || {}).hotel); if (!h || h.status !== 'active' || !this.isPrivate(h)) throw err(404, 'That hotel was not found.');
+      const s = this.helpOf(h); if (!s.open) throw err(403, NO_HELP[s.live ? 'live' : 'off']);
+      return { status: 200, json: { user: { email: me.email, name: 'Support (setup help)', role: 'owner', master: true }, hotel: { ...this.hotelPub(h), ...this.privPub(h, me) } } };
+    }
     if (p === '/master/open' && POST) { const oh = this.hotel(b.id); if (!oh) throw err(404, 'That hotel was not found.'); if (oh.status === 'deleted') throw err(409, BIN_MSG);
       if (this.isPrivate(oh) && !this.grantOf(oh)) throw err(403, PRIVATE_MSG);
       this.leaveVisit(s, oh.id); if (this.isPrivate(oh)) this.visit(oh.id, 'open', 'Support opened the hotel (' + clip(me.name || me.email, 80) + ').');
