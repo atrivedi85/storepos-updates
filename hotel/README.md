@@ -1006,7 +1006,11 @@ everything online", "which rooms are website only", "what does our website show 
 - "OTA and walk-in" is just those two. With website booking switched on the card says "Not on your own website" and has a button
   "Website too". With it switched off, the website part of the room is left as it was and the website is not mentioned.
 - "Block it for OTA" / "take it off the website" change only that place. Leaving no place: it asks who may rent the room.
-- "Both" means the two places named last; if there are none it asks (website off: OTA and walk-in).
+- "Both" means the two places named last; if there are none it asks (website off: OTA and walk-in). With website booking off,
+  "OTA and walk-in" puts the room everywhere again.
+- After every reading the place words and their sign (not, except, off, without ...) are checked against the result; if they do not fit,
+  it asks "which places?" instead of showing a card.
+- "Turn on / off website booking" is a card for the switch itself. A sentence with a date or a day never opens "Set it up by chat".
 - Our own rules read it (`cloud/src/hotel-otachat.js`), so it works without the AI and in a private hotel. Only a sentence that names OTA, website,
   online, a booking site or walk-in only is taken; a price without such a word is a front desk price.
 - Always a card first. "Yes, do it" saves with the ordinary operations (`roomSell`, `ariBulk`, `otaStop`); "Undo" puts back what was there.

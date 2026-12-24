@@ -505,6 +505,10 @@ function adjust(w, types) {
 }
 const DESC = /^(jacuzzi|deluxe|luxury|executive|premium|economy|basic|nice|big|small|large|renovated|remodeled|updated|corner|poolside)$/;
 
+// A date or a day: a sentence with one is about that night (Ask Hotel Desk's price reader), never the hotel's everyday set-up.
+// hotel/app/setupchat.js (scLooks) holds the same line; hotel/test/otachat.test.mjs checks that they stay the same.
+export const SC_DATED = /\b(today|tonight|todays|tonights|tomorrow|tomorow|tommorow|tommorrow|tmrw|tomorrows|yesterday|week[ -]?ends?|next week|(mon|tues|wednes|thurs|fri|satur|sun)days?|(on|this|next|for) (mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)|new[ -]?years?( eve| day)?|christmas|xmas|thanksgiving|halloween|valentines?|easter|(memorial|labou?r) day|(fourth|4th) of july|holidays?|(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\.? (\d{1,2}(st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[ -]?\w+|thirty([ -]?first)?|thirtieth)|\d{1,2}(st|nd|rd|th)? (of )?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)|the \d{1,2}(st|nd|rd|th)(?! floor)|\d{1,2}\/\d{1,2}(\/\d{2,4})?|20\d\d-\d\d-\d\d)\b/i;
+
 /* message -> { changes, answers, unknown, notes }. ctx: { types (the hotel's), rooms (Set of numbers), step, ask, priceFor } */
 export function parse(message, ctx) {
   ctx = { types: [], step: '', ask: '', ...ctx, rooms: ctx && ctx.rooms instanceof Set ? ctx.rooms : new Set((ctx && ctx.rooms) || []) };
@@ -539,6 +543,7 @@ export function parse(message, ctx) {
     if (t && t.index > 0 && /\b(king|queen|double|suite|room)/i.test(p.slice(0, t.index))) { sentence(p.slice(0, t.index), ctx, ctx.types, out); sentence(p.slice(t.index).replace(/^(\s*,|\s*and\s+)/i, ''), ctx, ctx.types, out); }
     else if (/^\W*(and|please|ok|okay|thanks|thank you|hi|hello)?\W*$/i.test(p)) continue;
     else sentence(p, ctx, ctx.types, out);
+    if (SC_DATED.test(p) && out.changes.slice(had).some(c => c.do === 'price')) { out.changes.length = had; out.desc.length = seen; out.unknown.length = lost; out.notes.push('Here I set the everyday price only, so nothing was changed for that date. Close this and type it in Ask Hotel Desk: “' + clip(p, 100) + '”.'); continue; }
     // any words of this part not understood: nothing from this part
     if (out.unknown.length > lost) { out.changes.length = had; out.desc.length = seen; out.unknown.length = lost; out.unknown.push(clip(p.replace(/\s+/g, ' ').trim(), 160)); }
     else if (out.desc.length > seen) for (const c of out.changes.slice(had)) if (c.do === 'rooms') c.also = out.desc.slice(seen);
@@ -824,7 +829,7 @@ export function fromAi(answer, text, ctx) {
   for (const x of j.changes.slice(0, 60)) {
     if (!x || typeof x !== 'object') continue;
     if (x.do === 'rooms') { const l = nos(x.rooms), k = kind(x.type); if (l && k) out.push({ do: 'rooms', nos: l, kind: k }); }
-    else if (x.do === 'price') { if (/\b(raise|increase|lower|decrease|reduce|add|off|more|less|week|weekly|weekend|weekends|weekdays?|half|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b|%|percent/.test(low)) continue; const k = kind(x.type); if (k && typeof x.price === 'number' && nums.includes(x.price)) out.push({ do: 'price', kind: k, rate: x.price }); }
+    else if (x.do === 'price') { if (SC_DATED.test(text) || /\b(raise|increase|lower|decrease|reduce|add|off|more|less|week|weekly|weekend|weekends|weekdays?|half|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b|%|percent/.test(low)) continue; const k = kind(x.type); if (k && typeof x.price === 'number' && nums.includes(x.price)) out.push({ do: 'price', kind: k, rate: x.price }); }
     else if (x.do === 'remove') { const l = nos(x.rooms); if (l && REMOVE_RE.test(low)) out.push({ do: 'remove', nos: l }); }
     else if (x.do === 'renumber') { if (said.has(up(String(x.from))) && said.has(up(String(x.to)))) out.push({ do: 'renumber', from: up(String(x.from)), to: up(String(x.to)) }); }
     else if (x.do === 'flags') { const l = nos(x.rooms), f = {}; if (typeof x.accessible === 'boolean') f.accessible = x.accessible; if (typeof x.smoking === 'boolean') f.nosmoke = !x.smoking; if (l && Object.keys(f).length) out.push({ do: 'rooms', nos: l, kind: null, flags: f }); }

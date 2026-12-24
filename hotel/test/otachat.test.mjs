@@ -157,6 +157,51 @@ await t('look-alikes with the website change nothing: ' + WEB_QUIET.length, () =
 });
 
 
+/* ---------- every mix of wanted and refused places, eight ways of saying it, both orders, one room and two: the exact result or a question ---------- */
+const PL = ['ota', 'web', 'walkin'], PW = { ota: 'OTA', web: 'our website', walkin: 'walk ins' };
+const WAYS_SAID = [   // [wanted first, refused after] , [refused first, wanted after]
+  ['put R on P', 'but not for N', 'take R off N', 'and put it on P'],
+  ['sell R on P', 'not for N', 'block R for N', 'and sell it on P'],
+  ['R P', 'no N', 'no N for R', 'put it on P'],
+  ['put R on P', 'without N', 'without N', 'sell R on P'],
+  ['add R to P', 'and remove it from N', 'remove R from N', 'add it to P'],
+  ['sell R on P', 'and take it off N', 'dont sell R on N', 'but sell it on P'],
+  ['list R on P', 'except N', 'except N', 'put R on P'],
+  ['put R everywhere P', 'but not N', 'R not on N', 'but on P'],
+];
+const combos = [];
+for (let mask = 1; mask < 27; mask++) {
+  const sign = PL.map((p, i) => Math.floor(mask / 3 ** i) % 3), P = PL.filter((p, i) => sign[i] === 1), N = PL.filter((p, i) => sign[i] === 2);
+  for (const [a, b, c2, d] of WAYS_SAID) for (const order of [0, 1]) for (const R of ['105', '105 and 106']) {
+    const say = l => l.map(p => PW[p]).join(' and '), fill = t => t.replace(/\bR\b/, R).replace(/\bP\b/, say(P)).replace(/\bN\b/, say(N));
+    const pos = a.replace(' everywhere P', P.length ? ' on P' : ' everywhere');
+    let s;
+    if (!N.length) s = fill(order ? d.replace(/^but /, '').replace(/\bit\b/, 'R').replace(/^but on/, 'R on').replace(/^on /, 'R on ') : pos);
+    else if (!P.length) s = fill(order ? (c2.includes('R') ? c2 : 'R ' + c2) : a.includes('everywhere') ? 'put R everywhere except N' : 'R ' + b.replace(/^(and|but) /, '').replace(/\bit\b ?/, ''));
+    else s = order ? fill(c2) + ' ' + fill(d) : fill(pos) + ' ' + fill(b);
+    combos.push({ s, P, N, R: R.split(' and ') });
+  }
+}
+await t('every mix of places, signs, wordings and order: the exact result or a question, never a wrong card (' + combos.length + ')', () => {
+  const wrong = []; let asked = 0, refused = 0;
+  for (const { s, P, N, R } of combos) {
+    const r = OC.read(s, ON);
+    if (!r || r.k !== 'rooms') { asked++; if (N.length && N.length < 3) refused++; continue; }
+    const rest = PL.filter(p => !N.includes(p)), key = l => l.length === 3 ? 'all' : l.join('+');
+    const ok = N.length ? [key(rest)] : [key(P), 'all'];   // only refused / both said: everywhere but the refused. Only wanted: exactly those, or added to what it is
+    if (Object.keys(r.want).sort().join() !== R.join() || !R.every(n => ok.includes(r.want[n]) && P.every(p => r.want[n] === 'all' || r.want[n].split('+').includes(p)))) wrong.push(s + ' => ' + brief(r));
+  }
+  console.log('    combinations: ' + combos.length + ', cards ' + (combos.length - asked) + ', questions ' + asked + ' (' + refused + ' where some place was left to rent it, the rest are "already", "nobody could rent it" or a bare place name)');
+  assert.ok(refused <= 12, 'too many questions: ' + refused);
+  assert.deepEqual(wrong.slice(0, 25), []);
+});
+await t('the owner\'s own sentences from the check', () => {
+  const want = [['put 108 on our website and ota but not for walk ins', '108:ota+web'], ['put 105 everywhere except ota', '105:web+walkin'], ['put 105 all three except the website', '105:ota+walkin'], ['105 everywhere but expedia', 'ask'],
+    ['105 everywhere but not walk in', '105:ota+web'], ['remove 109 from website and ota and walk in', 'ask'], ['remove 109 from website and ota', '109:walkin'], ['website same price as walk in', 'markup'], ['make website same as front desk price', 'markup'],
+    ['turn on website booking', 'switch'], ['turn off website booking', 'switch'], ['new booking from our website for Lena Ortiz king tomorrow', '-']];
+  assert.deepEqual(want.map(([s]) => [s, brief(OC.read(s, ON))]), want);
+});
+
 /* ---------- whole talks against the real server, the way the screen does it ---------- */
 async function hotel(opts) {
   const site = opts && opts.site || await makeSite(repo, opts);
@@ -207,7 +252,7 @@ const TALKS = {
   'the owner 1': ['Okay, room 109, sell it on OTA and walk-in both', /Nothing to change/, ['']],
   'the owner 2': ['Sell room 109 to OTA only', /Room 109: OTA only \(was OTA and walk-in\)/, [''], 'YES', ['109:ota']],
   'the owner 3': ['Room 110 for walk-in only and block it for OTA', /Room 110: walk-in only \(was OTA and walk-in\). The booking sites will not sell it/, 'YES', ['110:walkin']],
-  'back to both': ['109 OTA only', 'YES', 'Okay, room 109, sell it on OTA and walk-in both', /was OTA only/, 'YES', ['109:ota+walkin']],
+  'back to both': ['109 OTA only', 'YES', 'Okay, room 109, sell it on OTA and walk-in both', /was OTA only/, 'YES', ['']],
   'take off the OTA an OTA-only room': ['110 OTA only', 'YES', 'take 110 off the OTA', /walk-in only \(was OTA only\)/, 'YES', ['110:walkin']],
   'no, 110 not 109': ['109 OTA only', 'no, 110 not 109', /Room 110: OTA only/, 'YES', ['110:ota']],
   'not 109, 110': ['109 walk in only', 'not 109, 110', 'YES', ['110:walkin']],
@@ -216,7 +261,7 @@ const TALKS = {
   '108 too, before saying yes': ['107 walk in only', '108 too', 'YES', ['107,108:walkin']],
   'and 201 to 204 also': ['101 walk in only', 'and 201 to 204 also', 'YES', ['101,201..204:walkin']],
   'actually walk-in only': ['105 OTA only', 'actually walk-in only', /Room 105: walk-in only/, 'YES', ['105:walkin']],
-  'no, both': ['105 OTA only', 'YES', 'no, both', /Room 105: OTA and walk-in \(was OTA only\)/, 'YES', ['105:ota+walkin']],
+  'no, both': ['105 OTA only', 'YES', 'no, both', /Room 105: OTA and walk-in \(was OTA only\)/, 'YES', ['']],
   'undo by button': ['105 walk in only', 'YES', ['105:walkin'], 'UNDO', ['']],
   'undo in words': ['105 walk in only', 'YES', 'undo', /Put back how it was before/, 'YES', ['']],
   'undo puts back what each room had': ['105 OTA only', 'YES', 'all kings walk in only', 'YES', 'UNDO', ['105:ota']],
@@ -226,7 +271,7 @@ const TALKS = {
   'which way? then the button': ['set 105 to OTA', /OTA only, or OTA and walk-in\?/, [''], '105 OTA only', 'YES', ['105:ota']],
   'one site by name': ['keep 105 for expedia guests', /all booking sites/, [''], '105 OTA only', 'YES', ['105:ota']],
   'make it ... without a room': ['make it OTA only', /Which rooms/, ['']],
-  'all kings then except': ['all kings OTA only', 'YES', ['101..106,201..204:ota'], 'all rooms both', 'YES', ['101..106,201..204:ota+walkin']],
+  'all kings then except': ['all kings OTA only', 'YES', ['101..106,201..204:ota'], 'all rooms both', 'YES', ['']],
   'sold out said on the card': ['all suites walk in only', /Every Suite will be walk-in only/, 'YES', 'is 301 online', /walk-in only/],
   'every room OTA only warns': ['all suites OTA only', /no Suite for walk-ins/, ['']],
   'no King left tonight': ['101 to 106 walk in only', 'YES', '201 to 204 walk in only', /Every King will be walk-in only/, ['101..106:walkin']],
@@ -300,7 +345,7 @@ await t('private hotel, AI off: the same sentences work and the AI is never call
   const mine = async () => (await P.state()).config.rooms.filter(r => r.sell).map(r => r.no + ':' + r.sell).join(' ');
   await talk(['sell room 109 to OTA only', /Room 109: OTA only/, 'YES'], P); assert.equal(await mine(), '109:ota');
   await talk(['110 walk in only and 109 both', 'YES', 'which rooms are walk in only', /110/, 'flurb the sproing online'], P);
-  assert.equal(await mine(), '109:ota+walkin 110:walkin');
+  assert.equal(await mine(), '110:walkin');
   await talk(['stop all OTA sales', 'YES', 'open online again', 'YES', 'OTA prices 10 percent above walk-in', /plus 10%/, 'YES', 'OTA price for kings $81 tonight', /King: \$81\.00/, 'YES'], P);
   assert.equal(P.site.aiCalls.length, 0);
 });
@@ -434,6 +479,27 @@ await t('website talk: stop the website only, everything, and a kind; starting o
   await wtalk(['start selling suites on OTA tonight', 'YES']); assert.ok((await wsee('ota')).Suite.n > 0);
   const a = await wtalk(['minimum 2 nights on our website for new years eve', 'YES']); assert.ok(a);
   await wtalk(['minimum 2 nights on our website for new years eve', /already 2 nights/, 'minimum 2 nights on OTA for new years eve', /at least 2 nights/]);
+});
+
+await t('website talk: a booking "from our website" is a reservation; website booking switched off and on; "OTA and walk-in" with it off is everywhere', async () => {
+  await wreset(); await wtalk(['new booking from our website for Lena Ortiz king tomorrow 2 nights', /"source":"Website"/]);
+  await wtalk(['turn off website booking', /Switch website booking off/, 'YES']); assert.equal((await W.state()).config.selling.enabled, false);
+  await wtalk(['105 OTA only', 'YES', ['105:ota'], '105 OTA and walk-in both', 'YES', ['']]);
+  await wtalk(['turn on website booking', 'YES', 'UNDO']); assert.equal((await W.state()).config.selling.enabled, false);
+  await wtalk(['turn on website booking', 'YES']); assert.equal((await W.state()).config.selling.enabled, true);
+});
+
+await t('a date or a day is never set-up: the screen rule, the server rule and the price reader\'s date words', async () => {
+  const code = fs.readFileSync(path.join(repo, 'hotel/app/setupchat.js'), 'utf8'), at = code.search(/function scLooks/);
+  const box = vm.createContext({}); vm.runInContext(code.slice(at, code.indexOf('\n}', at) + 2) + '; this.f = scLooks;', box);
+  const SC = await import(path.join(repo, 'cloud/src/hotel-setupchat.js')), { dates } = await import(path.join(repo, 'cloud/src/hotel-actwords.js'));
+  assert.ok(code.includes('const dated = ' + String(SC.SC_DATED) + ';'), 'the screen and the server hold the same date words');
+  const DAYS = ['new years eve', 'new year', 'new years day', 'christmas', 'christmas eve', 'xmas', 'halloween', 'valentines day', 'fourth of july', '4th of july', 'thanksgiving', 'saturday', 'sunday', 'next friday', 'this weekend', 'next week', 'dec 31', 'december 31st', 'january first', '31 dec', 'the 31st', '12/31', '2026-12-31', 'tonight', 'today', 'tomorrow', 'on sat', 'day after tomorrow'];
+  const bad = [];
+  for (const d of DAYS) for (const q of ['make kings $79 on ' + d, 'kings 79 ' + d, d + ' king price 79']) { if (box.f(q)) bad.push(q); const r = SC.parse(q, { types: [], rooms: [] }); if (r.changes.some(x => x.do === 'price')) bad.push('server: ' + q); }
+  for (const q of ['king 79 new years eve', 'suites 120 on the 31st', 'queen 80 saturday', 'king 70 on dec 24']) assert.ok(dates(' ' + q + ' ', '2026-12-24').n > 0, q);
+  assert.deepEqual(bad, []);
+  for (const q of ['king is 59.99', '104 king 103 double', '101 to 110 kings on the 1st floor', 'king 65 queen 75 tax 6%', '101 to 110 are kings on the 2nd floor']) { assert.ok(box.f(q), q); assert.ok(!SC.SC_DATED.test(q), q); }
 });
 
 Date.now = realNow;

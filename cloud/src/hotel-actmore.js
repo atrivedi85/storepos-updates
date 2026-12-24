@@ -250,7 +250,8 @@ function stay(a, raw, t, c, core) {
   if (!n) n = nameRun(d.rest.replace(/^ (book|reserve|make (a |an )?(new )?(reservation|booking)( for)?|new (reservation|booking)( for)?|create (a |an )?(new )?(reservation|booking)( for)?|add (a |an )?(new )?(reservation|booking)( for)?|new |add )?/, ' ').replace(/^ *(check ?in )?(a |the )?walk[- ]?in( for)?/, ' ').trim());
   if (!n) { const m = /,\s*(?:name(?: is)?\s+)?([a-z][a-z' -]+?)\s*(?:,|$)/g; let z; while (!n && (z = m.exec(d.rest.trim()))) { const w = nameRun(z[1]); if (w && !typeOf(w, c)) n = w; } }
   const nights = nightsOf(s); let from = d.from, to = d.to; if (a === 'walk_in') { if (d.from && !to && d.from > c.bdate) to = d.from; from = ''; }
-  return { a, ...(n ? splitName(n) : {}), type: typeOf(d.rest, c), room: rm || '', from, to, nights, amount, phone: ph ? ph[0] : '', email: mail ? mail[0].toLowerCase() : '', adults: adults ? numOf(adults[1]) : 0 };
+  return { a, ...(n ? splitName(n) : {}), type: typeOf(d.rest, c), room: rm || '', from, to, nights, amount, phone: ph ? ph[0] : '', email: mail ? mail[0].toLowerCase() : '', adults: adults ? numOf(adults[1]) : 0,
+    ...(/\b(our|my|the hotel'?s?) (own )?(web ?site|booking page)\b|\b(website|direct) (booking|reservation)\b|\bbook(ed|ing)? direct\b/.test(t) ? { web: true } : {}) };
 }
 // "two queens at 89 ... for the desk only": a room TYPE's name, then at / for / to and a number that is not a room = a price
 const DESK_ONLY = /\b(only )?(for |at )?(the )?(front[ -]?desk|desk|walk[ -]?ins?)( (only|guests?|customers?))?\b/g;

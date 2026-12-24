@@ -178,12 +178,17 @@ const isQuestion = t => /^\s*(which|what|whats|is|are|why|who|does|do (i|we|you)
 
 const forAll = (sites, r) => r && r.k === 'price' && sites.length && !r.mode.startsWith('rel') ? { ...r, notes: ['An OTA price for certain nights is the same on all OTAs, not only ' + sites.join(' and ') + '.'] } : r;
 
+// "turn on website booking" / "turn website booking off": the switch itself, not tonight's stop
+const WB = '(?:the |my |our |your )?(?:hotel )?(?:web ?site|direct) bookings?(?: page)?';
+const SWITCH = new RegExp('^(?:(?:turn|switch) (on|off) ' + WB + '|(?:turn|switch) ' + WB + ' (on|off)|(enable|disable) ' + WB + ')$');
+
 /* ctx: { rooms:[{no,type,floor,sell}], types:[{code,name}], today } */
 export function read(sentence, ctx) {
   let raw = String(sentence || '').trim(); if (!raw || raw.length > 300 || /@/.test(raw)) return null;
   // "dont give 106 to expedia people" = 106 is for walk-ins only
-  const keep = /^\s*(?:please )?(?:don'?t|do not|never) (?:give|let|offer|show|sell|rent) ((?:rooms? )?[a-z0-9 ,&]+?) (?:to|on|for) (?:the )?(?:booking\.com|booking com|expedia|agoda|airbnb|otas?|online)(?: (?:people|guests?|customers?|folks))?[\s.!]*$/i.exec(raw);
-  if (keep && !/\b(price|rate|minimum)\b|\$/i.test(keep[1])) raw = keep[1] + ' walk-in only';
+  const keep = /^\s*(?:please )?(?:don'?t|do not|never) (?:give|let|offer|show|sell|rent) ((?:(?:rooms?|all|the|kings?|queens?|suites?|doubles?|and|\d{1,4})(?: |, ?| ?& ?))*?(?:rooms?|kings?|queens?|suites?|doubles?|\d{1,4})) (?:to|on|for) (?:the )?(?:booking\.com|booking com|expedia|agoda|airbnb|otas?|online)(?: (?:people|guests?|customers?|folks))?[\s.!]*$/i.exec(raw);
+  // (with website booking on, "not on the OTAs" leaves the website as it is: the ordinary reading below)
+  if (keep && (!ctx.webOn || /\bonline\b/i.test(raw)) && !/\b(price|rate|minimum)\b|\$/i.test(keep[1])) raw = keep[1] + ' walk-in only';
   const { w, sites } = tokens(raw); if (!w.length) return null;
   const j = w.join(' '), has = x => w.includes(x), named = hasOnline(w) || has('xwalk');
   if (!named && !has('xboth') && !has('xall')) return null;
@@ -191,6 +196,10 @@ export function read(sentence, ctx) {
   const low = raw.toLowerCase().replace(/[\u2018\u2019']/g, '').replace(/^\s*(ok(ay)?|hey|hi|so|and|please|pls)[\s,]+/, '');
   if (/\bhow (do|to|can|should|would|does)\b|\bwhere (do|can)\b|^\s*should\b/.test(low)) return null;
   const polite = /^(can|could|would|will) (you|u|ya)\b/.test(low);
+  // "new booking from our website for Lena Ortiz" is a reservation, the desk's job
+  if (/\bnew (booking|reservation)\b|\b(booking|reservation) (from|on|through|via) [a-z .]{0,30}\bfor (?!tonight|today|tomorrow|all|the|room|king|queen|suite)[a-z]+/.test(low)) return null;
+  const sw = SWITCH.exec(low.replace(/^(can|could|would|will) (you|u|ya) /, '').replace(/[\s.!?]+$/, '').replace(/ (please|pls|now)$/, ''));
+  if (sw) return { k: 'switch', on: /^(on|enable)$/.test(sw[1] || sw[2] || sw[3]) };
   if (!polite && isQuestion(low)) return question(w, j, ctx);
   if (/\bwho\b/.test(j)) return null;
 
@@ -217,8 +226,72 @@ export function read(sentence, ctx) {
   if (/\b(nights?|days?|weeks?)\b/.test(j)) return null;
   if (CHANGE_NEG.test(j)) return { k: 'msg', text: 'Nothing was changed. Tell me what you want it to be, like “105 walk-in only”.' };
   if (/\b(if|when|unless|once)\b|\b(after|before) \d|\byesterday\b|\blast (night|week|month)\b/.test(j)) return named ? unsure('I cannot do it by a condition or a time of day, so nothing was changed.') : null;
-  const out = roomOrder(w, ctx, sites);
+  let out = roomOrder(w, ctx, sites);
+  if (out && out.pending) { const chk = fits(out.pending, w, ctx); if (chk.k === 'ask') out = chk; } else out = fits(out, w, ctx);
   return !named && out && out.k === 'unsure' ? null : out;   // "both" alone is not enough to take a sentence away from the others
+}
+
+// Which place words are refused? { position of the word: true/false }. "not / no / except / remove / off / block / without ..." refuse the
+// places that follow (all of a list: "from website and ota and walk in") until "but", "yes" or a new selling word; "110 ota off" after.
+const NEGW = /^(not|no|dont|never|without|remove|removed|off|block|blocked|stop|close|closed|disable|hide|nobody|cannot|willnot|cant|isnt|wont|doesnt|nor|neither|except|excluding|besides|minus)$/;
+const POSV = /^(put|sell|add|keep|make|set|rent|list|allow|open|show|offer|leave|give|want|enable)$/;
+const markNext = (w, i) => { let k = i + 1; while (/^(for|on|to|from|the|our|my|in|at|of)$/.test(w[k] || '')) k++; return Object.hasOwn(MARK, w[k] || ''); };
+export function signs(w) {
+  const out = {}; let neg = false, used = false, sep = false, exc = false;
+  for (let i = 0; i < w.length; i++) {
+    const t = w[i];
+    if (i === 0 && /^(no|nope)$/.test(t) && /^[,.]$/.test(w[1] || '')) continue;   // "no, 110 not 109"
+    if (Object.hasOwn(MARK, t)) {
+      if (neg && used && sep && /^(only|just)$/.test(w[i + 1] || '')) neg = false;   // "not on OTA, walk in only"
+      out[i] = neg; if (neg) used = true; sep = false; continue;
+    }
+    if (NEGW.test(t) || (t === 'other' && w[i + 1] === 'than')) {
+      if (/^(off|closed|blocked|no|not)$/.test(t) && Object.hasOwn(MARK, w[i - 1] || '') && !markNext(w, i) && (/^(off|closed|blocked)$/.test(t) || i === w.length - 1)) { out[i - 1] = true; continue; }
+      neg = true; used = false; sep = false; exc = /^(except|excluding|besides|minus|other)$/.test(t) || (t === 'not' && w[i - 1] === 'but'); continue;
+    }
+    if (t === 'and' || t === ',' || t === '.' || t === 'then') sep = true;
+    if (neg && exc && !used && /^([a-z]{0,2}\d{1,4}[a-z]?|kings?|queens?|doubles?|suites?|floor)$/.test(t)) neg = false;   // "except 105": rooms, not places
+    if (neg && used && (t === 'but' || t === 'yes' || POSV.test(t))) neg = false;
+    if (!neg && t === 'but' && markNext(w, i) && w.slice(0, i).includes('xall')) { neg = true; used = false; exc = true; }
+  }
+  return out;
+}
+
+/* The safety check after every reading: what each room would get must fit every place word said about it, with its sign. A refused
+   place still in, or a wanted place missing, is asked about: never a card. */
+function fits(order, w, ctx) {
+  if (!order || order.k !== 'rooms') return order;
+  const S = signs(w), rooms = new Set(Object.keys(order.want)), one = uniq(Object.values(order.want)).length === 1;
+  const known = new Map((ctx.rooms || []).map(r => [String(r.no).toLowerCase(), String(r.no)])), types = ctx.types || [];
+  const clauses = []; let cur = null, first = '';
+  const start = () => { cur = { rooms: [], marks: [], only: false, sep: false }; clauses.push(cur); };
+  start();
+  for (let i = 0; i < w.length; i++) {
+    const t = w[i], kd = kindAt(w, i, types), subj = known.has(t) ? [known.get(t)] : kd ? (ctx.rooms || []).filter(r => kd.codes.includes(r.type)).map(r => String(r.no)) : /^(rest|others|remaining)$/.test(t) ? [t] : null;
+    if (subj) {
+      if (!one && first !== 'mark' && cur.marks.length && cur.rooms.length) start();
+      first = first || 'subj'; cur.rooms.push(...subj); if (kd) i += kd.n - 1; continue;
+    }
+    if (i in S) {
+      // "105 OTA only, only walk ins in 106": words after a full clause whose room comes later belong to that room
+      const ahead = () => { for (let k = i + 1; k < w.length && !/^([,.]|and|then)$/.test(w[k]); k++) if (known.has(w[k]) || kindAt(w, k, types)) return true; return false; };
+      if (!one && cur.marks.length && cur.rooms.length && cur.sep && (first === 'mark' || ahead())) start();
+      first = first || 'mark'; cur.marks.push({ m: MARK[t], neg: S[i] }); cur.sep = false; continue;
+    }
+    if (t === 'and' || t === ',' || t === '.' || t === 'then') cur.sep = true;
+    if (t === 'only' || t === 'just') cur.only = true;
+  }
+  const bad = [];
+  for (const cl of clauses) {
+    const list = one ? [...rooms] : cl.rooms.filter(n => rooms.has(n)); if (!list.length || !cl.marks.length) continue;
+    const spread = neg => uniq(cl.marks.filter(m => m.neg === neg).flatMap(m => (neg && m.m === 'all') ? PLACES : OF_MARK[m.m] || []));
+    const no = spread(true), yes = spread(false).filter(p => !(no.length && cl.marks.some(m => !m.neg && m.m === 'all') && no.includes(p)));
+    const exact = cl.only && !no.length && yes.length && !cl.marks.some(m => m.m === 'both');
+    for (const n of list) { const got = listPlaces(order.want[n]); if (no.some(p => got.includes(p)) || yes.some(p => !got.includes(p)) || (exact && got.some(p => !yes.includes(p)))) bad.push(n); }
+  }
+  if (!bad.length) return order;
+  const nos = uniq(bad), q = ranges(nos);
+  return ask(roomsWord(nos) + ': which places? Nothing was changed.', [...whichWay(q, ctx), ...(ctx.webOn ? [BTN('OTA and website', q + ' OTA and website'), BTN('OTA and walk-in', q + ' OTA and walk-in'), BTN('Website and walk-in', q + ' website and walk-in')] : [])]);
 }
 
 // The subjects and the markers of a room sentence, grouped into instructions.
@@ -227,14 +300,15 @@ function roomOrder(w0, ctx, sites) {
   const d = readDates(w0, ctx.today); if (d && d.bad) return ask(d.bad, []);
   const w = w0.map((x, i) => (d && d.used.has(i) ? '.' : x));
   const all = rooms.map(r => String(r.no)), pick = f => rooms.filter(f).map(r => String(r.no));
-  const T = [], missing = [], odd = []; let howMany = false, noKind = '';
+  const T = [], missing = [], odd = [], S = signs(w); let howMany = false, noKind = '';
+  if (/\bnot (only|just)\b/.test(w.join(' ')) && w.some((x, i) => /^(only|just)$/.test(x) && w[i - 1] === 'not' && w.some(y => /^(also|but)$/.test(y)))) return unsure('I did not understand that, so nothing was changed. Say which places, like one of these.');
   const known = x => nos.has(x);
   for (let i = 0; i < w.length; i++) {
     const t = w[i], nx = w[i + 1];
-    if (Object.hasOwn(MARK, t)) { T.push({ m: MARK[t] }); continue; }
-    if (t === 'but' && nx === 'not') { T.push({ except: true }); i++; continue; }
+    if (Object.hasOwn(MARK, t)) { T.push({ m: MARK[t], neg: S[i] }); continue; }
+    if (t === 'but' && nx === 'not') { if (!markNext(w, i + 1)) T.push({ except: true }); else T.push({ sep: t }); i++; continue; }
     if (t === ',' || t === '.' || t === 'and' || t === 'then' || t === 'but') { T.push({ sep: t }); continue; }
-    if (/^(except|excluding|besides|minus)$/.test(t) || (t === 'other' && nx === 'than')) { T.push({ except: true }); if (t === 'other') i++; continue; }
+    if (/^(except|excluding|besides|minus)$/.test(t) || (t === 'other' && nx === 'than')) { if (t === 'other') i++; if (!markNext(w, i)) T.push({ except: true }); continue; }
     const ordv = { first: 1, ground: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, fifth: 5, '5th': 5, sixth: 6, '6th': 6 };
     // "the rooms on floor 2", "kings on the second floor", "second floor kings": the floor narrows what it is said with, it never adds to it
     const onFloor = list => { let k = T.length - 1; const between = []; while (k >= 0 && T[k].v) between.push(T[k--].v); const p = T[k];
@@ -299,6 +373,9 @@ function roomOrder(w0, ctx, sites) {
     if (x.except) { cur.except = true; continue; }
     if (x.s || x.rest) {
       if (cur.except && !cur.marks.some(m => m.after)) { cur.exc.push(...(x.s || [])); continue; }
+      // "no OTA for 105 and 106": one list of rooms (a mark right after the second room starts a new instruction instead)
+      const list_ = cur.first === 'mark' && cur.hadSep && x.s && T[T.indexOf(x) - 1]?.sep === 'and' && T[T.indexOf(x) - 2]?.s && !T[T.indexOf(x) + 1]?.m;
+      if (list_) { cur.hadSep = false; cur.words.length = cur.tailAt; }
       if (full(cur) && (cur.first === 'subj' || cur.hadSep)) {
         // the new rooms start the next instruction; words said just before them ("... and block 110") go with them
         const tail = cur.first === 'subj' ? cur.words.splice(cur.tailAt) : [];
@@ -314,8 +391,7 @@ function roomOrder(w0, ctx, sites) {
       const ahead = () => { for (const y of T.slice(T.indexOf(x) + 1)) { if (y.s || y.rest) return true; if (y.sep || y.except) return false; } return false; };
       if (cur.first === 'subj' && full(cur) && cur.hadSep && ahead()) { const tail = cur.words.splice(cur.tailAt); push(); cur.words.push(...tail); }
       else if (cur.first === 'mark' && full(cur) && cur.hadSep) push();
-      const neg = cur.words.slice(cur.markAt).some(v => NEG.test(v));
-      cur.marks.push({ m: x.m, neg, after: cur.except }); cur.markAt = cur.words.length; cur.tailAt = cur.words.length; cur.hadSep = false;
+      cur.marks.push({ m: x.m, neg: x.neg, after: cur.except }); cur.markAt = cur.words.length; cur.tailAt = cur.words.length; cur.hadSep = false;
       if (!cur.first) cur.first = 'mark'; continue;
     }
     cur.words.push(x.v);
@@ -378,6 +454,7 @@ function verdict(c, list, nos, ctx) {
   const P = uniq(spread(pos)), N = uniq(spread(neg)), both = pos.includes('both'), named = pos.filter(x => x !== 'both');
   if (neg.length) {
     if (neg.includes('all')) return nobody();
+    if (pos.includes('all') && !neg.includes('both')) return N.length < PLACES.length ? fixed(PLACES.filter(p => !N.includes(p))) : nobody();   // "everywhere except OTA"
     if (N.some(p => P.includes(p)) || both) return unclear();
     // "no longer walk-in only", "not online only": only the "only" is being taken away
     if (!P.length && !hard && said.some(v => /^(only|just)$/.test(v))) return unclear();
@@ -403,8 +480,9 @@ function verdict(c, list, nos, ctx) {
   if (!named.length) return unclear();
   if (named.length > 1) {
     if (add) return { way: keyOf(P), of: n => keyOf([...cur(n), ...P]) };
-    // "OTA and walk-in" is just those two. While website booking is switched off, the website part of the room stays as it was.
-    if (P.length === 2 && !P.includes('web') && !excl) return { way: keyOf(P), of: n => keyOf(!ctx.webOn && cur(n).includes('web') ? [...P, 'web'] : P), webOff: !!ctx.webOn };
+    // "OTA and walk-in" is just those two. While website booking is switched off those two are everything he knows: everywhere, so that
+    // the website is not lost by an earlier "OTA only".
+    if (P.length === 2 && !P.includes('web') && !excl) return ctx.webOn ? { way: keyOf(P), of: () => keyOf(P), webOff: true } : fixed(PLACES);
     return fixed(P);
   }
   const m = named[0];
@@ -439,7 +517,7 @@ const mdWord = d => MON[+d.slice(5, 7) - 1] + ' ' + +d.slice(8);
 /* prices and rules */
 /* "OTA prices 15 percent above walk-in", "add $10 on OTA prices", "Expedia 5 dollars more": no date, so it is the amount added to the walk-in price. null = not that. */
 function markupOrder(w0, j, ctx, f) {
-  const CUE = /\b(above|over|more than|on top of|higher than|below|under|less than|cheaper than) (the |my |your |our )?xwalk( (price|rate)s?)?\b/, SAME = /\b(same as|match(es|ing)?) (the |my |your |our )?xwalk( (price|rate)s?)?\b/;
+  const CUE = /\b(above|over|more than|on top of|higher than|below|under|less than|cheaper than) (the |my |your |our )?xwalk( (price|rate)s?)?\b/, SAME = /\b(same( (price|rate)s?)?( (as|like))|match(es|ing)?) (the |my |your |our )?xwalk( (price|rate)s?)?\b/;
   const cue = CUE.exec(j), same = SAME.test(j);
   if (/\b(dont|do not|never|if|when|unless|minimum|min|tax|folio|refund|pay|paid|payment|deposit|fee|reservation)\b/.test(j)) return null;
   if (!cue && !same && (w0.includes('xwalk') || w0.includes('xboth') || w0.includes('xall'))) return null;
@@ -639,7 +717,7 @@ export function follow(sentence, ctx, prev) {
     if (!bare.length && w.some(x => Object.hasOwn(MARK, x))) {
       const neg = w.filter((x, i) => Object.hasOwn(OF_MARK, MARK[x] || '') && /^(not|remove|off)$/.test(w[i - 1] || '') || (/^x/.test(x) && w[i + 1] === 'off'));
       const out = placesSaid(neg), pos = placesSaid(w.filter(x => !neg.includes(x))), more = /\b(too|also|as well|add)\b/.test(j), named = w.includes('xall') ? [] : uniq(w.map(x => MARK[x]).filter(x => ['ota', 'web', 'walk'].includes(x)));
-      const to = n => { const cur = listPlaces(want[n]); if (w.includes('xall')) return 'all'; if (out.length) return pos.length && /\bonly\b/.test(j) ? keyOf(pos) : (cur.filter(p => !out.includes(p)).length || pos.length ? keyOf([...cur, ...pos].filter(p => !out.includes(p))) : null); if (more) return keyOf([...cur, ...pos]); if (w.includes('xboth') && !pos.length) { const p = placesSaid(two.map(m => 'x' + m)), r = ctx.rooms.find(z => z.no === n); return keyOf(!ctx.webOn && !p.includes('web') && r && placesOf(r).includes('web') ? [...p, 'web'] : p); } return keyOf(pos); };
+      const to = n => { const cur = listPlaces(want[n]); if (w.includes('xall')) return 'all'; if (out.length) return pos.length && /\bonly\b/.test(j) ? keyOf(pos) : (cur.filter(p => !out.includes(p)).length || pos.length ? keyOf([...cur, ...pos].filter(p => !out.includes(p))) : null); if (more) return keyOf([...cur, ...pos]); if (w.includes('xboth') && !pos.length) { const p = placesSaid(two.map(m => 'x' + m)); return keyOf(!ctx.webOn && sellKey(p) === 'ota+walkin' ? PLACES : p); } return keyOf(pos); };
       const two = last.named && last.named.length === 2 ? last.named : ctx.webOn ? null : ['ota', 'walk'];
       if (w.includes('xboth') && !pos.length && !two) { const q = ranges(keys); return ask('Which two?', [BTN('OTA and walk-in', q + ' OTA and walk-in'), BTN('OTA and website', q + ' OTA and website'), BTN('All three', q + ' everywhere')]); }
       if (!more && !out.length && pos.length === 1 && !w.includes('xall') && !/\b(only|just|actually|instead|make|change|no)\b/.test(j)) return null;
@@ -688,6 +766,7 @@ export const cleanOrder = (o, c) => {
   const codes = () => uniq((Array.isArray(o.types) ? o.types : []).map(String)).filter(t => c.types.some(x => x.code === t)).slice(0, 60);
   const span = () => isDay(o.from) && isDay(o.to) && o.from <= o.to && o.from >= c.bdate && (Date.parse(o.to) - Date.parse(o.from)) / 864e5 <= 365 ? { from: o.from, to: o.to, ever: !!o.ever } : null;
   if (o.k === 'rooms') { const want = {}; for (const [n, v] of Object.entries(o.want && typeof o.want === 'object' ? o.want : {}).slice(0, 400)) if (c.rooms.some(r => r.no === n) && typeof v === 'string' && (v === 'all' || (v && keyOf(v.split('+')) === v))) want[n] = v; return Object.keys(want).length ? { k: 'rooms', want, ...(o.webOff ? { webOff: true } : {}) } : null; }
+  if (o.k === 'switch') return { k: 'switch', on: !!o.on };
   const places = ['ota', 'web'].filter(p => Array.isArray(o.places) && o.places.includes(p)); if (!places.length) places.push('ota');
   if (o.k === 'all') return { k: 'all', on: !!o.on, where: ['ota', 'web'].includes(o.where) ? o.where : 'all' };
   if (o.k === 'markup') { const v = Number(o.value), kind = o.kind === 'amt' ? 'amt' : 'pct'; return Number.isFinite(v) && (kind === 'pct' ? v >= -50 && v <= 200 : v >= -50000 && v <= 100000) ? { k: 'markup', list: String(o.list || 'all').slice(0, 20), kind, value: kind === 'amt' ? Math.round(v) : Math.round(v * 100) / 100 } : null; }
@@ -729,6 +808,12 @@ export function plan(core, c, order) {
       if (list.every(r => !after(r).includes('walkin')) && !list.every(r => !placesOf(r).includes('walkin'))) warnings.push('Every ' + name + ' will be online only: there is no ' + name + ' for walk-ins.');
     }
     return { title: changes.length === 1 ? 'Who can rent room ' + changes[0].no : 'Who can rent ' + changes.length + ' rooms', lines, warnings, ops, role: 'setup', webOff: order.webOff && webOn ? changes.filter(r => !after(r).includes('web')).map(r => r.no) : [] };
+  }
+  if (order.k === 'switch') {
+    if (webOn === order.on) return { nothing: 'Website booking is already switched ' + (order.on ? 'on' : 'off') + '.' };
+    ops.push(['sellSave', { online: { enabled: order.on } }]);
+    lines.push(order.on ? 'Guests can book on your own website.' : 'Guests cannot book on your own website until you switch it on again.', 'The booking sites, the front desk and reservations you already have are not changed.');
+    return { title: 'Switch website booking ' + (order.on ? 'on' : 'off'), lines, warnings, ops, role: 'boss' };
   }
   if (order.k === 'all') {
     const targets = order.where === 'all' ? ['ota', 'web'] : [order.where], moving = targets.filter(p => otaStopped(c, c.bdate, p) !== order.on);
@@ -903,7 +988,7 @@ export function handle(core, c, me, text) {
   if (!me || me.role === 'hk' || me.role === 'hks' || !c.rooms) return null;
   const ctx = ctxOf(c), prev = recall(core, me);
   const named = prev && prev.last && prev.last.named; if (named) ctx.named = named;
-  const x = follow(text, ctx, prev) || read(text, ctx);
+  const f = follow(text, ctx, prev), x = f ? fits(f, tokens(text).w, ctx) : read(text, ctx);
   if (!x) { forget(core, me); return null; }
   switch (x.k) {
     case 'cancel': forget(core, me); return say('OK. Nothing was changed.');
@@ -942,10 +1027,12 @@ export function op(core, a, req, c) {
     let before = null;
     if (o.k === 'rooms') before = roomsNow(c, Object.keys(o.want).filter(n => keyOf(placesOf(c.rooms.find(r => r.no === n))) !== o.want[n]));
     else if (o.k === 'markup') before = otaPriceSnap(c);
+    else if (o.k === 'switch') before = !!c.selling.enabled;
     else if (o.k === 'all') before = { ota: otaStopped(c, c.bdate, 'ota'), web: otaStopped(c, c.bdate, 'web') };
     else before = ariNow(core, o.types, o.from, o.to);
     for (const [name, args] of p.ops) { const r = run(core, req, name, args); if (r.status !== 200) return r; }
     if (o.k === 'rooms') { u.rooms = { before, after: roomsNow(core.cfg(), Object.keys(before)) }; u.lines = Object.entries(group(Object.keys(before), n => before[n])).map(([w, l]) => roomsWord(l) + ': ' + WAY(w, !!c.selling.enabled) + ' again'); }
+    else if (o.k === 'switch') { u.sw = { before, after: o.on }; u.lines = ['Website booking: ' + (before ? 'on' : 'off') + ' again']; }
     else if (o.k === 'all') {
       const cf = core.cfg(), places = ['ota', 'web'].filter(p => before[p] !== otaStopped(cf, cf.bdate, p));
       u.all = { places, after: o.on }; u.lines = [(o.on ? 'Sell ' : 'Stop selling ') + (places.length > 1 ? 'online' : WHERE_WORD[places[0]]) + (o.on ? ' again' : ' for tonight again')];
@@ -967,6 +1054,8 @@ export function op(core, a, req, c) {
     if (u.rooms) {
       const nos = Object.keys(u.rooms.after); if (nos.some(n => !c.rooms.some(r => r.no === n) || keyOf(placesOf(c.rooms.find(r => r.no === n))) !== u.rooms.after[n])) throw changed();
       for (const [way, l] of Object.entries(group(nos, n => u.rooms.before[n]))) ops.push(['roomSell', { nos: l, places: listPlaces(way) }]);
+    } else if (u.sw) {
+      if (!!c.selling.enabled !== u.sw.after) throw changed(); ops.push(['sellSave', { online: { enabled: u.sw.before } }]);
     } else if (u.all) {
       if (u.all.places.some(p => otaStopped(c, c.bdate, p) !== u.all.after)) throw changed(); for (const p of u.all.places) ops.push(['otaStop', { on: !u.all.after, where: p }]);
     } else if (u.markup) {

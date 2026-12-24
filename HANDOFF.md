@@ -153,6 +153,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-24, Claude (branch `hotel-join`, NOT live).** Chat safety: every room reading is checked against the refused/wanted places (asks instead of a wrong card); 832-mix test. Also "website same price as walk in", "turn website booking on/off", website bookings in chat get source Website, and a sentence with a date is never taken as set-up. api 768, private-ui, help-ui pass.
 - **Dec 24 (Claude, cloud), NOT live, branch `hotel-web3`: Hotel Desk "Online sales" page.** A room is sold on OTA, the hotel website and/or walk-in; each has its own count, the two online ones their own price and "stop today"; new Hotel website tab. NOT finished: Ask Hotel Desk still uses the old two-way words, and `otachat.test.mjs` and `chatboth.test.mjs` fail until it is updated. Do not merge to main before that.
 
 - **2026-12-24, Claude (branch `hotel-join`, NOT live).** The talk-to-it OTA part now knows three places: OTA, the hotel's own website, walk-in (any mix) - rooms, prices, minimum stay, stop/start, questions, undo (`cloud/src/hotel-otachat.js`, tests `hotel/test/otachat.test.mjs`). Nothing on main, nothing deployed; waits for the owner's OK.
