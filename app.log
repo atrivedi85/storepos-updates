@@ -1,0 +1,64 @@
+
+[Log] Log files location: C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\logs\
+00:38:04.571 > [Lifecycle] Runtime is starting
+[Flo] Initializing...
+[Flo] Initializing database...
+[DB] Opening database at: C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\flo.db
+00:38:05.649 > [DB] Startup data state: userData=C:\Users\runneradmin\AppData\Roaming\Restaurant Desk db_exists_before_open=false db_size_bytes=0 marker_exists=false schema_version=none created_new=true
+[DB] Schema: v0 → v165
+[DB] Triggering auto-backup before migrating v0 → v165...
+[DB] Auto-backup before migrating v0 → v165 created at C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\backups\flo-backup-2026-12-24T00-38-05-669Z-pre-v0-to-v165.db
+[DB] Install defaults loaded; first-run setup pending
+[MIGRATION v23] normalized: 0, unparseable: 0
+[MIGRATION v23] merged 0 duplicate customer(s)
+[MIGRATION v23] verification: 0 customers, 0 still non-E.164
+[MIGRATION v24] normalized: 0, unparseable: 0
+[MIGRATION v25] backfilled addons for 0 order items (0 unparseable, skipped)
+[MIGRATION v30] backfilled 0 order_item(s) still missing a normalized addons snapshot
+[MIGRATION v30] Dropped order_items.addons — order_item_addons is now the only place selected addons live.
+[MIGRATION v73] normalized 0 merchant template payload(s); 0 already canonical or left untouched
+[DB] integrity_check: ok
+[DB] foreign_key_check: clean
+[DB] Install defaults loaded; first-run setup pending
+[MIGRATION v23] normalized: 0, unparseable: 0
+[MIGRATION v23] merged 0 duplicate customer(s)
+[MIGRATION v23] verification: 0 customers, 0 still non-E.164
+[MIGRATION v24] normalized: 0, unparseable: 0
+[MIGRATION v25] backfilled addons for 0 order items (0 unparseable, skipped)
+[MIGRATION v30] backfilled 0 order_item(s) still missing a normalized addons snapshot
+[MIGRATION v30] Dropped order_items.addons — order_item_addons is now the only place selected addons live.
+[MIGRATION v73] normalized 0 merchant template payload(s); 0 already canonical or left untouched
+[Flo] Starting local server...
+[Server] Serving frontend from: C:\Program Files\Restaurant Desk\resources\frontend-out
+[Server] HTTP server running on http://localhost:3001
+[KDS] WebSocket server setup complete
+[Server] KDS WebSocket running on ws://localhost:3001/kds
+[WhatsApp] {"event":"startup_init","enabled":false,"hasCredentials":false,"connectedPhone":null}
+[Flo] Starting KDS server on port 3002...
+[KDS Server] Serving static files from: C:\Program Files\Restaurant Desk\resources\frontend-out
+[KDS Server] HTTP server running on http://localhost:3002
+[KDS] WebSocket server setup complete
+[KDS Server] WebSocket running on ws://localhost:3002/kds
+[Flo] Starting Server App on port 3003...
+[Server App] Serving static files from: C:\Program Files\Restaurant Desk\resources\frontend-out
+[Server App] HTTP server running on http://localhost:3003
+[Flo] Starting Secure Network (HTTPS)...
+[SecureNetwork] POS HTTPS listening on port 443
+[SecureNetwork] Kitchen display HTTPS listening on port 3451
+[SecureNetwork] Dining room HTTPS listening on port 3461
+[Flo] Starting mDNS advertisement...
+[mDNS] Advertising restaurant-desk.local:3001  (IP fallback: http://10.1.0.4:3001)
+[mDNS] KDS available at http://restaurant-desk.local:3002  (IP fallback: http://10.1.0.4:3002)
+[mDNS] Server App available at http://restaurant-desk.local:3003  (IP fallback: http://10.1.0.4:3003)
+[mDNS] Secure POS available at https://restaurant-desk.local:443
+[Flo] Initializing printer...
+[Printer] No default printer configured
+[Flo] Registering IPC handlers...
+[IPC] Handlers registered
+00:38:06.211 > [Lifecycle] Runtime is ready
+[Flo] Creating window...
+00:38:06.315 > [Flo] Failed to clear stale cache dir "GPUCache": EPERM, Permission denied: 'C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\GPUCache'
+00:38:06.418 > [Flo] Failed to clear stale cache dir "DawnGraphiteCache": EPERM, Permission denied: 'C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\DawnGraphiteCache'
+00:38:06.520 > [Flo] Failed to clear stale cache dir "DawnWebGPUCache": EPERM, Permission denied: 'C:\Users\runneradmin\AppData\Roaming\Restaurant Desk\DawnWebGPUCache'
+00:38:06.555 > [Update] Status change: not-checked-yet -> store-managed
+[Flo] Ready!
