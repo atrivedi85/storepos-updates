@@ -4,6 +4,7 @@
 // THIS FILE NEVER CHANGES ANYTHING. It reads the sentence (plain rules first, the AI PC only when the rules do not understand it), finds the guest,
 // and builds a CARD: what will happen, any warning, and the ordinary operation (op name + its arguments) that the person's own Confirm button runs.
 // The Confirm button calls the same op the screens use, so every rule of the hotel (who may do it, balances, dirty rooms, Do Not Rent ...) still applies.
+import { sellRank, isOnlineRes } from './hotel-ari.js';
 import { addDays, clip, err } from './hotel-rules.js';
 import { typeMatch } from './hotel-types.js';
 import { recheck as recheckIn } from './hotel-recheck.js';
@@ -178,7 +179,7 @@ export function card(core, c, me, x) {
       const f = findRes(core, c, x, 'inhouse'); if (f.error) return bad(f.error, f.pick ? { pick: f.pick } : {}); const r = f.r;
       if (!x.to && x.toType) {   // a free room of the asked type: ready rooms first, then clean, then dirty
         const st = core.roomState(), fr = r.arrive > c.bdate ? r.arrive : c.bdate, rank = no => ({ R: 0, C: 0, D: 1 }[(st[no] || {}).cond || 'C']);
-        const cand = c.rooms.filter(z => z.type === x.toType && String(z.no) !== String(r.room) && !core.roomProblem(c, z.no, fr, r.depart, r.id)).sort((a, b) => rank(a.no) - rank(b.no) || String(a.no).localeCompare(String(b.no), undefined, { numeric: true }));
+        const cand = c.rooms.filter(z => z.type === x.toType && String(z.no) !== String(r.room) && !core.roomProblem(c, z.no, fr, r.depart, r.id)).sort((a, b) => (sellRank(a, isOnlineRes(r)) === 2) - (sellRank(b, isOnlineRes(r)) === 2) || sellRank(a, isOnlineRes(r)) - sellRank(b, isOnlineRes(r)) || rank(a.no) - rank(b.no) || String(a.no).localeCompare(String(b.no), undefined, { numeric: true }));
         if (!cand.length) return bad('No ' + x.toType + ' room is free from ' + fr + ' to ' + r.depart + '.'); x.to = cand[0].no;
       }
       if (!x.to) return bad('Tell me the new room, for example "move 112 to 115" or "move 112 to an NKS".');

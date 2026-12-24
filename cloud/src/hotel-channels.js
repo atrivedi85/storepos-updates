@@ -12,7 +12,7 @@ import { adapter as expedia } from './hotel-ota-expedia.js';
 import { adapter as agoda } from './hotel-ota-agoda.js';
 import { adapter as channex } from './hotel-ota-channex.js';
 import { parseIcal, buildIcal, feedUrlProblem } from './hotel-ical.js';
-import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, typeInfoOf } from './hotel-ari.js';
+import { ctxFor, availAt, nightRateFor, restrAt, addDays, nightsBetween, isDay, typeInfoOf, onlineAvail, onlineShort, otaStopped, sellOf } from './hotel-ari.js';
 import { parseXml, deepAll } from './hotel-xml.js';
 import * as nc from 'node:crypto';
 
@@ -60,11 +60,13 @@ export const chPublic = (core, c, ch) => {
 // What a screen may know about the channels: every adapter, filled in with what the hotel typed. Secrets are never included.
 export function channelsPublic(core, c) {
   const have = c.channels || [];
-  return adapterList().map(a => chPublic(core, c, have.find(x => x.id === a.id) || chBlank(a.id)));
+  return adapterList().map(a => chPublic(core, c, have.find(x => x.id === a.id) || chNew(c, a.id)));
 }
+// A channel with no settings yet starts with what "Same for all OTAs" set on the OTA page.
+const chNew = (c, id) => { const x = chBlank(id); if (c.otaAll) { x.markup = c.otaAll.pct || 0; if (c.otaAll.amt) x.markupAmt = c.otaAll.amt; } return x; };
 export function chSave(core, c, a, me) {
   const ad = ADAPTERS[a.id]; if (!ad) throw err(400, 'That channel is not known.');
-  c.channels = c.channels || []; let ch = c.channels.find(x => x.id === ad.id); if (!ch) { ch = chBlank(ad.id); c.channels.push(ch); }
+  c.channels = c.channels || []; let ch = c.channels.find(x => x.id === ad.id); if (!ch) { ch = chNew(c, ad.id); c.channels.push(ch); }
   if ('ids' in a) { ch.ids = {}; for (const f of ad.fields) if (!f.secret) ch.ids[f.key] = clip((a.ids || {})[f.key], 60); }
   if ('map' in a) {
     const m = a.map || {}, rooms = [], plans = []; const seenT = new Set();
@@ -198,7 +200,9 @@ export function importOta(core, c, ch, n, me) {
     let first = ''; for (let i = 0; i < rooms; i++) {
       const r = core.resSave({ last: clip(g.last, 60) || 'Guest', first: clip(g.first, 60), phone: clip(g.phone, 30), email: clip(g.email, 100), arrive: n.arrive, depart: n.depart, type: mapped.type, adults: n.adults || 1, children: n.children || 0, rate: each,
         source: name, market: 'OTA', guarantee: n.payModel === 'ota' ? 'Prepaid by ' + name : 'Credit card', payType: n.vcc && n.vcc.last4 ? 'Card' : '', cardType: n.vcc ? clip(n.vcc.type, 10) : '', cardLast4: n.vcc ? n.vcc.last4 : '', notes: n.remarks || '', oversell: true, room: '' }, me, c);
-      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: 'Booked by ' + name + ' (their number ' + n.otaId + ')' }); core.putRes(x); first = first || x.conf; core.note('bookings', name, 'res:' + x.id, 'New: reservation ' + x.conf + ', ' + clip(x.last, 40) + (x.first ? ', ' + clip(x.first, 30) : '') + ', ' + x.arrive + ' to ' + x.depart + '.');
+      const x = core.getRes(r.id); fill(x); x.history.push({ at: now(), by: me.username, what: 'Booked by ' + name + ' (their number ' + n.otaId + ')' }); core.putRes(x); first = first || x.conf;
+      if (onlineShort(core, c, x.type, x.arrive > c.bdate ? x.arrive : c.bdate, x.depart)) core.note('alerts', name, 'res:' + x.id, 'Overbooked: ' + name + ' booked ' + x.type + ' (reservation ' + x.conf + ') but no OTA room was free. Give them a walk-in room today.');
+      core.note('bookings', name, 'res:' + x.id, 'New: reservation ' + x.conf + ', ' + clip(x.last, 40) + (x.first ? ', ' + clip(x.first, 30) : '') + ', ' + x.arrive + ' to ' + x.depart + '.');
     }
     return { ok: true, conf: first };
   } catch (e) { if (e.code) return { ok: false, error: e.message }; throw e; }
@@ -269,6 +273,8 @@ export function icalExport(core, c, token) {
   const hit = core.kv('icalTokens', {})[token]; if (!hit) return null; const today = c.bdate, ev = [];
   if (hit.kind === 'room') {
     const rm = c.rooms.find(r => r.no === hit.key); if (!rm) return null;
+    if (sellOf(rm) === 'walkin') return buildIcal(c.name + ' - room ' + rm.no, [{ uid: 'walkin-' + rm.no + '@hotel-desk', start: today, end: addDays(today, 540), summary: 'Not available' }]);   // walk-in only: the other site may not sell it
+    if (otaStopped(c, today)) ev.push({ uid: 'stop-' + rm.no + '@hotel-desk', start: today, end: addDays(today, 1), summary: 'Not available' });
     for (const r of core.activeRes()) if (r.room === rm.no && !r.dayUse && r.depart > today) ev.push({ uid: 'res-' + r.id + '@hotel-desk', start: r.arrive, end: r.depart, summary: 'Reserved' });
     for (const b of core.blocks()) if (b.room === rm.no && b.end >= today) ev.push({ uid: 'block-' + b.id + '@hotel-desk', start: b.start, end: addDays(b.end, 1), summary: 'Not available' });
     for (const h of core.holds()) if (h.room === rm.no && h.end > today) ev.push({ uid: 'hold-' + h.id + '@hotel-desk', start: h.start, end: h.end, summary: 'Not available' });
@@ -277,7 +283,7 @@ export function icalExport(core, c, token) {
   if (!c.types.some(t => t.code === hit.key)) return null;
   const cx = ctxFor(core, c, today, addDays(today, 540)); let run = null;
   for (let i = 0; i <= 540; i++) {
-    const d = addDays(today, i), full = i < 540 && core.nightAvail(c, hit.key, d, cx.act, cx.blks, cx.grps, cx.holds, 0, 0) <= 0;
+    const d = addDays(today, i), full = i < 540 && onlineAvail(core, c, cx, hit.key, d) <= 0;
     if (full && !run) run = d; if (!full && run) { ev.push({ uid: 'type-' + hit.key + '-' + run + '@hotel-desk', start: run, end: d, summary: 'Not available' }); run = null; }
   }
   return buildIcal(c.name + ' - ' + hit.key, ev);
