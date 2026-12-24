@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { startWorld } from './ask-fake.mjs';
-const { chromium } = createRequire('/opt/npm-tools/node_modules/')('playwright');
+// GitHub's safety check has no browser: these are then skipped (as other browser checks are), never failed, so publishing is not blocked.
+let chromium = null;
+try { chromium = createRequire('/opt/npm-tools/node_modules/')('playwright').chromium; if (!fs.existsSync(chromium.executablePath())) chromium = null; } catch (e) { chromium = null; }
+const skip = chromium ? false : 'no browser here';
 const SHOTS = process.env.ASK_SHOTS || '';
 
 const num = (u, name) => (new RegExp('^(P\\d+) \\| ' + name, 'm').exec(u) || [])[1];
@@ -23,6 +26,7 @@ const S = {
 };
 let w, boss, browser, today;
 before(async () => {
+  if (skip) return;
   today = new Date().toISOString().slice(0, 10);
   w = await startWorld(S);
   boss = await w.person('boss', 'Demo Owner', { admin: true, apps: { ai: true } });
@@ -47,7 +51,7 @@ before(async () => {
   browser = await chromium.launch({ args: ['--no-sandbox'] });
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 });
-after(async () => { if (browser) await browser.close(); await w.stop(); });
+after(async () => { if (browser) await browser.close(); if (w) await w.stop(); });
 
 async function open(path, phone, errors) {
   const ctx = await browser.newContext({ timezoneId: 'UTC', ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 860 } }) });
@@ -63,7 +67,7 @@ const bigEnough = page => page.evaluate(() => [...document.querySelectorAll('#as
 
 for (const phone of [false, true]) {
   const size = phone ? 'phone' : 'computer';
-  test('FlyFast on a ' + size + ': button on every screen, answers, booking form filled, one Yes', async () => {
+  test('FlyFast on a ' + size + ': button on every screen, answers, booking form filled, one Yes', { skip }, async () => {
     const errors = [], page = await open('/flyfast/', phone, errors);
     for (const hash of ['#/book', '#/dispatch', '#/incoming', '#/delivery', '#/bills', '#/cash', '#/reports', '#/masters', '#/']) { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(150); assert.ok(await page.locator('#askBtn').isVisible(), 'button on ' + hash); }
     await page.click('#askBtn'); assert.ok(await page.locator('#askMic').isHidden(), 'no microphone on this computer, so no microphone button');
@@ -85,7 +89,7 @@ for (const phone of [false, true]) {
       await page.waitForSelector('.ask-msg.ask-ok'); assert.equal(await paid(), 1000); assert.equal(await page.locator('.ask-yes').count(), 0); }
     assert.deepEqual(errors, []); await page.context().close();
   });
-  test('Back Office on a ' + size + ': answers, payout card, Yes, Undo', async () => {
+  test('Back Office on a ' + size + ': answers, payout card, Yes, Undo', { skip }, async () => {
     const errors = [], page = await open('/office/', phone, errors);
     await ask(page, 'Cash in this month, by hotel'); await page.waitForSelector('#askOut .ask-tbl');
     assert.match(await page.textContent('#askOut'), /\$2,527\.50/); assert.ok(await fits(page), 'no sideways scroll'); assert.ok(await bigEnough(page));
@@ -101,7 +105,7 @@ for (const phone of [false, true]) {
     assert.deepEqual(errors, []); await page.context().close();
   });
 }
-test('the microphone button shows only when there is a microphone and the speech reader is on', async () => {
+test('the microphone button shows only when there is a microphone and the speech reader is on', { skip }, async () => {
   const b2 = await chromium.launch({ args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   try {
     const ctx = await b2.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
