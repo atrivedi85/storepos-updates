@@ -28,6 +28,9 @@ export function sellCfg(s) {
     seasons: s.seasons || [], los: s.los || [], promos: s.promos || [], agents: s.agents || [], dayUse: { enabled: false, pct: 50, from: '10:00', to: '16:00', ...(s.dayUse || {}) } };
 }
 export const typeInfoOf = (c, code) => ({ desc: '', amen: [], maxOcc: 0, photos: [], overbook: 0, online: true, ...((c.typeInfo || {})[code] || {}) });
+// Who may rent a room (owner, Dec 24 2026: "105 online only, 106 walk-in only"): room.sell = 'ota' (online only) | 'walkin' (front desk only); nothing written = both.
+export const SELL_WAYS = ['both', 'ota', 'walkin'], SELL_WORDS = { both: 'Both', ota: 'OTA only', walkin: 'Walk-in only' };
+export const sellOf = r => (r && SELL_WAYS.includes(r.sell) ? r.sell : 'both');
 export const channelOf = (c, id) => (c.channels || []).find(x => x.id === id) || null;
 
 /* Everything the calculations need, read once: reservations, blocks, holds and the ARI rows for the dates. */
