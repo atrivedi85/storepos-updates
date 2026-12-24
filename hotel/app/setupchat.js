@@ -159,7 +159,7 @@ function scItem(it, last, lastCard) {
     return `<div class="sccard${on ? '' : ' old'}"><b>${on ? 'Here is what I will do:' : it.card.used ? 'You said yes to this' : 'Not saved'}</b><ul>${it.card.lines.filter(l => l.k !== 'same').map(l => `<li class="${l.k === 'remove' ? 'scwarn' : ''}">${esc(l.t)}</li>`).join('')}</ul>${it.card.lines.filter(l => l.k === 'same').map(l => `<div class="hint">${esc(l.t)}</div>`).join('')}${scProblems(it.card.problems)}`
       + (on ? `<div class="scbtns"><button type="button" class="btn green" data-sc="yes">Yes, do it</button><button type="button" class="btn" data-sc="fix">Change something</button><button type="button" class="btn" data-sc="no">No</button></div>` : '') + '</div>';
   }
-  if (it.saved) return `<div class="scbot"><div class="scok">✓ Saved</div><ul>${it.saved.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${it.links.map(l => `<div class="hint">E-mail could not be sent. Give ${esc(l.email)} this link:</div><textarea class="sclink" rows="2" readonly aria-label="Sign-in link">${esc(l.link)}</textarea>`).join('')}${it.key === SC.saved ? '<button type="button" class="btn sm" data-sc="undo">↩ Undo</button>' : ''}</div>`;
+  if (it.saved) return `<div class="scbot"><div class="scok">✓ Saved</div><ul>${it.saved.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${it.links.map(l => `<div class="hint">E-mail could not be sent. Give ${esc(l.email)} this link:</div><textarea class="sclink" rows="4" readonly aria-label="Sign-in link">${esc(l.link)}</textarea>`).join('')}${it.key === SC.saved ? '<button type="button" class="btn sm" data-sc="undo">↩ Undo</button>' : ''}</div>`;
   return `<div class="scbot${it.bad ? ' bad' : ''}">${esc(it.bot)}`
     + (it.ex ? `<div class="scex">${it.ex.map(x => `<button type="button" data-sc="ex" data-t="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>` : '')
     + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
@@ -215,6 +215,6 @@ document.addEventListener('click', e => {
     + '.scform{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 6px;flex:none}#modal .scform textarea{flex:1;min-width:0;height:44px;resize:none;border-radius:14px;padding:10px 12px;margin:0;font-size:16px;line-height:1.35}.scform .btn{min-height:44px;flex:none}'
     + '.scfoot{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:0 12px 12px;flex:none}.scfoot .btn{min-height:40px}'
     + '.scbig{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:14px;background:#007aff;color:#fff;padding:14px 18px;margin:10px 0 8px;cursor:pointer;font:inherit}.scbig>span:first-child{font-size:30px}.scbig b{display:block;font-size:18px}.scbig small{display:block;font-size:14px;opacity:.95}.scbar{margin-bottom:10px}.scbar .btn{min-height:40px}'
-    + '@media (max-width:820px){#modal .mbox.scbox{height:94vh;height:94dvh;max-height:94dvh;padding:8px 0 env(safe-area-inset-bottom)}.scbot,.sccard{max-width:100%}.sccard{width:100%}}';
+    + '@media (max-width:820px){#modal .mbox.scbox{height:94vh;height:94dvh;max-height:94dvh;padding:8px 0 env(safe-area-inset-bottom)}.scbot,.sccard{max-width:100%}.sccard{width:100%}.sccard .scbtns{gap:6px}.sccard .scbtns .btn{padding-left:11px;padding-right:11px;font-size:15px}}';
   document.head.appendChild(s);
 })();

@@ -460,8 +460,8 @@ export function untouched(c, anyRes) {
   if (anyRes || c.types.length !== 3 || !c.types.every(isSample)) return false;
   return c.rooms.every((r, i) => r.no === sampleRoom(i) && r.type === 'K' && !r.nosmoke && !r.accessible && !r.rentLast);
 }
-const NEWTYPE = { K: ['K', 'King'], Q: ['Q', 'Queen'], QQ: ['QQ', 'Two Queens'], KK: ['KK', 'Two Kings'], DD: ['DD', 'Double'], D: ['D', 'One Double Bed'], F: ['F', 'Full'], T: ['T', 'Twin'], TT: ['TT', 'Two Twins'], SGL: ['SGL', 'Single'] };
-const BEDWORD = { K: 'King', Q: 'Queen', QQ: 'Two Queens', KK: 'Two Kings', DD: 'Double', D: 'Double Bed', F: 'Full', T: 'Twin', TT: 'Two Twin', SGL: 'Single' };
+const NEWTYPE = { K: ['K', 'King'], Q: ['Q', 'Queen'], QQ: ['QQ', 'Two Queens'], KK: ['KK', 'Two Kings'], DD: ['DD', 'Two Doubles'], D: ['D', 'One Double Bed'], F: ['F', 'Full'], T: ['T', 'Twin'], TT: ['TT', 'Two Twins'], SGL: ['SGL', 'Single'] };
+const BEDWORD = { K: 'King', Q: 'Queen', QQ: 'Two Queens', KK: 'Two Kings', DD: 'Two Double', D: 'Double Bed', F: 'Full', T: 'Twin', TT: 'Two Twin', SGL: 'Single' };
 export const usd = cents => '$' + (cents / 100).toFixed(2);
 const collate = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 export function ranges(list) {   // 101,102,103,105 -> "101 to 103 and 105"

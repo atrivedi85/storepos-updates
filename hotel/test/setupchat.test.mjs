@@ -167,13 +167,16 @@ await t('nothing is saved before Yes; the sample rooms are asked about once; a "
   const before = await shape();
   let j = await read('101 to 104 king, 105 to 108 double'); assert.equal(j.question.id, 'double'); assert.match(j.question.text, /Is a double one bed or two/);
   j = await read('', { answers: { double: 'DD' } }); assert.equal(j.question.id, 'sample'); assert.match(j.question.text, /109 to 112/);
-  j = await read('yes', { ask: 'sample' }); assert.equal(j.question.id, 'price:DD'); assert.match(j.question.text, /price a night for Double/);
+  j = await read('yes', { ask: 'sample' }); assert.equal(j.question.id, 'price:DD'); assert.match(j.question.text, /price a night for Two Doubles/);
   j = await read('65', { ask: 'price:DD', step: 'prices' }); assert.equal(j.question, null);
   assert.equal(lines(j).length, 5, lines(j).join(' | '));
-  assert.ok(lines(j).includes('New room type Double at $65.00 a night')); assert.ok(lines(j).includes('Change 4 rooms: 105 to 108 from King to Double')); assert.ok(lines(j).includes('Remove 4 rooms: 109 to 112')); assert.ok(lines(j).includes('Remove room types Two Queens, Suite (no rooms use them)'));
+  assert.ok(lines(j).includes('New room type Two Doubles at $65.00 a night')); assert.ok(lines(j).includes('Change 4 rooms: 105 to 108 from King to Two Doubles')); assert.ok(lines(j).includes('Remove 4 rooms: 109 to 112')); assert.ok(lines(j).includes('Remove room types Two Queens, Suite (no rooms use them)'));
   assert.equal(await shape(), before, 'still not saved');
   const done = await yes(); assert.ok(done.undo);
-  assert.equal(await shape(), '101:K+sm 102:K+sm 103:K+sm 104:K+sm 105:DD+sm 106:DD+sm 107:DD+sm 108:DD+sm'); assert.equal(await types(), 'K:King:9000, DD:Double:6500');
+  assert.equal(await shape(), '101:K+sm 102:K+sm 103:K+sm 104:K+sm 105:DD+sm 106:DD+sm 107:DD+sm 108:DD+sm'); assert.equal(await types(), 'K:King:9000, DD:Two Doubles:6500');
+});
+await t('saying "two doubles" again uses the type just made, never a second one', async () => {
+  fresh(); const j = await read('104 is two doubles'); assert.equal(j.question, null); assert.deepEqual(lines(j).filter(l => /New room type/.test(l)), []); assert.ok(lines(j).includes('Change 1 room: 104 from King to Two Doubles'), lines(j).join(' | ')); fresh();
 });
 await t('it is the Setup pages\' own save: written in Change History under the owner\'s name', async () => {
   const log = core.rows('SELECT * FROM setlog'); assert.ok(log.length > 0); assert.ok(JSON.stringify(log).includes('Pat Sample'));
