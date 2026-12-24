@@ -936,6 +936,9 @@ The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 t
 - A number is a price only with a price sign ($, "at", "for", "a night", cents, "king is 60", straight after a kind) or as a short
   answer to the price question. A room number or "201 to 210" is never a price without such a sign.
 - "undo / go back / never mind", "next / skip", "done", "101 and 102 too", "same for 105" work. "How do I ..." is answered from the Help guide.
+- "Raise all prices by 5" changes each price by that much; it never sets the price to 5.
+- The weekly price field is per night. "250 a week" asks first; "the whole week" saves 250 / 7 (7 nights come to $249.97).
+- A part of a message with words it does not know changes nothing. A wrong card is worse than "I did not understand".
 - It never removes, renumbers or retypes a room that has a guest or a reservation.
 - When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
 

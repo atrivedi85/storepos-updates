@@ -18,7 +18,7 @@ const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy:
 const ORD = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, ground: 1, main: 1, '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, '5th': 5, '6th': 6, '7th': 7, '8th': 8, '9th': 9, '10th': 10 };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // words said or typed wrong that are too far off to be guessed
-const FIX = { shoud: 'should', shud: 'should', shld: 'should', sould: 'should', n: 'and', nd: 'and', wit: 'with', da: 'the', evry: 'every', qeen: 'queen', quen: 'queen', quee: 'queen', kign: 'king', kigs: 'kings', sute: 'suite', swit: 'suite', smokin: 'smoking', smoke: 'smoke', suit: 'suite', suits: 'suites', sweet: 'suite', swite: 'suite', suiet: 'suite', siute: 'suite', quin: 'queen', quins: 'queens', qween: 'queen', qweens: 'queens', qn: 'queen', kng: 'king', kg: 'king', dubble: 'double', dubbles: 'doubles', duble: 'double', doble: 'double', dbl: 'double', dble: 'double', thru: 'thru', throu: 'thru', thur: 'thru', trough: 'thru', threw: 'thru', tru: 'thru', thro: 'thru', flr: 'floor', fl: 'floor', rm: 'room', rms: 'rooms', rom: 'room', romm: 'room', roms: 'rooms', smokng: 'smoking', handycap: 'handicap', handicaped: 'handicap', handicapped: 'handicap', handycapped: 'handicap', disabled: 'accessible', ada: 'accessible', wheelchair: 'accessible', nonsmoker: 'nonsmoking', prize: 'price', recieve: 'receive', xcept: 'except', expect: 'except', excpt: 'except', del: 'delete', pls: 'please', plz: 'please', r: 'are', u: 'you', cant: 'cannot', wont: 'willnot', doesnt: 'dont', isnt: 'isnot', arent: 'isnot', aint: 'isnot', nite: 'night', bux: 'bucks', dollar: 'dollars', dolars: 'dollars', dollers: 'dollars', buck: 'bucks' };
+const FIX = { taxs: 'tax', taxe: 'tax', shoud: 'should', shud: 'should', shld: 'should', sould: 'should', n: 'and', nd: 'and', wit: 'with', da: 'the', evry: 'every', qeen: 'queen', quen: 'queen', quee: 'queen', kign: 'king', kigs: 'kings', sute: 'suite', swit: 'suite', smokin: 'smoking', smoke: 'smoke', suit: 'suite', suits: 'suites', sweet: 'suite', swite: 'suite', suiet: 'suite', siute: 'suite', quin: 'queen', quins: 'queens', qween: 'queen', qweens: 'queens', qn: 'queen', kng: 'king', kg: 'king', dubble: 'double', dubbles: 'doubles', duble: 'double', doble: 'double', dbl: 'double', dble: 'double', thru: 'thru', throu: 'thru', thur: 'thru', trough: 'thru', threw: 'thru', tru: 'thru', thro: 'thru', flr: 'floor', fl: 'floor', rm: 'room', rms: 'rooms', rom: 'room', romm: 'room', roms: 'rooms', smokng: 'smoking', handycap: 'handicap', handicaped: 'handicap', handicapped: 'handicap', handycapped: 'handicap', disabled: 'accessible', ada: 'accessible', wheelchair: 'accessible', nonsmoker: 'nonsmoking', prize: 'price', recieve: 'receive', xcept: 'except', expect: 'except', excpt: 'except', del: 'delete', pls: 'please', plz: 'please', r: 'are', u: 'you', cant: 'cannot', wont: 'willnot', doesnt: 'dont', isnt: 'isnot', arent: 'isnot', aint: 'isnot', nite: 'night', bux: 'bucks', dollar: 'dollars', dolars: 'dollars', dollers: 'dollars', buck: 'bucks' };
 // spelling is only repaired towards these words (one letter off, or two swapped)
 const VOCAB = ['king', 'kings', 'queen', 'queens', 'double', 'doubles', 'suite', 'suites', 'studio', 'studios', 'single', 'singles', 'smoking', 'nonsmoking', 'handicap', 'accessible', 'floor', 'through', 'except', 'remove', 'delete', 'change', 'price', 'percent', 'phone', 'address', 'manager', 'rooms', 'room', 'county', 'occupancy', 'weekly', 'dollars', 'housekeeper', 'housekeeping', 'second', 'third', 'fourth', 'even', 'taxes', 'sample', 'rename', 'renumber'];
 const KEEP = new Set(['kind', 'kids', 'ring', 'sing', 'wing', 'link', 'kitchen', 'kin', 'keep', 'door', 'poor', 'flood', 'cloud', 'taxi', 'even', 'ever', 'evan', 'seven', 'often', 'open', 'quiet', 'quit', 'double', 'trouble', 'move', 'moved', 'price', 'prime', 'pride', 'rice', 'nice', 'thing', 'king', 'count', 'country', 'rooms', 'room', 'roof', 'root', 'zoom', 'boom', 'doom', 'tone', 'phone', 'shone', 'phase', 'whole', 'some', 'same', 'sample', 'simple', 'single', 'suite', 'guide', 'guest', 'quite', 'though', 'rough', 'thorough', 'accept', 'excel', 'charge', 'chance', 'stingle', 'jingle', 'single', 'mingle', 'singe']);
@@ -114,7 +114,7 @@ function kindAt(w, i, types) {
 /* ============================================================ reading a message ============================================================ */
 const FILL = new Set(('put it them as a an the make is are be been being should will would shall set setup to and also please room rooms number numbers numbered our we have has had i got get of those these this that one ones into with bed beds bedded now then so ok okay yes add adding added change changed for on in at type types kind kinds each every just its they there from my me can you uh um well like here new both too is do does want need needs going gonna hotel motel inn property called same all only actually really going there\'s theres thats size sized nightly night per a week daily rate rates price prices priced cost costs charge charges charging dollars bucks cents non - = , $ % . '
   + 'sorry wait actually hey hi hello thanks thank sir maam bro oh yeah ya yea yep ur your gonna wanna meant well lol at night cool great good fine '
-  + 'which who whos instead first second third fourth floor floors list following him his her let lets have\'t ive im were weve').split(/\s+/));
+  + 'which who whos instead floor floors list following him his her let lets have\'t ive im were weve').split(/\s+/));
 const RANGEW = new Set(['-', 'to', 'thru', 'through', 'until', 'till', 'upto', 'thur']);
 const isRoomTok = t => /^[a-z]{0,2}\d{1,6}[a-z]{0,2}$/.test(t || '') && !/^\d+(st|nd|rd|th)$/.test(t);
 const isInt = t => /^\d{1,6}$/.test(t || '');
@@ -158,7 +158,7 @@ function takePhone(text, ctx, changes) {
   if (said) {   // "our phone is five five five, zero one zero zero"
     text = text.replace(/((?:\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b[\s,.-]*){7,11})/gi, m => { const d = m.toLowerCase().match(/zero|oh|one|two|three|four|five|six|seven|eight|nine/g).map(x => x === 'oh' ? 0 : UNITS[x]).join(''); return (d.length === 7 ? d.slice(0, 3) + '-' + d.slice(3) : d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d) + ' '; });
   }
-  let m = PHONE.exec(text); if (!m && said) m = /(?<![\d-])\d{7}(?![\d-])|(?<![\d-])\d{10}(?![\d-])/.exec(text);
+  let m = PHONE.exec(text) || /(?<![\d$.-])1?[2-9]\d{9}(?![\d.-])/.exec(text); if (!m && said) m = /(?<![\d-])\d{7}(?![\d-])|(?<![\d-])\d{10}(?![\d-])/.exec(text);
   if (!m) return text;
   const before = text.slice(0, m.index); if (!said && /\brooms?\s*$/i.test(before)) return text;
   changes.push({ do: 'hotel', phone: clip(m[0].trim(), 40) });
@@ -181,6 +181,7 @@ function takeAddress(text, ctx, changes) {
   else if (m) { const s = new RegExp('^(.*\\b(?:' + STREET + ')\\b\\.?(?:\\s+(?:north|south|east|west|n|s|e|w))?)\\s+(.+)$', 'i').exec(body); if (s) { h.address = s[1]; h.city = s[2]; } else h.address = body; }
   else h.address = body;
   if (h.city && !/[A-Z]/.test(h.city)) h.city = cap(h.city);
+  if (h.address && !/[A-Z]/.test(h.address)) h.address = cap(h.address);
   changes.push({ do: 'hotel', ...Object.fromEntries(Object.entries(h).filter(([k, v]) => k !== 'do' && v).map(([k, v]) => [k, clip(v, k === 'address' ? 200 : k === 'city' ? 60 : 15)])) });
   return rest;
 }
@@ -211,7 +212,16 @@ function sentence(raw, ctx, types, out) {
   let w = spoken(words(raw)); while (w.length && (w[w.length - 1] === ',' || w[w.length - 1] === '.')) w.pop(); while (w[0] === ',') w.shift(); if (!w.length) return;
   const text = clip(raw.replace(/\s+/g, ' ').trim(), 160), no = () => out.unknown.push(text);
   let j = w.join(' ');
+  const g = gone(j); if (g) return void out.changes.push(g);
   if (negated(j)) return no();
+  if (/\bevery other\b|\bhalf\b/.test(j)) return no();
+  // "3 doubles", "10 kings" say how many, not which
+  if (![...ctx.rooms].some(r => /^\d{1,2}$/.test(r)) && w.some((t, i) => isInt(t) && +t >= 3 && +t < 100 && /^(kings|queens|doubles|suites|singles)$/.test(w[i + 1] || '') && !(+t >= 20 && kindAt(w, i - 1, types)) && !/^(is|are|at|for|\$|first|last)$/.test(w[i - 1] || ''))) { out.notes.push('Tell me which room numbers are which, like “101 to 108 king”.'); return no(); }
+  if (/\b(raise|increase|lower|bump|decrease|reduce)\b/.test(j) && !/\bby\b/.test(j)) {   // "raise king to 75" is a new price
+    const at = w.findIndex((t, i) => t === 'to' && (isInt(w[i + 1]) || isDec(w[i + 1]) || w[i + 1] === '$') && !isRoomTok(w[i - 1]));
+    if (at > 0) { w.splice(at, 1, ...(w[at + 1] === '$' ? [] : ['$'])); w = w.filter(t => !/^(raise|increase|lower|bump|decrease|reduce)$/.test(t)); j = w.join(' '); }
+  }
+  const adj = adjust(w, types); if (adj) return adj.bad ? no() : void out.changes.push(adj);
   j = j.replace(/\b(is |are |its )?(isnot|not) (a |an )?(king|queen|double|suite|single)s?( room)?\b\s*,?\s*(?=(but|its|it is|it should|make it)\b)(but|its|it is|it should be|make it)/g, ' ').trim(); w = j.split(' ').filter(Boolean);
   if (!w.length || (/\b(isnot|not)\b/.test(j) && !/\bbut not\b/.test(j))) return no();
   if (/\bsample/.test(j)) { if (REMOVE_RE.test(j)) return void out.changes.push({ do: 'sample' }); return no(); }
@@ -257,7 +267,26 @@ function sentence(raw, ctx, types, out) {
     if (t === ',' || t === 'and' || t === '.') { T.push({ t: 'sep', v: t }); i++; continue; }
     T.push({ t: 'word', v: t }); i++;
   }
-  const odd = T.filter(x => x.t === 'word' && !FILL.has(x.v) && !/^(rename|renumber|renumbered|renamed|becomes|instead|meant|mean|should|wrong|mark|marked|smoke|weekly|week|night|beds?|standard|regular|got|be)$/.test(x.v) && !(x.v === 'no' && T.some(y => y.t === 'kind'))).map(x => x.v);
+  // "201 to 216 first 8 kings rest doubles"
+  for (let f = 0; f < T.length; f++) {
+    if (!(T[f].t === 'word' && /^(first|last)$/.test(T[f].v) && T[f + 1] && T[f + 1].t === 'no' && !T[f + 1].to)) continue;
+    let r = f - 1; while (r >= 0 && !(T[r].t === 'no' || T[r].t === 'kind' || T[r].t === 'remove')) r--;
+    const range = r >= 0 && T[r].t === 'no' && T[r].to ? rangeOf(T[r].v, T[r].to) : null; if (!range || !range.list) return no();
+    const skipF = i => { while (T[i] && (T[i].t === 'sep' || (T[i].t === 'word' && /^(are|is|the|a|be|will|then)$/.test(T[i].v)))) i++; return i; };
+    const nA = +T[f + 1].v, fromEnd = T[f].v === 'last'; let i = skipF(f + 2); if (!T[i] || T[i].t !== 'kind') return no(); const a = T[i].v; i = skipF(i + 1);
+    let b = null, end = i;
+    if (T[i] && (T[i].t === 'rest' || (T[i].t === 'word' && T[i].v === 'other'))) { i = skipF(i + 1); if (!T[i] || T[i].t !== 'kind') return no(); b = T[i].v; end = i + 1; }
+    else if (T[i] && T[i].t === 'word' && /^(last|next)$/.test(T[i].v) && T[i + 1] && T[i + 1].t === 'no' && !T[i + 1].to && nA + +T[i + 1].v === range.list.length) { const k = skipF(i + 2); if (!T[k] || T[k].t !== 'kind') return no(); b = T[k].v; end = k + 1; }
+    else return no();
+    if (!(nA >= 1 && nA < range.list.length)) return no();
+    const L = range.list, one = fromEnd ? L.slice(L.length - nA) : L.slice(0, nA), two = fromEnd ? L.slice(0, L.length - nA) : L.slice(nA);
+    const seg = (l, kind) => [{ t: 'no', v: l[0], ...(l.length > 1 ? { to: l[l.length - 1], by: 'to' } : {}) }, { t: 'kind', v: kind }, { t: 'sep', v: ',' }];
+    T.splice(r, end - r, ...(fromEnd ? [...seg(two, b), ...seg(one, a)] : [...seg(one, a), ...seg(two, b)])); break;
+  }
+  // "jacuzzi suite": a describing word before a kind is let through and named on the card
+  const desc = []; for (let i = T.length - 1; i >= 0; i--) if (T[i].t === 'word' && DESC.test(T[i].v) && T[i + 1] && T[i + 1].t === 'kind') { desc.push(T[i].v); T.splice(i, 1); }
+  if (desc.length) out.desc.push(...desc);
+  const odd = T.filter(x => x.t === 'word' && !FILL.has(x.v) && !/^(rename|renumber|renumbered|renamed|becomes|instead|meant|mean|should|wrong|mark|marked|smoke|weekly|week|night|beds?|standard|regular|got|be)$/.test(x.v) && !(x.v === 'no' && T.some(y => y.t === 'kind')) && !(x.v === 'whole' && /\b(week|weekly)\b/.test(j)) && !(/^(raise|increase|lower|bump)$/.test(x.v) && /\bto (\$ )?\d/.test(j))).map(x => x.v);
   const nos = T.filter(x => x.t === 'no'), kinds = T.filter(x => x.t === 'kind');
 
   // a number typed wrong: "104 should be 105", "change 104 to 105", "rename 104 to 105"
@@ -321,7 +350,8 @@ function sentence(raw, ctx, types, out) {
       if (x.v > MAX_PRICE || x.v < 0) { out.notes.push('A price is 0 to ' + MAX_PRICE + ', so I did not take ' + x.v + '.'); continue; }
       if (!kind) { out.unknown.push(text); out.notes.push('I did not know which room type ' + x.v + ' is for. Say it like "king is ' + x.v + '".'); continue; }
       const around = T.slice(i + 1, i + 5).map(y => y.v).join(' '), wk = weekly && (/\b(week|weekly)\b/.test(around) || money.length === 1);
-      prices.push({ do: 'price', kind, ...(wk ? { weekly: x.v } : { rate: x.v }) });
+      const near = T.slice(Math.max(0, i - 2), i + 5).map(y => y.v).join(' '), eachNight = /\bnight(ly)?\b/.test(money.length === 1 ? j : near);
+      prices.push({ do: 'price', kind, ...(wk ? { weekly: x.v, ...(eachNight ? {} : { ask: true }) } : { rate: x.v }) });
     }
     out.changes.push(...prices);
     for (let i = T.length - 1; i >= 0; i--) if (T[i].t === 'money') T.splice(i, 1);
@@ -425,13 +455,51 @@ function sameAgain(text, ctx) {
   return nos.length ? { do: 'rooms', nos, kind: ctx.last.kind, ...(ctx.last.flags ? { flags: ctx.last.flags } : {}) } : null;
 }
 const YESW = /^(yes|yeah|yep|yup|sure|ok|okay|correct|right|do it|yes please|yes do it|please do)$/, NOW = /^(no|nope|keep|keep them|no keep them|dont|leave them)$/;
+// "105 dont exist", "there is no 113", "113 no we skip that number": nothing but numbers and those words
+const GONE = /\b(dont exist|does not exist|do not exist|isnot (there|a room|real)|not (there|a room|real)|there (is|isnot) (no|a)|there are no|we (dont|do not) have( a| an)?|we have no|we skip(ped)?( (that|this))?( (number|one|room|it))?|skip (that|this) (number|room)|no such)\b/g;
+function gone(j) {
+  if (!GONE.test(j)) return null; GONE.lastIndex = 0;
+  const w = j.replace(GONE, ' ').split(' ').filter(Boolean), nos = [];
+  for (let i = 0; i < w.length; i++) {
+    if (isRoomTok(w[i]) && /\d/.test(w[i])) { if (RANGEW.has(w[i + 1]) && isRoomTok(w[i + 2])) { const r = rangeOf(up(w[i]), up(w[i + 2])); if (!r || r.tooMany) return null; nos.push(...r.list); i += 2; } else nos.push(up(w[i])); }
+    else if (!/^(no|room|rooms|number|numbers|and|,|\.|oh|ok|that|so|we|our|the|a)$/.test(w[i])) return null;
+  }
+  return nos.length ? { do: 'remove', nos } : null;
+}
+
+// "raise all prices by 5", "lower king 10 percent", "add $10 to kings", "take 5 dollars off all rooms": a change OF a price, never a new price.
+// -> null (not about that) · { bad: true } (about that, but not certain) · a change
+const UPW = /^(raise|increase|bump|add|more|higher)$/, DOWNW = /^(lower|decrease|reduce|cut|drop|off|less|cheaper|take)$/;
+function adjust(w, types) {
+  const j = w.join(' '), unit = /\$|\b(dollars|bucks|percent)\b|%/.test(j), verb = /\b(raise|increase|bump|lower|decrease|reduce)\b/.test(j);
+  const cut = /\b(cut|drop)\b/.test(j) && /\b(by|price|prices|rate|rates)\b|\$|%|\b(dollars|bucks|percent)\b/.test(j);
+  const addTo = unit && /\badd\b.*\b(to|on)\b/.test(j) && /^(please )?add (\$ )?[\d.]+/.test(j), takeOff = unit && /\b(off|take .* from|more|less|higher|cheaper)\b/.test(j);
+  if (!unit && /\b(add|take off) [1-9]\d? (to|from|off|and)\b/.test(j)) return { bad: true };   // "take off 5 from kings": money or room 5? not certain
+  if (!(verb || cut || addTo || takeOff)) return null;
+  if ((verb || cut) && /\bto (\$ )?\d/.test(j) && !/\bby\b/.test(j)) return null;   // "raise king to 70" is a new price
+  const nums = []; let kind = null, kinds = 0, all = false, up_ = 0, down = 0;
+  for (let i = 0; i < w.length; i++) {
+    const t = w[i], k = kindAt(w, i, types);
+    if (k) { kind = k.kind; kinds++; i += k.n - 1; continue; }
+    if (isInt(t) || isDec(t)) { nums.push(+t); continue; }
+    if (UPW.test(t)) { up_++; continue; } if (DOWNW.test(t)) { down++; continue; }
+    if (/^(all|every|everything|prices|rates)$/.test(t)) { all = true; continue; }
+    if (!/^(\$|%|,|\.|dollars|bucks|percent|by|price|rate|room|rooms|the|my|our|of|for|to|on|from|a|per|each|night|nightly|please|type|types)$/.test(t)) return { bad: true };
+  }
+  if (nums.length !== 1 || !(nums[0] > 0) || kinds > 1 || (!kind && !all) || (up_ && down) || (!up_ && !down)) return { bad: true };
+  return { do: 'adjust', kind: kind || 'all', by: nums[0], pct: /%|\bpercent\b/.test(j), down: !!down };
+}
+const DESC = /^(jacuzzi|deluxe|luxury|executive|premium|economy|basic|nice|big|small|large|renovated|remodeled|updated|corner|poolside)$/;
+
 /* message -> { changes, answers, unknown, notes }. ctx: { types (the hotel's), rooms (Set of numbers), step, ask, priceFor } */
 export function parse(message, ctx) {
   ctx = { types: [], step: '', ask: '', ...ctx, rooms: ctx && ctx.rooms instanceof Set ? ctx.rooms : new Set((ctx && ctx.rooms) || []) };
-  const out = { changes: [], answers: {}, unknown: [], notes: [] };
+  const out = { changes: [], answers: {}, unknown: [], notes: [], desc: [] };
   let text = String(message || '').slice(0, MAX_TEXT).replace(/[\u0000-\u0008\u000b-\u001f]/g, ' '); if (!text.trim()) return out;
   const low = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (ctx.ask === 'sample') { if (YESW.test(low) || /^(yes )?(take (them )?away|remove( them)?)$/.test(low)) { out.answers.sample = 'yes'; return out; } if (NOW.test(low)) { out.answers.sample = 'no'; return out; } }
+  if (ctx.ask === 'week') { if (/^(it is |its )?(for )?(the )?(whole|full|entire|total)?( the)? ?week( total)?$|^(whole|total|all week)$/.test(low)) { out.answers.week = 'whole'; return out; } if (/^(it is |its )?(for )?(each|a|per|every)? ?night(ly)?$/.test(low)) { out.answers.week = 'night'; return out; } }
+  if (/^(ok |so )?((we|i|there) (have|got|are|is) )?(only )?(\d+|one|two|three|four|five|six) (floors?|stories|story)$/.test(low)) { out.notes.push('OK. The floor comes from the room number (201 is floor 2). Now tell me the room numbers on each floor.'); return out; }
   if (ctx.ask === 'double') {
     const w = spoken(words(text)).join(' ');
     if (/\bqueen/.test(w) && !/\b(double|one)\b/.test(w.replace(/double queen/, ''))) { out.answers.double = 'QQ'; return out; }
@@ -451,16 +519,18 @@ export function parse(message, ctx) {
   ctx.quiet = false;
   const count = s => (String(s).match(/[A-Za-z0-9]+/g) || []).length;
   for (const p of parts) {
-    const had = out.changes.length, lost = out.unknown.length;
+    const had = out.changes.length, lost = out.unknown.length, seen = out.desc.length;
     // "king is 59.99, double 69 and tax 6": the tax part is read by itself
     const t = /\b(?:and\s+|,\s*)?(?:the\s+|our\s+)?tax(?:es)?\b/i.exec(p);
     if (t && t.index > 0 && /\b(king|queen|double|suite|room)/i.test(p.slice(0, t.index))) { sentence(p.slice(0, t.index), ctx, ctx.types, out); sentence(p.slice(t.index).replace(/^(\s*,|\s*and\s+)/i, ''), ctx, ctx.types, out); }
     else if (/^\W*(and|please|ok|okay|thanks|thank you|hi|hello)?\W*$/i.test(p)) continue;
     else sentence(p, ctx, ctx.types, out);
-    if (out.unknown.slice(lost).reduce((n, u) => n + count(u), 0) * 2 > count(p)) out.changes.length = had;
+    // any words of this part not understood: nothing from this part
+    if (out.unknown.length > lost) { out.changes.length = had; out.desc.length = seen; out.unknown.length = lost; out.unknown.push(clip(p.replace(/\s+/g, ' ').trim(), 160)); }
+    else if (out.desc.length > seen) for (const c of out.changes.slice(had)) if (c.do === 'rooms') c.also = out.desc.slice(seen);
   }
   if (ctx.ask === 'kind' && !out.changes.length && !out.answers.kind) { const w = spoken(words(message)); for (let i = 0; i < w.length; i++) { const k = kindAt(w, i, ctx.types); if (k) { out.answers.kind = k.kind; out.unknown = []; break; } } }
-  out.unknown = [...new Set(out.unknown)].slice(0, 12); out.notes = [...new Set(out.notes)].slice(0, 6);
+  delete out.desc; out.unknown = [...new Set(out.unknown)].slice(0, 12); out.notes = [...new Set(out.notes)].slice(0, 6);
   return out;
 }
 
@@ -475,11 +545,12 @@ export function cleanChanges(list) {
   const out = [];
   for (const c of Array.isArray(list) ? list.slice(0, 400) : []) {
     if (!c || typeof c !== 'object') continue;
-    if (c.do === 'rooms') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (!nos.length && !sel) continue; const flags = cleanFlags(c.flags); const floors = {}; if (c.floors && typeof c.floors === 'object') for (const no of nos) if (Number.isInteger(c.floors[no]) && c.floors[no] >= 0 && c.floors[no] <= 30) floors[no] = c.floors[no]; out.push({ do: 'rooms', ...(nos.length ? { nos } : { sel }), kind: cleanKind(c.kind), ...(flags ? { flags } : {}), ...(Object.keys(floors).length ? { floors } : {}) }); }
+    if (c.do === 'rooms') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (!nos.length && !sel) continue; const flags = cleanFlags(c.flags), also = Array.isArray(c.also) ? c.also.filter(x => DESC.test(x)).slice(0, 4) : []; const floors = {}; if (c.floors && typeof c.floors === 'object') for (const no of nos) if (Number.isInteger(c.floors[no]) && c.floors[no] >= 0 && c.floors[no] <= 30) floors[no] = c.floors[no]; out.push({ do: 'rooms', ...(nos.length ? { nos } : { sel }), kind: cleanKind(c.kind), ...(also.length ? { also } : {}), ...(flags ? { flags } : {}), ...(Object.keys(floors).length ? { floors } : {}) }); }
     else if (c.do === 'remove') { const nos = cleanNos(c.nos), sel = nos.length ? null : cleanSel(c.sel); if (nos.length || sel) out.push({ do: 'remove', ...(nos.length ? { nos } : { sel }) }); }
     else if (c.do === 'renumber') { const [from] = cleanNos([c.from]), [to] = cleanNos([c.to]); if (from && to && from !== to) out.push({ do: 'renumber', from, to }); }
     else if (c.do === 'retype') { const from = cleanKind(c.from), to = cleanKind(c.to); if (from && to) out.push({ do: 'retype', from, to }); }
-    else if (c.do === 'price') { const kind = c.kind === 'all' ? 'all' : cleanKind(c.kind), rate = c.rate == null ? null : money5(c.rate), weekly = c.weekly == null ? null : money5(c.weekly); if (kind && (rate != null || weekly != null)) out.push({ do: 'price', kind, ...(rate != null ? { rate } : {}), ...(weekly != null ? { weekly } : {}) }); }
+    else if (c.do === 'price') { const kind = c.kind === 'all' ? 'all' : cleanKind(c.kind), rate = c.rate == null ? null : money5(c.rate), weekly = c.weekly == null ? null : money5(c.weekly); if (kind && (rate != null || weekly != null)) out.push({ do: 'price', kind, ...(rate != null ? { rate } : {}), ...(weekly != null ? { weekly, ...(c.ask ? { ask: true } : {}) } : {}) }); }
+    else if (c.do === 'adjust') { const kind = c.kind === 'all' ? 'all' : cleanKind(c.kind), by = Number(c.by); if (kind && by > 0 && by <= 1e6) out.push({ do: 'adjust', kind, by, pct: !!c.pct, down: !!c.down }); }
     else if (c.do === 'removeType') { const kind = cleanKind(c.kind); if (kind) out.push({ do: 'removeType', kind }); }
     else if (c.do === 'sample') out.push({ do: 'sample' });
     else if (c.do === 'tax') { const pct = Number(c.pct); if (Number.isFinite(pct) && pct >= 0 && pct <= MAX_PCT) out.push({ do: 'tax', label: Object.values(TAXLABEL).includes(c.label) ? c.label : '', pct: Math.round(pct * 1000) / 1000 }); }
@@ -489,7 +560,7 @@ export function cleanChanges(list) {
   }
   return out;
 }
-export const cleanAnswers = a => { const o = {}; if (!a || typeof a !== 'object') return o; if (a.sample === 'yes' || a.sample === 'no') o.sample = a.sample; if (['DD', 'D', 'QQ'].includes(a.double)) o.double = a.double; else if (typeof a.double === 'string' && /^=[A-Z0-9]{1,8}$/.test(a.double)) o.double = a.double; const k = cleanKind(a.kind); if (k) o.kind = k; if (Array.isArray(a.noPrice)) o.noPrice = a.noPrice.slice(0, 40).map(x => clip(x, 8).toUpperCase()); return o; };
+export const cleanAnswers = a => { const o = {}; if (!a || typeof a !== 'object') return o; if (a.sample === 'yes' || a.sample === 'no') o.sample = a.sample; if (['DD', 'D', 'QQ'].includes(a.double)) o.double = a.double; else if (typeof a.double === 'string' && /^=[A-Z0-9]{1,8}$/.test(a.double)) o.double = a.double; const k = cleanKind(a.kind); if (k) o.kind = k; if (a.odd === 'yes' || a.odd === 'no') o.odd = a.odd; if (a.week === 'whole' || a.week === 'night') o.week = a.week; if (Array.isArray(a.noPrice)) o.noPrice = a.noPrice.slice(0, 40).map(x => clip(x, 8).toUpperCase()); return o; };
 
 /* ============================================================ the card ============================================================ */
 export const SAMPLE_TYPES = [['K', 'King', 9000], ['QQ', 'Two Queens', 9500], ['STE', 'Suite', 12000]];
@@ -558,11 +629,20 @@ export function plan(c, info, changes, answers) {
     const skip = new Set(sel.except || []); return l.filter(r => !skip.has(r.no)).map(r => r.no);
   };
   const removeRoom = no => { const i = rooms.findIndex(r => r.no === no); if (i < 0) return false; if (booked.has(was.get(no) || no)) { refuse('cannot be removed', no); return true; } rooms.splice(i, 1); was.delete(no); return true; };
-  const missing = new Set();
+  const missing = new Set(), weekSaid = new Map(), described = [];
+  // numbers that do not look like the hotel's own (8 among 101, 102 ...) are asked about, never just added
+  const lens = c.rooms.map(r => r.no).filter(x => /^\d+$/.test(x)).map(x => x.length), mode = lens.sort((a, b) => lens.filter(v => v === b).length - lens.filter(v => v === a).length)[0] || 0;
+  const oddNo = no => mode >= 3 && /^\d+$/.test(no) && !c.rooms.some(r => r.no === no) && (no.length < mode || no.length > mode + 1);
+  const starter = !info.anyRes && c.rooms.every((r, i) => r.no === sampleRoom(i) && r.type === 'K' && !r.nosmoke && !r.accessible && !r.rentLast);
 
   for (const ch of changes) {
     if (ch.do === 'rooms') {
-      const nos = ch.nos || pick(ch.sel);
+      let nos = ch.nos || pick(ch.sel);
+      const strange = ch.nos && answers.odd !== 'yes' ? nos.filter(oddNo) : [];
+      if (strange.length) {
+        if (!answers.odd) ask({ id: 'odd', text: 'Your other room numbers look like ' + c.rooms[0].no + '. Are ' + ranges(strange) + ' really room numbers?', buttons: [{ label: 'Yes, they are rooms', answer: { odd: 'yes' } }, { label: 'No, leave them out', answer: { odd: 'no' } }] });
+        nos = nos.filter(n => !strange.includes(n)); if (!nos.length) continue;
+      }
       if (ch.sel && !nos.length && !question) problems.push('There are no rooms like that yet. Tell me the numbers, like 201 to 220.');
       let kind = ch.kind || null;
       const newOnes = nos.filter(n => !byNo(n));
@@ -578,6 +658,8 @@ export function plan(c, info, changes, answers) {
           r = { no, type: code, floor: String((ch.floors || {})[no] || floorOfNo(no)), nosmoke: true, accessible: false, rentLast: false, connects: '', sched: ((c.cleanSchedules || [])[0] || {}).id || '' };
           rooms.push(r);
         } else if (code && r.type !== code) { if (booked.has(was.get(no) || no)) refuse('keeps its room type (' + tname(r.type) + ')', no); else r.type = code; }
+        if (starter && ch.nos && c.rooms.some(x => x.no === no)) r.nosmoke = true;   // a made-up starter room he lists is No Smoking, like any new room
+        if (ch.also && code) described.push({ words: ch.also, name: tname(code) });
         if (ch.floors && ch.floors[no]) r.floor = String(ch.floors[no]);
         if (ch.flags) Object.assign(r, ch.flags);
         if (acc) r.accessible = true;
@@ -600,7 +682,22 @@ export function plan(c, info, changes, answers) {
       let codes;
       if (ch.kind === 'all') codes = types.filter(t => rooms.some(r => r.type === t.code)).map(t => t.code); else { const x = resolve(ch.kind); codes = x ? [x] : []; }
       if (ch.kind === 'all' && !codes.length) codes = types.map(t => t.code);
-      for (const code of codes) { const t = typeOf(code); if (ch.rate != null) { t.rate = Math.round(ch.rate * 100); priced.add(code); } if (ch.weekly != null) t.weekly = Math.round(ch.weekly * 100); }
+      for (const code of codes) {
+        const t = typeOf(code); if (ch.rate != null) { t.rate = Math.round(ch.rate * 100); priced.add(code); }
+        if (ch.weekly == null) continue;
+        if (!ch.ask || answers.week === 'night') { t.weekly = Math.round(ch.weekly * 100); weekSaid.delete(code); }
+        else if (answers.week === 'whole') { const W = c.weeklyNights || 7; t.weekly = Math.round(ch.weekly * 100 / W); weekSaid.set(code, { total: Math.round(ch.weekly * 100), W }); }
+        else ask({ id: 'week', text: 'Is ' + usd(Math.round(ch.weekly * 100)) + ' for the whole week, or for each night?', buttons: [{ label: 'The whole week', answer: { week: 'whole' } }, { label: 'Each night', answer: { week: 'night' } }] });
+      }
+    } else if (ch.do === 'adjust') {
+      let codes; if (ch.kind === 'all') codes = types.filter(t => t.rate || rooms.some(r => r.type === t.code)).map(t => t.code); else { const x = resolve(ch.kind, false); codes = x ? [x] : []; }
+      if (!codes.length) problems.push('You have no room type like that, so no price was changed.');
+      for (const code of codes) {
+        const t = typeOf(code); if (!t.rate) { problems.push(t.name + ' has no price yet. Tell me its price, like “' + t.name.toLowerCase() + ' is 60”.'); continue; }
+        const by = ch.pct ? Math.round(t.rate * ch.by / 100) : Math.round(ch.by * 100), to = t.rate + (ch.down ? -by : by);
+        if (!(to > 0 && to <= MAX_PRICE * 100)) { problems.push('That would make ' + t.name + ' ' + (to > 0 ? 'more than $' + MAX_PRICE : '$0 or less') + ', so it stays ' + usd(t.rate) + '.'); continue; }
+        t.rate = to; priced.add(code); if (t.weekly) problems.push('The ' + t.name + ' weekly price stays ' + usd(t.weekly) + ' a night.');
+      }
     } else if (ch.do === 'removeType') {
       const code = resolve(ch.kind, false); if (!code) { problems.push('You have no room type like that.'); continue; }
       if (rooms.some(r => r.type === code)) problems.push(tname(code) + ' still has rooms (' + ranges(rooms.filter(r => r.type === code).map(r => r.no)) + '). Change or remove those rooms first.');
@@ -622,7 +719,7 @@ export function plan(c, info, changes, answers) {
   for (const t of taxes) delete t.taken;
 
   // the made-up starter rooms and types of a brand-new hotel
-  const listed = changes.some(x => x.do === 'rooms' && x.nos);
+  const listed = changes.some(x => x.do === 'rooms' && x.nos) && mentioned.size > 0;
   if (fresh && (sampleGone || listed)) {
     const left = rooms.filter(r => c.rooms.some(x => x.no === r.no) && !mentioned.has(r.no));
     if (left.length && !sampleGone && !answers.sample && !question) ask({ id: 'sample', text: 'Take away the sample rooms that are not in your list? (' + ranges(left.map(r => r.no)) + ' are made-up starter rooms.)', buttons: [{ label: 'Yes, take them away', answer: { sample: 'yes' } }, { label: 'No, keep them', answer: { sample: 'no' } }] });
@@ -649,7 +746,7 @@ export function plan(c, info, changes, answers) {
   const count = n => n + (n === 1 ? ' room' : ' rooms');
   for (const t of types) { const o = c.types.find(x => x.code === t.code);
     if (!o) lines.push({ k: 'type', t: 'New room type ' + t.name + ' at ' + usd(t.rate) + ' a night' + (t.weekly ? ', ' + usd(t.weekly) + ' weekly' : '') + (t.rate ? '' : ' (no price yet)') });
-    else { if (o.rate !== t.rate) lines.push({ k: 'price', t: t.name + ' price: ' + usd(t.rate) + ' a night (was ' + usd(o.rate) + ')' }); else if (priced.has(t.code) && isSample(o)) lines.push({ k: 'price', t: t.name + ' price: ' + usd(t.rate) + ' a night' }); if ((o.weekly || 0) !== (t.weekly || 0)) lines.push({ k: 'price', t: t.name + ' weekly price: ' + usd(t.weekly || 0) + ' a night' }); }
+    else { if (o.rate !== t.rate) lines.push({ k: 'price', t: t.name + ' price: ' + usd(t.rate) + ' a night (was ' + usd(o.rate) + ')' }); else if (priced.has(t.code) && isSample(o)) lines.push({ k: 'price', t: t.name + ' price: ' + usd(t.rate) + ' a night' }); if ((o.weekly || 0) !== (t.weekly || 0)) { const s = weekSaid.get(t.code); lines.push({ k: 'price', t: t.name + ' weekly price: ' + (s ? usd(s.total) + ' a week (' + usd(t.weekly) + ' a night, so ' + s.W + ' nights come to ' + usd(t.weekly * s.W) + ' before tax)' : usd(t.weekly || 0) + ' a night') }); } }
   }
   const added = rooms.filter(r => !oldNo.has(r.no) && !was.has(r.no));
   if (added.length) lines.push({ k: 'add', t: 'Add ' + count(added.length) + ': ' + group(added, r => r.type).map(([code, l]) => ranges(l) + ' ' + tname(code)).join('; ') });
@@ -661,7 +758,8 @@ export function plan(c, info, changes, answers) {
   const same = kept.filter(x => x.o.type === x.r.type && changes.some(ch => ch.do === 'rooms' && ch.kind) && mentioned.has(x.r.no) && ![...busy.values()].some(set => set.has(x.r.no)));
   if (same.length) lines.push({ k: 'same', t: 'No change: ' + group(same.map(x => x.r), r => r.type).map(([code, l]) => ranges(l) + ' already ' + tname(code)).join('; ') });
   const flagged = key => kept.filter(x => !!x.o[key] !== !!x.r[key]).map(x => x.r);
-  flagLine(flagged('nosmoke'), 'nosmoke', 'No smoking', 'Smoking rooms'); flagLine(flagged('accessible'), 'accessible', 'Accessible (handicap)', 'Not accessible'); flagLine(flagged('rentLast'), 'rentLast', 'Rent last', 'Not rent last');
+  flagLine(flagged('nosmoke').filter(r => !(starter && r.nosmoke)), 'nosmoke', 'No smoking', 'Smoking rooms'); flagLine(flagged('accessible'), 'accessible', 'Accessible (handicap)', 'Not accessible'); flagLine(flagged('rentLast'), 'rentLast', 'Rent last', 'Not rent last');
+  for (const d of new Map(described.map(x => [x.words.join(' ') + x.name, x])).values()) lines.push({ k: 'same', t: '“' + d.words.join(' ') + '” is not a room type of its own: these are ' + d.name + '. You can make one in Setup > Room Types.' });
   const gone = c.rooms.filter(r => !stays.has(r.no)).map(r => r.no); if (gone.length) lines.push({ k: 'remove', t: 'Remove ' + count(gone.length) + ': ' + ranges(gone) });
   const goneT = c.types.filter(t => !types.some(x => x.code === t.code)); if (goneT.length) lines.push({ k: 'remove', t: 'Remove room type' + (goneT.length === 1 ? ' ' : 's ') + goneT.map(t => t.name).join(', ') + ' (no rooms use ' + (goneT.length === 1 ? 'it' : 'them') + ')' });
   const taxChanged = taxes.length !== (c.taxes || []).length || taxes.some(t => { const o = (c.taxes || []).find(x => x.code === t.code); return !o || o.pct !== t.pct || o.name !== t.name; });
@@ -669,6 +767,7 @@ export function plan(c, info, changes, answers) {
   for (const [k, label] of [['name', 'Hotel name'], ['address', 'Address'], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP'], ['phone', 'Phone']]) if (k in hotel && hotel[k] !== (c[k] || '')) lines.push({ k: 'hotel', t: label + ': ' + hotel[k] }); else if (k in hotel) delete hotel[k];
   for (const l of logins) lines.push({ k: 'login', t: 'New login: ' + l.name + ', ' + l.email + ', ' + ROLE_NAMES[l.role] });
 
+  if (starter && !lines.some(l => l.k !== 'same')) { const q = flagged('nosmoke').filter(r => r.nosmoke).map(r => r.no); if (q.length) lines.push({ k: 'flag', t: 'No smoking: ' + ranges(q) }); }
   const cfg = {};
   if (JSON.stringify(types) !== JSON.stringify(c.types)) cfg.types = types;
   if (JSON.stringify(rooms.slice().sort((a, b) => collate(a.no, b.no))) !== JSON.stringify(c.rooms.slice().sort((a, b) => collate(a.no, b.no)))) cfg.rooms = rooms.map(r => was.has(r.no) ? { ...r, was: was.get(r.no) } : r);
@@ -700,7 +799,7 @@ export function fromAi(answer, text, ctx) {
   for (const x of j.changes.slice(0, 60)) {
     if (!x || typeof x !== 'object') continue;
     if (x.do === 'rooms') { const l = nos(x.rooms), k = kind(x.type); if (l && k) out.push({ do: 'rooms', nos: l, kind: k }); }
-    else if (x.do === 'price') { const k = kind(x.type); if (k && typeof x.price === 'number' && nums.includes(x.price)) out.push({ do: 'price', kind: k, rate: x.price }); }
+    else if (x.do === 'price') { if (/\b(raise|increase|lower|decrease|reduce|add|off|more|less|week|weekly|weekend|weekends|weekdays?|half|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b|%|percent/.test(low)) continue; const k = kind(x.type); if (k && typeof x.price === 'number' && nums.includes(x.price)) out.push({ do: 'price', kind: k, rate: x.price }); }
     else if (x.do === 'remove') { const l = nos(x.rooms); if (l && REMOVE_RE.test(low)) out.push({ do: 'remove', nos: l }); }
     else if (x.do === 'renumber') { if (said.has(up(String(x.from))) && said.has(up(String(x.to)))) out.push({ do: 'renumber', from: up(String(x.from)), to: up(String(x.to)) }); }
     else if (x.do === 'flags') { const l = nos(x.rooms), f = {}; if (typeof x.accessible === 'boolean') f.accessible = x.accessible; if (typeof x.smoking === 'boolean') f.nosmoke = !x.smoking; if (l && Object.keys(f).length) out.push({ do: 'rooms', nos: l, kind: null, flags: f }); }
@@ -762,7 +861,9 @@ export function op(core, a, req, c, { stp }) {
     // a new sentence while a question is open is read by itself; the question is dropped (or asked again later)
     let kept = before;
     if (ask && p.changes.length && !Object.keys(p.answers).length) {
-      if (ask === 'kind') kept = before.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags));
+      if (ask === 'week') { kept = before.filter(x => !(x.do === 'price' && x.ask)); p.notes.push('I left the weekly price out. Say it again any time.'); }
+      else if (ask === 'odd') { answers.odd = 'no'; p.notes.push('I left those room numbers out.'); }
+      else if (ask === 'kind') kept = before.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags));
       else if (ask.startsWith('price:') && !p.changes.some(x => x.do === 'price')) answers.noPrice = [...(answers.noPrice || []), ask.slice(6)];
     }
     const changes = cleanChanges([...kept, ...p.changes]), ans = cleanAnswers({ ...answers, ...p.answers });
@@ -808,8 +909,9 @@ export function op(core, a, req, c, { stp }) {
 const howTo = (text, req) => {
   const t = String(text || '').trim().replace(/^(?:(?:ok|okay|hey|hi|so|and|pls|please|also)[\s,]+)+/i, '');
   const how = /^(how|where)\b/i.test(t) || HP.isHowTo(t) && !/\d/.test(t), question = /^(what|who|why|when|which)\b/i.test(t) || /^(do|does|is|can) (i|you|we|it|there)\b.*\?$/i.test(t);
-  if (!how && !question) return null;
   const me = req.me, o = { private: !!(req.hotel && req.hotel.private) };
+  if (/\b(broken|out of order|damaged|leaking|under repair|not working)\b/i.test(t) && /\d/.test(t) && !/\b(king|queen|double|suite)/i.test(t)) { const tp = HP.TOPICS.find(x => x.id === 'ooo'), h = HP.answer(tp, null, me, o).help; return { help: { title: h.title, steps: h.steps, tip: h.tip }, notes: ['I did not change your room list. A broken room stays in it and is taken out of order:'] }; }
+  if (!how && !question) return null;
   const hit = HP.match(t, me, o);
   if (hit && hit.score >= (how ? 1 : 3)) { const h = HP.answer(hit.topic, null, me, o).help; return { help: { title: h.title, steps: h.steps, tip: h.tip } }; }
   return { notes: ['I only set up the hotel here: rooms, prices, address, taxes and staff logins. For other questions, close this and use Ask Hotel Desk.'] };

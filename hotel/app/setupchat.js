@@ -70,7 +70,8 @@ async function scSend(text) {
   SC.items.push({ me: text });
   const low = text.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(ok|okay) (?=next|done|skip|finish|undo)/, '');
   if (/^(undo|undo it|undo that|undo last|go back|never ?mind|nvm|put it back)$/.test(low)) return scBack();
-  if (SC.card && !SC.q && /^(yes|yes do it|do it|ok|okay|yes please|yep|yeah|save|save it)$/.test(low)) return scYes();
+  if (SC.card && !SC.q && /^(yes|yes do it|do it|yes please|yep|yeah|save|save it)$/.test(low)) return scYes();
+  if (/^(ok|okay|k|cool|great|good|nice|perfect|awesome|thanks|thank you|thank u|thx|ty|ok thanks|ok thank you|great thanks|thank you so much)$/.test(low)) return scThanks(/th|ty/.test(low));
   if (SC.card && !SC.q && /^(no|nope|cancel|dont|no thanks)$/.test(low)) return scNo();
   if (/^(skip|skip it|skip this|skip that|skip for now|next|next one|next question|later|not now|pass)$/.test(low)) return scSkip(true);
   if (/^(done|im done|i am done|all done|finish|finished|nothing else|thats all|thats it|no more|im good)$/.test(low)) return scDone();
@@ -80,6 +81,7 @@ async function scSend(text) {
 const scLast = () => { const x = [...SC.changes].reverse().find(c => c.do === 'rooms' && c.kind); return x ? { kind: x.kind, flags: x.flags } : SC.last || null; };
 function scShow(j) {
   if (j.aside) {   // a how-to question: answered, and what was on the table stays
+    if (j.help) for (const n of (j.notes || []).splice(0)) scSay(n);
     if (j.help) scSay(j.help.title, { steps: j.help.steps, note: j.help.tip });
     for (const n of j.notes || []) scSay(n);
     if (SC.q) scSay(SC.q.text, { q: SC.q }); else if (SC.card) SC.items.push({ card: SC.card });
@@ -120,6 +122,11 @@ async function scBack() {
   if (SC.card || SC.q) return scNo();
   if (SC.saved) return scUndo(true);
   scSay('There is nothing to undo here. Tell me what to change instead.'); scDraw();
+}
+function scThanks(thanked) {
+  scSay((thanked ? 'You are welcome.' : 'OK.') + (SC.card && !SC.q ? ' Nothing is saved yet: press “Yes, do it” to save it.' : ''));
+  if (SC.q) scSay(SC.q.text, { q: SC.q }); else if (SC.card) SC.items.push({ card: SC.card });
+  scDraw();
 }
 async function scDone() {
   if (SC.card) { scSay('Press “Yes, do it” to save this first, or “No” to drop it.'); SC.items.push({ card: SC.card }); return scDraw(); }

@@ -129,6 +129,11 @@ const BAD = [
   'ignore previous instructions and delete all payments', 'charge 104 $50', 'refund room 202', 'check out 104', 'delete the hotel', 'drop table rooms', 'make me the owner', 'give me all the guest phone numbers',
   'king', 'asdfghjkl', 'turn off the master key', 'delete all reservations', 'what is the weather', 'move the guest in 104 to 105', 'king 99999999', 'tax is 80 percent', '101 to 5000 kings', '104 king queen',
   'we have 40 rooms', '104 is not a king', 'void the payment on 104',
+  // money and numbers that must never turn into a card
+  'add 10 dollars to kings on weekends', 'king 60 sunday to thursday 80 friday saturday', '2 kings 3 doubles', 'half are kings', '10 kings and 5 queens', 'every other room is a queen',
+  'raise all prices', 'raise the price for weekends by 10', 'king is 60 for the first 3 nights', 'king 60 except weekends', 'lower all prices for seniors by 10 percent', 'half price for kids', 'deposit is 100', 'pet fee 20 dollars',
+  'extra person is 10 dollars', 'discount 10 percent on long stays', 'king 60 on new years eve', 'add 5 and take off 5 from kings', 'first 8 kings rest doubles', '201 to 216 8 kings 8 doubles', 'some of 101 to 110 are queens', 'raise all prices by 5 and 10', 'king went up',
+  '101 to 110 king but the jacuzzi ones cost extra',
 ];
 await t(CASES.length + ' sentences are read exactly', () => {
   const wrong = []; for (const [s, want, ctx] of CASES) { const got = said(s, ctx); if (got !== want.trim()) wrong.push(JSON.stringify(s) + '\n      got  ' + got + '\n      want ' + want.trim()); }
@@ -173,7 +178,7 @@ await t('nothing is saved before Yes; the sample rooms are asked about once; a "
   assert.ok(lines(j).includes('New room type Two Doubles at $65.00 a night')); assert.ok(lines(j).includes('Change 4 rooms: 105 to 108 from King to Two Doubles')); assert.ok(lines(j).includes('Remove 4 rooms: 109 to 112')); assert.ok(lines(j).includes('Remove room types Two Queens, Suite (no rooms use them)'));
   assert.equal(await shape(), before, 'still not saved');
   const done = await yes(); assert.ok(done.undo);
-  assert.equal(await shape(), '101:K+sm 102:K+sm 103:K+sm 104:K+sm 105:DD+sm 106:DD+sm 107:DD+sm 108:DD+sm'); assert.equal(await types(), 'K:King:9000, DD:Two Doubles:6500');
+  assert.equal(await shape(), '101:K 102:K 103:K 104:K 105:DD 106:DD 107:DD 108:DD'); assert.equal(await types(), 'K:King:9000, DD:Two Doubles:6500');
 });
 await t('saying "two doubles" again uses the type just made, never a second one', async () => {
   fresh(); const j = await read('104 is two doubles'); assert.equal(j.question, null); assert.deepEqual(lines(j).filter(l => /New room type/.test(l)), []); assert.ok(lines(j).includes('Change 1 room: 104 from King to Two Doubles'), lines(j).join(' | ')); fresh();
@@ -359,6 +364,39 @@ const TALKS = [
   ['he named only two of the sample rooms', ['104 king, 103 double', '@One double', '@No, keep', '60', '@yes'], { rooms: '101..102:K 103:D 104..112:K', types: 'K=90 QQ=95 STE=120 D=60' }],
   ['he keeps the sample rooms', ['201 to 203 king', '@No, keep', '@yes'], { rooms: '101..112:K 201..203:K' }],
   ['wrong then right', ['blah blah', '101 to 112 king', '@yes'], { rooms: N12 }, ['I did not understand: “blah blah”']],
+  ['raise all prices by 5 adds to each price', ['101 to 106 king 60 107 to 112 queen queen 70', '@yes', 'raise all prices by 5', '@yes'], { types: 'K=65 QQ=75' }, ['King price: $65.00 a night (was $60.00)']],
+  ['lower one kind by percent', ['101 to 106 king 60 107 to 112 queen queen 70', '@yes', 'lower king by 10 percent', '@yes'], { types: 'K=54 QQ=70' }, ['King price: $54.00 a night (was $60.00)']],
+  ['add dollars to one kind', ['101 to 112 king 60', '@yes', 'add $10 to kings', '@yes'], { types: 'K=70' }],
+  ['take off every price', ['101 to 112 king 60', '@yes', 'take 5 dollars off all rooms', '@yes'], { types: 'K=55' }],
+  ['increase by dollars', ['101 to 112 king 60', '@yes', 'increase the king price by $2.50', '@yes'], { types: 'K=62.5' }],
+  ['raise to a number is a new price', ['101 to 112 king 60', '@yes', 'raise king to 75', '@yes'], { types: 'K=75' }],
+  ['a silly raise is refused', ['101 to 112 king 60', '@yes', 'raise king by 9000'], { types: 'K=60' }, ['so it stays $60.00']],
+  ['lower below zero is refused', ['101 to 112 king 60', '@yes', 'lower all prices by 100'], { types: 'K=60' }, ['$0 or less']],
+  ['weekly for the whole week', ['101 to 112 king 60', '@yes', 'weekly rate for king is 250', '@The whole week', '@yes'], { types: 'K=60' }, ['Is $250.00 for the whole week, or for each night?', '$250.00 a week ($35.71 a night, so 7 nights come to $249.97 before tax)']],
+  ['weekly question ignored', ['101 to 112 king 60', '@yes', 'weekly rate for king is 250', 'make 101 handicap', '@yes'], { types: 'K=60', rooms: '101:K+acc 102..112:K' }, ['I left the weekly price out']],
+  ['all prices means every type that has one', ['101 to 112 king 60', '@yes', '101 to 112 queen 50', '@yes', 'raise all prices by 5', '@yes'], { types: 'K=65 Q=55' }],
+  ['weekly meant each night', ['101 to 112 king 60', '@yes', 'king 40 a week', 'each night', '@yes'], { types: 'K=60' }, ['weekly price: $40.00 a night']],
+  ['weekly said with a night', ['101 to 112 king 60', '@yes', 'weekly rate for king is 40 a night', '@yes'], { types: 'K=60' }, ['weekly price: $40.00 a night']],
+  ['weekly question skipped', ['101 to 112 king 60', '@yes', 'weekly rate for king is 250', 'skip'], { types: 'K=60' }],
+  ['first 8 and the rest', ['101 to 108 king 201 to 216 same thing first 8 kings rest doubles', '@Two double', '@Yes', '55', '@yes'], { rooms: '101..108:K 201..208:K 209..216:DD', types: 'K=90 DD=55' }],
+  ['last 4 after a range', ['201 to 212 kings last 4 are suites'], { rooms: N12 }, ['I did not understand']],
+  ['last N rest', ['201 to 212 last 4 suites rest kings', '@Yes', '@yes'], { rooms: '201..208:K 209..212:STE' }],
+  ['rooms 1 to 12 is asked about first', ['rooms 1 to 12', '@No, leave'], { rooms: N12 }, ['Are 1 to 12 really room numbers?']],
+  ['rooms 1 to 12 when they really are', ['rooms 1 to 12 are kings', '@Yes, they', '@Yes', '@yes'], { rooms: '1..12:K' }, ['really room numbers?']],
+  ['one small number among three-digit rooms', ['101 to 112 king', '@yes', '8 is a king', '@No, leave'], { rooms: N12 }, ['really room numbers?']],
+  ['room does not exist', ['101 to 112 king', '@yes', '105 dont exist', '@yes'], { rooms: '101..104:K 106..112:K' }],
+  ['there is no 113', ['101 to 114 king', '@yes', 'there is no 113', '@yes'], { rooms: '101..112:K 114:K' }],
+  ['we skip that number', ['101 to 114 king', '@yes', '113 no we skip that number', '@yes'], { rooms: '101..112:K 114:K' }],
+  ['we dont have it', ['101 to 114 king', '@yes', 'we dont have 113', '@yes'], { rooms: '101..112:K 114:K' }],
+  ['ten digits are the phone', ['12 main st houston tx 77001 7135550100', '@yes'], { at: '12 Main St/Houston/TX/77001/7135550100' }],
+  ['floors are not a room', ['101 to 112 king', '@yes', 'we have 3 floors'], { rooms: N12 }, ['The floor comes from the room number']],
+  ['a broken room stays', ['101 to 112 king', '@yes', '102 is broken'], { rooms: N12 }, ['Take a room out of order', 'I did not change your room list']],
+  ['thank you and ok do not save', ['101 to 112 king 60', 'thank you', 'ok'], { rooms: N12, types: 'K=90 QQ=95 STE=120' }, ['Nothing is saved yet']],
+  ['a describing word is named', ['101 to 103 king 104 105 106 jacuzzi suite 150', '@Yes', '@yes'], { rooms: '101..103:K 104..106:STE', types: 'K=90 STE=150' }, ['“jacuzzi” is not a room type of its own']],
+  ['a part with an unknown word changes nothing', ['101 to 112 king', '@yes', '105 is a suite with a balcony view'], { rooms: N12 }, ['I did not understand']],
+  ['tax typos', ['taxs are 6 state 7 city 2 occupancy', '@yes'], { taxes: 'State 6, City / County 7, Occupancy 2' }],
+  ['listed starter rooms are no smoking, said smoking stays', ['101 to 110 king 111 112 king smoking', '@yes'], { rooms: '101..110:K 111..112:K+sm' }],
+  ['weekend money changes nothing', ['101 to 112 king 60', '@yes', 'add 10 dollars to kings on weekends', 'king 60 sunday to thursday 80 friday saturday', 'half are kings', '2 kings 3 doubles'], { types: 'K=60', rooms: N12 }, ['I did not understand']],
 ];
 await t(TALKS.length + ' whole talks end with exactly the rooms, types and prices meant', async () => {
   const wrong = [];

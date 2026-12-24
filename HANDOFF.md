@@ -159,6 +159,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 - The owner or manager types or says rooms, kinds, prices, address, taxes and staff logins; a card shows every change; "Yes, do it" saves; "Undo" puts it back.
 - Fixed after a real multi-turn walk: rooms sent while a price was asked were read as prices; "king 60" after a room range; an open question blocked the talk;
   "too / same for", "undo / next / done", address lead-in words, how-to questions, "delete everything".
+- Also: raise/lower prices by dollars or percent; a "weekly" price asks whole week or each night (whole week is saved as 1/7 a night); "first 8 kings rest doubles";
+  a part with words not understood changes nothing; odd room numbers are asked about; listed starter rooms become No Smoking.
 - Files: `cloud/src/hotel-setupchat.js`, `hotel/app/setupchat.js`, `hotel/test/setupchat.test.mjs`, small hooks in `hotel-core.js`, `hotel-ai.js`, `app.js`, `assistant.js`, `privacy.js`, `index.html`, `whatsnew.js`, `api.test.mjs`.
 - Tested: api.test.mjs 604 passed, private-ui 11 passed, help-ui 10 passed, browser walk on computer and 390-wide phone with made-up data. `ui.test.mjs` not run (already out of date on main).
 - NOT tried: real microphone, real AI computer, real photo of a room list (stand-in only), a real phone or the Android app.
