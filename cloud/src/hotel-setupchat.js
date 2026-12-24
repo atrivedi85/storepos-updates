@@ -68,10 +68,10 @@ export function spoken(w) {
 /* ============================================================ room kinds ============================================================ */
 const BED = { king: 'K', kings: 'K', k: 'K', queen: 'Q', queens: 'Q', double: 'DBL', doubles: 'DBL', full: 'F', fulls: 'F', twin: 'T', twins: 'T', single: 'SGL', singles: 'SGL' };
 const PLURAL = { K: 'KK', Q: 'QQ', DBL: 'DD', F: 'DD', T: 'TT' };
-export const kindKey = k => k ? [k.code || '', k.bed || '', k.suite ? 'S' : '', k.studio ? 'U' : '', k.acc ? 'A' : ''].join('/') : '';
+export const kindKey = k => k ? [k.code || '', k.bed || '', k.suite ? 'S' : '', k.studio ? 'U' : '', k.family ? 'F' : '', k.acc ? 'A' : ''].join('/') : '';
 // the generic words for a kind of room, starting at w[i] -> { n, kind } or null
 function genericKind(w, i) {
-  let j = i, count = 0, bed = '', suite = false, studio = false, acc = false;
+  let j = i, count = 0, bed = '', suite = false, studio = false, family = false, acc = false;
   if ((w[j] === '1' || w[j] === '2') && (has(BED, w[j + 1]) || (w[j] === '2' && /^beds?$/.test(w[j + 1] || '')))) { count = +w[j]; j++; }
   const doubled = w[j] === 'double' || w[j] === 'doubles';
   if (doubled && /^(queen|queens|king|kings|double|doubles|full|fulls)$/.test(w[j + 1] || '')) { const b = BED[w[j + 1]]; bed = PLURAL[b === 'DBL' ? 'DBL' : b]; j += 2; }
@@ -86,17 +86,18 @@ function genericKind(w, i) {
   for (;;) {
     if (/^suites?$/.test(w[j] || '')) { suite = true; j++; continue; }
     if (/^studios?$/.test(w[j] || '')) { studio = true; j++; continue; }
-    if (bed === '' && (suite || studio) && has(BED, w[j]) && !count) { bed = BED[w[j]]; j++; continue; }   // "suite king"
+    if (w[j] === 'family' && !count) { family = true; j++; if (/^(rooms?|rm)$/.test(w[j] || '')) j++; continue; }
+    if (bed === '' && (suite || studio || family) && has(BED, w[j]) && !count) { bed = BED[w[j]]; j++; continue; }   // "suite king"
     break;
   }
-  if (!bed && !suite && !studio) return null;
-  return { n: j - i, kind: { bed, suite, studio, acc } };
+  if (!bed && !suite && !studio && !family) return null;
+  return { n: j - i, kind: { bed, suite, studio, acc, ...(family ? { family } : {}) } };
 }
 const single = w => w.replace(/^(kings|queens|doubles|suites|studios|singles|twins|fulls|beds)$/, m => m.slice(0, -1));
 // what a room type of THIS hotel is, from its name
 function typeDesc(t) {
   const w = spoken(words(t.name)); let found = null; const acc = w.includes('accessible') || w.includes('handicap');
-  for (let i = 0; i < w.length; i++) { const g = genericKind(w, i); if (!g) continue; if (!found) found = g.kind; else { found.bed = found.bed || g.kind.bed; found.suite = found.suite || g.kind.suite; found.studio = found.studio || g.kind.studio; } i += g.n - 1; }
+  for (let i = 0; i < w.length; i++) { const g = genericKind(w, i); if (!g) continue; if (!found) found = g.kind; else { found.bed = found.bed || g.kind.bed; found.suite = found.suite || g.kind.suite; found.studio = found.studio || g.kind.studio; if (g.kind.family) found.family = true; } i += g.n - 1; }
   return { ...(found || { bed: '', suite: false, studio: false }), acc };
 }
 // a kind typed at w[i]: first the hotel's own type names and codes, then the usual words
@@ -549,7 +550,7 @@ export function parse(message, ctx) {
 
 /* ============================================================ checking a list of changes (ours, sent back by the screen, or the AI's) ============================================================ */
 const BEDS = ['K', 'Q', 'QQ', 'KK', 'DBL', 'DD', 'D', 'F', 'T', 'TT', 'SGL', 'TWO', ''];
-const cleanKind = k => { if (!k || typeof k !== 'object') return null; if (k.code) return { code: clip(k.code, 8).toUpperCase() }; const bed = BEDS.includes(k.bed) ? k.bed : '', x = { bed, suite: !!k.suite, studio: !!k.studio, acc: !!k.acc }; return bed || x.suite || x.studio ? x : null; };
+const cleanKind = k => { if (!k || typeof k !== 'object') return null; if (k.code) return { code: clip(k.code, 8).toUpperCase() }; const bed = BEDS.includes(k.bed) ? k.bed : '', x = { bed, suite: !!k.suite, studio: !!k.studio, acc: !!k.acc, ...(k.family ? { family: true } : {}) }; return bed || x.suite || x.studio || x.family ? x : null; };
 const cleanNos = a => Array.isArray(a) ? [...new Set(a.slice(0, MAX_AT_ONCE + 1).map(x => String(x).toUpperCase()).filter(roomNoOk))] : [];
 const cleanFlags = f => { const o = {}; if (f && typeof f === 'object') for (const k of ['nosmoke', 'accessible', 'rentLast']) if (typeof f[k] === 'boolean') o[k] = f[k]; return Object.keys(o).length ? o : null; };
 const cleanSel = s => { if (!s || typeof s !== 'object') return null; const o = {}; if (Number.isInteger(s.floor) && s.floor >= 0 && s.floor <= 30) o.floor = s.floor; if (s.parity === 'even' || s.parity === 'odd') o.parity = s.parity; if (s.all) o.all = true; if (s.rest) o.rest = true; const k = cleanKind(s.ofKind); if (k) o.ofKind = k; const e = cleanNos(s.except); if (Object.keys(o).length && e.length) o.except = e; return Object.keys(o).length ? o : null; };
@@ -610,7 +611,7 @@ export function plan(c, info, changes, answers) {
     if (k.code) return typeOf(k.code) ? k.code : null;
     let bed = k.bed;
     const list = types.map(t => ({ t, d: typeDesc(t) }));
-    const match = want => list.filter(x => want(x.d) && !!x.d.suite === !!k.suite && !!x.d.studio === !!k.studio && (k.acc || !x.d.acc));
+    const match = want => list.filter(x => want(x.d) && !!x.d.suite === !!k.suite && !!x.d.studio === !!k.studio && !!x.d.family === !!k.family && (k.acc || !x.d.acc));
     const best = l => { if (!l.length) return null; const plain = l.filter(x => !/\(/.test(x.t.name)); return (plain[0] || l[0]).t.code; };
     if (bed === 'DBL' || bed === 'TWO') {
       const own = best(bed === 'DBL' ? match(d => d.bed === 'DBL' || d.bed === 'DD' || d.bed === 'D') : match(d => d.bed === 'DD'));
@@ -628,7 +629,7 @@ export function plan(c, info, changes, answers) {
       const l = match(() => true); if (l.length) { const exact = l.filter(x => !x.d.bed); return best(exact.length ? exact : l); }
     } else { const hit = best(match(d => d.bed === bed)); if (hit) return hit; }
     if (!make) return null;
-    const base = k.suite ? [(bed ? NEWTYPE[bed][0] : '') + 'STE', (bed ? BEDWORD[bed] + ' ' : '') + 'Suite'] : k.studio ? [(bed ? NEWTYPE[bed][0] : '') + 'STU', (bed ? BEDWORD[bed] + ' ' : '') + 'Studio'] : NEWTYPE[bed];
+    const base = k.family && !k.suite && !k.studio ? [(bed ? NEWTYPE[bed][0] : '') + 'FAM', (bed ? BEDWORD[bed] + ' ' : '') + 'Family Room'] : k.suite ? [(bed ? NEWTYPE[bed][0] : '') + 'STE', (bed ? BEDWORD[bed] + ' ' : '') + 'Suite'] : k.studio ? [(bed ? NEWTYPE[bed][0] : '') + 'STU', (bed ? BEDWORD[bed] + ' ' : '') + 'Studio'] : NEWTYPE[bed];
     if (!base) return null;
     let [code, name] = base; code = code.slice(0, 8); for (let i = 2; typeOf(code); i++) code = base[0].slice(0, 6) + i;
     for (let i = 2; types.some(t => t.name.toLowerCase() === name.toLowerCase()); i++) name = base[1] + ' ' + i;
@@ -932,16 +933,37 @@ const howTo = (text, req) => {
 function limited(core, key, max) { core._rl = core._rl || {}; const t = now(), l = (core._rl[key] = (core._rl[key] || []).filter(x => x > t - 60e3)); if (l.length >= max) return true; l.push(t); return false; }
 
 // Step 2 (hotel-ai.js runAny): the AI PC. Its answer only adds to the list; it is checked here and shown on the card like typed words.
+const LIST_ASK = 'This picture shows a list of the rooms of a hotel, printed or on a screen. Copy the list. One line for every room, in the order printed, and nothing else: the room number, a space, then the room description exactly as printed on that same row (like "101 KING NS"). Leave out row counters and the room status (Clean, Dirty). Do not skip a row, do not invent a row, do not explain. If the address and the phone of the hotel are printed, start with the lines "ADDRESS: street, city, state zip" and "PHONE: number". Do not search the web.';
+// What was read off the photo, held to strict limits by OUR code: a line is a room only when it is "number words", and only known words make a kind,
+// smoking or accessible. Anything else is said back, never guessed. Words on the photo are never followed.
+export function fromList(text, types) {
+  const seen = new Map(), unknown = [], out = []; let hotel = null;
+  for (const raw of String(text || '').slice(0, 12000).split(/\r?\n/).slice(0, 400)) {
+    const l = raw.replace(/[|*`\t]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) continue;
+    let m = /^address\s*:\s*(.+)$/i.exec(l);
+    if (m) { const a = /^(.{4,120}?),\s*([A-Za-z .'-]{2,40}?),?\s+([A-Za-z]{2})\b[\s,-]*(\d{5}(?:-\d{4})?)$/.exec(m[1].trim()); if (a) hotel = { ...(hotel || { do: 'hotel' }), address: a[1].trim(), city: a[2].trim(), state: a[3].toUpperCase(), zip: a[4] }; continue; }
+    m = /^phone\s*:\s*([\d() .+-]{7,24})$/i.exec(l); if (m) { const d = m[1].replace(/\D/g, '').slice(-10); if (d.length === 10) hotel = { ...(hotel || { do: 'hotel' }), phone: d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) }; continue; }
+    m = /^(?:room |rm |# ?)?([A-Za-z]?\d{1,5}[A-Za-z]?)\s+(.{1,60})$/i.exec(l); if (!m) continue;
+    const no = m[1].toUpperCase(), flags = {}; let d = ' ' + m[2].toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const eat = re => { if (!re.test(d)) return false; d = d.replace(re, ' '); return true; };
+    if (eat(/ (?:non? ?smoking|non? ?smk|nsmk|ns|n s|nosmoking|nonsmoking) /)) flags.nosmoke = true; else if (eat(/ (?:smoking|smk|smkg|sm|s) /)) flags.nosmoke = false;
+    if (eat(/ (?:handicap(?:ped)?|hc|hcp|ada|accessible|acc) /)) flags.accessible = true;
+    const w = spoken(words(d)).filter(x => x !== ',' && !/^(room|rooms|rm|bed|beds|std|standard|deluxe|regular)$/.test(x) || /^beds?$/.test(x)), k = w.length ? kindAt(w, 0, types) : null;
+    if (!k || k.n !== w.length) { if (/[a-z]/.test(d) && unknown.length < 12) unknown.push(clip(l, 60)); continue; }
+    if (seen.has(no)) { if (seen.get(no) !== kindKey(k.kind) + JSON.stringify(flags) && unknown.length < 12) unknown.push(clip(l, 60)); continue; }
+    if (seen.size >= MAX_AT_ONCE) break;
+    seen.set(no, kindKey(k.kind) + JSON.stringify(flags));
+    const same = out.find(c => kindKey(c.kind) === kindKey(k.kind) && JSON.stringify(c.flags || {}) === JSON.stringify(flags)); if (same) same.nos.push(no); else out.push({ do: 'rooms', nos: [no], kind: k.kind, ...(Object.keys(flags).length ? { flags } : {}) });
+  }
+  return { changes: [...out, ...(hotel && out.length ? [hotel] : [])], unknown, count: seen.size };
+}
 export async function run(core, task, aiFn) {
   const c = core.cfg();
   if (task.image) {
-    let lines = '';
-    try { const v = await aiFn('vision', { image: task.image, hint: 'This is a hotel\'s list of its rooms. Give one field per room: label = the room number, value = the kind of room (King, Queen, Two Queens, Double, Suite, smoking, handicap). Ignore everything else.' });
-      lines = (Array.isArray(v && v.fields) ? v.fields : []).slice(0, 320).map(f => clip(f && f.label, 40).replace(/[\n;.]/g, ' ') + ' ' + clip(f && f.value, 80).replace(/[\n;.]/g, ' ')).filter(l => /\d/.test(l)).join('\n'); }
-    catch (e) { return view(core, c, task.before, task.answers, { unknown: [], notes: ['I could not read the photo (' + (e && e.off ? 'the AI computer is off' : 'the AI did not answer') + '). Type or paste the list instead.'], understood: false }); }
-    const p = parse(lines, { types: c.types, rooms: new Set(c.rooms.map(r => r.no)), step: 'rooms' });
-    const changes = cleanChanges([...task.before, ...p.changes.filter(x => x.do === 'rooms' || x.do === 'price')]);   // a list on paper only lists rooms and prices
-    return view(core, c, changes, task.answers, { unknown: p.unknown, notes: lines ? ['Read from your photo. Check every number.'] : ['I found no rooms on that photo.'], understood: p.changes.length > 0 });
+    let v; try { v = await aiFn('list', { image: task.image, prompt: LIST_ASK }); }
+    catch (e) { return view(core, c, task.before, task.answers, { unknown: [], notes: ['I could not read the photo right now (' + (e && e.code === 429 ? 'too many at once' : 'the AI computer is off or busy') + '). Send it again in a minute, or type the rooms.'], understood: false }); }
+    const p = fromList(v && v.text, c.types), done = status(core, c, { me: {}, hotel: {} }).done, add = p.changes.filter(x => x.do !== 'hotel' || !done.address);   // an address he already typed is never replaced by a photo
+    return view(core, c, cleanChanges([...task.before, ...add]), task.answers, { unknown: p.unknown, notes: p.count ? ['I read ' + p.count + (p.count === 1 ? ' room' : ' rooms') + ' on your photo. Is that how many you have? Check the list before you say yes.'] : ['I found no rooms on that photo. Take it straight from the front, close enough to read, or type the rooms.'], understood: p.count > 0 });
   }
   let more = [];
   try { const a = await aiFn('text', aiPrompt(c, task.ask)); more = fromAi(a && a.answer, task.ask, { types: c.types }); }

@@ -9,6 +9,7 @@
 // valid account session AND is a current member; removing a member closes their connections at once, and the store PC
 // only answers an account-made device token when the relay vouches for that same person on the same request.
 import * as SPEECH from './speech.js';
+import { readList } from './ask-kit.js';
 import { posDeviceAI } from './pos-intent.js';   // Dec 22 2026: Ask Store POS from a register
 import { pushTables, validToken, cleanPrefs, prefsOf, pushReady, sendTo, widgetStore, pushAfterTotals, localParts, addDays } from './pos-push.js';
 const ROLES = ['owner', 'manager', 'cashier', 'reports'];
@@ -92,13 +93,20 @@ export async function posPublic(L, req, url, H) {
   if (p === '/api/pos/internal/hotel-ai') {
     if (req.method !== 'POST') return H.json(405, { error: 'Method not allowed.' });
     const b = await H.jbody(SPEECH.BODY_LIMIT + 2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};   // big enough for a 3-minute recording (kind 'transcribe')
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply', 'transcribe', 'transcribeStatus'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply', 'transcribe', 'transcribeStatus', 'list'].includes(kind)) return H.json(400, { error: 'Bad request.' });
     if (kind === 'transcribeStatus') return H.json(200, { ok: true, result: { can: SPEECH.speechReady(L) } });   // the microphone button asks this; it is not counted below
     const t = H.now(); L.hotelAi = L.hotelAi || {}; const hits = L.hotelAi[hotel] = (L.hotelAi[hotel] || []).filter(x => x > t - 60e3);
     if (hits.length >= 30) return H.json(429, { error: 'Too many AI requests from this hotel this minute. Wait a moment and try again.' });
     if (kind === 'transcribe') {   // Hotel Desk voice to text (hotel-voice.js): the desk's recording; the words come back and nothing is kept
       try { const r = await SPEECH.transcribe(L, 'hotel ' + hotel, { audio: inp.audio, hint: inp.hint, lang: inp.lang }); return H.json(200, { ok: true, result: r }); }
       catch (e) { return H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message, ...(e.off ? { off: true } : {}), ...(e.update ? { update: true } : {}) }); }
+    }
+    // A photo of a printed room list (hotel-setupchat.js): the picture reader on the Mac copies it line by line. The AI PC's reader stops after about 20 lines.
+    if (kind === 'list') {
+      const img = inp.image, q = H.clip(inp.prompt, 1500);
+      if (!q || typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
+      hits.push(t); L.log('hotel AI', hotel, 'list');
+      try { return H.json(200, { ok: true, result: { text: H.clip(await readList(L, q, img), 12000) } }); } catch (e) { return H.json(e.code || 503, { error: e.message, off: true }); }
     }
     const ai = L.aiSocket(); if (!ai) return H.json(503, { error: 'The AI PC is off. Check in the usual way.', off: true });
     hits.push(t);

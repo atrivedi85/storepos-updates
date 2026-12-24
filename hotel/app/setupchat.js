@@ -57,7 +57,7 @@ async function scNext(hello, quiet) {
   const names = st.needPrices.map(t => t.name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
   const ex = { rooms: ['101 to 110 king, 111 to 120 two queens', '104 king, 103 double'], prices: [names.length ? names.map((n, i) => n.toLowerCase() + ' is ' + (59 + i * 10) + '.99').slice(0, 2).join(', ') : st.examples.prices], address: [st.examples.address], taxes: [st.examples.taxes, 'no tax'], logins: [st.examples.logins] }[step];
   const q = { rooms: 'Which room numbers do you have, and what kind of room is each one?', prices: 'What do you charge a night for ' + list + '?', address: 'What is your hotel’s address and phone number? They go on receipts.', taxes: 'What taxes do you charge on a room?', logins: 'Do you want a login for someone who works with you? Say their name, job and e-mail.' }[step];
-  scSay(q, { ex, note: step === 'rooms' && st.ai ? 'You can also paste a list, or send a photo of one.' : step === 'rooms' ? 'You can also paste a list.' : '' });
+  scSay(q, { ex, photo: step === 'rooms', note: step === 'rooms' ? 'You can also paste a list.' : '' });
 }
 function scReady(st) {
   const kinds = st.types.map(t => t.n + ' ' + t.name).join(', '), skipped = SC_STEPS.filter(k => SC.skip[k] && !st.done[k]).map(k => ({ rooms: 'rooms', prices: 'prices', address: 'address and phone', taxes: 'taxes', logins: 'staff logins' })[k]);
@@ -174,7 +174,7 @@ async function scUndo(typed) {
 
 /* ---------- a photo of a room list (only when the hotel may use the AI, and only after a yes) ---------- */
 async function scPick(file) {
-  if (!file || SC.busy) return;
+  if (!file || SC.busy) return; SC.items.push({ me: '📷 My photo' });
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); let max = 1600, data = '';
     for (let i = 0; i < 4; i++, max = Math.round(max * 0.75)) { const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); data = cv.toDataURL('image/jpeg', 0.8).split(',')[1]; if (data.length <= 1400000) break; }
@@ -185,7 +185,15 @@ async function scPick(file) {
 async function scSendPhoto(yes) {
   const img = SC.photo; SC.photo = null; if (!img || SC.busy) return; SC.items.push({ me: yes ? 'Yes, send it' : 'No' });
   if (!yes) { scSay('OK, the photo was not sent.'); return scDraw(); }
+  SC.doing = 'Reading your photo… this can take up to a minute.';
   await scWork(async () => scShow(await op('setupChat', { act: 'read', image: img, consent: true, changes: SC.changes, answers: SC.answers, step: SC.step })));
+  SC.doing = '';
+}
+// The camera button. In a private hotel the owner first has to allow the AI: his own switch, never turned on from here.
+async function scPhotoAsk() {
+  if (SC.busy) return; if (!SC.state || !SC.state.ai) { try { SC.state = (await op('setupChat', { act: 'state' })).state; } catch (e) { return toast(e.message, true); } }
+  if (SC.state.ai) { scDraw(); const f = $('#scFile'); if (f) { f.value = ''; f.click(); } return; }
+  scSay('I can read a photo of your room list and fill everything in. For that the AI has to be on. Your hotel is private, so only ' + (S.me.role === 'owner' ? 'you can turn it on: press the button, switch on “Use the AI features”, close that window and come back here.' : 'the owner can turn it on, in “Who can see my hotel”.'), { aiOff: S.me.role === 'owner' }); scDraw();
 }
 
 /* ---------- drawing ---------- */
@@ -200,6 +208,8 @@ function scItem(it, last, lastCard) {
   return `<div class="scbot${it.bad ? ' bad' : ''}">${esc(it.bot)}`
     + (it.steps ? `<ol class="scsteps">${it.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
     + (it.ex ? `<div class="scex">${it.ex.map(x => `<button type="button" data-sc="ex" data-t="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>` : '')
+    + (it.photo ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="photo">📷 Send a photo of your room list</button></div>' : '')
+    + (it.aiOff && last ? '<div class="scbtns"><button type="button" class="btn blue" data-pv="open">Open “Who can see my hotel”</button></div>' : '')
     + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
     + (it.q && it.q === SC.q && it.q.buttons.length ? `<div class="scbtns">${it.q.buttons.map((b, i) => `<button type="button" class="btn blue" data-sc="ans" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : '')
     + (it.consent && SC.photo && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="send">Yes, send it</button><button type="button" class="btn" data-sc="nosend">No</button></div>' : '')
@@ -209,8 +219,8 @@ const scProblems = p => (p || []).map(x => `<div class="ainote">${esc(x)}</div>`
 function scDraw() {
   const log = $('#scLog'); if (!log) return;
   const lastCard = [...SC.items].reverse().find(x => x.card);
-  log.innerHTML = SC.items.map((it, i) => scItem(it, i === SC.items.length - 1, lastCard)).join('') + (SC.busy ? '<div class="scbot"><i>Working…</i></div>' : '');
-  const p = $('#scPhoto'); if (p) p.innerHTML = SC.state && SC.state.ai ? '<button type="button" class="btn sm" data-sc="photo">📷 Photo of a room list</button>' : '';
+  log.innerHTML = SC.items.map((it, i) => scItem(it, i === SC.items.length - 1, lastCard)).join('') + (SC.busy ? `<div class="scbot"><i>${esc(SC.doing || 'Working…')}</i></div>` : '');
+  const p = $('#scPhoto'); if (p) p.innerHTML = SC.state ? '<button type="button" class="btn sm" data-sc="photo">📷 Photo of a room list</button>' : '';
   const go = $('#scGo'); if (go) go.disabled = SC.busy;
   // a long answer is read from its top; a short one stays at the bottom
   const mine = log.querySelectorAll('.scme'), from = mine.length ? mine[mine.length - 1].offsetTop - 8 : 0;
@@ -235,7 +245,7 @@ document.addEventListener('click', e => {
   if (a === 'no') { SC.items.push({ me: 'No' }); return run(() => scNo()); }
   if (a === 'fix') return scFix();
   if (a === 'undo') return run(() => scUndo());
-  if (a === 'photo') { const f = $('#scFile'); if (f) { f.value = ''; f.click(); } return; }
+  if (a === 'photo') return run(scPhotoAsk);
   if (a === 'send' || a === 'nosend') return run(() => scSendPhoto(a === 'send'));
   if (a === 'walkin' || a === 'newres') { scClose(); return openNew(a === 'walkin' ? 'walkin' : 'new'); }
 });
