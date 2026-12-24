@@ -14,13 +14,15 @@ import { payeeReady, LIMITS } from './payee-lookup.js';
 export const LOAD_TTL = 3000, LOAD_WAIT = 2500;
 const KINDS = { '/api/ai/categorize': 'sort', '/api/ai/ask': 'ask', '/api/ai/reply': 'reply', '/api/ai/check': 'check', '/api/ai/document': 'document',
   '/api/ai/statement-page': 'statement', '/api/ai/explain': 'explain', '/api/ai/review': 'review', '/api/ai/transcribe': 'voice',
-  '/api/ai/pdfstudio/scan': 'scan', '/api/ai/train-collect': 'learn', '/api/ai/train-forget': 'forget' };
+  '/api/ai/pdfstudio/scan': 'scan', '/api/ai/copy-list': 'scan', '/api/ai/train-collect': 'learn', '/api/ai/train-forget': 'forget' };
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
 
 // The open jobs in the order the PC got them: it works on one at a time, so the first is running and the rest wait.
 export function jobsFor(ai, username) {
-  const list = [...ai.pending.values()].filter(w => w.conn === (ai.conn || 0))   // jobs sent over an earlier connection are no longer in its line
-    .map((w, i) => ({ kind: KINDS[w.path] || 'other', app: w.app || '', mine: !!username && w.app !== 'hotel' && w.user === username, state: i ? 'waiting' : 'running' }));
+  let open = [...ai.pending.values()].filter(w => w.conn === (ai.conn || 0));   // jobs sent over an earlier connection are no longer in its line
+  // version 4 of the AI PC program says which job it took, and takes Hotel Desk's first among those waiting
+  if (open.some(w => w.started)) open = open.slice().sort((a, b) => !!b.started - !!a.started || (b.app === 'hotel') - (a.app === 'hotel'));
+  const list = open.map((w, i) => ({ kind: KINDS[w.path] || 'other', app: w.app || '', mine: !!username && w.app !== 'hotel' && w.user === username, state: i ? 'waiting' : 'running' }));
   const place = list.filter(j => j.state === 'waiting').findIndex(j => j.mine);
   return { busy: list.length ? 1 : 0, waiting: Math.max(0, list.length - 1), place: place < 0 ? null : place + 1, jobs: list.slice(0, 20) };
 }

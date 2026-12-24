@@ -187,52 +187,110 @@ async function scUndo(typed) {
 }
 
 /* ---------- a photo of a room list (only when the hotel may use the AI, and only after a yes) ---------- */
-// A photo of a screen or a sheet is never straight, and on a slanted one the reader slips a row (Dec 24 2026: kinds one room off). So it is cut in
-// three pieces that overlap, and each piece is turned straight by its own printed lines. A room read in two pieces must come out the same.
+// The photo is read on the AI PC, one piece at a time. Which pieces depends on the program there (act 'photo', way 'check'):
+//   'copy'   (version 4) copies a whole list: three pieces that overlap, and the whole photo once more.
+//   'strips' (version 3) stops after about 20 lines: small strips of about 8 rows, every row in two strips.
+// A photo of a screen or a sheet is never straight, and on a slanted one the reader slips a row (Dec 24 2026: kinds one room off), so every
+// piece is turned straight by its own printed lines. The server compares what two pieces say about the same room, and asks when they differ.
+const SC_STRIP_ROWS = 8, SC_STRIPS_MAX = 17;
+// rows 0..n-1 -> [from, to) pieces. Every row is in two of them, also the first and the last ones.
+function scStripPlan(n) {
+  let half = SC_STRIP_ROWS / 2; while (Math.floor((n - 1) / half) + 2 > SC_STRIPS_MAX) half++;
+  const out = []; for (let s = -half; s < n; s += half) out.push([Math.max(0, s), Math.min(n, s + half * 2)]);
+  return out;
+}
+// ink[y] = how much text there is on line y of a straightened picture -> the rows of print as [top, bottom], or [] when they cannot be told apart
+function scRows(ink) {
+  const sorted = [...ink].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.05)] || 0, high = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  if (high - floor < 4) return [];
+  const on = floor + (high - floor) * 0.25, bands = [];
+  for (let y = 0, from = -1; y <= ink.length; y++) { const t = y < ink.length && ink[y] > on; if (t && from < 0) from = y; else if (!t && from >= 0) { if (y - from >= 4) bands.push([from, y]); from = -1; } }
+  if (bands.length < 4) return [];
+  const tall = bands.map(b => b[1] - b[0]).sort((a, b) => a - b)[Math.floor(bands.length / 2)];
+  return bands.some(b => b[1] - b[0] > tall * 3 + 4) ? [] : bands;
+}
+// where to cut: strips of the straightened picture as [top, bottom], between the rows, never through one
+function scStripCuts(ink) {
+  const h = ink.length, rows = scRows(ink);
+  if (!rows.length) return scStripPlan(32).map(([a, b]) => [Math.floor(a * h / 32), Math.ceil(b * h / 32)]);   // rows not found: equal slices, still twice over
+  const top = i => i ? Math.floor((rows[i - 1][1] + rows[i][0]) / 2) : Math.max(0, rows[0][0] - 8);
+  const end = i => i < rows.length - 1 ? Math.ceil((rows[i][1] + rows[i + 1][0]) / 2) : Math.min(h, rows[i][1] + 8);
+  return scStripPlan(rows.length).map(([a, b]) => [top(a), end(b - 1)]);
+}
+// how far the printed lines are off level, in degrees, for the slice of the photo from y0, h high
+function scSlant(bmp, y0, h) {
+  const W = bmp.width, w = 500, k = w / W, hh = Math.max(20, Math.round(h * k)), c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, y0, W, h, 0, 0, w, hh);
+  const d = g.getImageData(0, 0, w, hh).data, L = new Float32Array(w * hh); for (let i = 0; i < w * hh; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1;
+  let best = 0, top = -1;
+  for (let a = -8; a <= 8.01; a += 0.25) {
+    const t = Math.tan(a * Math.PI / 180); let v = 0, p = null;
+    for (let y = 0; y < hh; y++) { let s = 0, n = 0; for (let x = 0; x < w; x += 2) { const yy = Math.round(y + (x - w / 2) * t); if (yy >= 0 && yy < hh) { s += L[yy * w + x]; n++; } } if (n < w * 0.4) { p = null; continue; } const m = s / n; if (p !== null) v += (m - p) * (m - p); p = m; }
+    if (v > top) { top = v; best = a; }
+  }
+  return best;
+}
+// one piece as a JPEG (base64), turned by its slant and small enough to send
+function scCrop(source, y0, h, a) {
+  const W = source.width;
+  for (let max = 1700, q = 0.85; ; max = Math.round(max * 0.8), q = 0.75) {
+    const k = Math.min(1, max / W), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.max(8, Math.round(h * k));
+    const g = c.getContext('2d'); g.fillStyle = '#ccc'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate(-a * Math.PI / 180); g.scale(k, k); g.drawImage(source, -W / 2, -(y0 + h / 2));
+    const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b.length <= 1200000 || max < 700) return b;
+  }
+}
 function scPieces(bmp) {
-  const W = bmp.width, H = bmp.height, parts = H / W < 0.4 ? 1 : 3, h = H / (parts - (parts - 1) * 0.22), cuts = [], out = [];
+  const W = bmp.width, H = bmp.height, parts = H / W < 0.4 ? 1 : 3, h = H / (parts - (parts - 1) * 0.22), cuts = [];
   for (let i = 0; i < parts; i++) cuts.push([Math.max(0, Math.min(H - h, i * h * 0.78)), h]);
   if (parts > 1) cuts.push([0, H]);   // and the whole photo once more: every room is read at least twice
-  const slant = (y0, h) => {
-    const w = 500, k = w / W, hh = Math.max(20, Math.round(h * k)), c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, y0, W, h, 0, 0, w, hh);
-    const d = g.getImageData(0, 0, w, hh).data, L = new Float32Array(w * hh); for (let i = 0; i < w * hh; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.6 + d[i * 4 + 2] * 0.1;
-    let best = 0, top = -1;
-    for (let a = -8; a <= 8.01; a += 0.25) {
-      const t = Math.tan(a * Math.PI / 180); let v = 0, p = null;
-      for (let y = 0; y < hh; y++) { let s = 0, n = 0; for (let x = 0; x < w; x += 2) { const yy = Math.round(y + (x - w / 2) * t); if (yy >= 0 && yy < hh) { s += L[yy * w + x]; n++; } } if (n < w * 0.4) { p = null; continue; } const m = s / n; if (p !== null) v += (m - p) * (m - p); p = m; }
-      if (v > top) { top = v; best = a; }
-    }
-    return best;
-  };
-  for (const [y0, h] of cuts) {
-    const a = slant(y0, h);
-    for (let max = 1700, q = 0.85; ; max = Math.round(max * 0.8), q = 0.75) {
-      const k = Math.min(1, max / W), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(h * k);
-      const g = c.getContext('2d'); g.fillStyle = '#ccc'; g.fillRect(0, 0, c.width, c.height); g.translate(c.width / 2, c.height / 2); g.rotate(-a * Math.PI / 180); g.scale(k, k); g.drawImage(bmp, -W / 2, -(y0 + h / 2));
-      const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b.length <= 1200000 || max < 700) { out.push(b); break; }
-    }
-  }
-  return out;
+  return cuts.map(([y0, ch]) => scCrop(bmp, y0, ch, scSlant(bmp, y0, ch)));
+}
+function scStrips(bmp) {
+  // first the whole photo is turned straight, then its rows are found, then it is cut between rows
+  const W = bmp.width, H = bmp.height, a = scSlant(bmp, H * 0.25, H * 0.5), k = Math.min(1, 1700 / W);
+  const flat = document.createElement('canvas'); flat.width = Math.round(W * k); flat.height = Math.round(H * k);
+  const f = flat.getContext('2d', { willReadFrequently: true }); f.fillStyle = '#ccc'; f.fillRect(0, 0, flat.width, flat.height); f.translate(flat.width / 2, flat.height / 2); f.rotate(-a * Math.PI / 180); f.scale(k, k); f.drawImage(bmp, -W / 2, -H / 2);
+  const w = flat.width, d = f.getImageData(0, 0, w, flat.height).data, ink = new Array(flat.height);
+  for (let y = 0; y < flat.height; y++) { let n = 0, p = -1; for (let x = Math.round(w * 0.04); x < w * 0.96; x += 2) { const i = (y * w + x) * 4, l = d[i] * 0.3 + d[i + 1] * 0.6 + d[i + 2] * 0.1; if (p >= 0 && Math.abs(l - p) > 40) n++; p = l; } ink[y] = n; }
+  return scStripCuts(ink).map(([top, bottom]) => scCrop(flat, top, bottom - top, 0));
 }
 async function scPick(file) {
   if (!file || SC.busy) return; SC.items.push({ me: '📷 My photo' });
   try {
-    const data = scPieces(await createImageBitmap(file, { imageOrientation: 'from-image' }));
-    SC.photo = data; scSay('Send this photo to the AI computer to read the list? It is not kept.', { consent: true });
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    SC.photo = { pieces: () => scPieces(bmp), strips: () => scStrips(bmp) }; scSay('Send this photo to the AI computer to read the list? It is not kept.', { consent: true });
   } catch (e) { scSay('I could not open that picture. Take a normal photo (JPEG).', { bad: true }); }
   scDraw();
 }
+const scWait = ms => new Promise(r => setTimeout(r, ms));
 async function scSendPhoto(yes) {
-  const img = SC.photo; SC.photo = null; if (!img || SC.busy) return; SC.items.push({ me: yes ? 'Yes, send it' : 'No' });
+  const photo = SC.photo; SC.photo = null; if (!photo || SC.busy) return; SC.items.push({ me: yes ? 'Yes, send it' : 'No' });
   if (!yes) { scSay('OK, the photo was not sent.'); return scDraw(); }
   await scWork(async () => {
-    const lines = [];
-    for (let i = 0; i < img.length; i++) {
-      SC.doing = 'Reading your photo' + (img.length > 1 ? ', part ' + (i + 1) + ' of ' + img.length : '') + '… this takes up to a minute.'; scDraw();
-      const r = await scOp({ act: 'photo', image: img[i], consent: true }); if (r.failed) return scSay(r.failed, { bad: true });   // half a list is worse than none
-      lines.push(r.lines || '');
+    const say = t => { SC.doing = t; scDraw(); };
+    say('Looking for the AI PC…');
+    let way = (await scOp({ act: 'photo', way: 'check', consent: true })).way;
+    for (;;) {
+      if (way === 'off') return scSay('The AI PC is off. You can still type the rooms.', { bad: true });
+      const strips = way === 'strips', img = strips ? photo.strips() : photo.pieces(), got = [];
+      let bad = 0, cut = false, again = false;
+      for (let i = 0; i < img.length && !again; i++) {
+        const text = 'Reading your photo, part ' + (i + 1) + ' of ' + img.length + '… ' + (strips ? 'The AI PC reads a long list in small pieces, so this can take a few minutes.' : 'This can take a minute or two.');
+        for (let tries = 0, waits = 0; ;) {
+          say(text);
+          let r; try { r = await scOp({ act: 'photo', image: img[i], consent: true, ...(strips ? { way: 'strips' } : {}) }); } catch (e) { if (e.status !== 502) throw e; r = { failed: 'I could not read the photo right now. Send it again in a minute, or type the rooms.' }; }
+          if (r.way === 'strips' && !strips) { way = 'strips'; again = true; break; }
+          if (!r.failed) { got.push(r.lines || ''); cut = cut || !!r.cut; break; }
+          if (r.busy && waits++ < 4) { say('The AI PC is busy with other work. Waiting a little, then part ' + (i + 1) + ' of ' + img.length + ' again…'); await scWait(20000); continue; }
+          if (r.off || r.busy) return scSay(r.failed, { bad: true });
+          if (++tries < 2) continue;
+          if (++bad > 1 || img.length < 2) return scSay(r.failed, { bad: true });   // one piece may fail (its rows are in the next one too); more is half a list
+          got.push(''); break;
+        }
+      }
+      if (again) continue;
+      if (bad || cut) scSay('One part of the photo could not be read to the end. Count the rooms on the list carefully.', { bad: true });
+      return scShow(await scOp({ act: 'read', list: got.join('\n---\n'), twice: strips ? 'strips' : 'copy', changes: SC.changes, answers: SC.answers, step: SC.step }));
     }
-    scShow(await scOp({ act: 'read', list: lines.join('\n'), changes: SC.changes, answers: SC.answers, step: SC.step }));
   });
   SC.doing = '';
 }

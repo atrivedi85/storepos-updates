@@ -9,7 +9,7 @@ import { touchAri, queueWanted } from './hotel-channels.js';
 import * as CX from './hotel-channex.js';
 import * as GM from './hotel-guestmsg.js';
 import * as RU from './hotel-rules.js';
-import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
+import { offer as ariOffer, ctxFor as ariCtx, SELL_WAYS, SELL_WORDS, sellOf } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
@@ -1446,6 +1446,13 @@ export class HotelCore {
       case 'auditMailPreview': { if (!['owner', 'manager', 'night'].includes(me.role) && !me.master) throw err(403, 'Not allowed.'); return ok({ html: NM.build(this, c, String(a.date || '')).html }); }
       case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
+      case 'roomSell': {   // who may rent a room: 'both' (every room, until somebody changes it), 'ota' = online only, 'walkin' = front desk only
+        stp(); const sell = String(a.sell || ''); if (!SELL_WAYS.includes(sell)) throw err(400, 'Pick OTA only, Walk-in only or Both.');
+        const nos = [...new Set((Array.isArray(a.nos) ? a.nos : []).slice(0, 400).map(x => clip(x, 8)))], miss = nos.filter(no => !c.rooms.some(r => r.no === no)); if (!nos.length) throw err(400, 'Pick at least one room.'); if (miss.length) throw err(404, 'There is no room ' + miss.slice(0, 5).join(', ') + '.');
+        const before = JSON.parse(JSON.stringify(c)), types = new Set(); let changed = 0;
+        for (const r of c.rooms) if (nos.includes(r.no) && sellOf(r) !== sell) { if (sell === 'both') delete r.sell; else r.sell = sell; types.add(r.type); changed++; }
+        if (changed) { this.setKv('config', c); RU.logConfigDiff(this, me, before, c); this.log(me.username, 'who can rent: ' + nos.join(', ') + ' -> ' + SELL_WORDS[sell]); if (queueWanted(this, c)) for (const t of types) touchAri(this, c, t, c.bdate, addDays(c.bdate, 365)); }
+        return ok({ changed, sell }); }
       case 'configSave': {
         stp(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
@@ -1470,7 +1477,7 @@ export class HotelCore {
         if (Array.isArray(n.woReasons)) { const seen = new Set(); c.woReasons = n.woReasons.map(x => ({ name: clip(x.name, 40), active: x.active !== false })).filter(x => x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase())).slice(0, 60); }
         if (n.typeCodes && Array.isArray(n.types)) this.renameTypes(c, before, n.typeCodes);
         const moved = Array.isArray(n.rooms) ? this.renumberRooms(c, n.rooms) : new Map();   // old number -> new number
-        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === (moved.size && clip(r.was, 8)) || !(moved.size && r.was) && x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (moved.get(old.connects) || old.connects || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
+        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === (moved.size && clip(r.was, 8)) || !(moved.size && r.was) && x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (moved.get(old.connects) || old.connects || ''), ...(sellOf('sell' in r ? r : old) === 'both' ? {} : { sell: sellOf('sell' in r ? r : old) }) }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
           for (const r of c.rooms) if (r.connects) { const o = c.rooms.find(x => x.no === r.connects); if (!o || o.no === r.no) throw err(400, 'Room ' + r.no + ' connects to room ' + r.connects + ', which is not a different room in this hotel.'); if (!o.connects) o.connects = r.no; else if (o.connects !== r.no) throw err(400, 'Room ' + o.no + ' already connects to room ' + o.connects + ', so it cannot connect to room ' + r.no + ' too.'); } }
         for (const r of c.rooms) { if (!r.sched) r.sched = c.cleanSchedules[0].id; if (!c.cleanSchedules.some(x => x.id === r.sched)) { const o = oldSched.find(x => x.id === r.sched); const used = c.rooms.filter(x => x.sched === r.sched).map(x => x.no); throw err(400, o ? 'The cleaning schedule "' + o.name + '" is still used by room' + (used.length === 1 ? ' ' : 's ') + used.join(', ') + '. Change those rooms to another schedule first.' : 'Room ' + r.no + ' has an unknown cleaning schedule.'); } }
         if (Array.isArray(n.taxes)) { const js = c.rules.taxrules.jurisdictions.map(j => j.name), oldT = c.taxes || [];

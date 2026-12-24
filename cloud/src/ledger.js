@@ -355,7 +355,8 @@ export class Ledger extends DurableObject {
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);
       this.ai.pending.set(id, { resolve, reject, to, path, user: from.user || '', app: from.app || '', at: now(), conn: this.ai.conn || 0 });
-      try { ws.send(JSON.stringify({ t: 'job', id, path, body })); }
+      const urgent = from.app === 'hotel';   // somebody is waiting at a front desk: the AI PC (version 4) takes it before other jobs that are still waiting
+      try { ws.send(JSON.stringify({ t: 'job', id, path, body, ...(urgent ? { urgent: true } : {}) })); }
       catch { clearTimeout(to); this.ai.pending.delete(id); reject(httpErr(503, 'The AI PC disconnected. Try again.')); }
     });
   }
@@ -389,12 +390,13 @@ export class Ledger extends DurableObject {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
       this.ctx.waitUntil(flushForget(this).catch(() => {}));   // "delete what was learned" asked while the AI PC was off
-      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true, load: m.status?.load === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true, load: m.status?.load === true, copyList: m.status?.copyList === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
     if (m.t === 'load') { loadAnswer(this, m); return; }
     if (m.t === 'train-export') { await this.trainExport(ws, m); return; }
+    if (m.t === 'start') { const w = this.ai.pending.get(m.id); if (w) { for (const x of this.ai.pending.values()) x.started = false; w.started = true; } return; }   // version 4 says which job it took (the busy gauge)
     if (m.t === 'done') { const w = this.ai.pending.get(m.id); if (!w) return; this.ai.pending.delete(m.id); clearTimeout(w.to); if (m.error) w.reject(httpErr(502, m.error)); else w.resolve(m.result); }
   }
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
