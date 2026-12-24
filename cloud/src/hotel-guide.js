@@ -7,6 +7,7 @@ import { err, clip } from './hotel-rules.js';
 import * as HP from './hotel-help.js';
 import * as LR from './hotel-learn.js';
 import * as ACT from './hotel-act.js';
+import * as OC from './hotel-otachat.js';
 
 export const PHOTO_MAX = 1_100_000;   // bytes: about 1.47 million characters, under the AI job's 1.5 million limit
 const AI_PC_OFF = 'The computer that reads pictures is off right now. Type your question instead: the written steps still work.';
@@ -23,6 +24,7 @@ export function topics(req, me) {
 // May the chat do this topic for this person? Setting up needs the right to change Setup (logins: owner or manager), orders need a front desk login.
 function doFor(id, me) {
   const d = HP.DO[id]; if (!d || HP.isHk(me)) return null;
+  if (d.boss && !(me.can ? me.can.setup : (me.master || ['owner', 'manager'].includes(me.role)))) return null;
   if (d.setup === 'logins' && !(me.master || ['owner', 'manager'].includes(me.role))) return null;
   return d;
 }
@@ -32,6 +34,7 @@ export function act(core, c, me, b, req, limited) {
   if (HP.isHk(me)) throw err(403, 'This is for the front desk, the night auditor, a manager or the owner.');
   if (limited(core, 'help:act:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const q = clip(b.q, 300); if (!q) throw err(400, 'Type your answer.');
+  const ota = OC.handle(core, c, me, q); if (ota) return { status: 200, json: { ...ota, matched: true } };   // selling online, before the other orders ("block 109 for OTA" is not out of order)
   const need = b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? ACT.fromAi(JSON.parse(JSON.stringify(b.need).slice(0, 2000)), c) : null;
   const x = ACT.parseLocal(q, c) || (need && ACT.fill(q, need, c)); if (!x) return { status: 200, json: { ok: true, matched: false } };
   core.log(me.username, 'Ask Hotel Desk prepared ' + x.action); return { status: 200, json: { ...ACT.card(core, c, me, x), matched: true } };
@@ -43,6 +46,7 @@ const noMatch = (q, me, o) => ({ status: 200, json: { ok: true, matched: false, 
 export function ask(core, c, me, b, req, limited) {
   if (limited(core, 'help:ask:' + me.username, 40, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const q = clip(b.q, 300); if (q.length < 3) throw err(400, 'Type your question.');
+  if (b.mode === 'ask' && !HP.isHowTo(q) && OC.mine(c, q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // "stop selling kings online" is for hotel-otachat.js, not a how-to
   const at = b.at || b.hint, hint = HP.TOPICS.some(t => t.id === at) ? at : '', o = { ...who(req, me), hint };
   // "can you do it for me?" after an answer, or "can you add my rooms for me"
   const want = HP.wantsDone(q), last = HP.TOPICS.find(t => t.id === b.last && HP.allowed(t, me, o));

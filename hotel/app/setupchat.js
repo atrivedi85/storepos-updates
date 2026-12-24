@@ -17,6 +17,7 @@ const scSetupBtn = tab => ['rooms', 'types', 'taxes'].includes(tab) && scMay() ?
 // From Ask Hotel Desk: does the sentence set the hotel up ("104 king 103 double"), and is not a question or an order about a guest?
 function scLooks(text) {
   const t = String(text || '').toLowerCase().trim();
+  if (/\b(otas?|o t a|online|on line|walk ?-?ins?|walking|booking sites?|expedia|booking\.com|agoda|airbnb|front desk only)\b/.test(t)) return false;   // who may rent a room: hotel-otachat.js
   if (!t || /\?|^(who|which|what|how|when|where|is|are|was|were|does|did|do i|can|show|list|find|any)\b/.test(t)) return false;
   if (/\b(check|checked|charge|refund|extend|move|moved|reservation|book|booking|clean|dirty|ready|guests?|pay|paid|deposit|balance|cancel|arrivals?|departures?|report|translate|reply|write|draft|answer|nights?|week|month|tonight|adults?|stay|audit|order|blocking|shift|cash|visa|broken|revenue|sold)\b/.test(t)) return false;
   return /\bset ?up (my )?(hotel|rooms)\b/.test(t) || /\d[^?]*\b(kings?|queens?|doubles?|suites?)\b|\b(kings?|queens?|doubles?|suites?)\b[^?]*\d/.test(t) || /\btax(es)? (is|are)\b|(%|percent)[^?]*\btax\b/.test(t)

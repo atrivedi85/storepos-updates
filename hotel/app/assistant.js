@@ -43,7 +43,7 @@ function asItem(it) {
   // An order (hotel-act.js): a card that says what will happen; the person's own Confirm runs the normal operation
   if (j.card) { const k = j.card, i = ASK.items.indexOf(it);
     h += `<div class="ascard${it.done ? ' done' : ''}"><b>${esc(k.title)}</b><ul>${k.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${(k.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}`
-      + (it.done ? `<div class="asok">✔ Done.</div>` : it.err ? `<div class="err">${esc(it.err)}</div>` : '')
+      + (it.done ? `<div class="asok">✔ Done.</div>` + (it.undo ? `<button type="button" class="btn sm" data-as="undo" data-i="${i}">Undo</button> ` : it.undone ? '<div class="hint">Undone: it is as it was before.</div>' : '') + (it.err ? `<div class="err">${esc(it.err)}</div>` : '') : it.err ? `<div class="err">${esc(it.err)}</div>` : '')
       + `<div class="ascardb">${it.done ? '' : `<button type="button" class="btn sm green" data-as="do" data-i="${i}" ${k.blocked || it.busy ? 'disabled' : ''}>${esc(k.label)}</button> <button type="button" class="btn sm" data-as="nodo" data-i="${i}">Cancel</button> `}${k.resId ? `<button type="button" class="btn sm" data-as="res" data-id="${k.resId}">Open the reservation</button>` : ''}</div></div>`; }
   if (j.choices && j.choices.length && it === ASK.items[ASK.items.length - 1]) h += `<div class="aschoice">${j.choices.map(c => `<button type="button" class="btn sm blue" data-as="ex" data-q="${esc(c.q)}">${esc(c.label)}</button>`).join(' ')}</div>`;
   if (j.pick) h += `<div class="aslist">${j.pick.map(p => `<button type="button" class="asstay" data-as="res" data-id="${p.id}"><b>${esc(p.name)}</b>${p.room ? ' · Room ' + esc(p.room) : ''}</button>`).join('')}</div>`;
@@ -85,7 +85,9 @@ document.addEventListener('click', e => {
   if (a === 'rate') return run(() => asRateSend(+el.dataset.i, +el.dataset.v));
   if (a === 'copy') { const t = el.previousElementSibling; if (t) { t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Copied.'), () => { document.execCommand('copy'); toast('Copied.'); }); } catch (e) { document.execCommand('copy'); toast('Copied.'); } } return; }
   if (a === 'do') { const it = ASK.items[+el.dataset.i]; if (!it || !it.a || !it.a.card || it.busy || it.done) return; const k = it.a.card; it.busy = true; it.err = ''; asDraw();
-    return (async () => { try { await op(k.op, k.args); it.done = true; if (typeof refresh === 'function') refresh(); } catch (e) { it.err = e.cancelled ? '' : e.message; } it.busy = false; asDraw(); })(); }
+    return (async () => { try { const r = await op(k.op, k.args); it.done = true; it.undo = (r && r.undo) || ''; if (typeof refresh === 'function') refresh(); } catch (e) { it.err = e.cancelled ? '' : e.message; } it.busy = false; asDraw(); })(); }
+  if (a === 'undo') { const it = ASK.items[+el.dataset.i]; if (!it || !it.undo || it.busy) return; it.busy = true; it.err = '';
+    return (async () => { try { await op('otaChat', { act: 'undo', id: it.undo }); it.undo = ''; it.undone = true; if (typeof refresh === 'function') refresh(); } catch (e) { it.err = e.message; } it.busy = false; asDraw(); })(); }
   if (a === 'nodo') { const it = ASK.items[+el.dataset.i]; if (it && it.a) { it.a.card = null; it.a.summary = 'Cancelled. Nothing was changed.'; } return asDraw(); }
   if (a === 'ask-want') { const it = ASK.items[+el.dataset.i]; if (it) { it.askWant = true; asDraw(); const w = $('#asWant'); if (w) w.focus(); } return; }
   if (a === 'res') { asClose(); return run(() => openRes(el.dataset.id)); }

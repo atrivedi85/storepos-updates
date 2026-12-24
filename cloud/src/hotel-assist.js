@@ -10,6 +10,7 @@ import * as RP from './hotel-reports.js';
 import * as LR from './hotel-learn.js';
 import * as HP from './hotel-help.js';
 import * as ACT from './hotel-act.js';
+import * as OC from './hotel-otachat.js';
 
 const HK = ['hk', 'hks'];
 export const assistAllowed = me => !!(me && me.role && !HK.includes(me.role));
@@ -173,11 +174,18 @@ export function prepare(core, c, me, b, limited) {
   if (limited(core, 'ai:assist:' + me.username, 20, 60e3)) throw err(429, 'Too many questions this minute. Wait a moment and ask again.');
   const text = clip(b.q, /^\s*(?:please\s+)?(translate|reply|respond|answer|draft|write)\b/i.test(String(b.q || '')) ? 2000 : 300); if (text.length < (b.need ? 1 : 3)) throw err(400, 'Type your question.');   /* an answer to a question back can be short: "80", "MC" */
   core.log(me.username, 'Ask Hotel Desk: "' + clip(text, 120) + '"');
-  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', q: text, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
+  const ota = OC.handle(core, c, me, text); if (ota && !ota.unsure) return { status: 200, json: ota };   // selling online: our own rules, no AI (hotel-otachat.js)
+  return { status: 200, json: { ok: true }, task: { kind: 'assistAsk', ...(ota ? { ota } : {}), q: text, need: b.need && typeof b.need === 'object' && !Array.isArray(b.need) ? JSON.parse(JSON.stringify(b.need).slice(0, 2000)) : null, who: me.username, me: { username: me.username, role: me.role, master: !!me.master, name: me.name, email: me.email } } };
 }
 // Step 2 (hotel.js): the AI turns the sentence into a tool + parameters; the tool runs here. `fail` turns an AI PC trouble into plain words.
 export async function run(core, task, aiFn, fail) {
   const c = core.cfg(), me = task.me, rec = (o, resp) => ({ ...resp, qid: LR.recordAsk(core, c, me, { q: task.q, ...o }) });   // the question is kept (masked) for "What staff asked"; never the answer
+  // A sentence about selling online that our rules did not understand: the AI PC may only name one of the fixed requests, checked like typed words.
+  if (task.ota) {
+    if (typeof aiFn !== 'function') return rec({ outcome: 'ai_off' }, task.ota);
+    let order = null; try { const x = await aiFn('text', OC.aiPrompt(c, task.q)); order = OC.fromAi(x && x.answer, task.q, c); } catch (e) { /* our own answer then */ }
+    return rec({ outcome: order ? 'answered' : 'none', tool: 'ota' }, order ? OC.aiCard(core, c, me, order) : task.ota);
+  }
   // "How do I ...?" and orders this chat cannot carry out ("check them in for the NK", "refund room 202") get the written steps at once,
   // without the AI PC (so they work even when it is off). Check-in orders also get a button that opens AI Check-in with the same words.
   // Writing help (owner, Dec 4): "reply to this review: ...", "write a reply to this guest e-mail: ...", "translate to Spanish: ...".

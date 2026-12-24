@@ -20,6 +20,7 @@ import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
 import * as HP from './hotel-private.js';   // private hotels: what a support visit may not do
 import * as SC from './hotel-setupchat.js';
+import * as OC from './hotel-otachat.js';
 import * as VOICE from './hotel-voice.js';
 import * as GD from './hotel-guide.js';
 import * as AS from './hotel-assist.js';
@@ -1500,6 +1501,7 @@ export class HotelCore {
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
+    if (b.op === 'otaChat') return OC.op(this, a, req, c);   // "sell 105 online only" said in Ask Hotel Desk: the card's Yes, and Undo (hotel-otachat.js)
     if (b.op === 'setupChat') return SC.op(this, a, req, c, { stp });   // "Set up my hotel by chat" (hotel-setupchat.js)
     if (HP.isOp(b.op)) return HP.op(this, b.op, a, req);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
