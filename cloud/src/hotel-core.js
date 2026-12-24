@@ -507,6 +507,31 @@ export class HotelCore {
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
+  /* Setup > Rooms: a room number typed over (Dec 24 2026). `was` = the number the line had. Never for a room with a guest or a reservation:
+     their folio, key and housekeeping lines carry the number. Its condition, out of order dates and open work orders go along. */
+  renumberRooms(c, rows) {
+    const m = new Map(); for (const r of rows) { const no = clip(r.no, 8), was = clip(r.was, 8); if (was && no && was !== no && c.rooms.some(x => x.no === was)) m.set(was, no); }
+    if (m.size) for (const r of this.activeRes()) if (r.room && m.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so its number cannot be changed now.');
+    return m;
+  }
+  moveRoomNotes(m) {
+    const s = this.roomState(), out = {}, taken = new Set(m.values()); for (const [no, v] of Object.entries(s)) if (m.has(no) || !taken.has(no)) out[m.get(no) || no] = v; this.setKv('roomstate', out);   // a leftover of a room removed long ago never lands on the new number
+    for (const t of ['blocks', 'holds', 'hkdamage']) for (const x of this.rows('SELECT id, room FROM ' + t)) if (m.has(x.room)) this.sql.exec('UPDATE ' + t + ' SET room=? WHERE id=?', m.get(x.room), x.id);
+    for (const x of this.rows("SELECT id, room FROM work_orders WHERE done_at IS NULL")) if (m.has(x.room)) this.sql.exec('UPDATE work_orders SET room=? WHERE id=?', m.get(x.room), x.id);
+  }
+  /* Setup > Room Types: a type's code changed. Its rooms and special rates follow. Refused while anything else is written under the old code. */
+  renameTypes(c, before, codes) {
+    for (const [a, b] of Object.entries(codes).slice(0, 60)) {
+      const from = clip(a, 8).toUpperCase(), to = clip(b, 8).toUpperCase(); if (!from || !to || from === to || !before.types.some(t => t.code === from) || !c.types.some(t => t.code === to)) continue;
+      if (c.types.some(t => t.code === from) || before.types.some(t => t.code === to)) throw err(400, 'Two room types cannot swap codes in one go. Change one code to something new, click Save, then change the other.');
+      const used = this.activeRes().some(r => r.type === from) || ['ari', 'allot', 'holds'].some(t => this.one('SELECT 1 AS x FROM ' + t + ' WHERE type=? LIMIT 1', from)) || ['grps', 'feeds'].some(t => this.rows('SELECT data FROM ' + t).some(x => String(x.data).includes('"' + from + '"'))) || JSON.stringify(this.kv('channex', null) || '').includes('"' + from + '"');
+      if (used) throw err(409, 'The code ' + from + ' is already used by reservations, groups or online rates, so it cannot be changed. You can change the name of this room type instead.');
+      const o = before.types.find(t => t.code === from), t = c.types.find(x => x.code === to); if (o.mid && t.mid === undefined) t.mid = o.mid;
+      for (const r of c.rooms) if (r.type === from) r.type = to; for (const r of c.rateRules || []) if (r.type === from) r.type = to;
+      for (const p of Object.values(c.rules || {})) if (p && typeof p === 'object') for (const v of Object.values(p)) if (Array.isArray(v)) for (const x of v) if (x && x.type === from) x.type = to;
+      const X = (c.rules || {}).roomx; if (X && X[from]) { X[to] = X[from]; delete X[from]; }
+    }
+  }
   setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(), before = {}; for (const no of rooms) before[no] = (s[no] || {}).cond || 'C'; if (patch.cond === 'R') patch = { ...patch, cond: 'C' };   // 'Ready' retired: it is just Clean now
     if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'C') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'C', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t, ...('stage' in patch ? {} : { stage: '', markAt: t }) }; for (const no of rooms) s[no] = { cond: 'C', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); AL.onCond(this, before, rooms, patch); }
   checkIn(r, me, c, a) {
@@ -1433,7 +1458,9 @@ export class HotelCore {
           });
         }
         if (Array.isArray(n.woReasons)) { const seen = new Set(); c.woReasons = n.woReasons.map(x => ({ name: clip(x.name, 40), active: x.active !== false })).filter(x => x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase())).slice(0, 60); }
-        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (old.connects || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
+        if (n.typeCodes && Array.isArray(n.types)) this.renameTypes(c, before, n.typeCodes);
+        const moved = Array.isArray(n.rooms) ? this.renumberRooms(c, n.rooms) : new Map();   // old number -> new number
+        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === (moved.size && clip(r.was, 8)) || !(moved.size && r.was) && x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (moved.get(old.connects) || old.connects || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
           for (const r of c.rooms) if (r.connects) { const o = c.rooms.find(x => x.no === r.connects); if (!o || o.no === r.no) throw err(400, 'Room ' + r.no + ' connects to room ' + r.connects + ', which is not a different room in this hotel.'); if (!o.connects) o.connects = r.no; else if (o.connects !== r.no) throw err(400, 'Room ' + o.no + ' already connects to room ' + o.connects + ', so it cannot connect to room ' + r.no + ' too.'); } }
         for (const r of c.rooms) { if (!r.sched) r.sched = c.cleanSchedules[0].id; if (!c.cleanSchedules.some(x => x.id === r.sched)) { const o = oldSched.find(x => x.id === r.sched); const used = c.rooms.filter(x => x.sched === r.sched).map(x => x.no); throw err(400, o ? 'The cleaning schedule "' + o.name + '" is still used by room' + (used.length === 1 ? ' ' : 's ') + used.join(', ') + '. Change those rooms to another schedule first.' : 'Room ' + r.no + ' has an unknown cleaning schedule.'); } }
         if (Array.isArray(n.taxes)) { const js = c.rules.taxrules.jurisdictions.map(j => j.name), oldT = c.taxes || [];
@@ -1450,6 +1477,7 @@ export class HotelCore {
         if (c.rewards.enabled && !c.codes.some(k => k.code === 'RW')) c.codes.push({ code: 'RW', name: 'Rewards Redemption', type: 'GFTCRD', tax: [] });
         // Dec 8 2026 (Channex certification): rooms added to or taken from a room type change what can be sold on every date, so the booking sites must hear it
         { const cnt = cc => { const m = {}; for (const r of cc.rooms || []) m[r.type] = (m[r.type] || 0) + 1; return m; }, b0 = cnt(before), b1 = cnt(c); for (const t of new Set([...Object.keys(b0), ...Object.keys(b1)])) if (b0[t] !== b1[t] && c.types.some(x => x.code === t)) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
+        if (moved.size) this.moveRoomNotes(moved);
         this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }
     }

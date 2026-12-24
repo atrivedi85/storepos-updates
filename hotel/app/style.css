@@ -381,6 +381,9 @@ input[type=radio]{width:20px;height:20px;min-height:0;padding:0;vertical-align:m
 .sdt input:not([type=checkbox]),.sdt select{min-width:70px;max-width:100%}.sdt td.ctr{text-align:center}.sdt td.num{text-align:right}
 .sdt input[type=checkbox]{width:20px;height:20px}
 .sdt td.days{white-space:nowrap}.sdt .dchk{display:inline-flex;flex-direction:column;align-items:center;font-size:11.5px;margin-right:3px;gap:1px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#sdForm[data-page=rooms] .sdfoot,#sdForm[data-page=types] .sdfoot{position:sticky;bottom:-22px;z-index:3;padding:10px 0 26px;background:#f2f2f7}
+.sdt select[data-f=type]{min-width:128px}.sdt input[data-f=name]{min-width:120px}
 .sdfoot{align-items:center;margin-top:12px}.sdfoot .err{margin:0;min-height:0}
 .rmflags{display:flex;gap:16px;flex-wrap:wrap}.rmflags .chk{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px}
 .sdt tr[hidden]{display:none}

@@ -1910,8 +1910,8 @@ const makeCode = (name, used, max) => {   // "Two Queens" -> "TQ"; made unique b
 let SD = null;   // the table being edited: { page, rows } (kept when a row is added or removed, dropped after Save)
 function sdRows(page) {
   const c = S.config;
-  if (page === 'types') return c.types.map(t => ({ code: t.code, name: t.name, rate: dollars(t.rate), weekly: t.weekly > 0 ? dollars(t.weekly) : '', mid: t.mid > 0 ? dollars(t.mid) : '' }));
-  if (page === 'rooms') return c.rooms.map(r => ({ no: r.no, type: r.type, floor: r.floor, nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched })).sort(roomSort);
+  if (page === 'types') return c.types.map(t => ({ was: t.code, code: t.code, name: t.name, rate: dollars(t.rate), weekly: t.weekly > 0 ? dollars(t.weekly) : '', mid: t.mid > 0 ? dollars(t.mid) : '' }));
+  if (page === 'rooms') return c.rooms.map(r => ({ was: r.no, no: r.no, type: r.type, floor: r.floor, nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched })).sort(roomSort);
   if (page === 'taxes') return c.taxes.map(t => ({ code: t.code, name: t.name, pct: String(t.pct) }));
   if (page === 'codes') return c.codes.map(k => ({ code: k.code, name: k.name, type: k.type, tax: (k.tax || []).slice() }));
   if (page === 'rates') return (c.rateRules || []).map(k => ({ name: k.name, from: k.from, to: k.to, days: (k.days || []).slice(), type: k.type || '*', rate: dollars(k.rate) }));
@@ -1921,7 +1921,23 @@ function sdRows(page) {
   return null;
 }
 const sdBlank = page => ({ types: { code: '', name: '', rate: '', weekly: '', mid: '' }, taxes: { code: '', name: '', pct: '' }, codes: { code: '', name: '', type: 'MISC', tax: [] }, rates: { name: '', from: '', to: '', days: [], type: '*', rate: '' }, packages: { code: '', name: '', price: '', charge: 'MS' }, hks: { name: '' }, woreasons: { active: true, name: '' } }[page]);
-function sdStart() { SD = sdRows(view.setup) ? { page: view.setup, rows: sdRows(view.setup) } : null; }
+function sdStart() {
+  SD = sdRows(view.setup) ? { page: view.setup, rows: sdRows(view.setup) } : null; if (SD) SD.first = JSON.stringify(SD.rows);
+  if (SD && SDK && SDK.page === SD.page && SDK.first === SD.first) SD = SDK; SDK = null;   // came back to a page left with the Back button: what was typed is still there
+}
+let SDK = null;
+const sdDirty = () => { sdRead(); return !!SD && JSON.stringify(SD.rows) !== SD.first; };
+/* Leaving a Setup table with changes that are not saved asks first (Dec 24 2026: a new hotel's rooms were lost without a word). */
+async function sdLeave() {
+  if (view.name !== 'setup' || !SD || !$('#sdForm') || !sdDirty()) return true;
+  SDDROP = false;
+  if (!await askBox('Save your changes?', `<p>You changed <b>${esc(SETUP_NAMES[SD.page] || 'this page')}</b> and did not click Save.</p><p class="hint"><label class="chk"><input type="checkbox" id="sdDrop">Leave without saving. My changes are lost.</label></p>`, 'Save')) return false;
+  if (SDDROP) { SDDROP = false; return true; }
+  return !await setupSave();   // refused = stay here, and the page says why
+}
+let SDDROP = false;
+document.addEventListener('change', e => { if (e.target.id !== 'sdDrop') return; SDDROP = e.target.checked; const b = $('#ask [data-act=askYes]'); if (b) { b.textContent = SDDROP ? 'Leave without saving' : 'Save'; b.className = 'btn ' + (SDDROP ? 'red' : 'blue'); } });
+window.addEventListener('beforeunload', e => { if (typeof S !== 'undefined' && S && view.name === 'setup' && SD && $('#sdForm') && sdDirty()) { e.preventDefault(); e.returnValue = ''; } });
 function sdRead() {   // copy what is typed in the table into SD.rows
   const f = $('#sdForm'); if (!SD || !f || f.dataset.page !== SD.page) return;
   f.querySelectorAll('tr[data-i]').forEach(tr => { const o = SD.rows[+tr.dataset.i]; if (!o) return; const multi = {};
@@ -1935,9 +1951,9 @@ const sdTable = (head, rows, o) => `<div class="wrap"><table class="sdt"><tr>${h
 const sdDelBtn = (i, off) => `<td style="white-space:nowrap">${SD && sdBlank(SD.page) ? `<button type="button" class="btn sm" data-act="sdCopy" data-i="${i}" title="Make a copy of this line to edit">Copy</button> ` : ''}<button type="button" class="btn sm" data-act="sdDel" data-i="${i}" ${off ? 'disabled' : ''}>Remove</button></td>`;
 const sdFoot = add => `<div class="mfoot sdfoot" style="justify-content:flex-start">${add ? `<button type="button" class="btn blue" data-act="sdAdd">${add}</button>` : ''}<button class="btn green" data-act="setupSave">Save</button><span class="err" id="setupErr" role="alert"></span></div>`;
 function sdTypesPage(c) {
-  const cnt = code => c.rooms.filter(r => r.type === code).length, mN = c.midNights || 0, mO = mN >= 2, hasWk = c.types.some(t => t.weekly > 0), W = c.weeklyNights || 7;
-  return `<p class="hint">Your kinds of rooms and what each costs per night. Leave Code empty and one is made from the name (Two Queens becomes TQ). A type that still has rooms cannot be removed.</p>` +
-    sdTable(['Code', 'Name', 'Price per night', 'Weekly price / night'].concat(mO ? [mN + '-night price (per night)'] : [], ['Rooms', '']), SD.rows.map((t, i) => `<td>${sdIn(i, 'code', t.code, 'auto', 'maxlength="8" style="width:90px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', t.name, 'King', 'maxlength="60"')}</td><td>${sdIn(i, 'rate', t.rate, '0.00', 'inputmode="decimal" style="width:110px"')}</td><td>${sdIn(i, 'weekly', t.weekly, 'none', 'inputmode="decimal" style="width:110px"')}</td>${mO ? `<td>${sdIn(i, 'mid', t.mid, 'none', 'inputmode="decimal" style="width:110px"')}</td>` : ''}<td class="num">${cnt(t.code)}</td>${sdDelBtn(i)}`), { empty: 'No room types.' }) + `<p class="hint" id="wkHint">Weekly price / night: used when the stay is <b>${esc(String(c.weeklyNights || 7))}</b> nights or more (leave empty for none). A rate typed on a reservation still wins, and the longer-stay % is not taken off a weekly price.</p><label class="chk" style="display:block"><input type="checkbox" id="s_weeklyAuto" ${c.weeklyAutoOn === true ? 'checked' : ''}> Extend weekly guests by another week automatically (at the night audit, same room, same price, if the room is free). Off: a weekly guest stays on Departures until checked out or extended by the desk</label><label class="chk" style="display:block">Weekly price starts at a stay of <input id="s_weeklyNights" type="number" min="2" max="365" value="${esc(String(c.weeklyNights || 7))}" style="width:70px"> nights</label>
+  const cnt = t => c.rooms.filter(r => r.type === (t.was || t.code)).length, mN = c.midNights || 0, mO = mN >= 2, hasWk = c.types.some(t => t.weekly > 0), W = c.weeklyNights || 7;
+  return `<p class="hint">Your kinds of rooms and what each costs per night. Leave Code empty and one is made from the name (Two Queens becomes TQ). You can type over a code: its rooms follow. A type that still has rooms cannot be removed.</p>` +
+    sdTable(['Code', 'Name', 'Price per night', 'Weekly price / night'].concat(mO ? [mN + '-night price (per night)'] : [], ['Rooms', '']), SD.rows.map((t, i) => `<td>${sdIn(i, 'code', t.code, 'auto', 'maxlength="8" style="width:90px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', t.name, 'King', 'maxlength="60"')}</td><td>${sdIn(i, 'rate', t.rate, '0.00', 'inputmode="decimal" style="width:110px"')}</td><td>${sdIn(i, 'weekly', t.weekly, 'none', 'inputmode="decimal" style="width:110px"')}</td>${mO ? `<td>${sdIn(i, 'mid', t.mid, 'none', 'inputmode="decimal" style="width:110px"')}</td>` : ''}<td class="num">${cnt(t)}</td>${sdDelBtn(i)}`), { empty: 'No room types.' }) + `<p class="hint" id="wkHint">Weekly price / night: used when the stay is <b>${esc(String(c.weeklyNights || 7))}</b> nights or more (leave empty for none). A rate typed on a reservation still wins, and the longer-stay % is not taken off a weekly price.</p><label class="chk" style="display:block"><input type="checkbox" id="s_weeklyAuto" ${c.weeklyAutoOn === true ? 'checked' : ''}> Extend weekly guests by another week automatically (at the night audit, same room, same price, if the room is free). Off: a weekly guest stays on Departures until checked out or extended by the desk</label><label class="chk" style="display:block">Weekly price starts at a stay of <input id="s_weeklyNights" type="number" min="2" max="365" value="${esc(String(c.weeklyNights || 7))}" style="width:70px"> nights</label>
     <label class="chk" style="display:block">Short-stay price starts at a stay of <input id="s_midNights" type="number" min="0" max="364" value="${esc(String(mN))}" style="width:70px"> nights (0 = not used)</label>
     <p class="hint" id="midHint">${mO ? 'The "' + mN + '-night price" column is in the table. ' + (hasWk ? 'A stay of ' + mN + ' to ' + (W - 1) + ' nights gets this price for every night. A stay of ' + W + ' nights or more gets the weekly price.' : 'A stay of ' + mN + ' nights or more gets this price for every night.') + ' A rate typed on a reservation, a group rate or a company rate still wins.' : 'Not used. To use it, type the number of nights (for example 4), click Save, and a price column for each room type appears.'}</p>
     <label class="chk" style="display:block">Card price: add <input id="s_cardPct" type="number" min="0" max="10" step="0.01" value="${esc(String(c.cardPct || 0))}" style="width:70px"> % to the room price when the guest pays by card (0 = not used)</label>
@@ -1947,8 +1963,8 @@ function sdTypesPage(c) {
 }
 function sdRoomsPage(c) {
   const opts = c.types.map(t => [t.code, t.code + ' - ' + t.name]), sopts = (c.cleanSchedules || []).map(x => [x.id, x.name]);
-  return `<p class="hint">${SD.rows.length} room${SD.rows.length === 1 ? '' : 's'} in the hotel. "Rent Last" rooms are offered after all the others when a room is picked. Changes are kept when you click Save.</p><div class="bar" style="margin-bottom:8px"><button type="button" class="btn blue" data-act="rmAdd">Add Room</button><button type="button" class="btn" data-act="rmMany">Add Many Rooms</button><button type="button" class="btn" data-act="rmImport">Import rooms from a list</button></div>` +
-    sdTable(['Room #', 'Type', 'Floor', 'No Smoking', 'Accessible', 'Rent Last', 'Cleaning Schedule', ''], SD.rows.map((r, i) => `<td><b>${esc(r.no)}</b></td><td>${sdSel('type', r.type, opts.some(o => o[0] === r.type) ? opts : opts.concat([[r.type, r.type]]))}</td><td>${sdIn(i, 'floor', r.floor, '', 'maxlength="4" style="width:60px"')}</td><td class="ctr">${sdChk('nosmoke', r.nosmoke, 'No smoking')}</td><td class="ctr">${sdChk('accessible', r.accessible, 'Accessible')}</td><td class="ctr">${sdChk('rentLast', r.rentLast, 'Rent last')}</td><td>${sdSel('sched', r.sched, sopts.some(o => o[0] === r.sched) ? sopts : sopts.concat([[r.sched, r.sched]]))}</td>${sdDelBtn(i)}`), { empty: 'No rooms yet. Click Add Room.' }) + sdFoot('');
+  return `<p class="hint">${SD.rows.length} room${SD.rows.length === 1 ? '' : 's'} in the hotel. "Rent Last" rooms are offered after all the others when a room is picked. To change a room number, type over it, then click Save.</p><div class="bar" style="margin-bottom:8px"><button type="button" class="btn blue" data-act="rmAdd">Add Room</button><button type="button" class="btn" data-act="rmMany">Add Many Rooms</button>${SD.rows.length ? '<button type="button" class="btn" data-act="rmChg">Change Many Rooms</button>' : ''}<button type="button" class="btn" data-act="rmImport">Import rooms from a list</button></div>` +
+    sdTable(['Room #', 'Type', 'Floor', 'No Smoking', 'Accessible', 'Rent Last', 'Cleaning Schedule', ''], SD.rows.map((r, i) => `<td><span class="vh">Room ${esc(r.no)}</span>${sdIn(i, 'no', r.no, '', 'maxlength="8" autocapitalize="characters" style="width:86px;font-weight:600"')}</td><td>${sdSel('type', r.type, opts.some(o => o[0] === r.type) ? opts : opts.concat([[r.type, r.type]]))}</td><td>${sdIn(i, 'floor', r.floor, '', 'maxlength="4" style="width:60px"')}</td><td class="ctr">${sdChk('nosmoke', r.nosmoke, 'No smoking')}</td><td class="ctr">${sdChk('accessible', r.accessible, 'Accessible')}</td><td class="ctr">${sdChk('rentLast', r.rentLast, 'Rent last')}</td><td>${sdSel('sched', r.sched, sopts.some(o => o[0] === r.sched) ? sopts : sopts.concat([[r.sched, r.sched]]))}</td>${sdDelBtn(i)}`), { empty: 'No rooms yet. Click Add Room.' }) + sdFoot('');
 }
 function sdTaxesPage() {
   return `<p class="hint">Taxes added to charges. Choose which taxes each charge gets in Posting Codes.</p>` + sdTable(['Code', 'Name', 'Percent', ''], SD.rows.map((t, i) => `<td>${sdIn(i, 'code', t.code, 'auto', 'maxlength="6" style="width:80px;text-transform:uppercase"')}</td><td>${sdIn(i, 'name', t.name, 'State Tax', 'maxlength="60"')}</td><td>${sdIn(i, 'pct', t.pct, '0.00', 'inputmode="decimal" style="width:90px"')}</td>${sdDelBtn(i)}`), { empty: 'No taxes.' }) + sdFoot('+ Add Tax');
@@ -2072,20 +2088,20 @@ function sdCoded(rows, max, what, build) {   // drop empty rows, make a code fro
   }
   return out;
 }
-async function setupSave() {
-  const c = {}, v = id => $('#' + id).value;
+async function setupSave(done) {   // gives back '' when saved, or the words that say why not
+  let why = ''; const c = {}, v = id => $('#' + id).value;
   await run(async () => { try {
     sdErr(''); sdRead(); const rows = SD && SD.page === view.setup ? SD.rows : [];
     if (view.setup === 'property') { for (const k of ['name', 'gm', 'phone', 'resPhone', 'fax', 'taxId', 'address', 'city', 'state', 'zip', 'checkinTime', 'checkoutTime']) c[k] = v('s_' + k); c.requireShift = $('#s_requireShift').checked; }
     if (view.setup === 'policies') { const h = v('s_cancelHours').trim() === '' ? 24 : Math.round(Number(v('s_cancelHours'))); if (!Number.isFinite(h) || h < 0 || h > 720) throw new Error('Guests can cancel free up to a number of hours from 0 to 720.'); const txt = v('s_cancelText').trim();
       c.regText = v('s_regText'); c.policies = { cancelHours: h, cancelText: txt === defaultCancel(h) ? '' : txt, deposit: needMoney(v('s_deposit'), 'the deposit', true), hold: needMoney(v('s_hold'), 'the card hold', true), pets: v('s_pets'), petFee: needMoney(v('s_petFee'), 'the pet fee', true), smokingFee: needMoney(v('s_smokingFee'), 'the smoking fee', true), other: v('s_other') }; }
-    if (view.setup === 'types') { c.types = sdCoded(rows, 8, 'room type', (code, name, r) => ({ code, name, rate: needMoney(r.rate, 'a price per night for ' + name), weekly: needMoney(r.weekly, 'the weekly price for ' + name, true), mid: needMoney(r.mid, 'the short-stay price for ' + name, true) })); if (!c.types.length) throw new Error('Keep at least one room type.'); const wn = Math.round(Number(v('s_weeklyNights'))); if (!(wn >= 2 && wn <= 365)) throw new Error('The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = wn; c.weeklyAutoOn = $('#s_weeklyAuto').checked; delete c.weeklyAuto;
+    if (view.setup === 'types') { c.typeCodes = {}; c.types = sdCoded(rows, 8, 'room type', (code, name, r) => (r.was && r.was !== code && (c.typeCodes[r.was] = code), { code, name, rate: needMoney(r.rate, 'a price per night for ' + name), weekly: needMoney(r.weekly, 'the weekly price for ' + name, true), mid: needMoney(r.mid, 'the short-stay price for ' + name, true) })); if (!c.types.length) throw new Error('Keep at least one room type.'); const wn = Math.round(Number(v('s_weeklyNights'))); if (!(wn >= 2 && wn <= 365)) throw new Error('The weekly price starts at a stay of 2 to 365 nights.'); c.weeklyNights = wn; c.weeklyAutoOn = $('#s_weeklyAuto').checked; delete c.weeklyAuto;
       const mnTxt = v('s_midNights').trim(), mn = mnTxt === '' ? 0 : Number(mnTxt); if (!Number.isInteger(mn) || !(mn === 0 || (mn >= 2 && mn <= 364))) throw new Error('The short-stay price starts at a stay of 2 to 364 nights. Type 0 to not use it.');
       if (mn > 0 && c.types.some(t => t.weekly > 0) && mn >= wn) throw new Error('The short-stay price must start at fewer nights than the weekly price (' + wn + ' nights). Change one of the two.');
       const cpTxt = v('s_cardPct').trim(), cp = cpTxt === '' ? 0 : Number(cpTxt); if (!Number.isFinite(cp) || cp < 0 || cp > 10 || Math.round(cp * 100) / 100 !== cp) throw new Error('The card price adds 0 to 10 percent, with at most two decimals (for example 4 or 3.5). Type 0 to not use it.');
       const pfTxt = v('s_payFeePct').trim(), pf = pfTxt === '' ? 0 : Number(pfTxt); if (!Number.isFinite(pf) || pf < 0 || pf > 10 || Math.round(pf * 100) / 100 !== pf) throw new Error('The card fee on payments is 0 to 10 percent, with at most two decimals (for example 3). Type 0 to not use it.');
       c.midNights = mn; c.cardPct = cp; c.payFeePct = pf; }
-    if (view.setup === 'rooms') { const seen = new Set(); c.rooms = rows.filter(r => String(r.no).trim()).map(r => { const no = String(r.no).trim(); if (seen.has(no)) throw new Error('Room ' + no + ' is in the list twice.'); seen.add(no); return { no, type: r.type, floor: String(r.floor || '').trim() || no[0], nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched }; }); }
+    if (view.setup === 'rooms') { const seen = new Set(); for (const r of rows) if (r.was && !String(r.no).trim()) throw new Error('Room ' + r.was + ' has no number now. Type one, or click Remove on that line.'); c.rooms = rows.filter(r => String(r.no).trim()).map(r => { const no = String(r.no).trim(); if (seen.has(no)) throw new Error('Room ' + no + ' is in the list twice.'); seen.add(no); return { no, ...(r.was && r.was !== no ? { was: r.was } : {}), type: r.type, floor: String(r.floor || '').trim() || rmFloor(no), nosmoke: !!r.nosmoke, accessible: !!r.accessible, rentLast: !!r.rentLast, sched: r.sched }; }); }
     if (view.setup === 'taxes') c.taxes = sdCoded(rows, 6, 'tax', (code, name, r) => { const p = parseFloat(String(r.pct).replace(/[^0-9.]/g, '')); if (String(r.pct).trim() && !Number.isFinite(p)) throw new Error('Check the percent for ' + name + '.'); if (p > 50) throw new Error('The percent for ' + name + ' cannot be more than 50.'); return { code, name, pct: p || 0 }; });
     if (view.setup === 'codes') { c.codes = sdCoded(rows, 8, 'posting code', (code, name, r) => ({ code, name, type: r.type || 'MISC', tax: r.tax || [] })); if (!c.codes.some(k => k.code === 'RM')) throw new Error('Keep the RM (Room Charge) code. The night audit needs it.'); }
     if (view.setup === 'rates') c.rateRules = rows.filter(r => Object.values(r).some(x => Array.isArray(x) ? false : String(x).trim() && x !== '*')).map(r => { const nm = String(r.name).trim() || 'Rate'; if (!r.from || !r.to) throw new Error('Pick the From and Through dates for "' + nm + '".'); if (r.to < r.from) throw new Error('"' + nm + '" ends before it starts. Check the dates.'); return { name: nm, from: r.from, to: r.to, days: r.days || [], type: r.type || '*', rate: needMoney(r.rate, 'a rate for "' + nm + '"') }; });
@@ -2094,19 +2110,20 @@ async function setupSave() {
     if (view.setup === 'hks') c.housekeepers = rows.map(r => String(r.name).trim()).filter(Boolean);
     if (view.setup === 'rewards') c.rewards = { enabled: $('#s_rw_enabled').checked, name: $('#s_rw_name').value, earn: $('#s_rw_earn').value, perNight: $('#s_rw_perNight').value, perDollar: $('#s_rw_perDollar').value, pointValue: $('#s_rw_pointValue').value, minRedeem: $('#s_rw_minRedeem').value,
       tiers: $('#s_rw_tiers').value.split('\n').filter(l => l.trim()).map(l => { const p = l.split(','); return { name: (p[0] || '').trim(), min: (p[1] || '').trim(), amenity: (p[2] || '').trim(), message: p.slice(3).join(',').trim() }; }) };
-    await op('configSave', { config: c }); SD = null; await refresh(); toast('Saved.');
-  } catch (e) { if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) throw e; sdErr(e.message); } });
+    await op('configSave', { config: c }); SD = null; await refresh(); toast(typeof done === 'string' ? done : 'Saved.');
+  } catch (e) { why = e.message || 'Not saved.'; if (e.status === 401 || (e.status === 403 && /turned off/.test(e.message))) throw e; sdErr(e.message); } });
+  return why;
 }
 /* ---------- Setup tables: add / remove a row, and the Add Room windows ---------- */
 function sdAdd() { sdRead(); if (!SD || !sdBlank(SD.page)) return; SD.rows.push({ ...sdBlank(SD.page), tax: [], days: [] }); const keep = $('#codeQ'); render(); const f = $('#sdForm'); const last = f && [...f.querySelectorAll('tr[data-i]')].pop(); if (last) { const i = last.querySelector('input:not([type=checkbox])'); if (i) i.focus(); last.scrollIntoView({ block: 'nearest' }); } }
 function sdCopy(i) {   // duplicate a line (room type, rate, tax...) right under it, with an empty code so it gets its own
-  sdRead(); const r = SD && SD.rows[i]; if (!r) return; const c = JSON.parse(JSON.stringify(r)); if ('code' in c) c.code = ''; delete c.id;
+  sdRead(); const r = SD && SD.rows[i]; if (!r) return; const c = JSON.parse(JSON.stringify(r)); if ('code' in c) c.code = ''; if (SD.page === 'rooms') c.no = ''; delete c.id; delete c.was;
   SD.rows.splice(i + 1, 0, c); const f = $('#sdForm'); if (f) f.dataset.page = ''; render();
   const row = $('#sdForm') && $('#sdForm').querySelector('tr[data-i="' + (i + 1) + '"]'), inp = row && row.querySelector('input'); if (inp) inp.focus();
 }
 function sdDel(i) {
   sdRead(); const r = SD.rows[i]; if (!r) return;
-  if (SD.page === 'types') { const n = S.config.rooms.filter(x => x.type === String(r.code).trim().toUpperCase()).length; if (n) return sdErr('Room type ' + r.code + ' still has ' + n + (n === 1 ? ' room' : ' rooms') + '. Change those rooms to another type (or remove them) in Rooms first.'); }
+  if (SD.page === 'types') { const n = S.config.rooms.filter(x => x.type === (r.was || String(r.code).trim().toUpperCase())).length; if (n) return sdErr('Room type ' + r.code + ' still has ' + n + (n === 1 ? ' room' : ' rooms') + '. Change those rooms to another type (or remove them) in Rooms first: Change Many Rooms does it in one go.'); }
   if (SD.page === 'codes' && r.code === 'RM') return sdErr('Keep the RM (Room Charge) code. The night audit needs it.');
   SD.rows.splice(i, 1); const f = $('#sdForm'); if (f) f.dataset.page = '';   // the old table must not be read back into the shorter list
   render(); sdErr('');
@@ -2116,22 +2133,49 @@ const typeOpts = () => S.config.types.map(t => `<option value="${esc(t.code)}">$
 const schedOpts = () => (S.config.cleanSchedules || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
 const rmFlags = () => `<label class="chk"><input type="checkbox" id="rm_nosmoke">No Smoking</label><label class="chk"><input type="checkbox" id="rm_accessible">Accessible</label><label class="chk"><input type="checkbox" id="rm_rentLast">Rent Last</label>`;
 function rmAddOpen() { sdRead(); $('#modal').innerHTML = `<div class="mback" id="rmwin"><div class="mbox sm"><div class="mtitle thin">Add Room</div><div class="grid"><label class="c12">Room number<input id="rm_no" maxlength="8"></label><label class="c12">Room type<select id="rm_type">${typeOpts()}</select></label><label class="c12">Floor<select id="rm_floor">${floorOpts('')}</select></label><label class="c12">Cleaning Schedule<select id="rm_sched">${schedOpts()}</select></label><div class="c12 rmflags">${rmFlags()}</div></div><div class="err" id="rm_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="rmAddGo">Add</button></div></div></div>`; $('#rm_no').focus(); }
-function rmManyOpen() { sdRead(); $('#modal').innerHTML = `<div class="mback" id="rmwin"><div class="mbox sm"><div class="mtitle thin">Add Many Rooms</div><div class="grid"><label class="c6">From number<input id="rm_from" inputmode="numeric" maxlength="6"></label><label class="c6">To number<input id="rm_to" inputmode="numeric" maxlength="6"></label><label class="c12">Room type<select id="rm_type">${typeOpts()}</select></label><label class="c12">Floor<select id="rm_floor">${floorOpts('')}</select></label><label class="c12">Cleaning Schedule<select id="rm_sched">${schedOpts()}</select></label><div class="c12 rmflags">${rmFlags()}</div></div><p class="hint" id="rm_prev" style="margin:8px 0 0"></p><div class="err" id="rm_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="rmManyGo">Add Rooms</button></div></div></div>`; $('#rm_from').focus(); rmPreview(); }
+function rmManyOpen() { sdRead(); $('#modal').innerHTML = `<div class="mback" id="rmwin"><div class="mbox sm"><div class="mtitle thin">Add Many Rooms</div><div class="grid"><label class="c6">From number<input id="rm_from" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="101"></label><label class="c6">To number<input id="rm_to" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="120"></label><label class="c12">Room type<select id="rm_type">${typeOpts()}</select></label><label class="c12">Floor<select id="rm_floor">${floorOpts('')}</select></label><label class="c12">Cleaning Schedule<select id="rm_sched">${schedOpts()}</select></label><div class="c12 rmflags">${rmFlags()}</div></div><p class="hint" id="rm_prev" style="margin:8px 0 0"></p><div class="err" id="rm_err"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" data-act="rmManyGo">Add Rooms</button></div></div></div>`; $('#rm_from').focus(); rmPreview(); }
+const rmSplit = s => { const m = /^([A-Za-z]{0,4})-?(\d{1,6})([A-Za-z]{0,2})$/.exec(s); return m && { pre: s.slice(0, s.search(/\d/)).toUpperCase(), d: m[2], n: +m[2], end: m[3].toUpperCase() }; };   // A1 -> A + 1
+const rmFloor = no => (/[1-9]/.exec(String(no)) || ['1'])[0];   // the first digit of the number; letters are passed over
 function rmManyList() {   // the room numbers from..to that are not in the table yet
-  const a = $('#rm_from').value.trim(), b = $('#rm_to').value.trim(); if (!/^\d+$/.test(a) || !/^\d+$/.test(b)) return { bad: 'Type the first and last room number (digits only).' };
-  const from = +a, to = +b; if (to < from) return { bad: 'The last number must not be below the first.' }; if (to - from >= 300) return { bad: 'At most 300 rooms at once.' };
-  const have = new Set(SD.rows.map(r => String(r.no))), add = [], skip = []; for (let n = from; n <= to; n++) (have.has(String(n)) ? skip : add).push(String(n)); return { add, skip };
+  const a = $('#rm_from').value.trim(), b = $('#rm_to').value.trim(); const x = rmSplit(a), y = rmSplit(b); if (!x || !y) return { bad: 'Type the first and last room number, like 101 and 120, or A1 and A20.' };
+  if (x.pre !== y.pre || x.end !== y.end) return { bad: 'Both numbers need the same letter, like A1 to A20. Add the other letters as a second group.' };
+  const from = x.n, to = y.n, pad = a.includes('0') && /^0/.test(x.d) ? x.d.length : 0, name = n => x.pre + String(n).padStart(pad, '0') + x.end; if (to < from) return { bad: 'The last number must not be below the first.' }; if (to - from >= 300) return { bad: 'At most 300 rooms at once.' };
+  const have = new Set(SD.rows.map(r => String(r.no))), add = [], skip = []; for (let n = from; n <= to; n++) (have.has(name(n)) ? skip : add).push(name(n)); return { add, skip };
 }
 function rmPreview() { const p = $('#rm_prev'); if (!p) return; const L = rmManyList(); p.textContent = L.bad ? '' : L.add.length + (L.add.length === 1 ? ' room' : ' rooms') + ' will be added' + (L.skip.length ? '; ' + L.skip.length + ' already exist and will be skipped.' : '.'); }
-const rmNew = (no, floor) => ({ no, type: $('#rm_type').value, floor: floor || String(no)[0], nosmoke: $('#rm_nosmoke').checked, accessible: $('#rm_accessible').checked, rentLast: $('#rm_rentLast').checked, sched: $('#rm_sched').value });
+const rmNew = (no, floor) => ({ no, type: $('#rm_type').value, floor: floor || rmFloor(no), nosmoke: $('#rm_nosmoke').checked, accessible: $('#rm_accessible').checked, rentLast: $('#rm_rentLast').checked, sched: $('#rm_sched').value });
 function rmAddGo() {
   const no = $('#rm_no').value.trim(), er = m => { $('#rm_err').textContent = m; };
   if (!no) return er('Type the room number.'); if (SD.rows.some(r => String(r.no) === no)) return er('Room ' + no + ' is already in the list.');
-  SD.rows.push(rmNew(no, $('#rm_floor').value)); SD.rows.sort(roomSort); $('#modal').innerHTML = ''; render(); toast('Room ' + no + ' added. Click Save to keep it.');
+  return rmKeep(SD.rows.concat([rmNew(no, $('#rm_floor').value)]), 'Room ' + no + ' added and saved.');
 }
 function rmManyGo() {
   const L = rmManyList(); if (L.bad) return ($('#rm_err').textContent = L.bad); if (!L.add.length) return ($('#rm_err').textContent = 'All of those rooms already exist.');
-  for (const no of L.add) SD.rows.push(rmNew(no, $('#rm_floor').value)); SD.rows.sort(roomSort); $('#modal').innerHTML = ''; render(); toast(L.add.length + ' rooms added. Click Save to keep them.');
+  return rmKeep(SD.rows.concat(L.add.map(no => rmNew(no, $('#rm_floor').value))), L.add.length + (L.add.length === 1 ? ' room' : ' rooms') + ' added and saved.');
+}
+/* The room windows save right away, together with anything typed in the table. Refused = the window stays open and says why; the table is as it was. */
+async function rmKeep(rows, done) {
+  const old = SD.rows; SD.rows = rows.sort(roomSort); const f = $('#sdForm'); if (f) f.dataset.page = '';
+  const why = await setupSave(done); if (!why) { $('#modal').innerHTML = ''; return; }
+  if (SD) SD.rows = old; if (f) f.dataset.page = 'rooms'; sdErr(''); const er = $('#rm_err'); if (er) er.textContent = why;
+}
+/* ---------- Change Many Rooms: a new type, no smoking, or remove, for every room from one number to another ---------- */
+function rmChgOpen() {
+  sdRead(); const L = SD.rows.slice().sort(roomSort), o = sel => L.map((r, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(r.no)}</option>`).join('');
+  $('#modal').innerHTML = `<div class="mback" id="rmwin"><div class="mbox sm"><div class="mtitle thin">Change Many Rooms</div><div class="grid"><label class="c6">From room<select id="rc_from">${o(0)}</select></label><label class="c6">To room<select id="rc_to">${o(L.length - 1)}</select></label>
+    <label class="c12">What to change<select id="rc_do"><option value="type">Change the room type</option><option value="ns1">Make them No Smoking</option><option value="ns0">Make them smoking rooms</option><option value="del">Remove these rooms</option></select></label><label class="c12" id="rc_typeBox">New room type<select id="rc_type">${typeOpts()}</select></label></div>
+    <p class="hint" id="rc_prev" style="margin:8px 0 0"></p><div class="err" id="rm_err" role="alert"></div><div class="mfoot"><button class="btn" data-act="closeModal">Cancel</button><button class="btn green" id="rc_go" data-act="rmChgGo">Change</button></div></div></div>`; rmChgPreview();
+}
+function rmChgList() { const L = SD.rows.slice().sort(roomSort), a = +$('#rc_from').value, b = +$('#rc_to').value; return L.slice(Math.min(a, b), Math.max(a, b) + 1); }
+function rmChgPreview() {
+  if (!$('#rc_prev')) return; const L = rmChgList(), what = $('#rc_do').value, n = L.length + (L.length === 1 ? ' room' : ' rooms'), del = what === 'del', g = $('#rc_go');
+  $('#rc_typeBox').hidden = what !== 'type'; $('#rm_err').textContent = ''; g.className = 'btn ' + (del ? 'red' : 'green'); g.textContent = del ? 'Remove ' + n : 'Change ' + n;
+  $('#rc_prev').textContent = (L.length > 1 ? L[0].no + ' to ' + L[L.length - 1].no : 'Room ' + L[0].no) + (del ? ' will be removed. A room with a guest or a reservation cannot be removed.' : ' will be changed.') + ' This is saved right away.';
+}
+function rmChgGo() {
+  const hit = new Set(rmChgList()), what = $('#rc_do').value, t = $('#rc_type').value, n = hit.size + (hit.size === 1 ? ' room' : ' rooms');
+  if (what === 'del') return rmKeep(SD.rows.filter(r => !hit.has(r)), n + ' removed.');
+  return rmKeep(SD.rows.map(r => !hit.has(r) ? r : { ...r, ...(what === 'type' ? { type: t } : { nosmoke: what === 'ns1' }) }), n + ' changed and saved.');
 }
 /* ---------- Import rooms from a list (Setup > Rooms) ---------- */
 function rimParse(text) {   // -> { types:[{code,name}], rooms:[{no,type,floor,nosmoke,accessible,rentLast}], problems:[] }
@@ -2144,14 +2188,14 @@ function rimParse(text) {   // -> { types:[{code,name}], rooms:[{no,type,floor,n
   out.types = [...tl].map(([code, o]) => ({ code, ...o }));
   for (const { l, n } of lines) {
     if (/^type\s+[A-Za-z0-9]{1,8}\s*[=:]/i.test(l)) continue;
-    const t = l.split(/[\s,\-–—]+/).filter(Boolean), no = t[0];
-    if (!/^\d{1,6}$/.test(no || '')) { out.problems.push('Line ' + n + ': "' + (no || l).slice(0, 20) + '" is not a room number (digits only).'); continue; }
-    const room = String(+no); if (t.length < 2) { out.problems.push('Line ' + n + ': room ' + room + ' has no room type.'); continue; }
+    const t = l.replace(/^(room|rm)\s*#?\s*(?=[A-Za-z]{0,4}\d)|^#\s*(?=\d)/i, '').split(/[\s,\-–—]+/).filter(Boolean), no = t[0];
+    if (!/^(\d{1,6}|(?=.*\d)[A-Za-z0-9]{1,8})$/.test(no || '')) { out.problems.push('Line ' + n + ': "' + (no || l).slice(0, 20) + '" is not a room number. It looks like 101, A1 or 12B.'); continue; }
+    const room = /^\d+$/.test(no) ? String(+no) : no.toUpperCase(); if (t.length < 2) { out.problems.push('Line ' + n + ': room ' + room + ' has no room type.'); continue; }
     const code = t[1].toUpperCase(); let bad = false, smoking = false, ns = false, acc = false, rl = false;
     if (!known.has(code)) { out.problems.push('Line ' + n + ': room ' + room + ' uses type ' + code + ', which is not a room type here. Add a line like TYPE ' + code + ' = Name.'); bad = true; }
     for (const f of t.slice(2).map(x => x.toLowerCase())) { if (f === 'smoking') smoking = true; else if (f === 'nosmoking' || f === 'ns') ns = true; else if (f === 'accessible' || f === 'ada') acc = true; else if (f === 'rentlast') rl = true; else { out.problems.push('Line ' + n + ': room ' + room + ' has an unknown word "' + f + '".'); bad = true; } }
     if (seen.has(room)) { out.problems.push('Line ' + n + ': room ' + room + ' is in the list twice.'); bad = true; } seen.add(room); if (bad) continue;
-    out.rooms.push({ no: room, type: code, floor: String(Math.max(1, Math.floor(+room / 100))), nosmoke: smoking ? false : true, accessible: acc, rentLast: rl });
+    out.rooms.push({ no: room, type: code, floor: /^\d+$/.test(room) ? String(Math.max(1, Math.floor(+room / 100))) : rmFloor(room), nosmoke: smoking ? false : true, accessible: acc, rentLast: rl });
   }
   return out;
 }
@@ -2426,7 +2470,7 @@ document.addEventListener('click', async e => {
   if ($('#condmenu') && !e.target.closest('#condmenu') && !e.target.closest('[data-act=condMenu]')) condMenuClose();
   const mb = e.target.closest('.menu>button'); if (mb) { mb.focus(); return; }
   if (e.target.closest('.drop')) setTimeout(() => { const h = $('header'); if (h) h.classList.add('nohover'); }, 0);
-  const nav = e.target.closest('[data-nav]'); if (nav) { if (nav.tagName === 'A') e.preventDefault(); if (view.name !== nav.dataset.nav) { view.listDate = ''; view.listSort = null; } view.name = nav.dataset.nav; view.q = ''; if (view.name === 'setup') { view.setup = ''; SD = null; } if (view.name === 'reports') { view.repStage = 'list'; view.rep = ''; view.repQ = ''; } render(); return; }
+  const nav = e.target.closest('[data-nav]'); if (nav) { if (nav.tagName === 'A') e.preventDefault(); if (!await sdLeave()) return; if (view.name !== nav.dataset.nav) { view.listDate = ''; view.listSort = null; } view.name = nav.dataset.nav; view.q = ''; if (view.name === 'setup') { view.setup = ''; SD = null; } if (view.name === 'reports') { view.repStage = 'list'; view.rep = ''; view.repQ = ''; } render(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act; if (el.tagName === 'A') e.preventDefault();
   if (a === 'condMenu') { const was = el.getAttribute('aria-expanded') === 'true'; e.stopPropagation(); return was ? condMenuClose() : condMenuOpen(el); }
   if (a === 'cond') return run(async () => { e.stopPropagation(); condMenuClose(); await op('roomCond', { rooms: [el.dataset.room], cond: el.dataset.cond }); await refresh(); });
@@ -2469,7 +2513,7 @@ document.addEventListener('click', async e => {
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.menu')) document.activeElement.blur();
   if (a === 'findOpen') { view.name = 'find'; view.findQ = ''; view.found = []; render(); const f = $('#find2'); if (f) f.focus(); return; }
   if (a === 'findGo') return doFind($('#find2').value);
-  if (a === 'setupGo') { view.name = 'setup'; view.setup = el.dataset.tab; SD = null; return render(); }
+  if (a === 'setupGo') { if (!await sdLeave()) return; view.name = 'setup'; view.setup = el.dataset.tab; SD = null; return render(); }
   if (a === 'repFolio') { view.repFolio = +el.dataset.id; return openFolio(el.dataset.id); }   // a guest in a report: straight into the folio; closing it shows the report again
   if (a === 'repGo') { view.name = 'reports'; view.rep = el.dataset.rep; view.repLabel = ''; view.repStage = 'result'; view.opt = {}; repDefaults(); return render(); }
   if (a === 'newRes') return openNew('new', el.dataset.room, el.dataset.date);
@@ -2579,9 +2623,9 @@ document.addEventListener('click', async e => {
   if (a === 'printRep') return printHtml($('#repOut').innerHTML);
   if (a === 'printList') return printList();
   if (a === 'nightAudit') return nightAudit();
-  if (a === 'setupTab') { view.setup = el.dataset.tab; SD = null; return render(); }
+  if (a === 'setupTab') { if (!await sdLeave()) return; view.setup = el.dataset.tab; SD = null; return render(); }
   if (a === 'woSeg') { view.woFilter = el.dataset.v; return render(); }
-  if (a === 'setupHome') { view.setup = ''; SD = null; return render(); }
+  if (a === 'setupHome') { if (!await sdLeave()) return; view.setup = ''; SD = null; return render(); }
   if (a === 'sdAdd') return sdAdd();
   if (a === 'sdCopy') return sdCopy(+el.dataset.i);
   if (a === 'sdDel') return sdDel(+el.dataset.i);
@@ -2591,6 +2635,8 @@ document.addEventListener('click', async e => {
   if (a === 'rmImportGo') return rimGo();
   if (a === 'rmAddGo') return rmAddGo();
   if (a === 'rmManyGo') return rmManyGo();
+  if (a === 'rmChg') return rmChgOpen();
+  if (a === 'rmChgGo') return rmChgGo();
   if (a === 'setupSave') return setupSave();
   if (a === 'pwSave') return run(async () => { await api('/account/password', { old: $('#pw_old').value, new: $('#pw_new').value }); $('#modal').innerHTML = ''; toast('Password changed.'); });
   if (a === 'userPick') { const u = JSON.parse(el.dataset.u); $('#u_email').value = u.email; $('#u_name').value = u.name; $('#u_title').value = u.title || ''; document.querySelectorAll('#u_access input').forEach(x => { x.checked = x.disabled && x.dataset.active === '1' ? true : (u.access || []).includes(x.value); }); if ([...$('#u_role').options].some(o => o.value === u.role)) $('#u_role').value = u.role; $('#u_on').checked = !u.disabled; permsBox(u.email, $('#u_role').value); return; }
@@ -2683,7 +2729,7 @@ document.addEventListener('change', e => {
   if (t.closest && t.closest('.rform')) { readOpts(); if (t.id === 'repFrom') fillShiftUsers(); return; }
   resFieldChanged(t.id);
 });
-document.addEventListener('input', e => { if (e.target.id === 'p_amt') delete e.target.dataset.auto; if (e.target.id === 'cb_got') cashCalc(); if (e.target.id === 'p_got' || (e.target.id === 'p_amt' && $('#p_got'))) folioCashCalc(); if (e.target.id === 'p_amt') payFeeCalc(); if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = e.target.value.trim()[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId', 'r_dob'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
+document.addEventListener('input', e => { if (e.target.id === 'p_amt') delete e.target.dataset.auto; if (e.target.id === 'cb_got') cashCalc(); if (e.target.id === 'p_got' || (e.target.id === 'p_amt' && $('#p_got'))) folioCashCalc(); if (e.target.id === 'p_amt') payFeeCalc(); if (e.target.id === 'r_dob') { const n = $('#r_dobNote'); if (n) n.innerHTML = dobNote(e.target.value); } if (e.target.id === 'im_text') return rimPreview(); if (e.target.id === 's_cancelHours') { const ta = $('#s_cancelText'), h = e.target.value.trim(); if (ta && /^\d+$/.test(h) && ta.value.trim() === ta.dataset.def) { ta.value = defaultCancel(h); ta.dataset.def = ta.value; } } if (e.target.id === 'codeQ') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#sdForm tr[data-i]').forEach(tr => { const t = [...tr.querySelectorAll('[data-f=code],[data-f=name]')].map(x => x.value).join(' ').toLowerCase(); tr.hidden = !!q && !t.includes(q); }); } if (['rc_from', 'rc_to', 'rc_do', 'rc_type'].includes(e.target.id)) rmChgPreview(); if (e.target.id === 'rm_no' && $('#rm_floor') && !$('#rm_floor').dataset.t) { const d = (/[1-9]/.exec(e.target.value) || [''])[0]; $('#rm_floor').value = d && +d >= 1 ? d : ''; } if (e.target.id === 'rm_from' || e.target.id === 'rm_to') rmPreview(); if (e.target.id === 'rw_q') rwSearchDraw(e.target.value); if (e.target.id === 'p_pts') rwPostVal(); if (ED && ['r_last', 'r_first', 'r_guestId', 'r_phone'].includes(e.target.id)) rwRowUpdate(); if (e.target.id === 'g_cutoff' && $('#g_cm_fixed')) $('#g_cm_fixed').checked = true; if (e.target.id === 'g_cutoffDays' && $('#g_cm_roll')) $('#g_cm_roll').checked = true; if (e.target.id === 'imp_txt' && $('#imp_out')) $('#imp_out').innerHTML = ''; if (e.target.id === 'scanTxt' && !scanState.manual) { clearTimeout(scanState.t); scanState.t = setTimeout(scanRead, 400); } if (['r_last', 'r_first', 'r_guestId', 'r_dob'].includes(e.target.id)) dnrBanUpdate(); if (e.target.closest && e.target.closest('.rform')) readOpts(); if (e.target.id === 'q') { view.q = e.target.value; render(); } if (e.target.id === 'repSearch') { view.repQ = e.target.value; repFilter(); } });
 document.addEventListener('focusout', e => { if (ED && ['r_last', 'r_first', 'r_phone', 'r_guestId'].includes(e.target.id)) histLoad(); if (e.target.id === 'scanTxt' && !scanState.manual) setTimeout(() => { const t = $('#scanTxt'); if (t && !scanState.manual) t.focus(); }, 0); });   // the scanner types into this box, so keep it focused
 document.addEventListener('mousemove', () => { const h = $('header'); if (h && h.classList.contains('nohover')) h.classList.remove('nohover'); });
 const doFind = q => run(async () => { view.findQ = String(q || '').trim(); { const f = view.findQ ? await api('/find?q=' + encodeURIComponent(view.findQ)) : { list: [], profiles: [] }; view.found = f.list; view.foundProfiles = f.profiles || []; } view.name = 'find'; render(); });
@@ -2783,7 +2829,8 @@ function hbClose() {
 }
 function hbRestore(v) {
   for (const k of ['name', 'setup', 'rep', 'repLabel', 'repStage', 'from', 'to', 'listDate']) view[k] = typeof v[k] === 'string' ? v[k] : '';
-  view.opt = v.opt && typeof v.opt === 'object' ? JSON.parse(JSON.stringify(v.opt)) : {}; view.q = ''; view.listSort = null; SD = null;
+  view.opt = v.opt && typeof v.opt === 'object' ? JSON.parse(JSON.stringify(v.opt)) : {}; view.q = ''; view.listSort = null;
+  if ($('#sdForm') && sdDirty()) { SDK = SD; if (!(view.name === 'setup' && view.setup === SD.page)) toast((SETUP_NAMES[SD.page] || 'Your changes') + ': not saved yet. Open that page again to finish.', true); } SD = null;
   render(); window.scrollTo(0, 0);
 }
 window.addEventListener('popstate', e => {
