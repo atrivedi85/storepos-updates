@@ -14,7 +14,8 @@ const CTX = { rooms: ROOMS, types: TYPES, today: '2026-12-24' };
 
 const nos = l => { const o = []; let i = 0; while (i < l.length) { let j = i; while (j + 1 < l.length && +l[j + 1] === +l[j] + 1) j++; o.push(j > i + 1 ? l[i] + '..' + l[j] : l.slice(i, j + 1).join(',')); i = j + 1; } return o.join(','); };
 const d = s => s.slice(5);
-const brief = r => !r ? '-' : r.k === 'rooms' ? ['both', 'ota', 'walkin'].map(w => { const l = Object.keys(r.want).filter(x => r.want[x] === w).sort(); return l.length ? (l.length === ROOMS.length ? '*' : nos(l)) + ':' + w : ''; }).filter(Boolean).join(' ')
+const WAYS = ['all', 'ota', 'web', 'walkin', 'ota+web', 'ota+walkin', 'web+walkin'];
+const brief = r => !r ? '-' : r.k === 'rooms' ? WAYS.map(w => { const l = Object.keys(r.want).filter(x => r.want[x] === w).sort(); return l.length ? (l.length === ROOMS.length ? '*' : nos(l)) + ':' + w : ''; }).filter(Boolean).join(' ')
   : r.k === 'price' ? 'price ' + r.types.join('+') + ' ' + (r.mode === 'set' ? '=' + r.value : r.mode === 'clear' ? 'clear' : (r.value > 0 ? '+' : '') + r.value + (r.mode === 'pct' ? '%' : '$')) + (r.ever ? ' ever' : ' ' + d(r.from) + '..' + d(r.to))
   : r.k === 'min' ? 'min ' + r.types.join('+') + ' ' + r.n + ' ' + d(r.from) + '..' + d(r.to)
   : r.k === 'stop' ? (r.on ? 'stop ' : 'start ') + r.types.join('+') + (r.ever ? ' ever' : ' ' + d(r.from) + '..' + d(r.to))
@@ -27,36 +28,36 @@ const EVERY = 'K+QQ+STE', KINGS = '101..106,201..204', QUEENS = '107..110,205..2
 /* ---------- who may rent a room ---------- */
 const ROOM = [
   // the owner's own words
-  ['Okay, room 109, sell it on OTA and walk-in both', '109:both'], ['Sell room 109 to OTA only', '109:ota'], ['Room 110 for walk-in only and block it for OTA', '110:walkin'],
-  ['room 109 sell it on ota and walk in both', '109:both'], ['sell room 109 on OTA only', '109:ota'], ['room 110 walk in only', '110:walkin'],
-  ['105 OTA only', '105:ota'], ['105 OTAs only', '105:ota'], ['105 online only', '105:ota'], ['105 on line only', '105:ota'], ['105 booking sites only', '105:ota'], ['105 internet only', '105:ota'], ['105 website only', '105:ota'],
-  ['only OTA for 105', '105:ota'], ['105 is for online only', '105:ota'], ['make 105 OTA only', '105:ota'], ['set room 105 to online only', '105:ota'], ['keep 105 just for online', '105:ota'], ['105 = ota only', '105:ota'],
+  ['Okay, room 109, sell it on OTA and walk-in both', '109:all'], ['Sell room 109 to OTA only', '109:ota'], ['Room 110 for walk-in only and block it for OTA', '110:walkin'],
+  ['room 109 sell it on ota and walk in both', '109:all'], ['sell room 109 on OTA only', '109:ota'], ['room 110 walk in only', '110:walkin'],
+  ['105 OTA only', '105:ota'], ['105 OTAs only', '105:ota'], ['105 online only', '105:ota+web'], ['105 on line only', '105:ota+web'], ['105 booking sites only', '105:ota'], ['105 internet only', '105:ota+web'], ['105 website only', '105:web'],
+  ['only OTA for 105', '105:ota'], ['105 is for online only', '105:ota+web'], ['make 105 OTA only', '105:ota'], ['set room 105 to online only', '105:ota+web'], ['keep 105 just for online', '105:ota+web'], ['105 = ota only', '105:ota'],
   ['106 walk-in only', '106:walkin'], ['106 walkin only', '106:walkin'], ['106 walk ins only', '106:walkin'], ['106 walking only', '106:walkin'], ['106 front desk only', '106:walkin'], ['106 desk only', '106:walkin'],
   ['106 counter only', '106:walkin'], ['106 in person only', '106:walkin'], ['only walk ins in 106', '106:walkin'], ['walk-in only for room 106', '106:walkin'], ['please make room 106 walk in only', '106:walkin'],
-  ['block 109 for OTA', '109:walkin'], ['block it for OTA room 109', '109:walkin'], ['take 110 off the OTA', '110:walkin'], ['take room 110 off online', '110:walkin'], ['remove 110 from online', '110:walkin'],
-  ['remove room 110 from the booking sites', '110:walkin'], ['dont sell 110 online', '110:walkin'], ["don't sell 110 online", '110:walkin'], ['do not sell 110 on OTA', '110:walkin'], ['stop selling 105 online', '105:walkin'],
-  ['no OTA for 105', '105:walkin'], ['105 not online', '105:walkin'], ['turn off OTA for 105', '105:walkin'], ['close 105 on the booking sites', '105:walkin'],
-  ['105 both online and walk in', '105:both'], ['105 OTA and walk-in', '105:both'], ['105 walk in and online', '105:both'], ['sell 105 to both walk in and OTA', '105:both'], ['make 105 available everywhere', '105:both'],
+  ['block 109 for OTA', '109:web+walkin'], ['block it for OTA room 109', '109:web+walkin'], ['take 110 off the OTA', '110:web+walkin'], ['take room 110 off online', '110:walkin'], ['remove 110 from online', '110:walkin'],
+  ['remove room 110 from the booking sites', '110:web+walkin'], ['dont sell 110 online', '110:walkin'], ["don't sell 110 online", '110:walkin'], ['do not sell 110 on OTA', '110:walkin'], ['stop selling 105 online', '105:walkin'],
+  ['no OTA for 105', '105:web+walkin'], ['105 not online', '105:walkin'], ['turn off OTA for 105', '105:web+walkin'], ['close 105 on the booking sites', '105:web+walkin'],
+  ['105 both online and walk in', '105:all'], ['105 OTA and walk-in', '105:all'], ['105 walk in and online', '105:all'], ['sell 105 to both walk in and OTA', '105:all'], ['make 105 available everywhere', '105:all'],
   // lists, ranges, except, odd and even, floors, kinds
-  ['105 and 106 OTA only', '105,106:ota'], ['105, 106, 107 OTA only', '105..107:ota'], ['rooms 101 to 104 online only', '101..104:ota'], ['101 through 104 walk in only', '101..104:walkin'], ['101-104 OTA only', '101..104:ota'],
+  ['105 and 106 OTA only', '105,106:ota'], ['105, 106, 107 OTA only', '105..107:ota'], ['rooms 101 to 104 online only', '101..104:ota+web'], ['101 through 104 walk in only', '101..104:walkin'], ['101-104 OTA only', '101..104:ota'],
   ['101 to 106 except 103 OTA only', '101,102,104..106:ota'], ['101 to 106 but not 105 walk in only', '101..104,106:walkin'], ['all kings OTA only', KINGS + ':ota'], ['all king rooms walk in only', KINGS + ':walkin'],
-  ['kings OTA and walk-in both', KINGS + ':both'], ['two queens online only', QUEENS + ':ota'], ['suites walk in only', '301,302:walkin'], ['all kings except 105 OTA only', '101..104,106,201..204:ota'],
-  ['every room both', '*:both'], ['all rooms both', '*:both'], ['make all rooms OTA and walk-in', '*:both'], ['everything walk in only', '*:walkin'], ['all rooms except 101 and 102 online only', '103..110,201..208,301,302:ota'],
-  ['second floor walk-in only', '201..208:walkin'], ['2nd floor walk in only', '201..208:walkin'], ['floor 2 online only', '201..208:ota'], ['first floor OTA only', '101..110:ota'], ['third floor both online and walk in', '301,302:both'],
+  ['kings OTA and walk-in both', KINGS + ':all'], ['two queens online only', '107..110,205..208:ota+web'], ['suites walk in only', '301,302:walkin'], ['all kings except 105 OTA only', '101..104,106,201..204:ota'],
+  ['every room both', '*:all'], ['all rooms both', '*:all'], ['make all rooms OTA and walk-in', '*:all'], ['everything walk in only', '*:walkin'], ['all rooms except 101 and 102 online only', '103..110,201..208,301,302:ota+web'],
+  ['second floor walk-in only', '201..208:walkin'], ['2nd floor walk in only', '201..208:walkin'], ['floor 2 online only', '201..208:ota+web'], ['first floor OTA only', '101..110:ota'], ['third floor both online and walk in', '301,302:all'],
   ['all odd rooms on the first floor walk in only', '101,103,105,107,109:walkin'], ['even rooms on floor 2 ota only', '202,204,206,208:ota'],
   ['all the rooms on the second floor walk in only', '201..208:walkin'], ['kings on the second floor OTA only', '201..204:ota'], ['second floor kings OTA only', '201..204:ota'],
-  ['all rooms on floor 3 online only', '301,302:ota'], ['all kings downstairs walk in only', '101..106:walkin'], ['105 OTA only 106 walk in only', '105:ota 106:walkin'], ['105 OTA only, only walk ins in 106', '105:ota 106:walkin'],
+  ['all rooms on floor 3 online only', '301,302:ota+web'], ['all kings downstairs walk in only', '101..106:walkin'], ['105 OTA only 106 walk in only', '105:ota 106:walkin'], ['105 OTA only, only walk ins in 106', '105:ota 106:walkin'],
   // more than one instruction
-  ['109 both and 110 walk in only', '109:both 110:walkin'], ['105 OTA only, 106 walk in only', '105:ota 106:walkin'], ['105 OTA only and 106 walk in only and 107 both', '107:both 105:ota 106:walkin'],
-  ['kings online only and suites walk in only', KINGS + ':ota 301,302:walkin'], ['walk in only 106, online only 105', '105:ota 106:walkin'], ['101 to 104 OTA only; the rest walk in only', '101..104:ota 105..110,201..208,301,302:walkin'],
+  ['109 both and 110 walk in only', '109:all 110:walkin'], ['105 OTA only, 106 walk in only', '105:ota 106:walkin'], ['105 OTA only and 106 walk in only and 107 both', '107:all 105:ota 106:walkin'],
+  ['kings online only and suites walk in only', '301,302:walkin 101..106,201..204:ota+web'], ['walk in only 106, online only 105', '106:walkin 105:ota+web'], ['101 to 104 OTA only; the rest walk in only', '101..104:ota 105..110,201..208,301,302:walkin'],
   // voice to text and typing mistakes
-  ['one oh nine o t a only', '109:ota'], ['room one ten walking only', '110:walkin'], ['one oh five oh tee ay only', '105:ota'], ['one oh five online only', '105:ota'], ['two oh one walk in only', '201:walkin'],
-  ['105 onlien only', '105:ota'], ['105 ota olny', '105:ota'], ['105 wlak in only', '105:walkin'], ['room 105 walkins only', '105:walkin'],
+  ['one oh nine o t a only', '109:ota'], ['room one ten walking only', '110:walkin'], ['one oh five oh tee ay only', '105:ota'], ['one oh five online only', '105:ota+web'], ['two oh one walk in only', '201:walkin'],
+  ['105 onlien only', '105:ota+web'], ['105 ota olny', '105:ota'], ['105 wlak in only', '105:walkin'], ['room 105 walkins only', '105:walkin'],
   // polite ways
-  ['can you sell room 109 on OTA only', '109:ota'], ['could you make 110 walk in only please', '110:walkin'], ['hey, I want 105 to be online only', '105:ota'], ['ok now put 106 walk in only', '106:walkin'],
-  ['205 online only', '205:ota'], ['301 walk in only', '301:walkin'], ['open 105 for walk ins only', '105:walkin'], ['block 107 and 108 from OTA', '107,108:walkin'], ['101 to 103 off the OTA', '101..103:walkin'],
-  ['two o five walk in only', '205:walkin'], ['room two hundred and one online only', '201:ota'], ['mark 108 as OTA only', '108:ota'], ['uncheck OTA for 108', '108:walkin'], ['take all suites off the booking sites', '301,302:walkin'],
-  ['no online for the second floor', '201..208:walkin'], ['105, 106 and 107 front desk only', '105..107:walkin'], ['list 302 online only', '302:ota'], ['rent 302 on OTA only', '302:ota'], ['105 third party sites only', '105:ota'],
+  ['can you sell room 109 on OTA only', '109:ota'], ['could you make 110 walk in only please', '110:walkin'], ['hey, I want 105 to be online only', '105:ota+web'], ['ok now put 106 walk in only', '106:walkin'],
+  ['205 online only', '205:ota+web'], ['301 walk in only', '301:walkin'], ['open 105 for walk ins only', '105:walkin'], ['block 107 and 108 from OTA', '107,108:web+walkin'], ['101 to 103 off the OTA', '101..103:web+walkin'],
+  ['two o five walk in only', '205:walkin'], ['room two hundred and one online only', '201:ota+web'], ['mark 108 as OTA only', '108:ota'], ['uncheck OTA for 108', '108:web+walkin'], ['take all suites off the booking sites', '301,302:web+walkin'],
+  ['no online for the second floor', '201..208:walkin'], ['105, 106 and 107 front desk only', '105..107:walkin'], ['list 302 online only', '302:ota+web'], ['rent 302 on OTA only', '302:ota'], ['105 third party sites only', '105:ota'],
   // one site by name is not possible for one room
   ['keep 105 for expedia guests', 'ask'], ['105 on booking.com only', 'ask'], ['sell 105 on agoda', 'ask'], ['block 105 on airbnb', 'ask'],
   // not clear enough: one short question
@@ -131,7 +132,7 @@ async function hotel(opts) {
   return { site, call, op, o, m, login, state, id: h.json.id || (h.json.hotel || {}).id };
 }
 const H = await hotel();
-const sells = async () => { const l = (await H.state()).config.rooms; return ['ota', 'walkin'].map(w => { const x = l.filter(r => r.sell === w).map(r => r.no).sort(); return x.length ? (x.length === ROOMS.length ? '*' : nos(x)) + ':' + w : ''; }).filter(Boolean).join(' '); };
+const sells = async () => { const l = (await H.state()).config.rooms; return ['ota', 'web', 'walkin', 'ota+web', 'ota+walkin', 'web+walkin'].map(w => { const x = l.filter(r => r.sell === w).map(r => r.no).sort(); return x.length ? (x.length === ROOMS.length ? '*' : nos(x)) + ':' + w : ''; }).filter(Boolean).join(' '); };
 let later = 0; const realNow = Date.now; Date.now = () => realNow() + later;   // each talk is a minute later (the server counts questions a minute)
 const reset = async () => { later += 61e3; await H.op(H.o, 'roomSell', { nos: ROOMS.map(r => r.no), sell: 'both' }); await H.call('POST', '/help/act', { q: 'hello' }, H.o); };   // a new talk
 // one sentence in Ask Hotel Desk, without the AI: the guide is asked first, then the order
@@ -155,7 +156,7 @@ const TALKS = {
   'the owner 1': ['Okay, room 109, sell it on OTA and walk-in both', /Nothing to change/, ['']],
   'the owner 2': ['Sell room 109 to OTA only', /Room 109: OTA only \(was OTA and walk-in\)/, [''], 'YES', ['109:ota']],
   'the owner 3': ['Room 110 for walk-in only and block it for OTA', /Room 110: walk-in only \(was OTA and walk-in\). The booking sites will not sell it/, 'YES', ['110:walkin']],
-  'back to both': ['109 OTA only', 'YES', 'Okay, room 109, sell it on OTA and walk-in both', /was OTA only/, 'YES', ['']],
+  'back to both': ['109 OTA only', 'YES', 'Okay, room 109, sell it on OTA and walk-in both', /was OTA only/, 'YES', ['109:ota+walkin']],
   'take off the OTA an OTA-only room': ['110 OTA only', 'YES', 'take 110 off the OTA', /walk-in only \(was OTA only\)/, 'YES', ['110:walkin']],
   'no, 110 not 109': ['109 OTA only', 'no, 110 not 109', /Room 110: OTA only/, 'YES', ['110:ota']],
   'not 109, 110': ['109 walk in only', 'not 109, 110', 'YES', ['110:walkin']],
@@ -164,21 +165,21 @@ const TALKS = {
   '108 too, before saying yes': ['107 walk in only', '108 too', 'YES', ['107,108:walkin']],
   'and 201 to 204 also': ['101 walk in only', 'and 201 to 204 also', 'YES', ['101,201..204:walkin']],
   'actually walk-in only': ['105 OTA only', 'actually walk-in only', /Room 105: walk-in only/, 'YES', ['105:walkin']],
-  'no, both': ['105 OTA only', 'YES', 'no, both', /Room 105: OTA and walk-in \(was OTA only\)/, 'YES', ['']],
+  'no, both': ['105 OTA only', 'YES', 'no, both', /Room 105: OTA and walk-in \(was OTA only\)/, 'YES', ['105:ota+walkin']],
   'undo by button': ['105 walk in only', 'YES', ['105:walkin'], 'UNDO', ['']],
   'undo in words': ['105 walk in only', 'YES', 'undo', /Put back how it was before/, 'YES', ['']],
   'undo puts back what each room had': ['105 OTA only', 'YES', 'all kings walk in only', 'YES', 'UNDO', ['105:ota']],
   'undo before saving': ['105 walk in only', 'undo', /nothing to undo/, ['']],
   'cancel': ['105 walk in only', 'never mind', /Nothing was changed/, ['']],
   'typed yes saves nothing': ['105 walk in only', 'yes', /Press the green/, [''], ],
-  'which way? then the button': ['set 105 to OTA', /OTA only, or OTA and walk-in both/, [''], '105 OTA only', 'YES', ['105:ota']],
+  'which way? then the button': ['set 105 to OTA', /OTA only, or OTA and walk-in\?/, [''], '105 OTA only', 'YES', ['105:ota']],
   'one site by name': ['keep 105 for expedia guests', /all booking sites/, [''], '105 OTA only', 'YES', ['105:ota']],
   'make it ... without a room': ['make it OTA only', /Which rooms/, ['']],
-  'all kings then except': ['all kings OTA only', 'YES', ['101..106,201..204:ota'], 'all rooms both', 'YES', ['']],
+  'all kings then except': ['all kings OTA only', 'YES', ['101..106,201..204:ota'], 'all rooms both', 'YES', ['101..106,201..204:ota+walkin']],
   'sold out said on the card': ['all suites walk in only', /Every Suite will be walk-in only/, 'YES', 'is 301 online', /walk-in only/],
   'every room OTA only warns': ['all suites OTA only', /no Suite for walk-ins/, ['']],
   'no King left tonight': ['101 to 106 walk in only', 'YES', '201 to 204 walk in only', /Every King will be walk-in only/, ['101..106:walkin']],
-  'questions after': ['105 OTA only', 'YES', 'which rooms are OTA only', /OTA only: 105 \(1\)/, 'what do the OTAs see tonight', /Online on/, 'why is king sold out online', /so it is not sold out/],
+  'questions after': ['105 OTA only', 'YES', 'which rooms are OTA only', /OTA only: 105 \(1\)/, 'what do the OTAs see tonight', /OTAs on/, 'why is king sold out online', /so it is not sold out/],
   'then an order that is not ours': ['105 walk in only', 'check out 105', 'no, 106 not 105', ['']],
   'no, 106 after a question keeps the last one': ['105 walk in only', 'is 105 online', 'no, 106 not 105', 'YES', ['106:walkin']],
 };
@@ -203,7 +204,7 @@ await t('raise by percent, a lower price, a follow-up day, and refusals for sill
 });
 await t('minimum stay and stop selling a kind, with undo; a later change by somebody else is not undone over', async () => {
   await reset(); await talk(['minimum 2 nights on OTA for new years eve', /at least 2 nights/, 'YES', 'minimum 2 nights on OTA for new years eve', /already 2 nights/, 'remove the minimum stay online for new years eve', 'YES', /./]);
-  await talk(['stop selling kings online tonight', /No King will be left online tonight/, 'YES', 'why is king sold out online', /stopped online for that day/]); assert.equal((await see()).King.n, 0);
+  await talk(['stop selling kings online tonight', /No King will be left online tonight/, 'YES', 'why is king sold out online', /stopped for that day/]); assert.equal((await see()).King.n, 0);
   await talk(['start selling again', /start selling online again/, 'YES']); assert.ok((await see()).King.n > 0);
   await talk(['stop selling kings online', /for which days/]);
   await reset(); const a = await talk(['OTA price for suites 150 tonight']); const first = await H.op(H.o, a.card.op, a.card.args);
@@ -220,7 +221,7 @@ await t('a card that no longer fits is not saved; a made-up order is refused', a
 });
 
 await t('stop all online sales and open again (otaStop {on}), with undo', async () => {
-  await reset(); await talk(['we are full, close online', /Stop ALL OTA sales for tonight/, /Front desk and walk-ins are not changed/, 'YES', 'stop all OTA sales', /already stopped/, 'is 105 online', /all online sales are stopped/]);
+  await reset(); await talk(['we are full, close online', /Stop ALL online sales for tonight/, /Front desk and walk-ins are not changed/, 'YES', 'stop all OTA sales', /already stopped/, 'is 105 online', /OTA sales are stopped/]);
   assert.equal((await see()).King.n, 0);
   await talk(['open online again', /Sell on the OTAs again/, 'YES']); assert.ok((await see()).King.n > 0);
   await reset(); await talk(['stop all OTA sales today', 'YES', 'UNDO', 'open online again', /not stopped/]);
@@ -248,7 +249,7 @@ await t('private hotel, AI off: the same sentences work and the AI is never call
   const mine = async () => (await P.state()).config.rooms.filter(r => r.sell).map(r => r.no + ':' + r.sell).join(' ');
   await talk(['sell room 109 to OTA only', /Room 109: OTA only/, 'YES'], P); assert.equal(await mine(), '109:ota');
   await talk(['110 walk in only and 109 both', 'YES', 'which rooms are walk in only', /110/, 'flurb the sproing online'], P);
-  assert.equal(await mine(), '110:walkin');
+  assert.equal(await mine(), '109:ota+walkin 110:walkin');
   await talk(['stop all OTA sales', 'YES', 'open online again', 'YES', 'OTA prices 10 percent above walk-in', /plus 10%/, 'YES', 'OTA price for kings $81 tonight', /King: \$81\.00/, 'YES'], P);
   assert.equal(P.site.aiCalls.length, 0);
 });
