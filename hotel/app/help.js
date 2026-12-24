@@ -78,15 +78,15 @@ function hlpExtra(j) {
 const hlpSteps = steps => `<ol class="ashelp">${steps.map(x => `<li>${esc(x).replace(/&quot;(.+?)&quot;/g, '<b>$1</b>')}</li>`).join('')}</ol>`;
 
 // A question typed in the box. The guide goes first: a "how do I / I am stuck" question never reaches any AI.
-async function hlpAsk(text, need) {
+async function hlpAsk(text, need, before) {
   if (!HLP.data) await hlpLoad();
   const at = hlpAt();
   const last = [...ASK.items].reverse().find(x => x.a && x.a.help), lastId = last ? last.a.help.id : '', prev = ASK.items[ASK.items.length - 2];
   if (prev && prev === last && hlpDoes(lastId) && /^(yes|yes please|yeah|yep|yup|sure|ok|okay|please|please do|go ahead|do it|you do it)[ .!]*$/i.test(text)) return hlpDo(lastId, true);
-  if (!need || /\bhow (do|to|can)\b/i.test(text)) { const g = await api('/help/ask', { q: text, mode: 'ask', at, last: lastId }); if (g.matched) { if (g.doit && g.help && hlpDoes(g.help.id)) return hlpDo(g.help.id, true); return g; } }
+  if (!need || /\bhow (do|to|can)\b/i.test(text)) { const g = await api('/help/ask', { q: text, mode: 'ask', at, last: lastId, ...(before ? { prev: before } : {}) }); if (g.matched) { if (g.doit && g.help && hlpDoes(g.help.id)) return hlpDo(g.help.id, true); return g; } }
   await hlpLoad(true);   // the owner may have just switched the AI on or off
-  if (HLP.data.ask && HLP.data.ai) return api('/assist/ask', need ? { q: text, need } : { q: text });
-  if (HLP.data.ask) { const x = await api('/help/act', { q: text, ...(need ? { need } : {}) }); if (x.matched) return x; if (need) return { ok: true, summary: 'I did not get that. Say it like the example, or ask me something else.', need }; }
+  if (HLP.data.ask && HLP.data.ai) return api('/assist/ask', { q: text, ...(need ? { need } : {}), ...(before ? { prev: before } : {}) });
+  if (HLP.data.ask) { const x = await api('/help/act', { q: text, ...(need ? { need } : {}), ...(before ? { prev: before } : {}) }); if (x.matched) return x; if (need) return { ok: true, summary: 'I did not get that. Say it like the example, or ask me something else.', need }; }
   const g = await api('/help/ask', { q: text, mode: 'help', at, last: lastId });
   const off = HLP.data.ask && !HLP.data.ai;
   if (g.matched) return { ...g, offAI: off };

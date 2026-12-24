@@ -508,7 +508,7 @@ export function handle(core, c, me, text, ctx) {
   });
 }
 // Is this something the chat does itself (so the written guide must not take it first)?
-export function claims(core, c, me, text) { const o = handle(core, c, me, text, null); return !!(o && (o.card || o.cards || o.need)); }
+export function claims(core, c, me, text, ctx) { if (ctx && ctx.prev && follow(core, c, me, text, ctx.prev)) return true; const o = handle(core, c, me, text, null); return !!(o && (o.card || o.cards || o.need)); }
 
 /* ---------- only when the rules do not understand: the owner's AI PC picks from a short list and copies words ---------- */
 const ASK_LIST = {

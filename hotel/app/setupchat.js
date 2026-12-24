@@ -18,7 +18,7 @@ const scSetupBtn = tab => ['rooms', 'types', 'taxes'].includes(tab) && scMay() ?
 function scLooks(text) {
   const t = String(text || '').toLowerCase().trim();
   if (!t || /\?|^(who|which|what|how|when|where|is|are|was|were|does|did|do i|can|show|list|find|any)\b/.test(t)) return false;
-  if (/\b(check|checked|charge|refund|extend|move|moved|reservation|book|booking|clean|dirty|ready|guests?|pay|paid|deposit|balance|cancel|arrivals?|departures?|report|translate|reply|write|draft|answer|nights?|week|month|tonight|adults?|stay|audit|order|blocking|shift|cash|visa|broken|revenue|sold)\b/.test(t)) return false;
+  if (/\b(check|checked|charge|refund|extend|move|moved|reservation|book|booking|clean|dirty|ready|guests?|pay|paid|deposit|balance|cancel|arrivals?|departures?|report|translate|reply|write|draft|answer|nights?|week|month|tonight|adults?|stay|audit|order|blocking|shift|cash|visa|broken|revenue|sold|weekend|today|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day|block|wedding|group|walk|same|raise|lower|print|e-?mail|note|remind|work ?order|assign|out of order)\b/.test(t)) return false;
   return /\bset ?up (my )?(hotel|rooms)\b/.test(t) || /\d[^?]*\b(kings?|queens?|doubles?|suites?)\b|\b(kings?|queens?|doubles?|suites?)\b[^?]*\d/.test(t) || /\btax(es)? (is|are)\b|(%|percent)[^?]*\btax\b/.test(t)
     || /\b(remove|delete) (the )?(sample rooms|rooms? \w*\d)/.test(t) || /^(room )?\w?\d+ should be \w?\d+$/.test(t) || /\bchange all \w+( \w+)? to \w+/.test(t) || /\bour (hotel )?(phone|address)( number)? is\b/.test(t)
     || /\badd (my |a |an )?(manager|front desk|housekeeper|night auditor)\b[^?]*@/.test(t) || /\d[^?]*\b(handicap|accessible|non ?smoking|smoking)\b/.test(t);

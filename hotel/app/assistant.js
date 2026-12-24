@@ -40,11 +40,8 @@ function asItem(it) {
   let h = `<div class="asa">`; if (j.asked && !j.help) h += `<div class="hint">${esc(j.asked)}</div>`; h += `<div class="assum${j.problem || j.understood === false ? ' asbad' : ''}">${esc(j.summary || '')}</div>`;
   if (j.stays && j.stays.length) h += `<div class="aslist">${j.stays.map(s => `<button type="button" class="asstay" data-as="res" data-id="${s.id}"><b>${esc(s.name)}</b> <span class="badge ${asStatus(s.status)}">${esc(s.status)}</span><br><span>${s.room ? 'Room ' + esc(s.room) + ' · ' : ''}${esc(dshort(s.arrive))} to ${esc(dshort(s.depart))} (${s.nights} ${s.nights === 1 ? 'night' : 'nights'})${s.company ? ' · ' + esc(s.company) : ''}${s.balance ? ' · owes ' + money(s.balance) : ''} · #${esc(s.conf)}${s.note ? ' · ' + esc(s.note) : ''}</span></button>`).join('')}</div>` + (j.total > j.stays.length ? `<div class="hint">Showing ${j.stays.length} of ${j.total}.</div>` : '');
   if (j.draft) h += `<textarea class="asdraft" rows="${Math.min(14, 3 + Math.ceil(j.draft.length / 70))}">${esc(j.draft)}</textarea><button type="button" class="btn sm blue" data-as="copy">📋 Copy</button>`;
-  // An order (hotel-act.js): a card that says what will happen; the person's own Confirm runs the normal operation
-  if (j.card) { const k = j.card, i = ASK.items.indexOf(it);
-    h += `<div class="ascard${it.done ? ' done' : ''}"><b>${esc(k.title)}</b><ul>${k.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${(k.warnings || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('')}`
-      + (it.done ? `<div class="asok">✔ Done.</div>` : it.err ? `<div class="err">${esc(it.err)}</div>` : '')
-      + `<div class="ascardb">${it.done ? '' : `<button type="button" class="btn sm green" data-as="do" data-i="${i}" ${k.blocked || it.busy ? 'disabled' : ''}>${esc(k.label)}</button> <button type="button" class="btn sm" data-as="nodo" data-i="${i}">Cancel</button> `}${k.resId ? `<button type="button" class="btn sm" data-as="res" data-id="${k.resId}">Open the reservation</button>` : ''}</div></div>`; }
+  // An order (hotel-act.js, hotel-actmore.js): a card that says what will happen; the person's own Confirm runs the normal operation (actmore.js)
+  if (j.card || j.cards) h += amDraw(it);
   if (j.choices && j.choices.length && it === ASK.items[ASK.items.length - 1]) h += `<div class="aschoice">${j.choices.map(c => `<button type="button" class="btn sm blue" data-as="ex" data-q="${esc(c.q)}">${esc(c.label)}</button>`).join(' ')}</div>`;
   if (j.pick) h += `<div class="aslist">${j.pick.map(p => `<button type="button" class="asstay" data-as="res" data-id="${p.id}"><b>${esc(p.name)}</b>${p.room ? ' · Room ' + esc(p.room) : ''}</button>`).join('')}</div>`;
   // "How do I ...?" (hotel-help.js): numbered steps, a tip, and a button that opens that screen
@@ -69,11 +66,11 @@ async function asRateSend(i, v) {
   try { await api('/assist/vote', { id: it.a.qid, vote: v, want }); it.rated = v === 1 ? 'up' : 'down'; it.askWant = false; } catch (e) { toast(e.message); } asDraw();
 }
 async function asSend(text) {
-  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && (last.a.need || last.a.help) && !last.a.card ? 1 : 3)) { if (inp) inp.focus(); return; }
+  text = String(text || '').trim(); if (ASK.busy) return; const inp = $('#asQ'), last = ASK.items[ASK.items.length - 1]; if (text.length < (last && last.a && (last.a.need || last.a.help) && !last.a.card ? 1 : amPrev() ? 2 : 3)) { if (inp) inp.focus(); return; }
   if (typeof scFromAsk === 'function' && scFromAsk(text)) { if (inp) inp.value = ''; return; }   // "104 king 103 double": setupchat.js
   ASK.busy = true; if (inp) inp.value = ''; const it = { q: text, wait: true }; ASK.items.push(it); asDraw(); const go = $('#asGo'); if (go) go.disabled = true;
   const prev = ASK.items[ASK.items.length - 2], need = prev && prev.a && prev.a.need && !prev.a.card ? prev.a.need : null;   // answering the question just asked ("cash", "201")
-  try { it.a = await hlpAsk(text, need); } catch (e) { it.a = { ok: false, error: e.message }; }
+  try { it.a = await hlpAsk(text, need, amPrev()); amReplace(it); } catch (e) { it.a = { ok: false, error: e.message }; }
   it.wait = false; ASK.busy = false; asDraw(); const g = $('#asGo'); if (g) g.disabled = false;
 }
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'asForm') { e.preventDefault(); run(() => asSend(($('#asQ') || {}).value)); } });
@@ -84,9 +81,7 @@ document.addEventListener('click', e => {
   if (a === 'ex') return run(() => asSend(el.dataset.q));
   if (a === 'rate') return run(() => asRateSend(+el.dataset.i, +el.dataset.v));
   if (a === 'copy') { const t = el.previousElementSibling; if (t) { t.select(); try { navigator.clipboard.writeText(t.value).then(() => toast('Copied.'), () => { document.execCommand('copy'); toast('Copied.'); }); } catch (e) { document.execCommand('copy'); toast('Copied.'); } } return; }
-  if (a === 'do') { const it = ASK.items[+el.dataset.i]; if (!it || !it.a || !it.a.card || it.busy || it.done) return; const k = it.a.card; it.busy = true; it.err = ''; asDraw();
-    return (async () => { try { await op(k.op, k.args); it.done = true; if (typeof refresh === 'function') refresh(); } catch (e) { it.err = e.cancelled ? '' : e.message; } it.busy = false; asDraw(); })(); }
-  if (a === 'nodo') { const it = ASK.items[+el.dataset.i]; if (it && it.a) { it.a.card = null; it.a.summary = 'Cancelled. Nothing was changed.'; } return asDraw(); }
+  if (a === 'do' || a === 'nodo') { const it = ASK.items[+el.dataset.i]; return it && it.a ? amPress(it, +el.dataset.c || 0, a === 'do') : undefined; }
   if (a === 'ask-want') { const it = ASK.items[+el.dataset.i]; if (it) { it.askWant = true; asDraw(); const w = $('#asWant'); if (w) w.focus(); } return; }
   if (a === 'res') { asClose(); return run(() => openRes(el.dataset.id)); }
   if (a === 'aigo') { asClose(); if (typeof aiOpen !== 'function') return; aiOpen(); const t = $('#aiText'); if (t) { t.value = el.dataset.t || ''; AIX.text = t.value; } return; }

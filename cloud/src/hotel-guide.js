@@ -52,7 +52,7 @@ export function ask(core, c, me, b, req, limited) {
   // "can you do it for me?" after an answer, or "can you add my rooms for me"
   const want = HP.wantsDone(q), last = HP.TOPICS.find(t => t.id === b.last && HP.allowed(t, me, o));
   if (want && HP.justIt(q) && last) return { status: 200, json: { ...HP.answer(last, {}, me, o), matched: true, ...(doFor(last.id, me) ? { doit: true } : { cannot: true }) } };
-  if (b.mode === 'ask' && !want && !HP.isHk(me) && MORE.claims(core, c, me, q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // the chat does this itself
+  if (b.mode === 'ask' && !want && !HP.isHk(me) && MORE.claims(core, c, me, q, { prev: b.prev })) return { status: 200, json: { ok: true, matched: false, nearest: [] } };   // the chat does this itself
   if (b.mode === 'ask' && !want && !HP.forGuide(q)) return { status: 200, json: { ok: true, matched: false, nearest: [] } };
   const all = HP.rank(q, HP.TOPICS.filter(t => !t.priv || o.priv), hint), mine = all.find(x => HP.allowed(x.topic, me, o));
   let best = mine && mine.score >= 2 ? mine.topic : null;
