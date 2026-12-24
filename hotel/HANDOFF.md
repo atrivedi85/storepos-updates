@@ -8,6 +8,8 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
+- **NOT live: Set up the hotel by chat** (Dec 24), branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
+
 - **Live (cache tag `?v=20261220z2`):**
   - Phone notifications: `cloud/src/hotel-alerts.js`, `hotel/app/alerts.js`, `notify.js`.
   - Works without internet: `offline.js`, `offcore.js`, `sw.js`. Housekeepers keep guest names in the offline copy; the owner chose this.

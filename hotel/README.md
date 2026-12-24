@@ -922,3 +922,20 @@ A tablet at the front desk runs the Hotel Desk Android app in kiosk mode. The gu
 - **Restore** brings back status (on, or off if the kill switch was on), logins, access and Channex mapping, and writes a log line. **Erase now** needs the Master key (`mkOk`) and the typed name, then does the old full wipe (`eraseHotel`, then hotel.js wipes the hotel's data).
 - Automatic erase: the existing 15-minute timer (`hotelCron` in `cloud/src/index.js`) calls `/internal/binSweep`, which erases hotels with `deleted.at` 180 days or more ago (never earlier) and logs it. There is no separate daily alarm; the check is cheap.
 - The kill switch (**Turn off / Turn on**) is unchanged, but refuses a hotel that is in the bin.
+
+## Set it up by chat (Dec 24 2026, branch `hotel-setup-chat`, NOT live)
+
+The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 to 130 queen queen 70") and the chat does the Setup typing.
+
+- Screen: `hotel/app/setupchat.js`. Server: `cloud/src/hotel-setupchat.js` (op `setupChat`). Tests: `hotel/test/setupchat.test.mjs`
+  (single sentences, then whole talks that run the real screen code against the real server).
+- Every change is shown as a card. Nothing is saved before "Yes, do it". It saves with the Setup pages' own `configSave`, so roles,
+  checks and Change History are the same. "Undo" puts back the newest change, and refuses if a guest took one of those rooms since.
+- Our own code reads the words first, with no AI, so it works in a private hotel that has not allowed the AI.
+  The AI is asked only about what was not understood, and only when the hotel may use it.
+- A number is a price only with a price sign ($, "at", "for", "a night", cents, "king is 60", straight after a kind) or as a short
+  answer to the price question. A room number or "201 to 210" is never a price without such a sign.
+- "undo / go back / never mind", "next / skip", "done", "101 and 102 too", "same for 105" work. "How do I ..." is answered from the Help guide.
+- It never removes, renumbers or retypes a room that has a guest or a reservation.
+- When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
+

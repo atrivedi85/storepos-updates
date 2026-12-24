@@ -21,7 +21,7 @@ function scFromAsk(text) { if (!scMay() || !scLooks(text)) return false; asClose
 async function scOpen(text) {
   if (!scMay()) return;
   if (view.name === 'setup' && typeof sdLeave === 'function' && !(await sdLeave())) return;   // words typed in the Setup table are saved or dropped first
-  if (SC.hotel !== S.config.name + '|' + S.me.email) Object.assign(SC, { hotel: S.config.name + '|' + S.me.email, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false });
+  if (SC.hotel !== S.config.name + '|' + S.me.email) Object.assign(SC, { hotel: S.config.name + '|' + S.me.email, items: [], changes: [], answers: {}, card: null, q: null, step: '', skip: {}, saved: null, photo: null, busy: false, last: null });
   if (!$('#scBox')) {
     $('#modal').innerHTML = `<div class="mback" id="scBox"><div class="mbox scbox" role="dialog" aria-label="Set up by chat"><div class="schead"><b>Set it up by chat</b><button type="button" class="scx" data-sc="close" aria-label="Close">✕</button></div>
       <div id="scLog" class="sclog" aria-live="polite"></div>
@@ -68,14 +68,24 @@ async function scSend(text) {
   text = String(text || '').trim(); if (!text || SC.busy) return;
   const box = $('#scQ'); if (box) { box.value = ''; scGrow(box); }
   SC.items.push({ me: text });
-  const low = text.toLowerCase().replace(/[^a-z ]+/g, ' ').trim();
+  const low = text.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(ok|okay) (?=next|done|skip|finish|undo)/, '');
+  if (/^(undo|undo it|undo that|undo last|go back|never ?mind|nvm|put it back)$/.test(low)) return scBack();
   if (SC.card && !SC.q && /^(yes|yes do it|do it|ok|okay|yes please|yep|yeah|save|save it)$/.test(low)) return scYes();
   if (SC.card && !SC.q && /^(no|nope|cancel|dont|no thanks)$/.test(low)) return scNo();
-  if (/^(skip|skip it|skip this|skip that|skip for now|next|later|not now|pass)$/.test(low)) return scSkip(true);
-  await scWork(async () => scShow(await op('setupChat', { act: 'read', text, changes: SC.changes, answers: SC.answers, ask: SC.q ? SC.q.id : '', step: SC.step })));
+  if (/^(skip|skip it|skip this|skip that|skip for now|next|next one|next question|later|not now|pass)$/.test(low)) return scSkip(true);
+  if (/^(done|im done|i am done|all done|finish|finished|nothing else|thats all|thats it|no more|im good)$/.test(low)) return scDone();
+  await scWork(async () => scShow(await op('setupChat', { act: 'read', text, changes: SC.changes, answers: SC.answers, ask: SC.q ? SC.q.id : '', step: SC.step, last: scLast() })));
 }
+// the kind of the last change, for "101 and 102 too"
+const scLast = () => { const x = [...SC.changes].reverse().find(c => c.do === 'rooms' && c.kind); return x ? { kind: x.kind, flags: x.flags } : SC.last || null; };
 function scShow(j) {
-  SC.changes = j.changes; SC.answers = j.answers; SC.stamp = j.stamp; SC.q = j.question; SC.card = j.card && j.card.lines.length ? j.card : null;
+  if (j.aside) {   // a how-to question: answered, and what was on the table stays
+    if (j.help) scSay(j.help.title, { steps: j.help.steps, note: j.help.tip });
+    for (const n of j.notes || []) scSay(n);
+    if (SC.q) scSay(SC.q.text, { q: SC.q }); else if (SC.card) SC.items.push({ card: SC.card });
+    return;
+  }
+  SC.changes = j.changes; SC.answers = j.answers; SC.stamp = j.stamp; SC.q = j.question; SC.card = j.card && j.card.lines.some(l => l.k !== 'same') ? j.card : null;
   if (j.unknown && j.unknown.length) scSay('I did not understand: “' + j.unknown.join('”, “') + '”.', { bad: true, note: 'Say it like: “' + j.example + '”.' });
   for (const n of j.notes || []) scSay(n);
   if (SC.q) return scSay(SC.q.text, { q: SC.q, problems: j.card ? j.card.problems : [] });
@@ -92,6 +102,12 @@ async function scAnswer(i) {
 async function scSkip(typed) {
   if (SC.busy) return; if (!typed) SC.items.push({ me: 'Skip' });
   if (SC.q && SC.q.id.startsWith('price:')) return scAnswerSkipPrice();
+  if (SC.q && SC.q.id === 'kind') {   // only the rooms with no kind are left out
+    SC.changes = SC.changes.filter(x => !(x.do === 'rooms' && x.nos && !x.kind && !x.flags)); SC.q = null; SC.card = null; scSay('OK, I left those out.');
+    if (SC.changes.length) return scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step })));
+    return scWork(() => scNext(false));
+  }
+  if (!SC.card && !SC.q && !SC.step) { scSay('There is nothing left to skip. Tell me any change you want.'); return scDraw(); }
   const had = SC.card || SC.q; SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.q = null; SC.photo = null;
   if (had) scSay('OK, I left that out. Nothing was changed.');
   if (SC.step) SC.skip[SC.step] = true;
@@ -99,6 +115,18 @@ async function scSkip(typed) {
 }
 async function scAnswerSkipPrice() { Object.assign(SC.answers, SC.q.buttons[0].answer); await scWork(async () => scShow(await op('setupChat', { act: 'read', text: '', changes: SC.changes, answers: SC.answers, step: SC.step }))); }
 const scKeep = () => SC.answers.double ? { double: SC.answers.double } : {};
+// "undo", "go back", "never mind": first what is waiting on the screen, otherwise the last saved change
+async function scBack() {
+  if (SC.card || SC.q) return scNo();
+  if (SC.saved) return scUndo(true);
+  scSay('There is nothing to undo here. Tell me what to change instead.'); scDraw();
+}
+async function scDone() {
+  if (SC.card) { scSay('Press “Yes, do it” to save this first, or “No” to drop it.'); SC.items.push({ card: SC.card }); return scDraw(); }
+  SC.changes = []; SC.answers = scKeep(); SC.q = null; SC.step = '';
+  for (const k of SC_STEPS) SC.skip[k] = true;
+  await scWork(() => scNext(false));
+}
 async function scNo() { SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.q = null; scSay('OK, nothing was changed. Tell me how it should be.'); scDraw(); }
 function scFix() { scSay('Tell me what to change, for example “104 is a double” or “remove 113”. Nothing is saved yet.'); scDraw(); const q = $('#scQ'); if (q) q.focus(); }
 
@@ -106,9 +134,9 @@ function scFix() { scSay('Tell me what to change, for example “104 is a double
 async function scYes() {
   if (!SC.card || SC.q || SC.busy) return;
   await scWork(async () => {
-    const card = SC.card, j = await op('setupChat', { act: 'apply', changes: SC.changes, answers: SC.answers, stamp: SC.stamp });
+    const card = SC.card, last = scLast(), j = await op('setupChat', { act: 'apply', changes: SC.changes, answers: SC.answers, stamp: SC.stamp });
     if (j.changed) { scSay('Someone changed the setup while you were looking, so I saved nothing. Here it is again.'); return scShow(j); }
-    SC.changes = []; SC.answers = scKeep(); SC.card = null; card.used = true;
+    SC.changes = []; SC.answers = scKeep(); SC.card = null; SC.last = last; card.used = true;
     const done = [...(j.saved || [])], made = [], links = [];
     if ((j.logins || []).length) {
       let have = []; try { have = (await api('/account/users')).users.map(u => String(u.email).toLowerCase()); } catch (e) { scSay('I could not add the logins: ' + e.message, { bad: true }); }
@@ -124,8 +152,8 @@ async function scYes() {
   });
 }
 async function scReload() { if (view.name === 'setup') SD = null; await refresh(); if (typeof pvLoadUsers === 'function' && typeof PV !== 'undefined' && PV.h) PV.usersAt = 0; }
-async function scUndo() {
-  const u = SC.saved; if (!u || SC.busy) return; SC.items.push({ me: 'Undo' });
+async function scUndo(typed) {
+  const u = SC.saved; if (!u || SC.busy) return; if (!typed) SC.items.push({ me: 'Undo' });
   await scWork(async () => {
     if (u.undo) await op('setupChat', { act: 'undo', id: u.undo });
     for (const l of u.made) await api('/account/userSave', { email: l.email, name: l.name, role: l.role, disabled: true });
@@ -161,6 +189,7 @@ function scItem(it, last, lastCard) {
   }
   if (it.saved) return `<div class="scbot"><div class="scok">✓ Saved</div><ul>${it.saved.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${it.links.map(l => `<div class="hint">E-mail could not be sent. Give ${esc(l.email)} this link:</div><textarea class="sclink" rows="4" readonly aria-label="Sign-in link">${esc(l.link)}</textarea>`).join('')}${it.key === SC.saved ? '<button type="button" class="btn sm" data-sc="undo">↩ Undo</button>' : ''}</div>`;
   return `<div class="scbot${it.bad ? ' bad' : ''}">${esc(it.bot)}`
+    + (it.steps ? `<ol class="scsteps">${it.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '')
     + (it.ex ? `<div class="scex">${it.ex.map(x => `<button type="button" data-sc="ex" data-t="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>` : '')
     + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
     + (it.q && it.q === SC.q && it.q.buttons.length ? `<div class="scbtns">${it.q.buttons.map((b, i) => `<button type="button" class="btn blue" data-sc="ans" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : '')
@@ -208,13 +237,13 @@ document.addEventListener('click', e => {
     + '.schead{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px 20px;border-bottom:1px solid #e2e8f0;flex:none}.schead b{font-size:20px}.scx{border:0;background:#f2f2f7;width:40px;height:40px;border-radius:50%;font-size:16px;cursor:pointer;color:#3c3c43}'
     + '.sclog{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#f2f2f7;position:relative}.sclog>*{flex:none}'
     + '.scme{align-self:flex-end;max-width:85%;background:#007aff;color:#fff;padding:9px 14px;border-radius:18px 18px 4px 18px;white-space:pre-wrap;overflow-wrap:anywhere}'
-    + '.scbot,.sccard{align-self:flex-start;max-width:92%;background:#fff;padding:11px 14px;border-radius:18px 18px 18px 4px;line-height:1.45;overflow-wrap:anywhere}.scbot.bad{background:#fff4d6;color:#5c4200}.scbot ul,.sccard ul{margin:6px 0;padding-left:20px}.scbot li,.sccard li{margin:3px 0}.scbot .hint,.sccard .hint{margin-top:6px}'
+    + '.scbot,.sccard{align-self:flex-start;max-width:92%;background:#fff;padding:11px 14px;border-radius:18px 18px 18px 4px;line-height:1.45;overflow-wrap:anywhere}.scbot.bad{background:#fff4d6;color:#5c4200}.scbot ul,.sccard ul{margin:6px 0;padding-left:20px}.scbot li,.sccard li{margin:3px 0}.scsteps{margin:6px 0;padding-left:22px}.scbot .hint,.sccard .hint{margin-top:6px}'
     + '.sccard{border:2px solid #007aff;width:92%}.sccard.old{border-color:#e2e8f0;color:#6d6d72}.scwarn{color:#b3261e;font-weight:600}.scok{color:#0c7a3d;font-weight:700}'
     + '.scex{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}.scex button{border:1px solid #c6d4ea;background:#f4f8ff;color:#0a4fa8;border-radius:12px;padding:8px 12px;min-height:40px;text-align:left;cursor:pointer;font:inherit;font-size:14.5px}'
     + '.scbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.scbtns .btn{min-height:44px}.scbot>.btn{min-height:40px;margin-top:6px}.sclink{width:100%;font:12px Consolas,monospace}'
     + '.scform{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 6px;flex:none}#modal .scform textarea{flex:1;min-width:0;height:44px;resize:none;border-radius:14px;padding:10px 12px;margin:0;font-size:16px;line-height:1.35}.scform .btn{min-height:44px;flex:none}'
     + '.scfoot{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:0 12px 12px;flex:none}.scfoot .btn{min-height:40px}'
     + '.scbig{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:14px;background:#007aff;color:#fff;padding:14px 18px;margin:10px 0 8px;cursor:pointer;font:inherit}.scbig>span:first-child{font-size:30px}.scbig b{display:block;font-size:18px}.scbig small{display:block;font-size:14px;opacity:.95}.scbar{margin-bottom:10px}.scbar .btn{min-height:40px}'
-    + '@media (max-width:820px){#modal .mbox.scbox{height:94vh;height:94dvh;max-height:94dvh;padding:8px 0 env(safe-area-inset-bottom)}.scbot,.sccard{max-width:100%}.sccard{width:100%}.sccard .scbtns{gap:6px}.sccard .scbtns .btn{padding-left:11px;padding-right:11px;font-size:15px}}';
+    + '@media (max-width:820px){#modal .mbox.scbox{height:94vh;height:94dvh;max-height:94dvh;padding:8px 0 env(safe-area-inset-bottom)}.scbot,.sccard{max-width:100%}.sccard{width:100%}#modal .sccard .scbtns{gap:6px}#modal .sccard .scbtns .btn{flex:0 1 auto;width:auto;min-width:0;margin:0;padding:0 10px!important;font-size:14.5px!important}}';
   document.head.appendChild(s);
 })();
