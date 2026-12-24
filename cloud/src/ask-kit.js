@@ -120,6 +120,20 @@ export function matchNames(list, sentence, max) {
 export const alsoFits = (p, x) => x.id !== p.id && p.hit.every(w => x.hit.includes(w));
 export const pick = (list, v, letter) => { const m = new RegExp('^' + letter + '?(\\d{1,3})$', 'i').exec(String(v == null ? '' : v).trim()); return (m && list[Number(m[1]) - 1]) || null; };
 
+/* ---------- a place is believed only when the person named it ----------
+   The model likes to fill in the first hotel when none was said. How many words of its name (names) are in the sentence; "one life" = "onelife".
+   Words every name shares ("Suites", "Inn") say nothing, unless there is only one name. */
+const SHARED = new Set('the and of at in to on for a an inn suites suite studio hotel motel branch office transport co company llc inc'.split(' '));
+const flat = x => [].concat(x).filter(Boolean);
+// -> { place, sure }: place = the model's choice if the person named it; sure = no other one is named as well or better
+export function namedPlace(text, list, chosen, namesOf = x => [x.name]) {
+  const all = new Set(list.flatMap(x => flat(namesOf(x)).flatMap(words)));
+  const split = s => { const w = words(s), out = []; for (let i = 0; i < w.length; i++) if (i + 1 < w.length && all.has(w[i] + w[i + 1])) out.push(w[i] + w[++i]); else out.push(w[i]); return out; };
+  const t = new Set(split(text)), score = x => new Set(flat(namesOf(x)).flatMap(split).filter(w => !SHARED.has(w) && t.has(w))).size;
+  const mine = chosen ? score(chosen) : 0;
+  return mine ? { place: chosen, sure: list.every(x => x === chosen || score(x) < mine) } : { place: null, sure: false };
+}
+
 /* ---------- once: a Yes pressed twice saves once ---------- */
 // The card carries a random `ask` mark; the ordinary save route remembers it for this person and answers the same again without saving.
 export function onceSeen(L, who, mark) { return (mark && typeof mark === 'string' && L.askOnce && L.askOnce.get(who + ' ' + mark)) || null; }

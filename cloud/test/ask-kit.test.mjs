@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../src/index.js';
-import { parseAmount, amountSaid, saidIt, parseWhen, matchNames, alsoFits, extractJson } from '../src/ask-kit.js';
+import { parseAmount, amountSaid, saidIt, parseWhen, matchNames, alsoFits, namedPlace, extractJson } from '../src/ask-kit.js';
 
 test('amounts: digits, lakh commas, k, Hindi and Gujarati words; only words the person really said', () => {
   for (const [s, n] of [['500', 500], ['₹1,25,000', 125000], ['Rs.500/-', 500], ['rs500', 500], ['5k', 5000], ['1.5 lakh', 150000], ['2 lakh 50 hazar', 250000], ['do hazar', 2000], ['paanch so', 500], ['pachso', 500], ['dedh lakh', 150000], ['be hajar', 2000], ['120 dollars', 120], ['$99.50', 99.5], ['one hundred and twenty', 120]]) assert.equal(parseAmount(s), n, s);
@@ -36,4 +36,14 @@ test('names: only the ones that share a word are sent, best first; JSON is pulle
   assert.ok(alsoFits(mehta[0], mehta[1]), '"Mehta" fits both');
   assert.deepEqual(extractJson('<think>{x}</think> sure ```json\n{"do":"help"}\n``` ok'), { do: 'help' });
   assert.equal(extractJson('no'), null);
+});
+
+test('a place counts only when the person named it; two places with nearly the same name are asked about', () => {
+  const L = [{ name: 'Sampletown Inn & Suites' }, { name: 'New Leaf studio & Suites' }, { name: 'Newleaf Studio & Suites North' }], [a, b, c] = L;
+  const r = (text, chosen) => { const x = namedPlace(text, L, chosen); return [x.place && x.place.name, x.sure]; };
+  assert.deepEqual(r('paid 45.50 for gas yesterday', a), [null, false], 'the first one is not assumed');
+  assert.deepEqual(r('paid 45 for gas at the inn', a), [null, false], 'a word they all could have says nothing');
+  assert.deepEqual(r('paid 45 for gas at sampletown', a), [a.name, true]); assert.deepEqual(r('50 to the guard, new leaf north', c), [c.name, true]);
+  assert.deepEqual(r('50 to the guard at newleaf', b), [b.name, false], 'both fit'); assert.deepEqual(r('50 to the guard at north', c), [c.name, true]);
+  assert.deepEqual(r('50 to the guard, newleaf north', b), [b.name, false], 'the model picked the worse one');
 });

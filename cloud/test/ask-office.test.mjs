@@ -15,6 +15,7 @@ const S = {
   'how much did we pay the plumber this month': { do: 'money', what: 'payouts', when: 'month', payee: 'plumber' },
   'add a cash payout: 120 dollars to the plumber at North, today': { do: 'payout', amount: '120', payee: 'plumber', hotel: 'H1', when: 'today', kind: 'people' },
   'paid 45.50 for bulbs': { do: 'payout', amount: '45.50', payee: 'bulbs', kind: 'expense', category: 'Repairs' },
+  'paid 30 for gas': { do: 'payout', amount: '30', hotel: 'H1', kind: 'expense', category: 'Gas' },
   'pay the plumber': { do: 'payout', amount: '500', payee: 'plumber', hotel: 'H1', kind: 'people' },
   'gave 20 to the guard on 3 days ago': { do: 'payout', amount: '20', payee: 'guard', hotel: 'H1', when: '3 days ago' },
   'nonsense': '{"do": "money", broken',
@@ -110,4 +111,8 @@ test('who may ask', async () => {
   const x = await w.person('x@example.com', 'X', { apps: { pdf: true } });
   assert.equal((await x.call('POST', '/api/bo/ask', { text: 'what is left' })).status, 403);
   assert.equal((await mgr.call('GET', '/api/bo/ask')).status, 405);
+});
+
+test('no hotel named: the payout asks which one, even when the AI filled one in', async () => {
+  const r = await ask(boss, 'paid 30 for gas'); assert.equal(r.title, 'Which hotel?'); assert.deepEqual(r.choices.map(c => c.label), ['North', 'South']); assert.ok(!r.card);
 });

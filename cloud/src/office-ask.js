@@ -2,7 +2,7 @@
 // Money comes from the Back Office's own GET /api/bo/book as the same person (`get`), for the places that login can open and no others.
 // A payout card's Yes posts to the ordinary route /api/bo/entry; Undo is the ordinary "Remove" (/api/bo/entry/void, kept with a reason).
 // Docs: docs/ask-flyfast-backoffice.md.
-import { askRoute, aiRequest, RULES, clip, words, saidIt, amountSaid, parseWhen, matchNames, pick, mark, dayName, addDays, isDay, PERIODS } from './ask-kit.js';
+import { askRoute, aiRequest, RULES, clip, words, saidIt, amountSaid, parseWhen, matchNames, pick, namedPlace, mark, dayName, addDays, isDay, PERIODS } from './ask-kit.js';
 
 const KINDS = ['money', 'payout', 'help'];
 const OUT = { people: 'Cash paid to people', expense: 'Other cash expense', bank: 'Cash taken to the bank', empcheck: 'Employee check cashed', empdep: 'Employee checks taken to the bank' };
@@ -37,7 +37,7 @@ export function boAsk(L, req, who, H, get) {
     const o = await aiRequest(L, SYSTEM(), user, KINDS);
     if (!o) return { title: 'I did not understand that', note: HELP };
     if (o.do === 'help') return { title: 'What I can do', note: HELP };
-    const hotel = pick(places, o.hotel, 'H');
+    const said = namedPlace(text, places, pick(places, o.hotel, 'H')), hotel = said.place;   // a hotel nobody named is never assumed
 
     if (o.do === 'payout') {
       const amount = amountSaid(text, o.amount);
@@ -55,7 +55,7 @@ export function boAsk(L, req, who, H, get) {
         yes: 'Yes, add ' + usd(Math.round(amount * 100)), done: 'Added ' + usd(Math.round(amount * 100)) + ' at ' + pl.name + '.',
         post: { path: 'entry', body: { place: pl.id, day, kind, payee: kind === 'bank' || kind === 'empdep' ? '' : payee, cat, amount: amount.toFixed(2), note, ask: mark() } },
         undo: { path: 'entry/void', body: { reason: 'Undone right after it was added with Ask' }, done: 'Undone. It stays in the list, crossed out.' } });
-      if (!hotel && places.length > 1) return { title: 'Which hotel?', choices: places.map(p => ({ label: p.name, card: card(p) })) };
+      if (!said.sure && places.length > 1) return { title: 'Which hotel?', choices: places.map(p => ({ label: p.name, card: card(p) })) };
       return { card: card(hotel || places[0]) };
     }
 

@@ -2,7 +2,7 @@
 // Every look-up goes through FlyFast's own GET routes as the same person (`get`), so it can never see more than the screens do; for a branch
 // clerk it is then narrowed to their own branch. A card's Yes posts to the ordinary routes /api/ff/inv/pay and /api/ff/deliver; a booking only
 // fills the ordinary booking form, which the person saves. Docs: docs/ask-flyfast-backoffice.md.
-import { askRoute, aiRequest, RULES, clip, words, saidIt, amountSaid, parseWhen, matchNames, alsoFits, pick, mark, dayName, PERIODS } from './ask-kit.js';
+import { askRoute, aiRequest, RULES, clip, words, saidIt, amountSaid, parseWhen, matchNames, alsoFits, pick, mark, dayName, PERIODS, namedPlace } from './ask-kit.js';
 
 const KINDS = ['find', 'waiting', 'day', 'topay', 'tbb', 'trucks', 'short', 'book', 'pay', 'deliver', 'help'];
 const PACKING = ['Box', 'Bag', 'Bundle', 'Carton', 'Drum', 'Parcel', 'Bora', 'Roll', 'Loose', 'Other'];
@@ -44,7 +44,7 @@ export function ffAsk(L, req, who, H, co, get, dayIST) {
     if (!o) return { title: 'I did not understand that', note: HELP };
     if (o.do === 'help') return { title: 'What I can do', note: HELP };
 
-    const branchSaid = v => pick(branches, v, 'B');
+    const branchSaid = v => namedPlace(text, branches, pick(branches, v, 'B'), b => [b.name, b.code, b.city]).place;   // never a branch nobody named
     const onlyOwn = () => ({ title: 'Only your branch', note: 'You can only see ' + bname(mine) + ' branch.' });
     // which branch a question is about: the clerk's own; for owner / manager the one said, or 0 = all
     const scope = () => { const b = branchSaid(o.branch); if (!boss) return b && b.id !== mine ? null : mine; return b ? b.id : 0; };
