@@ -9,6 +9,9 @@
 // LR status: booked -> dispatched (on an LS) -> received (at the other branch) -> delivered.   cancelled only while booked.
 // Tables: ff_co, ff_member, ff_branch, ff_party, ff_lr, ff_ls, ff_inv, ff_cash, ff_seq, ff_log.
 
+import { ffAsk } from './flyfast-ask.js';
+import { voiceRoute, onceSeen, onceDone } from './ask-kit.js';
+
 export function ffInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS ff_co(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, owner TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS ff_member(co INTEGER NOT NULL, user TEXT NOT NULL, role TEXT NOT NULL, branch INTEGER, at INTEGER NOT NULL, PRIMARY KEY(co, user));
@@ -135,6 +138,13 @@ export async function ffUser(L, req, p, me, H) {
   const co = coId, ctx = { role: m.role, branch: m.branch }, boss = m.role === 'owner' || m.role === 'manager';
   const myBranch = b => boss || Number(b) === ctx.branch;
   const c = L.one('SELECT * FROM ff_co WHERE id=?', co);
+
+  // "✨ Ask" (flyfast-ask.js): it looks things up through the GET routes below, as this same person
+  if (p === '/api/ff/ask/voice') return voiceRoute(L, req, by, H);
+  if (p === '/api/ff/ask') {
+    const get = async path => { const r = await ffUser(L, new Request('https://trivedipos.com/api/ff/' + path, { headers: { 'x-ff-co': String(co) } }), '/api/ff/' + path.split('?')[0], me, H), d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error), { code: r.status }); return d; };
+    return ffAsk(L, req, by, H, co, get, dayIST);
+  }
 
   if (p === '/api/ff/boot' && req.method === 'GET') {
     const branches = L.rows('SELECT id, name, code, city, data, active FROM ff_branch WHERE co=? ORDER BY name', co).map(b => ({ ...b, ...parse(b.data), data: undefined }));
@@ -299,6 +309,7 @@ export async function ffUser(L, req, p, me, H) {
   /* ---- delivery ---- */
   if (p === '/api/ff/deliver' && req.method === 'POST') {
     const b = await H.jbody(4000), r = L.one('SELECT * FROM ff_lr WHERE co=? AND id=?', co, Number(b.id)); if (!r) return j(404, { error: 'No such LR.' });
+    const again = onceSeen(L, by, b.ask); if (again) return j(200, again);   // Yes pressed twice on an Ask card
     if (r.status !== 'received') return j(400, { error: r.status === 'delivered' ? 'Already delivered.' : 'This LR has not arrived at the branch yet.' });
     if (!myBranch(r.dest)) return j(403, { error: 'Only the destination branch can deliver it.' });
     const who = clip(b.receiver, 60); if (who.length < 2) return j(400, { error: 'Type who took the goods.' });
@@ -309,7 +320,7 @@ export async function ffUser(L, req, p, me, H) {
     d.hist = (d.hist || []).concat([{ at: Date.now(), by, what: 'Delivered to ' + who + (due ? ' (₹' + due + ' collected)' : '') }]);
     L.sql.exec("UPDATE ff_lr SET status='delivered', data=? WHERE id=?", JSON.stringify(d), r.id);
     if (due) cash(L, co, r.dest, 'in', r.pay === 'TOPAY' ? 'To Pay collected' : 'Delivery charges', due, { ref: 'LR ' + r.no, by, mode: d.delivery.mode });
-    log(L, co, by, 'delivered LR ' + r.no); return j(200, { ok: true, collected: due });
+    log(L, co, by, 'delivered LR ' + r.no); return j(200, onceDone(L, by, b.ask, { ok: true, collected: due }));
   }
 
   /* ---- TBB bills ---- */
@@ -336,13 +347,14 @@ export async function ffUser(L, req, p, me, H) {
   }
   if (p === '/api/ff/inv/pay' && req.method === 'POST') {
     const b = await H.jbody(2000), i = L.one('SELECT * FROM ff_inv WHERE co=? AND id=?', co, Number(b.id)); if (!i) return j(404, { error: 'No such bill.' });
+    const again = onceSeen(L, by, b.ask); if (again) return j(200, again);   // Yes pressed twice on an Ask card
     const amt = money(b.amount); if (!(amt > 0)) return j(400, { error: 'Type the amount received.' }); if (amt > r2(i.total - i.paid)) return j(400, { error: 'That is more than what is due (₹' + r2(i.total - i.paid) + ').' });
     const branch = boss ? (Number(b.branch) || i.branch) : ctx.branch; if (!branchOf(L, co, branch)) return j(400, { error: 'Pick the branch that got the money.' });
     const d = parse(i.data), mode = ['Cash', 'UPI', 'Cheque', 'Bank'].includes(b.mode) ? b.mode : 'Cash';
     d.pays = (d.pays || []).concat([{ at: Date.now(), day: dayIST(Date.now()), amount: amt, mode, ref: clip(b.ref, 40), branch, by }]);
     L.sql.exec('UPDATE ff_inv SET paid=?, data=? WHERE id=?', r2(i.paid + amt), JSON.stringify(d), i.id);
     cash(L, co, branch, 'in', 'TBB bill payment', amt, { ref: i.no, by, mode, note: clip(b.ref, 40) });
-    log(L, co, by, 'got ₹' + amt + ' on ' + i.no); return j(200, { ok: true });
+    log(L, co, by, 'got ₹' + amt + ' on ' + i.no); return j(200, onceDone(L, by, b.ask, { ok: true }));
   }
 
   /* ---- branch cash book ---- */

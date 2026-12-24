@@ -32,6 +32,8 @@ async function boot() {
   ME = await api('GET', 'me'); $('#who').textContent = ME.me.name;
   const act = ME.places.filter(p => p.active); if (!act.some(p => p.id === place)) place = (act[0] || {}).id || 0;
   setRange(range); route();
+  if (act.length) AskKit.mount({ api, title: 'Ask Back Office', examples: ['Cash in this month, by hotel', 'What is left?', 'Compare payouts this month and last month', 'Add a cash payout: 120 dollars to the plumber, today'],
+    extra: () => ({ today: today() }), saved: () => route() });
 }
 function tabs() {
   const setup = location.hash === '#/setup';

@@ -72,6 +72,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:#fff7ec}
 #toast.on{opacity:1}#toast.bad{background:var(--bad)}
 dialog{border:none;border-radius:12px;padding:20px;max-width:560px;width:92vw;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 dialog::backdrop{background:rgba(20,33,61,.45)}
+/* "✨ Ask" (ask.css) in FlyFast's colours */
+:root{--ask-bg:#fff;--ask-card:#f3f5f9;--ask-ink:#1b1f2a;--ask-soft:#5d6577;--ask-line:#d9dde6;--ask-head:#14213d;--ask-head-ink:#fff;--ask-btn:#f77f00;--ask-btn-ink:#1b1f2a;--ask-link:#1f3160;--ask-bad:#c0392b;--ask-ok:#1a7f4b}
+.card.filled{border:2px solid var(--sun);background:#fff7ec;font-weight:600}.card.filled .todo{color:var(--bad);margin-top:4px}
+main{padding-bottom:90px}
 /* print */
 #print{display:none}
 @media print{

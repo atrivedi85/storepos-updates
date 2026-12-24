@@ -6,6 +6,8 @@
 // Runs inside the Ledger object (Trivedi sign-in). Who: the site owner (admin) sets up places and managers; a manager sees and adds only for their places.
 // All money is whole cents. An entry is never deleted: "void" keeps it with who and why.
 // Tables: bo_place, bo_member, bo_entry.
+import { boAsk } from './office-ask.js';
+import { voiceRoute, onceSeen, onceDone } from './ask-kit.js';
 export function boInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS bo_place(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hotel TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS bo_member(place INTEGER NOT NULL, user TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(place, user));
@@ -58,6 +60,13 @@ export async function boUser(L, req, p, me, H) {
 
   if (p === '/api/bo/me' && req.method === 'GET') return j(200, { me: { name: me.name || me.username, admin }, places: mine.map(view), kinds: KINDS, cats: CATS });
 
+  // "✨ Ask" (office-ask.js): it reads through the GET routes below, as this same person
+  if (p === '/api/bo/ask/voice') return voiceRoute(L, req, by, H);
+  if (p === '/api/bo/ask') {
+    const get = async path => { const r = await boUser(L, new Request('https://trivedipos.com/api/bo/' + path), '/api/bo/' + path.split('?')[0], me, H), d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error), { code: r.status }); return d; };
+    return boAsk(L, req, by, H, get);
+  }
+
   /* ---- setup (site owner only) ---- */
   if (p === '/api/bo/hotels' && req.method === 'GET') {
     if (!admin) return j(403, { error: 'Only the owner can do this.' });
@@ -92,6 +101,7 @@ export async function boUser(L, req, p, me, H) {
   /* ---- money out ---- */
   if (p === '/api/bo/entry' && req.method === 'POST') {
     const b = await H.jbody(4000), pl = place(b.place); if (!pl || !pl.active) return j(404, { error: 'Pick the hotel.' });
+    const again = onceSeen(L, by, b.ask); if (again) return j(200, again);   // Yes pressed twice on an Ask card
     const kind = String(b.kind || ''), amount = cents(b.amount), day = b.day, d = parse(pl.data);
     if (!KINDS.some(k => k[0] === kind)) return j(400, { error: 'Pick what kind of money out this is.' });
     if (!isDay(day)) return j(400, { error: 'Pick the date.' }); if (day < d.openDay) return j(400, { error: 'That date is before the cash count started (' + d.openDay + ').' });
@@ -101,7 +111,7 @@ export async function boUser(L, req, p, me, H) {
     if (kind === 'people' && payee.length < 2) return j(400, { error: 'Type who was paid.' });
     if (kind === 'empcheck' && payee.length < 2) return j(400, { error: 'Type the employee whose check was cashed.' });
     L.sql.exec('INSERT INTO bo_entry(place,day,kind,payee,cat,amount,note,by,at) VALUES(?,?,?,?,?,?,?,?,?)', pl.id, day, kind, payee, cat, amount, clip(b.note, 200), by, Date.now());
-    return j(200, { ok: true });
+    return j(200, onceDone(L, by, b.ask, { ok: true, id: L.one('SELECT MAX(id) id FROM bo_entry WHERE place=?', pl.id).id }));
   }
   if (p === '/api/bo/entry/void' && req.method === 'POST') {
     const b = await H.jbody(2000), e = L.one('SELECT * FROM bo_entry WHERE id=?', Number(b.id)); if (!e || !place(e.place)) return j(404, { error: 'Not found.' });
