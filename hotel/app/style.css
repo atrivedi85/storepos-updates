@@ -1237,3 +1237,22 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 
 /* Setup > Logins: what each login can do (Dec 20 2026) */
 #u_perms{grid-column:1/-1;flex:1 1 100%;width:100%;max-width:none}.permbox{margin:6px 0 4px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px 18px;margin-top:6px}.permgrid .chk{margin:0}
+
+/* Help (help.js): the how-to guide in the Ask box, its buttons, and "Need help with this?" under red messages */
+.hlpline{margin-left:auto;border:1px solid #c7d2e5;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 16px;min-height:40px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+.hlpbig{display:block;width:100%;min-height:48px;margin:8px 0;font-size:16px}
+.asex .asx{min-height:40px}
+.hlpcam{min-width:48px;min-height:44px;font-size:20px;padding:0 10px}
+.hlpgo{display:block;width:100%;min-height:46px;margin:8px 0 4px;font-size:16px}
+.ashelp li{line-height:1.4;margin:6px 0}
+.hlpthumb{display:block;max-width:100%;max-height:150px;border-radius:10px;border:1px solid #d1d5db;margin:8px 0}
+.hlpconsent{background:#fff;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;margin:6px 0 8px;line-height:1.4}
+.ascardb .btn[data-as="yes"],.ascardb .btn[data-as="no"]{min-height:44px}
+.hlpme,.hlppage{display:inline-block;border:1px solid #c7d2e5;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 14px;min-height:36px;margin:4px 6px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.hlppage{margin:0 0 10px;display:block}
+#hlpChip{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:91;border:2px solid #0a5bd8;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 18px;min-height:44px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.pvhow{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:0;background:none;color:#0a5bd8;font:inherit;font-weight:700;cursor:pointer;min-height:40px;padding:0 10px}
+.pvshead .pvhelp{margin-left:auto;margin-right:8px;border:0;background:none;color:#0a5bd8;font:inherit;font-weight:700;cursor:pointer;min-height:40px}
+@media print{.hlpline,.hlpme,.hlppage,#hlpChip{display:none!important}}
+.hlpme{margin-left:0}
+@media (max-width:600px){.hlpfoot{display:none}#asBox #asLog{max-height:62vh}#asBox .asa{margin-right:0}#asBox .asform input{min-width:0}}

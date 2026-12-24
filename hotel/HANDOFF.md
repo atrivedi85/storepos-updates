@@ -32,6 +32,8 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 - **Voice to text on the AI PC (Dec 20, NOT live, branch `speech-ai`):** the 🎤 and a Voice note under reservation Notes; see `hotel/README.md` (last section) and `cloud/src/hotel-voice.js`. Cache tag `20261220z3`.
 - **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 522 PASSED (or more). The cloud tests are 196. Never weaken a test.
 
+- **Help / how-to guide and help from a picture (Dec 23, NOT live, branch `hotel-help-photo`):** see `hotel/README.md` "Help". Rooms steps are written for branch `hotel-new-setup`: check them when both are joined.
+
 ## 1. What Hotel Desk is
 
 - A hotel front-desk system (PMS) the owner built and sells: **https://trivedipos.com/hotel**.
