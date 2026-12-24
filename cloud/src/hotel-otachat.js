@@ -143,6 +143,8 @@ const unsure = why => ({ k: 'unsure', text: why || 'I did not understand that, s
 
 const isQuestion = t => /^\s*(which|what|whats|is|are|why|who|does|do (i|we|you)|how (many|much)|can (we|i|a|the|room|guests?)|show me|list(?! (room |rooms )?\d)|tell me)\b/.test(t) || /\?\s*$/.test(t);
 
+const forAll = (sites, r) => r && r.k === 'price' && sites.length ? { ...r, notes: ['An OTA price for certain nights is the same on all OTAs, not only ' + sites.join(' and ') + '.'] } : r;
+
 /* ctx: { rooms:[{no,type,floor,sell}], types:[{code,name}], today } */
 export function read(sentence, ctx) {
   const raw = String(sentence || '').trim(); if (!raw || raw.length > 300 || /@/.test(raw)) return null;
@@ -159,7 +161,7 @@ export function read(sentence, ctx) {
   const money = w.indexOf('$') >= 0 || /\b(dollars|bucks)\b/.test(j), pctWord = /%|\bpercent\b/.test(j);
   const priceWord = /\b(price[sd]?|pricing|rates?)\b/.test(j), moveWord = /\b(raise|increase|lower|decrease|reduce|discount|bump|drop|cut|mark (up|down))\b/.test(j);
   const minWord = /\b(minimum|min|minimun)\b/.test(j);
-  if (minWord || priceWord || money || pctWord || moveWord) return rules(w, j, ctx, { money, pctWord, priceWord, moveWord, minWord, sites, website: /\b(my|our|the) (own )?(booking )?(web ?site|web ?page|booking page)\b/.test(low) });
+  if (minWord || priceWord || money || pctWord || moveWord) return forAll(sites, rules(w, j, ctx, { money, pctWord, priceWord, moveWord, minWord, sites, website: /\b(my|our|the) (own )?(booking )?(web ?site|web ?page|booking page)\b/.test(low) }));
   const stop = stopSale(w, j, ctx); if (stop !== undefined) return stop;
   if (NOT_MINE.test(j.replace(/\bstay(s)? (walk|ota)\b/g, ''))) return null;
   // "walk in 105", "rent 105 to a walk in": a desk says this to check a walk-in guest in. Not ours without "only" or a selling word.
@@ -736,7 +738,7 @@ function listFor(core, c, site) {
   const lists = priceLists(core, c), id = String(site).toLowerCase().replace(/[^a-z]/g, '').replace(/com$/, '');
   if (lists.some(x => x.id === id)) return { list: id, note: '' };
   if (site !== 'web' && lists.some(x => x.id === 'channex')) return { list: 'channex', note: site + ' is on the same connection as the other booking sites, so this is for all of them.' };
-  return { list: id, note: '' };
+  return { list: 'all', note: site + ' is not connected here yet, so this card is for all OTAs.' };
 }
 
 // The card for one order (nothing is changed). Remembered for ten minutes so "no, 110 not 109" or "undo" can follow.

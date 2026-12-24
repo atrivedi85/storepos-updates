@@ -107,7 +107,7 @@ await t('look-alikes and dangerous sentences change nothing: ' + QUIET.length, (
 
 /* ---------- whole talks against the real server, the way the screen does it ---------- */
 async function hotel(opts) {
-  const site = await makeSite(repo, opts);
+  const site = opts && opts.site || await makeSite(repo, opts);
   const call = async (method, p, body, c) => site.handle({ method, path: p, query: {}, body, cookie: c || '', owner: p === '/master/setup' });
   const ck = r => { const m = /hd_s=([a-f0-9]+)/.exec(r.cookie || ''); return m ? m[0] : ''; };
   const token = j => /[?&]t=([a-f0-9]{64})/.exec(JSON.stringify(j))[1];
@@ -128,7 +128,7 @@ async function hotel(opts) {
   assert.equal(set.status, 200, JSON.stringify(set.json));
   const login = async role => { const u = await call('POST', '/account/userSave', { email: role + '@example.com', name: role, role }, o); return ck(await call('POST', '/auth/reset', { token: token(u.json), password: role + 'pass12' })); };
   const state = async c => (await call('GET', '/state', null, c || o)).json;
-  return { site, call, op, o, m, login, state };
+  return { site, call, op, o, m, login, state, id: h.json.id || (h.json.hotel || {}).id };
 }
 const H = await hotel();
 const sells = async () => { const l = (await H.state()).config.rooms; return ['ota', 'walkin'].map(w => { const x = l.filter(r => r.sell === w).map(r => r.no).sort(); return x.length ? (x.length === ROOMS.length ? '*' : nos(x)) + ':' + w : ''; }).filter(Boolean).join(' '); };
@@ -248,7 +248,9 @@ await t('private hotel, AI off: the same sentences work and the AI is never call
   const mine = async () => (await P.state()).config.rooms.filter(r => r.sell).map(r => r.no + ':' + r.sell).join(' ');
   await talk(['sell room 109 to OTA only', /Room 109: OTA only/, 'YES'], P); assert.equal(await mine(), '109:ota');
   await talk(['110 walk in only and 109 both', 'YES', 'which rooms are walk in only', /110/, 'flurb the sproing online'], P);
-  assert.equal(await mine(), '110:walkin'); assert.equal(P.site.aiCalls.length, 0);
+  assert.equal(await mine(), '110:walkin');
+  await talk(['stop all OTA sales', 'YES', 'open online again', 'YES', 'OTA prices 10 percent above walk-in', /plus 10%/, 'YES', 'OTA price for kings $81 tonight', /King: \$81\.00/, 'YES'], P);
+  assert.equal(P.site.aiCalls.length, 0);
 });
 
 /* ---------- the AI PC: only for what our rules did not understand, and checked like typed words ---------- */
@@ -282,6 +284,49 @@ await t('set-up sentences still go to Set up by chat; sentences about selling on
   const box = vm.createContext({}); vm.runInContext(code.slice(at, code.indexOf('\n}', at) + 2) + '; this.f = scLooks;', box);
   assert.ok(box.f('104 king 103 double'));
   for (const q of ['104 king rooms online only', 'all kings OTA only', '105 walk in only', '101 to 104 booking sites only']) assert.ok(!box.f(q), q);
+});
+
+/* ---------- the amount added to the walk-in price (no day said) ---------- */
+await t('"15 percent above walk-in", "add $10", "Expedia 5 dollars more": the same setting as the OTA page, and undo puts it back exactly', async () => {
+  await reset(); await talk(['OTA kings back to normal price', 'OTA suites back to normal price']);
+  const desk = await deskRates(), extras = async () => { const c = (await H.state()).config; return JSON.stringify([c.selling.webMarkup || 0, c.selling.webMarkupAmt || 0, c.otaAll || null]); };
+  const start = await extras();
+  await talk(['OTA prices 15 percent above walk-in', /your walk-in price plus 15% \(was no extra\)/, /King tonight: \$69\.00 on the OTAs \(walk-in stays \$60\.00\)/, 'YES']); assert.equal((await see()).King.price, 6900);
+  await talk(['add 10 dollars on OTA prices', /plus \$10\.00 \(was plus 15%\)/, 'YES']); assert.equal((await see()).King.price, 7000); assert.equal((await see()).Suite.price, 13000);
+  await talk(['add 10 dollars on OTA prices', /Nothing to change/]);
+  await talk(['OTA prices 10 percent below walk-in', 'YES', 'UNDO']); assert.equal((await see()).King.price, 7000);
+  await talk(['Expedia 5 dollars more', /plus \$5\.00/, 'YES']); assert.equal((await see()).King.price, 6500);
+  await talk(['OTA prices same as walk-in', 'YES']); assert.equal((await see()).King.price, 6000); assert.equal(await deskRates(), desk);
+  await talk(['OTA prices 5 above walk-in', /Is that 5 percent, or \$5\?/]);
+  await talk(['raise OTA prices by 10 percent', 'YES', 'UNDO']); assert.equal((await see()).King.price, 6000); assert.notEqual(await extras(), 'x');
+});
+
+/* ---------- the whole way to the booking sites: the Channex stand-in gets what the card said ---------- */
+await t('Channex hears it: a room made OTA only or walk-in only, a typed OTA price, stop all and open again; the walk-in price stays', async () => {
+  const site = await makeSite(repo), C = await hotel({ site }); const { addDays } = site;
+  const { makeMock } = await import('./channex-mock.mjs'), CXO = await import(path.join(repo, 'cloud/src/hotel-ota-channex.js'));
+  const KEY = 'chx_test_key_123', D = (await C.state()).config.bdate, mock = makeMock(KEY); mock.minDate = D;
+  site.chx.env = { CHANNEX_API_KEY: KEY, CHANNEX_WEBHOOK_SECRET: 's', CHANNEX_BASE: '' }; CXO.configure(site.chx.env); site.chx.fetch = mock.fetch;
+  const who = await C.call('GET', '/auth/whoami', null, C.o), HID = who.json.hotel.id, core = site.coreOf(HID);
+  await C.call('POST', '/master/open', { id: HID }, C.m); assert.equal((await C.op(C.m, 'chxSwitch', { on: true })).status, 200);
+  const RT = {}; for (const row of (await C.op(C.m, 'chxStatus', {})).json.channex.rows) RT[row.type] = row.roomTypeId;
+  const push = async () => { later += 61e3; core.setKv('chxrl', { t: [] }); mock.times.clear(); await site.cron(); };
+  const avail = (type, i = 0) => mock.avail.get(RT[type] + '|' + addDays(D, i));
+  const rate = (type, i = 0) => { for (const [k, v] of mock.restr) { const [rp, d] = k.split('|'); if (d === addDays(D, i) && v.rate != null && JSON.stringify(mock.rps.get(rp)).includes(RT[type])) return Number(v.rate); } return null; };
+  const deskQuote = async () => JSON.stringify((await C.call('GET', '/quote?type=QQ&arrive=' + D + '&depart=' + addDays(D, 1), null, C.o)).json);
+  await C.op(C.o, 'resSave', { last: 'Guest', type: 'K', room: '101', arrive: D, depart: addDays(D, 1), source: 'Phone' });
+  await push(); const k0 = avail('K'), q0 = avail('QQ'); assert.ok(k0 > 1 && q0 === 8, k0 + ' ' + q0);
+  const before = await talk(['sell room 109 to OTA only', /Room 109: OTA only/, 'YES'], C); await push(); assert.equal(avail('QQ'), 8, 'OTA only is still sold online');
+  await talk(['all two queens except 109 walk in only', 'YES'], C); await push(); assert.equal(avail('QQ'), 1);
+  const see1 = await sayIt(C, C.o, 'what do the OTAs see tonight'); assert.deepEqual(see1.doc.blocks[0].rows.map(x => x[1]), [avail('K'), avail('QQ'), avail('STE')], 'the answer is what the channels got');
+  const quote = await deskQuote(), rates = (await C.state()).config.types.map(x => x.rate).join(); const old = rate('QQ');
+  await talk(['OTA price for two queens 99 tonight', /Two Queens: \$99\.00/, 'YES'], C); await push(); assert.equal(rate('QQ'), 9900); assert.equal(rate('QQ', 1), old, 'only tonight');
+  assert.equal(await deskQuote(), quote, 'the walk-in price is the same'); assert.equal((await C.state()).config.types.map(x => x.rate).join(), rates);
+  await talk(['raise OTA prices 10 percent tonight', 'YES'], C); await push(); assert.equal(rate('QQ'), 10890);
+  await talk(['OTA two queens back to normal price', 'YES'], C); await push(); assert.equal(rate('QQ'), old);
+  await talk(['stop all OTA sales', /for tonight/, 'YES'], C); await push(); assert.deepEqual([avail('K'), avail('QQ'), avail('STE')], [0, 0, 0]); assert.ok(avail('K', 1) > 0, 'tomorrow is still on sale');
+  assert.ok((await C.state()).config.otaStop); assert.ok((await C.call('GET', '/ota', null, C.o)).json.stop, 'the OTA page shows it');
+  await talk(['open online again', 'YES'], C); await push(); assert.equal(avail('K'), k0); assert.equal(avail('QQ'), 1);
 });
 
 Date.now = realNow;
