@@ -33,10 +33,10 @@ async function chLoad() {
     if (T === 'req') CHN.req = await api('/breqs?status=' + CHN.reqFilter);
     if (T === 'chan' && CHN.open) CHN.log = await api('/chlog?channel=' + CHN.open);
     if (T === 'web' && !CHN.web) chWebStart();
-    if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); chDraw();
+    if (seq !== CHN.seq || T !== CHN.tab) return; otaTop(); otaDraw();
   });
 }
-function chDraw() { const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = ''; }
+function otaDraw() { const b = $('#chBox'); if (b) b.innerHTML = CHN.msg + chBody(); CHN.msg = ''; }
 const chReload = async () => { const b = $('#chBox'); if (b) await chLoad(); };
 
 function chBody() {

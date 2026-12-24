@@ -70,7 +70,7 @@ function otaRooms() {
   <table class="otat"><tr><th><input type="checkbox" data-ca="otaAllTick" aria-label="Tick all rooms"></th><th>Room</th><th>Type</th><th>Who can rent it</th><th>Tonight</th><th>Shown on OTAs tonight</th></tr>
   ${rows.map(r => `<tr class="${r.sell === 'both' ? '' : 'set'}"><td class="tk"><input type="checkbox" class="ota_tk" value="${esc(r.no)}" ${CHN.ticked.has(r.no) ? 'checked' : ''} aria-label="Tick room ${esc(r.no)}"></td><td class="no"><b>${esc(r.no)}</b></td><td class="ty">${esc(name(r.type))}</td>
     <td class="who"><div class="otaseg" role="group" aria-label="Who can rent room ${esc(r.no)}">${['ota', 'walkin', 'both'].map(s => `<button type="button" data-ca="otaSell" data-no="${esc(r.no)}" data-s="${s}" class="${r.sell === s ? 'on ' + s : ''}" aria-pressed="${r.sell === s}">${OTA_WORD[s]}</button>`).join('')}</div></td>
-    <td class="tn" data-l="Tonight">${pill(r.tonight, TON[r.tonight] || 's')}</td><td class="sh" data-l="On OTAs">${pill(r.shown, r.shown === 'Yes' ? 'g' : r.shown === 'No, walk-in only' || r.shown === 'No, sales stopped' ? 'a' : 's')}</td></tr>`).join('')}</table></div>`;
+    <td class="tn" data-l="Tonight">${pill(r.tonight, TON[r.tonight] || 's')}</td><td class="sh" data-l="On OTAs">${pill(r.shown, r.shown === 'Yes' ? 'g' : r.shown === 'No, walk-in only' || r.shown === 'No, sales stopped' ? 'a' : 's')}</td></tr>`).join('')}</table></div><div class="otaend"></div>`;
 }
 async function otaSetSell(nos, sell) {
   await op('roomSell', { nos, sell }); S = await api('/state'); CHN.web = null; toast('Saved'); await chLoad();
@@ -88,19 +88,19 @@ function otaRates() {
   const O = CHN.ota, G = CHN.ari, pick = CHN.list || 'all', cur = O.lists.find(x => x.id === (pick === 'all' ? O.list : pick)) || O.lists[0], differ = pick === 'all' && O.lists.some(x => x.pct !== cur.pct || x.amt !== cur.amt);
   const day = d => WEEK[(new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7] + ' ' + Number(d.slice(8));
   const cell = t => r => { const out = r.stop || r.online <= 0, notes = [r.otaTyped ? 'typed' : '', r.minstay ? 'min ' + r.minstay + ' nights' : '', r.cta ? 'no arrivals' : '', r.ctd ? 'no departures' : '', r.stop ? 'stopped' : ''].filter(Boolean).join(', ');
-    return `<td class="${out ? 'out' : ''}"><button type="button" data-ca="otaDay" data-t="${esc(t.code)}" data-d="${r.d}" aria-label="${esc(t.name + ' ' + day(r.d))}"><b>${out ? 'Sold out' : r.online + ' left'}</b><span>${money(r.otaRate)}</span>${notes ? '<span>' + esc(notes) + '</span>' : ''}</button></td>`; };
+    return `<td class="${out ? 'out' : ''}"><button type="button" data-ca="otaDay" data-t="${esc(t.code)}" data-d="${r.d}" aria-label="${esc(t.name + ' ' + day(r.d))}"><b>${out ? 'Sold out' : r.online + ' left'}</b><span>$${money(r.otaRate)}</span>${notes ? '<span>' + esc(notes) + '</span>' : ''}</button></td>`; };
   return `<div class="card otaprice"><div class="otapl"><b>OTA price</b><div class="hint">Your walk-in price plus the amount you pick</div></div>
     <label class="inl">Add <input id="op_val" inputmode="decimal" value="${esc(otaExtra(cur))}"></label><select id="op_kind" aria-label="Percent or dollars"><option value="pct">percent</option><option value="amt" ${cur.amt ? 'selected' : ''}>dollars</option></select>
     <label class="inl">Different for one OTA <select id="op_list"><option value="all">Same for all OTAs</option>${O.lists.map(x => `<option value="${esc(x.id)}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <button type="button" class="btn blue" data-ca="otaPriceSave">Save</button>${differ ? '<div class="hint c12">Your OTAs have different amounts now. Save here makes them all the same.</div>' : ''}<div class="err" id="op_err"></div></div>
   <div class="card otagrid"><div class="otahead2"><span class="bar"><button type="button" class="btn" data-ca="gridMove" data-d="-7">‹ Earlier</button> <button type="button" class="btn" data-ca="gridMove" data-d="0">Today</button> <button type="button" class="btn" data-ca="gridMove" data-d="7">Later ›</button></span><button type="button" class="btn blue" data-ca="otaDates">Change prices for dates…</button></div>
-  <div class="wrap"><table class="arit otag"><tr><th>Shown on the OTAs</th>${G.types[0] ? G.types[0].rows.map(r => `<th>${esc(day(r.d))}</th>`).join('') : ''}</tr>${G.types.filter(t => t.total).map(t => `<tr><th>${esc(t.name)}<span>${t.otaRooms} OTA ${t.otaRooms === 1 ? 'room' : 'rooms'}. Walk-in ${money(t.rows[0].walk)}</span></th>${t.rows.map(cell(t)).join('')}</tr>`).join('')}</table></div></div>
+  <div class="wrap"><table class="arit otag"><tr><th>Shown on the OTAs</th>${G.types[0] ? G.types[0].rows.map(r => `<th>${esc(day(r.d))}</th>`).join('') : ''}</tr>${G.types.filter(t => t.total).map(t => `<tr><th>${esc(t.name)}<span>${t.otaRooms} OTA ${t.otaRooms === 1 ? 'room' : 'rooms'}. Walk-in $${money(t.rows[0].walk)}</span></th>${t.rows.map(cell(t)).join('')}</tr>`).join('')}</table></div></div>
   <p class="hint">Click any box to change that day. Changing an OTA price never changes your walk-in price.</p>
   <div class="bar"><button type="button" class="btn" data-ca="otaOld">Rate plans and room limits…</button></div>`;
 }
 function otaDayBox(type, d) {
   const t = CHN.ari.types.find(x => x.code === type), r = t && t.rows.find(x => x.d === d); if (!r) return;
-  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">${esc(t.name)}, ${esc(dshort(d))}</div><p class="hint">Walk-in price ${money(r.walk)}. This is the price on the OTAs for this one night.</p>
+  $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle thin">${esc(t.name)}, ${esc(dshort(d))}</div><p class="hint">Walk-in price $${money(r.walk)}. This is the price on the OTAs for this one night.</p>
     <label>OTA price<input id="od_v" inputmode="decimal" value="${(r.otaRate / 100).toFixed(2)}"></label><div class="err" id="od_err"></div>
     <div class="mfoot"><button type="button" class="btn" data-ca="close">Cancel</button>${r.otaTyped ? `<button type="button" class="btn" data-ca="otaDayClear" data-t="${esc(type)}" data-d="${d}">Back to normal</button>` : ''}<button type="button" class="btn blue" data-ca="otaDaySave" data-t="${esc(type)}" data-d="${d}">Save</button></div></div></div>`;
 }
@@ -152,7 +152,7 @@ async function otaRulesSave() {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-ca]'); if (!el) return; const a = el.dataset.ca, d = el.dataset;
   if (a === 'otaSell') { if (!el.classList.contains('on')) run(() => otaSetSell([d.no], d.s)); }
-  else if (a === 'otaType') { CHN.type = d.t; chDraw(); }
+  else if (a === 'otaType') { CHN.type = d.t; otaDraw(); }
   else if (a === 'otaTicked') otaTickedBox();
   else if (a === 'otaTickedGo') run(async () => { const nos = [...CHN.ticked]; $('#modal').innerHTML = ''; CHN.ticked = new Set(); await otaSetSell(nos, d.s); });
   else if (a === 'otaAllTick') { CHN.ticked = new Set(); document.querySelectorAll('.ota_tk').forEach(x => { x.checked = el.checked; if (el.checked) CHN.ticked.add(x.value); }); }

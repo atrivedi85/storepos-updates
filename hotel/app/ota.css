@@ -13,7 +13,9 @@ main.ios .chtabs button.on,main.phmain .chtabs button.on{background:#fff;color:#
 .otarooms .otatypes button{border:0;background:none;border-radius:7px;min-height:36px;padding:4px 14px;font-weight:600;cursor:pointer;color:#000}.otarooms .otatypes button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .card table.otat{width:100%;border-collapse:collapse}.otat th{text-align:left;font-size:13px;color:var(--mut);padding:6px 8px;border-bottom:1px solid var(--line)}
 .otat td{padding:7px 8px;border-bottom:1px solid #eceef3;text-align:left}.otat tr.set td{background:#fff8e6}
-.otat input[type=checkbox]{width:20px;height:20px;min-height:0}
+table.otat input[type=checkbox]{-webkit-appearance:auto!important;appearance:auto!important;width:22px!important;height:22px!important;border-radius:4px!important;background:#fff!important;accent-color:#0a66e8}
+table.otat input[type=checkbox]::after{display:none!important}
+.otaend{height:64px}
 .otaseg{display:inline-flex;background:#ececf0;border-radius:9px;padding:3px;gap:2px}
 .otaseg button{border:0;background:none;border-radius:7px;min-height:36px;padding:4px 14px;font-weight:600;font-size:14px;color:#4b5263;cursor:pointer;white-space:nowrap}
 .otaseg button.on.ota{background:#0a66e8;color:#fff}.otaseg button.on.walkin{background:#8a4b00;color:#fff}.otaseg button.on.both{background:#157a3f;color:#fff}
@@ -42,5 +44,16 @@ main.phmain .card{margin:0 0 10px}main.phmain .wrap table{font-size:13px}main.ph
   .otat td,.otat tr.set td{border:0;padding:0;background:none}
   .otat td.who{grid-column:1/-1}.otaseg{display:flex}.otaseg button{flex:1;min-height:44px;padding:4px 6px}
   .otat td.tn,.otat td.sh{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.otat td.tn::before,.otat td.sh::before{content:attr(data-l) ":";min-width:66px}
-  main.ios .chtabs button,main.phmain .chtabs button{padding:6px 11px;font-size:14px;min-height:42px}
+  main.ios .chtabs button,main.phmain .chtabs button{padding:6px 7px;font-size:13px;min-height:42px}
 }
+/* one more top menu button (OTA): make room on narrower desk screens */
+@media (min-width:861px) and (max-width:1380px){header nav.menus>button,header nav.menus .menu>button{padding-left:11px!important;padding-right:11px!important}}
+.otaprice select#op_kind{min-width:128px}
+main table.otag tbody th{background:#fff!important;color:var(--ink)!important;font-size:15px!important}
+main table.otag th span{font-size:12.5px!important}
+@media (max-width:760px){
+  main.ios .chtabs:not(.sub),main.phmain .chtabs:not(.sub){display:grid!important;grid-template-columns:repeat(3,1fr);width:100%;margin-right:0}
+  main.ios .chtabs.sub,main.phmain .chtabs.sub{width:100%}main.ios .chtabs.sub button,main.phmain .chtabs.sub button{flex:1 1 40%}
+  .otacards{gap:8px}main.phmain .otacards .card{margin:0;padding:10px 14px}
+}
+.otahead{margin-bottom:8px}

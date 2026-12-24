@@ -172,7 +172,7 @@ function otaPage(core, c) {
     types.push({ code: t.code, name: t.name, online, desk, mixed, rooms: x.rooms.length, otaRooms: x.rooms.filter(r => sellOf(r) !== 'walkin').length });
     for (const r of x.rooms) {
       const tonight = x.used.has(r.no) ? 'Taken' : x.ooo.has(r.no) ? 'Out of order' : x.held.has(r.no) ? 'Held' : 'Empty';
-      const shown = yes.has(r.no) ? 'Yes' : x.used.has(r.no) ? 'No, taken' : x.ooo.has(r.no) ? 'No, out of order' : x.held.has(r.no) ? 'No, held by a calendar' : sellOf(r) === 'walkin' ? 'No, walk-in only' : stopped ? 'No, sales stopped' : ruled ? 'No, stopped in Rules' : 'No, needed for a booking';
+      const shown = yes.has(r.no) ? 'Yes' : sellOf(r) === 'walkin' ? 'No, walk-in only' : x.used.has(r.no) ? 'No, taken' : x.ooo.has(r.no) ? 'No, out of order' : x.held.has(r.no) ? 'No, held by a calendar' : stopped ? 'No, sales stopped' : ruled ? 'No, stopped in Rules' : 'No, needed for a booking';
       rooms.push({ no: r.no, type: r.type, sell: sellOf(r), tonight, shown });
     }
   }
