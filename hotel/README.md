@@ -942,7 +942,7 @@ The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 t
 - It never removes, renumbers or retypes a room that has a guest or a reservation.
 - When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
 
-## Setup help until the hotel goes live (branch `hotel-setup-help`, NOT live)
+## Setup help until the hotel goes live (branch `hotel-setup-help`, LIVE Dec 24 2026)
 
 A private hotel is "Being set up" or "Live". While it is being set up and its owner has setup help on, the master sees a
 **Set up rooms** button on the Hotels page. It opens the same set-up chat (photo, typing, Yes card, Undo) for that hotel without

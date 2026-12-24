@@ -8,7 +8,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
-- **Dec 24, NOT live, branch `hotel-setup-help`: Setup help until a private hotel goes live.** The master can set up rooms and prices for a private hotel by chat or photo without opening it, while its owner allows it. See the last section of `hotel/README.md`. Do not widen what a setup visit can reach without the owner's OK: owners were promised the words on their screen.
+- **Dec 24, LIVE Dec 24 2026, branch `hotel-setup-help`: Setup help until a private hotel goes live.** The master can set up rooms and prices for a private hotel by chat or photo without opening it, while its owner allows it. See the last section of `hotel/README.md`. Do not widen what a setup visit can reach without the owner's OK: owners were promised the words on their screen.
 - **LIVE Dec 24: Set up the hotel by chat**, branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
 
 - **Live (cache tag `?v=20261220z2`):**
