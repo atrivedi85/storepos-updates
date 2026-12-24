@@ -58,7 +58,7 @@ function parse0(text, c) {
     const n = days() || (/\banother night\b|\bone more night\b/.test(t) ? 1 : 0) || 1; return { action: 'extend', room: room1, nights: n }; }
   return null;
 }
-const STOP = new Set('the a an for of to in out on reservation guest guests room please check them him her mr mrs ms miss is are and with who that this cancel no show noshow named name called'.split(' '));
+const STOP = new Set('the a an for of to in out on reservation guest guests room please check them him her mr mrs ms miss is are and with who that this cancel no show noshow named name called leaving going gone now'.split(' '));
 function nameIn(t) { const w = t.trim().split(' ').filter(x => /^[a-z][a-z'-]{1,}$/.test(x) && !STOP.has(x)); return w.slice(-2).join(' '); }
 // a payment type named in the sentence -> its code ('' when none)
 function payWord(t, c) {
@@ -212,7 +212,7 @@ export function card(core, c, me, x) {
       const out = C('Refund ' + money(a) + ' to ' + (k.name || to) + (l4 ? ' ending ' + l4 : '') + ' · ' + who(r), ['Balance now: ' + money(bal), 'Balance after: ' + money(bal + a), k.type === 'CRED' ? 'Do the refund on the card terminal too' : 'Give the guest the cash'],
         'post', to === 'CA' ? { res: r.id, kind: 'payment', code: 'GR', amount: a, comment: 'Refund' } : { res: r.id, kind: 'payment', code: to, refund: true, amount: a, comment: 'Refund', last4: l4 }, 'Give the refund', { resId: r.id });
       const paid = -core.rows('SELECT code, amount FROM lines WHERE res=? AND COALESCE(voided,0)=0', r.id).filter(l => (c.codes || []).some(z => z.code === l.code && ['CASH', 'CRED'].includes(z.type))).reduce((s, l) => s + l.amount, 0);
-      if (a > paid) { out.card.warnings.push(paid > 0 ? 'Only ' + money(paid) + ' was paid on this folio, so no more than that can be refunded.' : 'Nothing has been paid on this folio, so there is nothing to refund.'); out.card.blocked = true; }
+      if (a > Math.max(paid, owed)) { /* a deposit moved here from another folio counts: the hotel owes it */ out.card.warnings.push(owed > paid ? 'The hotel owes ' + money(owed) + ', so no more than that can be refunded.' : paid > 0 ? 'Only ' + money(paid) + ' was paid on this folio, so no more than that can be refunded.' : 'Nothing has been paid on this folio, so there is nothing to refund.'); out.card.blocked = true; }
       if (a > owed) out.card.warnings.push(owed ? 'That is more than the ' + money(owed) + ' the hotel owes.' : 'The hotel does not owe this guest money; the folio will show a balance after this.');
       return out;
     }
