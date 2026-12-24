@@ -6,7 +6,7 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
-  { id: '20261224b', date: '2026-12-24', tag: 'Update 24 Dec (B)', title: 'New OTA page: pick which rooms go online', hk: '',
+  { id: '20261224b', date: '2026-12-24', tag: 'Update 24 Dec (B)', title: 'New OTA page: pick which rooms go online', hk: 'New: the owner can now pick which rooms are sold online. Nothing changes in your screen.',
     lines: ['A new "OTA" button at the top (owner and manager). Online means the booking sites and your own booking website.', 'Mark each room "OTA only", "Walk-in only" or "Both".', 'Set the OTA price and rules, or stop all OTA sales for tonight with one button.', 'The desk is asked before a walk-in goes into an "OTA only" room.'] },
   { id: '20261224a', date: '2026-12-24', tag: 'Update 24 Dec', title: 'Set up your hotel by chat', hk: 'New: the owner can now set up rooms by chat. Nothing changes in your screen.',
     lines: ['Owners can now just say or type their rooms: "101 to 110 king, 111 to 120 two queens".', 'It also takes prices, address, phone, taxes and staff logins, one question at a time.', 'Nothing is saved until you press "Yes, do it", and Undo puts it back.', 'Find it in Setup on Rooms, Room Types and Taxes, or type a setup sentence in Ask Hotel Desk.'] },
