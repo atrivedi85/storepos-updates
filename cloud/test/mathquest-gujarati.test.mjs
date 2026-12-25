@@ -48,3 +48,12 @@ test('Gujarati stars are saved, checked, and old saves still open', () => {
   const old = plain(p); delete old.guj; assert.deepEqual(plain(C.fixPlayer(old).guj), { stars: {}, heat: {} });
   assert.equal(C.fixPlayer({ ...plain(p), guj: { stars: { 'L1|trace': 99 }, heat: 'x' } }).guj.stars['L1|trace'], 3);
 });
+test('the list of spoken clips and the voice folder match, and every clip is a real mp3', () => {
+  const list = Object.keys(load('guj-voice.js', 'MQGujVoice')), dir = new URL('../site/math/voice/', import.meta.url);
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  assert.deepEqual(files.slice().sort(), list.map(k => k + '.mp3').sort());
+  const key = t => Array.from(t, c => c.codePointAt(0).toString(16)).join('-');
+  const said = new Set([...[...D.CONSONANTS, ...D.VOWELS].flatMap(l => [l.g, l.word.g]), ...D.NUMBERS.map(n => n.word), ...D.COLORS.map(c => c.g), ...D.TOPICS.flatMap(t => t.words.map(w => w.g)), ...D.BARA.flatMap(b => D.SIGNS.map(s => b + s.m))].map(key));
+  for (const k of list) assert.ok(said.has(k), k + ' is never said in the game');
+  for (const f of files) { const b = fs.readFileSync(new URL(f, dir)); assert.ok(b.length > 200 && (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)), f + ' is not an mp3'); }
+});

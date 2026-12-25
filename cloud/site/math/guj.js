@@ -11,19 +11,36 @@ const leave = () => { const c = cleanups; cleanups = []; c.forEach(f => { try { 
 /* ---------- voice: our own recorded clips first (guj-voice.js lists them), then the device's voice ---------- */
 const clips = window.MQGujVoice || {};
 const clipKey = t => Array.from(t, c => c.codePointAt(0).toString(16)).join('-');
-const clipList = text => { const k = String(text).split('. ').map(clipKey); return k.every(x => clips[x]) ? k : null; };
+const clipped = text => String(text).split('. ').filter(x => clips[clipKey(x)]);
+const hasClips = text => clipped(text).length === String(text).split('. ').length;
 let player = null, turn = 0;
-/* phones only let a page play sound after a tap, so the one player is woken up by the first tap */
+const SILENCE = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 if (Object.keys(clips).length) {
   player = new Audio(); player.preload = 'auto';
-  addEventListener('pointerdown', () => { if (player.paused && !player.src) { player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; player.play().catch(() => {}); } }, { once: true, capture: true });
+  const wake = () => {
+    if (!player.paused) return;
+    player.onended = player.onerror = null; player.src = SILENCE;
+    player.play().then(() => ['click', 'keydown'].forEach(e => removeEventListener(e, wake, true))).catch(() => {});
+  };
+  ['click', 'keydown'].forEach(e => addEventListener(e, wake, true));
 }
-const hush = () => { turn++; if (player) player.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); };
-function playClips(list) {
+const hush = () => { turn++; if (player && player.src !== SILENCE) player.pause(); if (window.speechSynthesis) speechSynthesis.cancel(); };
+/* one clip after the other; a clip that is missing or broken is read by the device's voice instead */
+function playClips(parts) {
   const mineNow = ++turn; let i = 0;
-  const go = () => { if (mineNow !== turn || i >= list.length) return; player.src = 'voice/' + list[i++] + '.mp3'; player.onended = () => setTimeout(go, 160); player.play().catch(() => {}); };
+  const go = () => {
+    if (mineNow !== turn || i >= parts.length) return;
+    let done = false;
+    const once = f => () => { if (!done && mineNow === turn) { done = true; f(); } };
+    const failed = once(() => { if (!speakDevice(parts.slice(i).join('. '))) { cantHear(); i++; go(); } });
+    player.onended = once(() => { i++; setTimeout(go, 160); }); player.onerror = failed;
+    player.src = 'voice/' + clipKey(parts[i]) + '.mp3';
+    player.play().catch(e => { if (!e || !/^(Abort|NotAllowed)Error$/.test(e.name)) failed(); });   // those two only mean: a newer sound took over, or no tap yet
+  };
   go();
 }
+/* "Tap what you hear" with nothing to hear: show the sound in English letters instead */
+const cantHear = () => { const e = document.querySelector('[data-hear]'); if (e) e.textContent = 'Find: ' + e.dataset.hear; };
 /* a Gujarati voice if the device has one, else a Hindi voice reading the same sounds ---------- */
 let voices = [];
 const loadVoices = () => { try { voices = speechSynthesis.getVoices() || []; } catch (e) { voices = []; } };
@@ -31,12 +48,17 @@ if (window.speechSynthesis) { loadVoices(); if (speechSynthesis.addEventListener
 const byLang = l => voices.find(v => String(v.lang).toLowerCase().replace('_', '-').startsWith(l));
 /* the two alphabets sit in the same order, so each Gujarati letter has its Hindi twin a fixed distance away */
 const toHindi = s => s.replace(/જ્ઞ/g, 'ગ્ન').replace(/ઋ/g, 'રુ').replace(/ફ/g, 'ફ઼').replace(/ૅ/g, 'ૈ').replace(/[\u0A81-\u0AEF]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x180));
-const canSpeak = () => !M.data.muted && !!(player || byLang('gu') || byLang('hi'));
+/* can this be heard here? (with nothing given: can anything be heard?) */
+const canSpeak = x => !M.data.muted && !!((player && (x === undefined || hasClips(spoken(x)))) || byLang('gu') || byLang('hi'));
 function sayText(text) {
   if (!canSpeak()) return false;
-  const list = player && clipList(text);
   hush();
-  if (list) { playClips(list); return true; }
+  /* all of it from clips; or, on a device with no voice of its own, whichever part we have */
+  const have = player ? clipped(text) : [];
+  if (have.length && (hasClips(text) || !(byLang('gu') || byLang('hi')))) { playClips(have); return true; }
+  return speakDevice(text);
+}
+function speakDevice(text) {
   if (!byLang('gu') && !byLang('hi')) return false;
   const gu = byLang('gu'), v = gu || byLang('hi');
   try {
@@ -150,7 +172,7 @@ function question(item, step) {
   const line = i => (i.kind === 'letter' ? `${i.g} sounds like "${i.t}", as in ${i.word.g} (${i.word.t}): ${i.word.e}.` : i.kind === 'number' ? `${i.g} is ${i.n}: ${i.word} (${i.t}).` : `${i.g} (${i.t}) means ${i.e}${/[?!]$/.test(i.e) ? '' : '.'}`);
   const ask = (t, big) => `<p class="qtext mid">${t}</p>${big || ''}`;
   const kinds = [];
-  if (canSpeak()) kinds.push(() => q('Tap what you hear', ask('Tap what you hear'), item.kind === 'letter' || item.kind === 'number' ? gu : im, { auto: true }));
+  if (canSpeak(item)) kinds.push(() => q('Tap what you hear', `<p class="qtext mid" data-hear="${esc(item.t)}">Tap what you hear</p>`, item.kind === 'letter' || item.kind === 'number' ? gu : im, { auto: true }));
   if (item.kind === 'letter') {
     kinds.push(() => q('What sound does ' + item.g + ' make?', ask('What sound does it make?', `<b class="gu huge">${item.g}</b>`), en));
     kinds.push(() => q('Which letter goes with ' + item.word.e + '?', ask(`Which letter is in <span class="gu">${D.pieces(item.word.g).map(() => '•').join(' ')}</span> (${esc(item.word.t)})?`, pic(item, 70)), gu));
@@ -181,5 +203,5 @@ games.push({ id: 'battle', name: 'Monster Battle', icon: '⚔️', kinds: ['lett
 const back = () => (now ? openStep(now.id) : hub());
 Object.assign(M.act, { guj: w => hub(D.WORLDS.some(x => x.id === w) ? w : ''), gujStep: openStep, gujPlay: play, gujSay: sayCard, gujBack: back,
   gujChest: () => { const s = document.querySelector('#chestSpot'); if (s && s.querySelector('[data-act=gujChest]')) M.openBox('wood', s); } });
-window.MQGuj = { game: g => games.splice(games.length - 1, 0, g), games, say, canSpeak, pic, picture, toHindi, question, hub, openStep };
+window.MQGuj = { game: g => games.splice(games.length - 1, 0, g), games, say, hush, canSpeak, pic, picture, toHindi, question, hub, openStep };
 })();

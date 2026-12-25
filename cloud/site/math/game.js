@@ -102,7 +102,7 @@ function drawMute() {
 }
 S.set({ muted: data.muted, sound: data.sound, music: data.music });
 drawMute();
-muteBtn.addEventListener('click', () => { data.muted = !data.muted; S.set({ muted: data.muted }); drawMute(); C.save(store, data); });
+muteBtn.addEventListener('click', () => { data.muted = !data.muted; S.set({ muted: data.muted }); if (data.muted) { if (window.MQGuj) window.MQGuj.hush(); else if (window.speechSynthesis) speechSynthesis.cancel(); } drawMute(); C.save(store, data); });
 
 /* ---------- effects ---------- */
 F.setup(() => !!calm());
@@ -362,8 +362,9 @@ function nextQuestion() {
   if (b.guj ? b.q.auto : me.set.read) say();
 }
 function say() {
-  const b = battle; if (!b || !b.q || !window.speechSynthesis || data.muted) return;
+  const b = battle; if (!b || !b.q || data.muted) return;
   if (b.guj) return void b.guj.say(b.q);
+  if (!window.speechSynthesis) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(b.q.speak || b.q.text); u.rate = 0.9; u.lang = 'en-US'; speechSynthesis.speak(u); } catch (e) { /* no voice on this device */ }
 }
 function choose(i) {
