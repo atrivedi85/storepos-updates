@@ -19,8 +19,9 @@ const when = (iso, tz) => { const t = Date.parse(iso || ''); return Number.isNaN
 async function get(L, token, path, opt = {}) {
   const dial = L.env.GITHUB_FETCH || ((u, o) => fetch(u, o));   // GITHUB_FETCH is only set by the tests
   let r;
-  try { r = await dial(API + path, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + token, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'TrivediAI' } }); }
+  try { r = await dial(API + path, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + token, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'TrivediAI' } }); }
   catch (e) { throw new GitError('GitHub did not answer. Try again in a minute.'); }
+  if (r.status >= 300 && r.status < 400) throw new GitError('GitHub says that project has moved or was renamed. Ask for it by its new name.');   // never followed: the key only ever goes to api.github.com. ('error' is not a value Cloudflare accepts: it broke every call on Dec 25 2026.)
   if (r.status === 401) throw new GitError('GitHub no longer accepts the key. It may have expired or been deleted. Connect GitHub again with a new key.', true);
   if (r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0')) throw new GitError('GitHub says there were too many requests. Try again later.');
   if (r.status === 404 && opt.none) return null;

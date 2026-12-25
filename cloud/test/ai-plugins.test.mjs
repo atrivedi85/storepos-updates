@@ -18,6 +18,7 @@ class Br { constructor(ip) { this.jar = {}; this.ip = ip; }
 const repo = (n, o = {}) => ({ full_name: 'anna/' + n, name: n, owner: { login: 'anna' }, private: true, pushed_at: '2026-12-24T15:00:00Z', default_branch: 'main', description: 'Sample', ...o });
 const reply = (json, st = 200, head = {}) => new Response(JSON.stringify(json), { status: st, headers: { 'content-type': 'application/json', ...head } });
 function github(url, o) {
+  if (!['follow', 'manual'].includes(o.redirect)) throw new TypeError('Invalid redirect value.');   // like the real Cloudflare server
   const u = new URL(url); calls.push({ method: o.method, host: u.host, path: u.pathname + u.search, auth: o.headers.authorization });
   if (mode === 'dead' || o.headers.authorization !== 'Bearer ' + GOOD) return reply({ message: 'Bad credentials' }, 401);
   if (u.pathname === '/user') return reply({ login: 'anna' }, 200, { 'github-authentication-token-expiration': '2027-03-01 12:00:00 UTC' });
