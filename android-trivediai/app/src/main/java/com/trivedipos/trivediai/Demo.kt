@@ -22,7 +22,7 @@ object Demo {
         return Readers.shrunk(b, "math.jpg").thumb
     }
     private fun u(t: String) = JSONObject().put("role", "user").put("content", t)
-    private fun a(t: String, meta: String = "gpt-oss:120b · 6.2 s") = JSONObject().put("role", "assistant").put("content", t).put("meta", meta).put("at", System.nanoTime())
+    private fun a(t: String, meta: String = "gpt-oss:120b · 6.2 s") = JSONObject().put("role", "assistant").put("content", t).put("meta", meta).put("spd", "118 tokens a second · 262 tokens").put("at", System.nanoTime())
 
     /** spell1 / spell2: types "Please set an alaram " into the chat box through the real spelling code (made-up checker answers). spell1 has "Fix spelling as I type" off, so the suggestions line shows; spell2 has it on, so it fixes the word. */
     fun typeSpell() {

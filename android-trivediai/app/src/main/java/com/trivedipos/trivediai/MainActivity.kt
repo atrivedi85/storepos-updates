@@ -459,6 +459,9 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
             if (last && S.busy == null) IconButton(onClick = { S.again(m) }, Modifier.size(38.dp)) { Icon(Icons.Filled.Refresh, "Ask again", tint = T.dim, modifier = Modifier.size(19.dp)) }
             if (m.s("meta").isNotEmpty()) Text(m.s("meta"), color = T.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
         }
+        if (!m.optBoolean("wait") && m.s("content").isNotEmpty() && m.s("spd").isNotEmpty()) Row(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(T.panel).padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {   // how fast the AI wrote it (Dec 25 2026)
+            Icon(Icons.Filled.Bolt, null, tint = T.sun, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(m.s("spd"), color = T.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
