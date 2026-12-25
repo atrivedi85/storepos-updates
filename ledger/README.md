@@ -374,3 +374,19 @@ The owner: being asked what a check was for, from its number and amount alone, i
 - Checks with no name are left out of the "Sort" and "Look up payees" counts; one button replaces them ("Upload statements for the N checks" / "Show me the N checks").
 - Test: `test/checkpics-e2e.mjs` (run like `checkchat-e2e.mjs`).
 - Limit: on a scanned page, a check on almost white paper with wide blank space may not be cut out; the card then says it found none (a screenshot of that check works).
+
+## Reconcile & lock, History & backups (Dec 25, 2026)
+**Reconcile & lock** (`app/reconcile.js`, rules in `app/reconcile-rules.js`, whole cents):
+- One bank, card or loan account against one statement. Lines from the account's own bank file (and the opening balance, QuickBooks history) start ticked; typed-in lines do not. Finish only works at $0.00. No "adjustment" line is ever made.
+- Stored in the books: `S.recons = [{ id, acct, end, bal, begin, n, in, out, at, by }]` and on each line `rec: { [account id]: [recons id, cents] }` (a transfer can be reconciled on both accounts). `S.recDraft` = saved for later. Only the newest statement of an account can be undone.
+- A reconciled line that is changed or deleted later shows as a warning on the page ("See why").
+
+**Month lock**: `S.lock = { through, at, by }`. It is enforced in one place, `save()` in `app.js`: `LedgerHistoryRules.locked` compares the books with how they were saved last; a change to date, amount, account, category, store or left-out on a line dated in the locked time is turned back and a message says what it was. The owner can "Save it anyway" (marked in the history). Names, memos, photos and reconcile marks are not held back.
+- Anyone who can edit may lock; only the owner unlocks. Automatic sorting, transfer and card matching skip locked lines (`L.lockedOn(date)`): **new automatic code must do the same**.
+- The books are locked files the server can't read, so the lock works in the page. It stops mistakes, not somebody with edit access who goes around the page; the history and backups are the answer to that.
+
+**History** (`app/history-rules.js`, page `app/history.js`): each `save()` sends the list of what changed with it (`{ env, hist }` to `/api/books/save`), locked with the company's key; the server adds who and when and has no route to change or remove a row. At most 60 lines per save are listed, the rest are counted. 20,000 rows per company. `L.note('words')` adds a line of your own to the next save.
+
+**Backups** (`cloud/src/ledger-history.js`): before saved books are replaced, the server keeps the old locked file: every 2 hours for 2 days, one a day for 35 days, one a month for about 13 months (`toDrop`), 80 at most. Putting one back is for the owner and first keeps a copy of the books as they are. Deleting the company or the owner's account deletes backups and history. Photos deleted for good are not in a copy.
+- When someone is taken off a company it gets a new key; the older key goes along locked with the new one (`keys.gen`, `keys.old`).
+- Tests: `ledger/test/reconcile.test.mjs`, `cloud/test/ledger-history.test.mjs`; browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/reconcile-e2e.mjs [picture-folder]`.

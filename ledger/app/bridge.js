@@ -75,7 +75,7 @@
 
   async function start() {
     if (!window.crypto || !crypto.subtle || !window.CompressionStream) { fail('This browser is too old for locked books. Use a current Microsoft Edge or Google Chrome, and the https:// address.'); return; }
-    let me, co, cur, text = null, version = null, dek, isNew = false;
+    let keepsHistory = false, me, co, cur, text = null, version = null, dek, isNew = false;
     try { me = await api('/api/me'); }
     catch (e) { if (e.message !== 'signed out') fail('Could not reach Ledger Desk. Check your internet connection, then reload this page.'); return; }
     if (((me.apps && me.apps.books === false) || me.posOnly) && !me.admin) { main.innerHTML = '<div class="empty" style="max-width:460px;margin:12vh auto;text-align:center"><h2 style="margin:0 0 8px">Ledger Desk is not turned on for you</h2><p>Your account is for the store back office. Ask the owner to turn on Ledger Desk.</p><p><a class="btn primary" href="/pos/" style="display:inline-block;padding:10px 18px;text-decoration:none">Open the store back office</a></p></div>'; return; }
@@ -92,7 +92,7 @@
       // Each person has a key pair, so others can share a company with them. Made once, the first time.
       if (!me.pub) { const pk = await V.newPersonKeys(dek); await post('/api/me/keys', pk); me.pub = pk.pub; me.priv = pk.priv; }
       priv = await V.openPrivate(dek, me.priv);
-      let c = await api('/api/companies');
+      let c = await api('/api/companies'); keepsHistory = !!c.hist;
       // Companies still locked with the person's own key get their own company key (one time, after the update)
       const legacy = c.list.filter(x => !x.key && x.role === 'owner');
       for (let i = 0; i < legacy.length; i++) {
@@ -127,6 +127,7 @@
     let pristine = null;
     let want = null, busy = false, extCb = null, conflictCb = null, waiters = [], retry = 0, viewWarned = 0;
     let deleting = false, lastSaveOk = true;
+    let changes = [];   // what changed, for the history: goes out with the next save (history-rules.js)
     const creates = {};
     function flushed() { return (busy || want) ? new Promise(r => waiters.push(r)) : Promise.resolve(); }
     async function adopt(envText) { try { const t = await V.openBooks(cks[cur], envText); text = t; if (extCb) extCb(t); } catch (e) {} }
@@ -140,15 +141,19 @@
       if (busy) return; busy = true;
       while (want) {
         const w = want; want = null;
+        const told = changes; changes = [];
         try {
           if (creates[w.file]) await creates[w.file];
           let r;
           if (isNew && w.file === cur) { r = await createLocked(w.file, w.json); isNew = false; try { await post('/api/companies/current', { file: w.file }); } catch (e) {} }
-          else r = await post('/api/books/save?file=' + enc(w.file) + '&if=' + enc(version || ''), await V.sealBooks(cks[w.file], w.json));
+          else {
+            const env = await V.sealBooks(cks[w.file], w.json);
+            r = await post('/api/books/save?file=' + enc(w.file) + '&if=' + enc(version || ''), keepsHistory && told.length ? { env, hist: await V.sealJson(cks[w.file], told) } : env);
+          }
           retry = 0; banner(null); lastSaveOk = true;
           version = r.version;
           if (r.conflict) {
-            want = null; // anything queued was based on the old copy
+            want = null; changes = []; // anything queued was based on the old copy
             if (r.text) await adopt(r.text);
             if (conflictCb) conflictCb();
           } else {
@@ -162,6 +167,7 @@
           lastSaveOk = false;
           if (e.status >= 400 && e.status < 500) { banner('Not saved: ' + e.message, 'err'); break; }
           if (!want) want = w;
+          changes = told.concat(changes);
           retry = Math.min(retry + 1, 6);
           banner('Not saved yet. Trying to reach the server again…', 'warn');
           await new Promise(r => setTimeout(r, 1000 * Math.pow(2, retry - 1)));
@@ -208,7 +214,14 @@
         const plain = await V.openBooks(cks[file], b.text), ck = await V.newCompanyKey();
         const keys = { [me.username]: await V.lockCompanyKeyFor(me.pub, ck) };
         for (const m of rest) { try { keys[m.username] = await V.lockCompanyKeyFor((await lookup(m.username)).pub, ck); } catch (e) {} }
-        const r = await post('/api/share/rekey', { file, if: b.version, env: await V.sealBooks(ck, plain), keys });
+        // older keys go along, locked with the new one: the backups and the history from before still open
+        const old = {};
+        try {
+          const h = await api('/api/books/backups?file=' + enc(file));
+          for (const [g, box] of Object.entries(h.old || {})) old[g] = await V.lockOldKey(ck, await V.unlockOldKey(cks[file], box));
+          old[h.gen] = await V.lockOldKey(ck, cks[file]);
+        } catch (e) { /* the share is still removed */ }
+        const r = await post('/api/share/rekey', { file, if: b.version, env: await V.sealBooks(ck, plain), keys, old });
         cks[file] = ck; if (file === cur) version = r.version;
         const it = co.list.find(x => x.file === file); if (it) it.shared = rest.length;
       },
@@ -231,12 +244,12 @@
 
     window.ledgerFile = {
       load: () => text,
-      save: (file, json) => {
+      save: (file, json, base, change) => {
         if (deleting || file !== cur) return 'wrong-company';
         if (curRole === 'view') { if (Date.now() - viewWarned > 8000) { viewWarned = Date.now(); banner('View only: ' + curEntry().ownerName + ' shared this company with you to look at. Changes are not saved.', 'warn'); setTimeout(() => banner(null), 6000); } return 'ok'; }
         // A brand-new, untouched company isn't written until something is added to it (so no empty "My Company" appears)
         if (isNew && firstName === 'My Company' && (pristine === null || json === pristine)) { if (pristine === null) pristine = json; return 'ok'; }
-        want = { file, json }; pump(); return 'ok';
+        want = { file, json }; if (change) changes.push(change); pump(); return 'ok';
       },
       path: () => 'the Ledger Desk server, locked with this company\'s own key',
       defaultName: () => firstName,
@@ -276,14 +289,27 @@
       try { sessionStorage.setItem('ld-company-deleted', '1'); } catch (e) {}
       location.reload();
     }
-    window.ledgerServer = { me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
+    // ----- change history and automatic backups (cloud/src/ledger-history.js, history.js) -----
+    const keyFor = async (h, gen) => (gen === h.gen ? cks[cur] : V.unlockOldKey(cks[cur], (h.old || {})[gen] || {}));
+    const history = {
+      on: () => keepsHistory && !isNew,
+      page: async before => {
+        const h = await api('/api/books/history?file=' + enc(cur) + (before ? '&before=' + before : '')), rows = [];
+        for (const r of h.rows) { let list = null; try { list = await V.openJson(await keyFor(h, r.gen), r); } catch (e) { /* made with a key that is gone */ } rows.push({ id: r.id, at: r.at, who: r.who, user: r.user, mine: r.mine, list }); }
+        return { rows, more: h.more };
+      },
+      backups: () => api('/api/books/backups?file=' + enc(cur)),
+      keep: why => post('/api/books/backup', { file: cur, why }),
+      open: async (h, id) => { const b = await api('/api/books/backup?file=' + enc(cur) + '&id=' + id); return V.openBooks(await keyFor(h, b.gen), b.text); },
+    };
+    window.ledgerServer = { history, me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
 
     if (co.list.some(x => x.role === 'owner')) {
       const run = async () => { const n = await share.finishPending(); if (n) { banner(n + ' waiting share' + (n === 1 ? '' : 's') + ' finished: the people you invited can now open those companies.', 'info'); setTimeout(() => banner(null), 7000); } };
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'checkpics-rules.js', 'leftover-rules.js', 'askbooks-rules.js', 'yearincome-rules.js', 'aihistory-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'checkpics.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'gauge.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'askbooks.js', 'yearincome.js', 'aihistory.js', 'hooks.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'checkpics-rules.js', 'leftover-rules.js', 'askbooks-rules.js', 'yearincome-rules.js', 'aihistory-rules.js', 'history-rules.js', 'reconcile-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'checkpics.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'gauge.js', 'tax.js', 'aitasks.js', 'business.js', 'journals.js', 'reconcile.js', 'history.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'askbooks.js', 'yearincome.js', 'aihistory.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

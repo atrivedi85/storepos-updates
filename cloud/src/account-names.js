@@ -8,7 +8,7 @@
 
 // [table, column, 'replace' = a settings row: the moving person's wins over a leftover under the new name]
 export const NAME_COLUMNS = [
-  ['sessions', 'user'], ['usettings', 'username', 'replace'], ['conflicts', 'username'],
+  ['sessions', 'user'], ['usettings', 'username', 'replace'], ['conflicts', 'username'], ['bk_hist', 'user'],   // Ledger Desk change history
   ['companies', 'owner'],                                              // also '#locked:<name>:...' and the names inside keys (below)
   ['stores', 'owner'], ['store_members', 'user'], ['store_members', 'added_by'], ['pos_push_sub', 'user'], ['pos_push_pref', 'user'], ['pos_codes', 'by'],
   ['math_scores', 'user'], ['math_kids', 'user'],

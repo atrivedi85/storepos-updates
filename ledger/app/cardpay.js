@@ -71,7 +71,8 @@
     // filed under an income, expense or owner's money account
     const wrong = t => { if (uncat(t)) return false; const c = acc.get(t.categoryId); return !!c && !c.sys && (c.type === 'income' || c.type === 'expense' || c.type === 'equity'); };
     const changed = t => !!t.cardAuto && t.categoryId !== t.cardAuto.to;
-    const usable = t => !t.ignored && !t.matchOf && !t.transferWith && !t.personalCard && t.source !== 'opening' && t.source !== 'income' && t.source !== 'qb';
+    const shut = t => !!(S.lock && S.lock.through && t.date <= S.lock.through);   // in a locked month: nothing is changed by itself
+    const usable = t => !t.ignored && !shut(t) && !t.matchOf && !t.transferWith && !t.personalCard && t.source !== 'opening' && t.source !== 'income' && t.source !== 'qb';
     // dates each account has statement lines for
     let dates = null;
     function lineDates() {
@@ -141,7 +142,7 @@
       const key = issuerOf(hay), real = cards.filter(c => !isStandIn(c));
       return key ? real.filter(c => company(c) === key).concat(real.filter(c => !company(c))) : real;
     }
-    return { acc, cards, banks, uncat, emptyCat, no, wrong, changed, usable, covers, doubt, off, isStandIn, company, cardsFor, possible };
+    return { acc, cards, banks, uncat, emptyCat, no, wrong, changed, shut, usable, covers, doubt, off, isStandIn, company, cardsFor, possible };
   }
 
   // 'bank' = a payment on a card, waiting to know which bank paid it; 'card' = money from a bank, waiting to know which card
@@ -270,7 +271,7 @@
     let lines = null;
     S.txns.forEach(keep => {
       const x = keep.cardAuto, other = keep.transferWith && byId.get(keep.transferWith);
-      if (!other || other.matchOf !== keep.id || keep.ignored || !x || x.how !== 'matched' || x.by || K.changed(keep) || /^You /.test(keep.why || '')) return;
+      if (!other || other.matchOf !== keep.id || keep.ignored || K.shut(keep) || K.shut(other) || !x || x.how !== 'matched' || x.by || K.changed(keep) || /^You /.test(keep.why || '')) return;
       const wrong = isBank(K.acc.get(keep.accountId)) ? keep : other, c = wrong === keep ? other : keep, card = K.acc.get(c.accountId);
       if (!isBank(K.acc.get(wrong.accountId)) || !isCard(card) || card.archived || K.no[wrong.id] || K.no[c.id]) return;
       const co = K.company(card), named = issuerOf(words(wrong));
@@ -323,7 +324,7 @@
     // an assumption the statements no longer support: back to a question
     S.txns.forEach(t => {
       const x = t.cardAuto;
-      if (!x || x.sure || x.how === 'matched' || t.transferWith || t.ignored || t.categoryId !== x.to || !K.doubt(x.to, t)) return;
+      if (!x || x.sure || x.how === 'matched' || t.transferWith || t.ignored || K.shut(t) || t.categoryId !== x.to || !K.doubt(x.to, t)) return;
       rec.drop(t.id); t.categoryId = K.emptyCat(t); delete t.cardAuto; delete t.why; out.back++;
     });
     K = look(S);
