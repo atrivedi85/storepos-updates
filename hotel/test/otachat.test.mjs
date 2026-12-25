@@ -229,7 +229,9 @@ async function hotel(opts) {
 }
 const H = await hotel();
 const sells = async () => { const l = (await H.state()).config.rooms; return ['ota', 'web', 'walkin', 'ota+web', 'ota+walkin', 'web+walkin'].map(w => { const x = l.filter(r => r.sell === w).map(r => r.no).sort(); return x.length ? (x.length === ROOMS.length ? '*' : nos(x)) + ':' + w : ''; }).filter(Boolean).join(' '); };
-let later = 0; const realNow = Date.now; Date.now = () => realNow() + later;   // each talk is a minute later (the server counts questions a minute)
+// The pretend clock starts at noon today, hotel time: started late in the evening, the minutes added below would run past midnight in the middle of a test.
+const nyClock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()), nyPart = k => +nyClock.find(x => x.type === k).value;
+let later = (12 * 60 - nyPart('hour') * 60 - nyPart('minute')) * 6e4; const realNow = Date.now; Date.now = () => realNow() + later;   // each talk is a minute later (the server counts questions a minute)
 const reset = async () => { later += 61e3; await H.op(H.o, 'roomSell', { nos: ROOMS.map(r => r.no), sell: 'both' }); await H.call('POST', '/help/act', { q: 'hello' }, H.o); };   // a new talk
 // one sentence in Ask Hotel Desk, without the AI: the guide is asked first, then the order
 async function sayIt(h, c, text, need) {
