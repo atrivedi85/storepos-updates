@@ -10,6 +10,7 @@ const H = await makeHotel(repo); await seed(H);
 const { D, addDays, K } = H; const [a, b, c3, d, e] = K; const AS = await import(path.join(repo, 'cloud/src/hotel-assist.js'));
 const dow = x => new Date(x + 'T12:00:00Z').getUTCDay();
 const nextDow = (w, from = D) => { let x = from; while (dow(x) !== w) x = addDays(x, 1); return x; };
+const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const FRI = nextDow(5), SAT = nextDow(6), SUN = nextDow(0), MON = nextDow(1), TOM = addDays(D, 1), id = H.ids;
 const later = (w, x) => nextDow(w, addDays(x, 1));
 const snapshot = () => JSON.stringify(['res', 'lines', 'kv', 'blocks', 'guests'].map(tb => { try { return H.core().rows('SELECT * FROM ' + tb).filter(r => !/^rl:|^ai:|^learn|^ask/.test(String(r.k || ''))); } catch (x) { return []; } }));
@@ -38,7 +39,10 @@ await t('walk-ins: the chat picks a free room of that kind', async () => {
 
 await t('changes to a reservation: dates, room type, rate, name, phone, e-mail, notes, room', async () => {
   for (const p of POLITE) {
-    expect(p + "change Smith's departure to " + 'friday', 'res_dates', 'resSave', { id: id.smith, depart: FRI === addDays(D, 2) ? addDays(FRI, 7) : FRI });
+    // a weekday 3 days ahead, so this checks the same thing on every day of the week (it used to say "friday" and failed on Fridays: Smith arrives today)
+    expect(p + "change Smith's departure to " + WD[dow(addDays(D, 3))], 'res_dates', 'resSave', { id: id.smith, depart: addDays(D, 3) });
+    const same = got(H.ask(p + "change Smith's departure to " + WD[dow(D)])); sentences++;   // today's own weekday: it asks, it never guesses and never makes a card
+    assert.ok(same && same.say && /Which day do they leave\?/.test(same.say), p + 'departure on the arrival day: ' + JSON.stringify(same));
     expect(p + 'make the Garcia reservation 4 nights', 'res_dates', 'resSave', { id: id.garcia, depart: addDays(D, 4) });
     expect(p + 'change Garcia to a queen', 'res_type', 'resSave', { id: id.garcia, type: 'NQ', room: '' });
     expect(p + 'change the rate on ' + a + ' to $75', 'res_rate', 'resSave', { id: id.smith, rate: 7500, rateManual: true });
