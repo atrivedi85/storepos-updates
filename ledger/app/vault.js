@@ -100,5 +100,10 @@
     try { return await subtle.unwrapKey('raw', unb64(wrapped), privKey, { name: 'RSA-OAEP' }, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); }
     catch (e) { throw new Error('This company\'s key can\'t be unlocked with your key.'); }
   }
-  root.LDVault = { newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
+  // A company's older key, locked with its newer one, so backups and history from before the change still open (cloud/src/ledger-history.js)
+  async function lockOldKey(ck, older) { return seal(ck, new Uint8Array(await subtle.exportKey('raw', older))); }
+  async function unlockOldKey(ck, box) { return subtle.importKey('raw', await open(ck, box), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); }
+  async function sealJson(ck, value) { return seal(ck, await pipe(te.encode(JSON.stringify(value)), new CompressionStream('gzip'))); }
+  async function openJson(ck, box) { return JSON.parse(td.decode(await pipe(await open(ck, box), new DecompressionStream('gzip')))); }
+  root.LDVault = { lockOldKey, unlockOldKey, sealJson, openJson, newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
 })(window);

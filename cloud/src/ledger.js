@@ -4,6 +4,7 @@
 // Where it also holds a copy of a person's key for password resets (accounts.js), it is able to open those books.
 // The AI runs on the site owner's AI PC ("Ledger Desk AI"), which connects out
 // to this server; the server passes AI requests to it.
+import { histInit, histUser, keepCopy, addHist, unpackSave, nextKeys, dropHistory } from './ledger-history.js';   // change history and automatic backups
 import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
@@ -209,7 +210,7 @@ export class Ledger extends DurableObject {
     posInit(this.sql); taiInit(this.sql); mathInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
     eraseRetired(this);
     migrateMedia(this);
-    privacyInit(this.sql); aiConsentInit(this.sql);
+    privacyInit(this.sql); aiConsentInit(this.sql); histInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
@@ -320,7 +321,7 @@ export class Ledger extends DurableObject {
     if (!validFile(f)) throw httpErr(400, 'Bad company file name');
     const c = this.company(f);
     if (!c) { if (opts && opts.allowNew) return { file: f, owner: me.username, role: 'owner', keys: { owner: me.username, members: {} }, isNew: true }; throw httpErr(404, 'That company was not found.'); }
-    const keys = { owner: c.keys.owner || c.owner, members: c.keys.members || {} };
+    const keys = { ...c.keys, owner: c.keys.owner || c.owner, members: c.keys.members || {} };
     if (c.owner === me.username) return { file: f, owner: c.owner, role: 'owner', keys, version: c.version };
     const m = keys.members[me.username];
     if (!m || m.role === 'owner') throw httpErr(403, 'You don\'t have access to this company (any more).');
@@ -621,7 +622,8 @@ export class Ledger extends DurableObject {
     { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
 
     // ----- books (only locked files go in or out) -----
-    if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list) }); }
+    if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list), hist: 1 }); }   // hist: this server keeps the change history
+    { const r = await histUser(this, req, url, me, H); if (r) return r; }
     if (p === '/api/companies/current' && req.method === 'POST') { const b = await jbody(); this.access(me, b.file); this.setUsettings(me, { current: b.file }); return json(200, { ok: true }); }
     if (p === '/api/companies/create' && req.method === 'POST') {
       if (me.posOnly) return json(403, { error: 'This login was made for the Store POS back office. Ask the owner to turn on Ledger Desk for you.' });
@@ -678,6 +680,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
         this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
+        dropHistory(this, a.file);
         forgetCompany(this, a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);
@@ -693,7 +696,7 @@ export class Ledger extends DurableObject {
         return a;
       };
       editAccess();
-      const text = await body(80e6);
+      const { env: text, hist } = unpackSave(await body(80e6));
       const a = editAccess();
       if (!validEnvelope(text)) return json(400, { error: 'Only locked books can be saved.' });
       const have = a.version || null, want = q('if') || null;
@@ -702,7 +705,10 @@ export class Ledger extends DurableObject {
         this.putBlob('conflict:' + cid, text); this.log(me.username, 'save conflict on', a.file);
         return json(200, { conflict: true, text: this.getBlob('books:' + a.file), version: have });
       }
-      return json(200, { ok: true, version: this.saveBooks(a.file, text) });
+      return this.ctx.storage.transactionSync(() => {
+        keepCopy(this, a); if (hist) addHist(this, a.file, a.keys, me.username, hist);
+        return json(200, { ok: true, version: this.saveBooks(a.file, text) });
+      });
     }
     // ----- sharing -----
     if (p === '/api/me/keys' && req.method === 'POST') {
@@ -764,7 +770,8 @@ export class Ledger extends DurableObject {
         if (!validKey(keys[a.owner]) || Object.keys(keys).some(n => !allowed.has(n) || !validKey(keys[n]))) return json(400, { error: 'Bad key data' });
         const members = {};
         Object.keys(keys).forEach(n => { const old = a.keys.members[n] || {}; members[n] = { key: keys[n], role: n === a.owner ? 'owner' : (old.role || 'view'), added: old.added || new Date().toISOString(), by: old.by }; });
-        this.writeKeys(a.file, { owner: a.owner, members }); const version = this.saveBooks(a.file, b.env);
+        keepCopy(this, a, 'rekey');   // locked with the old key, which the new record still holds
+        this.writeKeys(a.file, { owner: a.owner, members, ...nextKeys(a.keys, b.old) }); const version = this.saveBooks(a.file, b.env);
         this.log(me.username, 'gave a company a new key');
         return json(200, { ok: true, version });
       }

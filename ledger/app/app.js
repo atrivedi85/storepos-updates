@@ -84,16 +84,52 @@
   } else { try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; } }
   if (!S || !Array.isArray(S.accounts)) { S = freshBooks(); if (FILE && FILE.defaultName) S.company = FILE.defaultName(); else if (CUR) S.company = CUR.replace(/\.json$/i, ''); }
   let saveFailed = false;
+  // Change history and the month lock (history-rules.js, Dec 25 2026). SEEN = the books as they were saved last. Every change goes through save(),
+  // so what changed is listed here for the history, and a change to money in a locked month is turned back here.
+  const HR = window.LedgerHistoryRules || null;
+  let SEEN = null, starting = true, passLock = false, notes = [], quietUntil = 0;
+  const lockedOn = date => !!(S.lock && S.lock.through && date && date <= S.lock.through);
+  function lockStops() {
+    const bad = HR && SEEN && SEEN.lock && !passLock ? HR.locked(SEEN, S) : [];
+    if (!bad.length) return false;
+    const wanted = JSON.stringify(S), base = BASE;
+    S = JSON.parse(BASE); migrate(); viewState.register.sel.clear(); notes = [];
+    if (starting) return true;                    // something the program tried by itself while opening: just not done
+    $('#toast').hidden = true; quietUntil = Date.now() + 600;                // the button's own "Saved" would not be true
+    setTimeout(() => { updateBadge(); render(); lockSays(bad, wanted, base); }, 0);
+    return true;
+  }
+  function lockSays(bad, wanted, base) {
+    const owner = !SERVER || window.ledgerServer.current().role === 'owner', through = usDate(S.lock.through);
+    const how = { new: 'would be added', gone: 'would be removed', changed: 'would change' };
+    modal(`<h2>🔒 That month is locked</h2><p>The books are locked through <b>${through}</b>, so <b>nothing was saved</b>. This would touch ${bad.length === 1 ? 'a line' : bad.length + ' lines'} in the locked time:</p>
+      <div class="table-wrap"><table class="lk-list"><tbody>${bad.slice(0, 6).map(x => `<tr><td class="num small">${usDate(x.date)}</td><td>${esc(x.name)}</td><td class="num">${x.cents == null ? '' : money(x.cents / 100)}</td><td class="small muted">${how[x.how]}</td></tr>`).join('')}</tbody></table></div>
+      ${bad.length > 6 ? `<p class="small muted">and ${bad.length - 6} more</p>` : ''}
+      <p class="small muted">${owner ? 'You can still save it. The history will show that it was changed after the month was locked.' : 'Ask the owner of these books to unlock the month if this has to change.'}</p>
+      <div class="actions">${owner ? '<button class="btn" id="lkGo">Save it anyway</button>' : ''}<button class="btn primary" id="lkNo">Leave it as it was</button></div>`, card => {
+      card.querySelector('#lkNo').onclick = () => { quietUntil = 0; closeModal(); }; card.querySelector('#lkNo').focus();
+      const go = card.querySelector('#lkGo');
+      if (go) go.onclick = () => {
+        quietUntil = 0; closeModal();
+        if (BASE !== base) { toast('The books changed in the meantime. Please make the change again.'); return; }
+        S = JSON.parse(wanted); passLock = true; try { save(); } finally { passLock = false; }
+        render(); toast('Saved in the locked month');
+      };
+    });
+  }
   function save() {
+    if (lockStops()) return false;
     try {
+      const change = HR && SEEN ? HR.diff(SEEN, S) || (notes.length ? { at: Date.now(), n: {}, i: [] } : null) : null;
+      if (change && notes.length) change.notes = notes;
       const text = JSON.stringify(S, null, 1);
       if (FILE) {
-        const r = FILE.save(CUR, text, BASE);
+        const r = FILE.save(CUR, text, BASE, change);
         if (r && r.conflict) { BASE = null; adoptExternal(r.text); setTimeout(() => toast('The books were updated outside the app, so your last change was not saved. Please make it again. (A copy is in ' + (SERVER ? 'the Conflicts folder on the server' : 'Documents\\Ledger Desk\\Conflicts') + '.)'), 50); return false; }
         if (r === 'error' || r === 'wrong-company') throw new Error('save failed');
         BASE = text;
       } else localStorage.setItem(KEY, text);
-      saveFailed = false;
+      saveFailed = false; notes = []; if (HR) SEEN = HR.snap(S);
     }
     catch (e) { if (!saveFailed) toast('Could not save ' + WHERE + '. Use Company & Backup → Save backup file.'); saveFailed = true; return false; }
     updateBadge();
@@ -219,6 +255,7 @@
   // ---------------- toast & modal ----------------
   let toastTimer;
   function toast(msg, actionLabel, fn) {
+    if (Date.now() < quietUntil) return;   // the change was turned back by the month lock
     const el = $('#toast');
     el.innerHTML = esc(msg) + (actionLabel ? ' <button class="link" id="toastAct" style="color:inherit;margin-left:10px;font-weight:600">' + esc(actionLabel) + '</button>' : '');
     el.hidden = false;
@@ -397,7 +434,7 @@
   function smartCategorizeExisting() {
     const memo = memorized(); let n = 0;
     S.txns.forEach(t => {
-      if (t.ignored || t.source === 'income' || t.source === 'opening' || !isUncat(t)) return;
+      if (t.ignored || t.source === 'income' || t.source === 'opening' || !isUncat(t) || lockedOn(t.date)) return;
       if (autoSort(t, memo)) n++;
     });
     return n;
@@ -775,7 +812,7 @@
       const unc = isUncat(t);
       return `<tr data-id="${t.id}"${t.ignored ? ' class="ignored"' : ''}>
         <td><input type="checkbox" class="check" data-act="sel"${sel.has(t.id) ? ' checked' : ''} aria-label="Select"></td>
-        <td class="num small">${usDate(t.date)}</td>
+        <td class="num small" style="text-align:left;white-space:nowrap">${usDate(t.date)}${lineMark(t)}</td>
         <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
         ${single && !isCat ? '' : `<td><span class="chip ${(acc(t.accountId) || {}).detail === 'credit' ? 'cc' : ''}">${esc((acc(t.accountId) || {}).name || '?')}</span></td>`}
         <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">' + (byAI(t) && (t.auto.ok || t.auto.run !== 'import') ? 'AI · ' + (t.auto.ok ? 'checked by you' : esc(t.why)) : 'Auto · ' + esc(t.why)) + '</div>' : ''}${!t.ignored && t.auto && t.auto.big && t.auto.cat === t.categoryId ? '<div class="why">' + esc(window.LedgerDoBooksRules.BIG_NOTE) + '</div>' : ''}</td>
@@ -791,6 +828,8 @@
     </div></div>`;
   };
 
+  // small marks next to the date: reconciled with a statement, locked month
+  const lineMark = t => (t.rec ? ' <span class="ln-mark ok" title="Reconciled with a statement">✓</span>' : '') + (!t.ignored && lockedOn(t.date) ? ' <span class="ln-mark" title="In a locked month">🔒</span>' : '');
   // "Filed by the AI on 12/23/2026: the reason" (no date when the books did not keep it)
   function filedSays(t) {
     const H = window.LedgerAIHistoryRules, at = H ? H.filedAt(t, (S.auto || {}).last) : 0, why = t.auto.why || t.why || '';
@@ -887,7 +926,7 @@
   function applyRulesToUncat() {
     let n = 0;
     S.txns.forEach(t => {
-      if (t.ignored || !(isUncat(t) || t.categoryId === depAcc().id)) return;
+      if (t.ignored || lockedOn(t.date) || !(isUncat(t) || t.categoryId === depAcc().id)) return;
       const r = C.matchRule(S.rules, t);
       if (r && allowedCat(t, r.categoryId) && r.categoryId !== t.categoryId) { t.categoryId = r.categoryId; if (r.rename) t.payee = r.rename; if (storeById(r.store)) t.store = r.store; n++; }
     });
@@ -1362,7 +1401,7 @@
   function matchTransfers() {
     const card = cardPay();   // credit card payments first; the lines it holds back are not guessed at here
     const regs = new Set(registers().map(a => a.id));
-    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb' && !card.hold.has(t.id));
+    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && !lockedOn(t.date) && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb' && !card.hold.has(t.id));
     const byAmt = {};
     pool.forEach(t => { const k = Math.abs(t.amount).toFixed(2); (byAmt[k] = byAmt[k] || []).push(t); });
     const used = new Set(); let n = 0;
@@ -1993,7 +2032,7 @@
     },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
-    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
+    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. The automatic backups in History & backups stay until the company is deleted.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
   };
   // ======================= RESTORE FROM QUICKBOOKS =======================
   // QuickBooks backup files (.QBB/.QBW) only open in QuickBooks, so the restore reads what QuickBooks exports:
@@ -2216,7 +2255,7 @@
     try {
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) return false;
-      BASE = text; S = data; migrate(); viewState.register.sel.clear(); pendingExternal = null;
+      BASE = text; S = data; migrate(); if (HR) SEEN = HR.snap(S); viewState.register.sel.clear(); pendingExternal = null;
       if (!$('#modal').hidden) closeModal();
       updateBadge(); render(); fillCompanies();
       return true;
@@ -2228,7 +2267,7 @@
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) return;
       const before = S.txns.length;
-      BASE = text; S = data; migrate(); viewState.register.sel.clear();
+      BASE = text; S = data; migrate(); if (HR) SEEN = HR.snap(S); viewState.register.sel.clear();
       updateBadge(); render();
       const diff = S.txns.length - before;
       toast('Books updated from file' + (diff > 0 ? ' · ' + diff + ' new transactions' : ''));
@@ -2239,19 +2278,23 @@
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
     esc, money, usDate, uid, today, ranges, reportRange, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, cardPay, smartCategorizeExisting, autoCategorize, applyRulesToUncat, applyToGroup, get view() { return view; },
-    dashboardData, registerRows, sampleBanner, stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
+    dashboardData, registerRows, sampleBanner, stores, lockedOn, downloadFile, canEdit,
+    note: words => { notes.push(String(words)); },   // one more line for the history with the next save
+    // the whole books replaced by an automatic backup (history.js). The month lock does not hold this back: only the owner is offered it.
+    replaceBooks(data, words) { const trash = S.photoTrash; S = data; if (trash) S.photoTrash = trash; migrate(); notes.push(words); passLock = true; try { return save(); } finally { passLock = false; viewState.register.sel.clear(); render(); fillCompanies(); } },
+    companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);
 
-  migrate();
+  migrate(); if (HR) SEEN = HR.snap(S);
   cardPay();   // card payments already in the books
   if (S.pendingSmart) {
     delete S.pendingSmart;
     const m = matchTransfers(), n = smartCategorizeExisting();
     if (n || m) setTimeout(() => toast('Updated your books: ' + [n ? n + ' transactions categorized' : '', m ? m + ' card payment' + (m === 1 ? '' : 's') + ' matched to your bank' : ''].filter(Boolean).join(' · ') + '. Look for “Auto” under each category.'), 400);
   }
-  save();
+  save(); starting = false;
   render();
   if (CO) { fillCompanies(); $('#coSel').addEventListener('change', onCompanyPick); }
 })();

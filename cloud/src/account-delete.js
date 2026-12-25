@@ -9,6 +9,7 @@
 //   mac / pc = the owner's AI computers (pictures, videos, documents, brand kit, uploads): asked when the computer connects
 // del_audit keeps one line per deletion: who, when, what KINDS of data (counts only, never content). del_gone remembers a
 // fingerprint of the e-mail so signing in to Hotel Desk does not quietly make the Trivedi account again.
+import { dropHistory } from './ledger-history.js';
 import { forgetCompany } from './ai-consent.js';   // what the AI computer learned from deleted books is removed too
 import { posDeleteBlockers, posDeleteUser } from './pos.js';
 import { restDeleteBlockers, restDeleteUser, restOwned } from './rest.js';
@@ -83,13 +84,14 @@ export function eraseUser(L, u, by, H) {
     for (const c of companiesOf(L, names).mine) {
       x("DELETE FROM blobs WHERE name=? OR name IN (SELECT 'conflict:' || id FROM conflicts WHERE file=?)", 'books:' + c.file, c.file);
       x('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + c.file + ':').length, 'att:' + c.file + ':');   // receipt and bill photos
-      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); forgetCompany(L, c.file); what.books = (what.books || 0) + 1;
+      x('DELETE FROM conflicts WHERE file=?', c.file); x('DELETE FROM companies WHERE file=?', c.file); dropHistory(L, c.file); forgetCompany(L, c.file); what.books = (what.books || 0) + 1;
     }
     for (const r of L.rows('SELECT file, keys FROM companies')) {
       const k = JSON.parse(r.keys); let hit = false;
       for (const n of names) if (k.members && k.members[n]) { delete k.members[n]; hit = true; }
       if (hit) { L.writeKeys(r.file, k); what.sharedBooksLeft = (what.sharedBooksLeft || 0) + 1; }
     }
+    x("UPDATE bk_hist SET user='-' WHERE user IN " + IN, ...names);   // in books other people keep: the change stays, the name goes
     // unsaved "conflict" copies they made: the content is removed
     x("DELETE FROM blobs WHERE name IN (SELECT 'conflict:' || id FROM conflicts WHERE username IN " + IN + ')', ...names);
     drop('conflictCopies', 'conflicts WHERE username IN ' + IN, ...names);

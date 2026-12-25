@@ -92,7 +92,7 @@
   // ---------------- payments that bounced ----------------
   const bounceList = () => {
     const no = (S().auto || {}).no || {}, dep = (L.sysAcc('deposits') || {}).id;
-    return R.bounces({ txns: S().txns, accounts: S().accounts, deposit: t => L.isUncat(t) || t.categoryId === dep, skip: t => !!no[t.id] });
+    return R.bounces({ txns: S().txns, accounts: S().accounts, deposit: t => L.isUncat(t) || t.categoryId === dep, skip: t => !!no[t.id] || L.lockedOn(t.date) });
   };
   const BOUNCED = 'This payment bounced: the money came back, so it cancels it';
   // -> the ids it moved. say(t) puts the mark on each

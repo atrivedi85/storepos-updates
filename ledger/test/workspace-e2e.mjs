@@ -406,7 +406,7 @@ try {
   await page.locator('#cYes').click();
   await page.getByText('Company deleted. No saved companies remain.', { exact: true }).waitFor();
   const savedCompanies = await page.evaluate(() => window.ledgerServer.api('/api/companies'));
-  assert.deepEqual(savedCompanies, { list: [], current: null });
+  assert.deepEqual(savedCompanies, { list: [], current: null, hist: 1 });
   await nav('settings');
   assert.equal(await deleteButton.count(), 0, 'the empty placeholder cannot be deleted');
   assert.deepEqual(errors, []);

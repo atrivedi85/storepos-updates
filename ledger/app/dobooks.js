@@ -14,7 +14,7 @@
   const copy = () => JSON.parse(JSON.stringify(S()));
 
   // ---------------- what is waiting ----------------
-  const waitingTxns = () => L.live().filter(t => L.isUncat(t) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
+  const waitingTxns = () => L.live().filter(t => L.isUncat(t) && !(L.lockedOn && L.lockedOn(t.date)) && t.source !== 'income' && t.source !== 'opening' && !t.matchOf && !t.transferWith)
     .sort((a, b) => b.date.localeCompare(a.date));
   const classify = t => {
     if (ST.lookup) return ST.lookup.classify(t);
