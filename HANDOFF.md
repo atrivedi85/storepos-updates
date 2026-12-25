@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-25, Claude:** TrivediAI Settings has a **Code mode (only you)** row at the top. It opens the separate page `/ai/code/`; only the site owner sees it (`ST.admin`), and Code is still not mixed into the chats. Files: `cloud/site/ai/app.js` (`#codeGo`), `phone.css` (`.setgo`), `index.html` (`?v=20261225c`), test in `cloud/test/ai-page.test.mjs`.
+
 - **2026-12-25, Claude (cloud)**: Ask Hotel Desk / Help: new topic **"Stop (or start) the morning e-mail about your hotel"** (`morningmail` in cloud/src/hotel-help.js; name at top right > Notifications > "Also e-mail me the 7 AM summary" > Save). The owner's question "as manager i get email every night about my hotel how do i stop that" was answered with Post a charge, because that topic had the bare words "every night"; it now needs charge/fee/post with them. Tests: help.test QUESTIONS. Nothing left open.
 - **Dec 25 2026 (Claude, claude.ai app) — TrivediAI Plugins: connecting GitHub works on the real server.** Every GitHub connection failed with "GitHub did not answer": `cloud/src/ai-github.js` called fetch with `redirect: 'error'`, which Cloudflare refuses (only follow / manual). Now `manual`, and a redirect is never followed, so the key goes only to api.github.com. The pretend GitHub in `cloud/test/ai-plugins.test.mjs` now refuses it too. The owner's Mac Studio was updated to program 1.36.0 the same morning (file 85). Also: `hotel/test/chatmore.test.mjs` failed on every Friday (it moved a guest who arrives today to leave "friday"); the test now uses a weekday 3 days ahead and also checks that today's own weekday makes the chat ask. Hotel Desk itself was right and was not changed.
 

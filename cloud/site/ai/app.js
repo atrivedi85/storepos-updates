@@ -262,6 +262,7 @@ function shell() {
           <div class="ksite"><label for="siteUrl"><b>Your business</b><span>Type your website, or your business name and city. We find your Google Maps, Facebook and Instagram too. You can also paste links, one per line.</span></label><div class="krow2"><textarea id="siteUrl" rows="2" placeholder="yourbusiness.com&#10;or: Evansville Inn &amp; Suites, Evansville IN" autocomplete="off"></textarea><button type="button" class="btn dark sm" id="siteGo">Get my business info</button></div><div id="siteOut"></div></div>
           <div id="kitRows"></div><div class="acts"><button class="btn dark" value="close">Done</button></div></form></dialog>
         <dialog class="kit" id="setdlg" aria-labelledby="setT"><div class="kitbox"><h2 id="setT">Settings</h2>
+          ${ST.admin ? '<a class="setgo" id="codeGo" href="/ai/code/"><span><b>Code mode (only you)</b><small>Ask the AI on your Mac to change Hotel Desk, Store POS, your website and more.</small></span>' + I.caret + '</a>' : ''}
           <div id="setSws"></div>
           ${ST.admin && ST.uncensored && (ST.uncensored.on || ST.uncensored.count) ? '<label class="ownsw"><span><b>Uncensored models (only you)</b><small>Off keeps them out of the model list. Nobody else ever sees them.</small></span><input type="checkbox" id="uncSw"' + (ST.uncensored.on ? ' checked' : '') + '></label>' : ''}
           ${ST.admin ? '<button type="button" class="btn line" id="repsBtn">Reported answers</button>' : ''}

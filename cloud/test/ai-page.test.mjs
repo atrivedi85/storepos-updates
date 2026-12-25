@@ -27,7 +27,7 @@ async function openPage(parts, opts = {}) {
   const reply = (obj, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
   w.fetch = (url, o = {}) => {
     const u = String(url), method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : null; calls.push({ method, url: u, body });
-    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: opts.noMedia ? null : true, mediaAllowed: !opts.noMedia, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
+    if (u.startsWith('/api/tai/status')) return reply({ can: true, ...(opts.admin ? { admin: true } : {}), name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: opts.noMedia ? null : true, mediaAllowed: !opts.noMedia, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
     if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
     if (u.startsWith('/api/tai/report')) return reply(...(opts.report ? opts.report(u, method, body) : [{ ok: true }]));
@@ -590,4 +590,17 @@ test('his own video: a question is told apart from a change', () => {
   const q = new Function(src[0] + 'return vidQuestion;')();
   for (const t of ['', 'What is in this video?', 'who is that', 'How long is it?', 'describe it', 'is there a dog in it?']) assert.equal(q(t), true, t);
   for (const t of ['cut the first 5 seconds', 'make it shorter', 'add music', 'can you make it faster?', 'put the words Sale at the top', 'How about you add music?', 'remove the sound', 'I want it tall for Instagram']) assert.equal(q(t), false, t);
+});
+
+test('AI page: Settings has Code mode for the site owner only, and it opens the separate Code page (owner, Dec 25 2026)', async () => {
+  for (const admin of [true, false]) {
+    const p = await openPage([{ text: 'x', next: 1, done: true }], { admin });
+    try {
+      p.w.document.querySelector('#setBtn').click();
+      const d = p.w.document.querySelector('#setdlg'), a = d.querySelector('#codeGo'); assert.ok(d.hasAttribute('open'), 'Settings opens');
+      if (!admin) { assert.equal(a, null, 'nobody else sees it'); assert.ok(!/Code mode/.test(d.textContent)); }
+      else { assert.equal(a.getAttribute('href'), '/ai/code/'); assert.match(a.textContent, /Code mode/); assert.ok(!p.w.document.querySelector('#modes [data-mode="code"]'), 'still not mixed into the chats'); }
+      assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
 });
