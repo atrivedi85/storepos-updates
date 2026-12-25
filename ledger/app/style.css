@@ -477,3 +477,13 @@ label.tl-row { cursor: pointer; min-height: 44px; }
 .hi-items td:first-child { width: 76px; } .hi-items td:nth-child(2) { width: 104px; }
 .hi-f s { color: var(--muted); } .hi-more { margin: 6px 0 0; }
 @media (max-width: 760px) { .rec-bar { gap: 6px 16px; padding: 10px 12px; } .rec-bar .rec-diff { margin-left: 0; } .rec-lines td, .rec-lines th { padding-left: 6px; padding-right: 6px; } .hi-time { width: 62px; } .rec-lines td:nth-child(4), .rec-lines td:nth-child(5), .rec-lines th:nth-child(4), .rec-lines th:nth-child(5) { display: none; } .rec-lines .rec-one { display: table-cell; white-space: nowrap; } }
+
+/* 1099 forms (Dec 25 2026) */
+.t9-due { margin-bottom: 16px; }
+.t9 td { vertical-align: top; } .t9-act { text-align: right; white-space: nowrap; }
+.t9-form { white-space: nowrap; }
+.chip.t9-warn { background: var(--warn-soft); color: var(--ink); } .chip.t9-ok { background: var(--accent-soft); color: var(--accent); }
+.t9-more { border-top: 1px solid var(--line); padding: 10px 0; } .t9-more summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.t9-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .t9-3 { display: grid; grid-template-columns: 1fr 84px 110px; gap: 10px; }
+.t9-tin { display: flex; gap: 6px; } .t9-tin input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .t9-2 { grid-template-columns: 1fr; } .t9 thead { display: none; } .t9, .t9 tbody { display: block; } .t9 tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); } .t9 td { border: 0; padding: 2px 6px; } .t9 td:nth-child(3) { grid-column: 2; grid-row: 1; } .t9 td:nth-child(4) { text-align: right; } .t9-act { grid-column: 1 / -1; text-align: left; } }

@@ -117,7 +117,7 @@
       if ((/\d{3,}|#|\.com\b|\bpos\b|purchase|best buy|target|staples|office depot|ebay|paypal|square|stripe|chase|citi|amex|american express|discover|capital one|walgreens|cvs|kroger|meijer|aldi/i.test(name) || CORP.test(name)) && !/attorney|law|legal/i.test(name + ' ' + (acc(t.categoryId) || {}).name)) return;
       const k = C.normPayee(name) || name.toLowerCase(); const x = g[k] || (g[k] = { name, total: 0, n: 0, legal: /attorney|law|legal/i.test(name + ' ' + (acc(t.categoryId) || {}).name) }); x.total -= t.amount; x.n++;
     });
-    out.v1099 = Object.values(g).filter(x => x.total >= (x.legal ? 600 : thr)).sort((a, b) => b.total - a.total); out.thr = thr;
+    out.v1099 = Object.values(g).filter(x => x.total >= thr).sort((a, b) => b.total - a.total); out.thr = thr;
     // repeating charges (subscriptions and services), last 6 months
     const since = new Date(); since.setMonth(since.getMonth() - 6); const s6 = since.toISOString().slice(0, 10), by = {};
     L.live().filter(t => t.amount < 0 && t.date >= s6 && !L.isUncat(t) && !['none', 'draw', 'taxes', 'interest', 'wages'].includes(bk(t))).forEach(t => { const k = C.normPayee(t.payee); (by[k] = by[k] || []).push(t); });
@@ -136,7 +136,7 @@
     if (f.net > 40000 && !k.retire) out.push({ icon: '🏦', t: 'No retirement plan contributions this year', d: 'A SEP-IRA, SIMPLE or 401(k) lets owners put money away before tax. 2026 limits: 401(k) $24,500 per person ($32,500 at age 50+, $35,750 at 60–63), SIMPLE $17,000, IRA $7,500. A SEP can be opened and funded up to the tax filing deadline.' });
     if (k.meals || k.meals0) out.push({ icon: '🍽️', t: `Meals: ${money(k.meals + k.meals0)} this year`, d: 'Business meals with clients or while traveling are 50% deductible. Starting in 2026, meals the business provides to employees for its own convenience (staff meals, meals during meetings) are 0% deductible. Breakfast served to hotel guests is a cost of the business (100%), so keep it in its own category, separate from meals.' });
     out.push({ icon: '🚗', t: k.auto ? `Car and truck: ${money(k.auto)} this year` : 'Driving for the business?', d: 'You can deduct either actual costs (fuel, repairs, insurance, depreciation) or 72.5¢ per business mile in 2026. Keep a mileage log (date, where, why, miles). The IRS asks for it, and the mileage rate is often the bigger deduction.' });
-    if (k.v1099.length) out.push({ icon: '📮', t: `${k.v1099.length} vendor${k.v1099.length === 1 ? '' : 's'} may need a 1099-NEC for ${y}`, d: `People and LLCs (not corporations) you paid ${money(k.thr)} or more for services by check or bank transfer (${Number(y) >= 2026 ? 'new $2,000 threshold for payments made in 2026; it was $600 before' : 'threshold $600 for ' + y}). Attorneys need one from $600 even if incorporated. Payments by credit card don't need one. Get a W-9 from each now; 1099-NEC forms are due January 31. Missing them can mean penalties.`, list: k.v1099.slice(0, 12).map(x => `${x.name} · ${money(x.total)} (${x.n} payment${x.n === 1 ? '' : 's'})`) });
+    if (k.v1099.length) out.push({ icon: '📮', t: `${k.v1099.length} vendor${k.v1099.length === 1 ? '' : 's'} may need a 1099-NEC for ${y}`, d: `People and LLCs (not corporations) you paid ${money(k.thr)} or more for services by check or bank transfer (${Number(y) >= 2026 ? 'new $2,000 threshold for payments made in 2026; it was $600 before' : 'threshold $600 for ' + y}). Attorneys need one even if incorporated. Payments by credit card don't need one. Get a W-9 from each now; 1099-NEC forms are due January 31 (or the next business day). Missing them can mean penalties. The "1099 forms" page has the full list.`, list: k.v1099.slice(0, 12).map(x => `${x.name} · ${money(x.total)} (${x.n} payment${x.n === 1 ? '' : 's'})`) });
     if (k.subs.length) out.push({ icon: '🔁', t: `Repeating charges: about ${money(k.subs.reduce((s, x) => s + x.yearly, 0))} a year`, d: 'Not a tax item. These are the services you pay for every month. Cancel the ones you don\'t use, and call the big ones to ask for a better rate.', list: k.subs.map(x => `${x.t.payee} · about ${money(x.avg)} each time · ~${money(x.yearly)}/year`) });
     return { f, k, items: out };
   }
@@ -150,7 +150,7 @@
 - Items over $2,500 each (furniture, TVs, appliances, HVAC, roofs, renovations) are fixed assets; 100% bonus depreciation (property acquired after Jan 19, 2025) or Section 179 (limit $2,560,000 in 2026, phase-out $4,090,000) can still write them off in year one. Items $2,500 or less per invoice can be expensed under the de minimis safe harbor election.
 - Hotels often benefit from cost segregation studies (faster depreciation of building parts).
 - Owner draws/distributions and loan principal are not expenses. Partners' guaranteed payments are deductible by the partnership.
-- 1099-NEC: payments for services to non-corporations by check/ACH of $2,000+ in 2026 ($600 for 2025 and earlier); attorneys from $600; card payments excluded. Due Jan 31.
+- 1099-NEC: payments for services to non-corporations by check/ACH of $2,000+ in 2026 ($600 for 2025 and earlier); attorneys' fees have the same limit, even to a law corporation; $600 only for settlement money paid through an attorney (1099-MISC box 10); card payments excluded. Due Jan 31, or the next business day (Feb 1, 2027 for 2026). The owner's list and W-9 details are on the "1099 forms" page.
 - QBI deduction (20% of qualified business income) is permanent; 2026 thresholds $403,500 married joint / $201,750 others.
 - Retirement 2026: 401(k) deferral $24,500 (+$8,000 age 50+, +$11,250 at 60-63), SIMPLE $17,000, IRA $7,500.
 - Business mileage 2026: 72.5 cents per mile.
@@ -180,6 +180,7 @@
   const nav = $('#nav'), rep = nav.querySelector('[data-view="reports"]');
   const nb = document.createElement('button'); nb.dataset.view = 'taxes'; nb.textContent = 'Taxes';
   rep.insertAdjacentElement('afterend', nb);
+  const n9 = document.createElement('button'); n9.dataset.view = 't1099'; n9.textContent = '1099 forms'; nb.insertAdjacentElement('afterend', n9);   // t1099.js
   const years = () => { const ys = new Set(L.live().map(t => t.date.slice(0, 4))); ys.add(String(new Date().getFullYear())); return Array.from(ys).sort().reverse().slice(0, 6); };
   views.taxes = () => {
     const y = VS.year, f = yearFigures(y), form = formOf();
@@ -234,5 +235,5 @@
     document.querySelectorAll('[data-tx=form]').forEach(s => s.addEventListener('change', e => { e.stopPropagation(); if (VS.tab === 'map') { tx().form = s.value; L.save(); L.render(); } }));
     document.querySelectorAll('[data-txmap]').forEach(s => s.addEventListener('change', e => { e.stopPropagation(); tx().map = tx().map || {}; tx().map[s.dataset.txmap] = s.value; L.save(); L.render(); }));
   };
-  window.ledgerTax = { yearFigures, checks, savings, guess, GUIDE }; // for tests
+  window.ledgerTax = { yearFigures, checks, savings, guess, GUIDE, bucketOf }; // for tests
 })();
