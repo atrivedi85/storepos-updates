@@ -76,6 +76,7 @@ export class Hotel extends DurableObject {
         this.chxFlags(this.core); try { await CX.tick(this.core, this.chxDeps(u), hotel); } catch (e) { /* Channex is tried again in 15 minutes */ }   // Channex: send what is waiting, a full send after the night audit, read guest messages
         const t = this.core.cronTick(hotel); if (t.mails.length) { try { await this.sendMails(u, hotel.id, t.mails, hotel.private); } catch (e) { /* mail trouble is not an audit problem */ } }   // the hotel's own timed rules (release at 6 pm, automatic night audit, reminders, data clean-up)
         if (t.pushes && t.pushes.length) { try { await pushPrepare(this.core, this.dirCall(u)); this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || ''; this.core.hotelName = hotel.name || this.core.hotelName; for (const p of t.pushes) { try { await runAny(this.core, { kind: 'push', ...p }, (a, b) => fetch(a, b)); } catch (e) { /* one push failing is fine */ } } } catch (e) { /* no notifications this run */ } }   // the every-3-hour "room owes money" phone reminder (hotel-rulesrun.js owesJob)
+        try { await UF.renewDue(this.core, (a, b) => fetch(a, b)); } catch (e) { /* UniFi is tried again in 15 minutes */ }   // extended stays get a new Wi-Fi code
         await SV.noteLive(this.core, hotel, this.dirCall(u));
         this.chxAlarm(); return out(200, { feeds: r.length, jobs: t.done });
       }

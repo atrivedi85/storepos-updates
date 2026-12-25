@@ -110,7 +110,7 @@ export const TOPICS = [
     tip: 'It can also write a reply to a guest review (‘reply to this review: ...’) or translate (‘translate to Spanish: ...’). In a private hotel the AI part needs the owner\'s OK.' },
   { id: 'wifi', title: 'Give a guest the Wi-Fi', words: ['wifi', 'wi-fi', 'internet', 'wifi code', 'wifi password', 'voucher', 'cannot connect', 'connect to the internet'],
     steps: ['Open the guest\'s reservation. The Wi-Fi code is at the top of "Guest Info" (it is made at check-in and printed on the registration card and folio).', 'No code yet? Click "Make Wi-Fi code". Lost or not working? Click "New code".', 'The guest connects to the guest Wi-Fi and types the code. Or, on the sign-in page, types the room number and last name.'],
-    tip: 'The code stops working at check-out. To connect UniFi the first time, ask me ‘set up wifi’.' },
+    tip: 'The code stops working at check-out. When a stay is extended, Hotel Desk makes a new code: give the guest the new one, or have them sign in with room number and last name. To connect UniFi the first time, ask me ‘set up wifi’.' },
   { id: 'lostfound', title: 'Log a lost and found item', words: ['lost and found', 'lost', 'found', 'left behind', 'forgot item'],
     steps: ['Click "Manage" → "Lost and Found".', 'Click "+ Add item", type what it is, where it was found and the room.', 'Click "Save".'],
     go: 'lf', screens: ['view:lf'], see: ['Lost and Found'] },

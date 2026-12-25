@@ -84,20 +84,23 @@ async function run1(core, task, fetchFn) {
     if (task.act === 'code') {   // make (or remake) the Wi-Fi code of one stay
       const r = core.getRes(task.res); if (r.status !== 'inhouse' && !task.force) return { ok: false, error: 'Wi-Fi codes are made for guests who are checked in.' };
       if (r.wifi && r.wifi.id && !task.again) return { ok: true, wifi: r.wifi, kept: true };
-      if (r.wifi && r.wifi.id) { try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(r.wifi.id)); } catch (e) { /* already gone */ } }
+      // A stay that was extended (task.keep): the old code is left alone, so a guest who is online with it now is not cut off; it goes at check-out.
+      const old = (r.wifi && r.wifi.old) || [];
+      if (r.wifi && r.wifi.id) { if (task.keep) old.push(r.wifi.id); else try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(r.wifi.id)); } catch (e) { /* already gone */ } }
       const mins = minutesLeft(core, c, r.depart), name = clip(nm(r) + ' ' + r.conf, 60);
       const j = await net(core, u, fetchFn, 'POST', S + '/hotspot/vouchers', { count: 1, name, timeLimitMinutes: mins, authorizedGuestLimit: u.devices, ...(u.kbps ? { rxRateLimitKbps: u.kbps, txRateLimitKbps: u.kbps } : {}) });
       let v = list(j)[0] || (j && j.code ? j : null);
       if (!v || !v.code) { const l = list(await net(core, u, fetchFn, 'GET', S + '/hotspot/vouchers?limit=100')); v = l.filter(x => x.name === name).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0]; }
       if (!v || !v.code) return { ok: false, error: 'UniFi made the code but did not send it back. Look in UniFi > Hotspot > Vouchers for "' + name + '".' };
       const code = String(v.code).replace(/\D/g, '').length === 10 ? String(v.code).replace(/\D/g, '').replace(/^(\d{5})(\d{5})$/, '$1-$2') : String(v.code);
-      const r2 = core.getRes(r.id); r2.wifi = { code, id: String(v.id || ''), until: r.depart, devices: u.devices, at: now() }; r2.history.push({ at: now(), by: task.who || 'Hotel Desk', what: 'Wi-Fi code made (' + u.devices + ' devices, until check-out)' }); core.putRes(r2);
+      const r2 = core.getRes(r.id); r2.wifi = { code, id: String(v.id || ''), until: r.depart, devices: u.devices, at: now(), ...(old.length ? { old: old.slice(-20) } : {}) }; r2.history.push({ at: now(), by: task.who || 'Hotel Desk', what: (task.keep ? 'New Wi-Fi code, the stay was extended (' : 'Wi-Fi code made (') + u.devices + ' devices, until check-out)' }); core.putRes(r2);
       return { ok: true, wifi: r2.wifi };
     }
     if (task.act === 'remove') {   // check-out: the code stops working
       const r = core.getRes(task.res); if (!(r.wifi && r.wifi.id)) return { ok: true };
+      for (const id of r.wifi.old || []) { try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(id)); } catch (e) { /* already gone */ } }   // codes from before the stay was extended
       try { await net(core, u, fetchFn, 'DELETE', S + '/hotspot/vouchers/' + encodeURIComponent(r.wifi.id)); } catch (e) { return { ok: true, wifiError: e.message }; }
-      const r2 = core.getRes(r.id); r2.wifi = { ...r2.wifi, removed: now() }; delete r2.wifi.id; core.putRes(r2); return { ok: true };
+      const r2 = core.getRes(r.id); r2.wifi = { ...r2.wifi, removed: now() }; delete r2.wifi.id; delete r2.wifi.old; core.putRes(r2); return { ok: true };
     }
     if (task.act === 'login') {   // room + last name sign-in page: let this device on
       const r = core.getRes(task.res), mac = task.mac, mins = minutesLeft(core, c, r.depart);
@@ -113,11 +116,29 @@ async function run1(core, task, fetchFn) {
   } catch (e) { return { ok: false, error: e.message || 'UniFi did not answer.' }; }
 }
 
+// A Wi-Fi code lasts until the check-out day it was made for. When the stay is extended the guest needs a new one (owner, Dec 25 2026:
+// 87 guests had a dead code because nothing did this). `due` = this stay's code ends before the guest leaves.
+export const due = r => !!(r && r.status === 'inhouse' && r.wifi && r.wifi.code && r.wifi.id && !r.wifi.removed && r.wifi.until && r.depart > r.wifi.until);
+const RETRY = 60 * 6e4;
+// Every 15 minutes (hotel.js, cron): stays extended without the reservation being saved (night audit, calendar, chat). A few at a time.
+export async function renewDue(core, fetchFn, max = 10) {
+  const u = cfgOf(core); if (!u.on || !u.key || !u.autoCode) return 0;
+  const tried = core.wifiTried = core.wifiTried || new Map(); let n = 0;
+  for (const r of core.activeRes().filter(due).filter(r => now() - (tried.get(r.id) || 0) > RETRY).slice(0, max)) {
+    const cur = core.getRes(r.id); if (!due(cur)) continue;
+    const x = await run1(core, { act: 'code', res: r.id, again: true, keep: true, who: 'Hotel Desk' }, fetchFn);
+    if (x.ok === false) { tried.set(r.id, now()); break; }   // UniFi is not answering: the next run goes on
+    tried.delete(r.id); n++;
+  }
+  return n;
+}
+
 // After a check-in / check-out on any screen: make or remove the Wi-Fi code by itself (only when the hotel turned it on).
 export function afterReq(core, req, res) {
   if (!res || res.status !== 200 || res.task || !req || req.path !== '/op') return null;
   const u = cfgOf(core); if (!u.on || !u.key) return null; const op = (req.body || {}).op, a = (req.body || {}).a || {}, j = res.json || {};
   if (u.autoCode && (op === 'checkIn' || op === 'walkIn' || (op === 'aiCheckIn' && j.mode === 'now'))) { const id = op === 'checkIn' ? a.id : j.id; if (id) return { kind: 'unifi', act: 'code', res: Number(id), auto: true, who: clip(req.me && (req.me.name || req.me.email), 60) }; }
+  if (u.autoCode && op !== 'checkOut' && (a.id || a.res)) { try { const r = core.getRes(a.id || a.res); if (due(r)) return { kind: 'unifi', act: 'code', res: r.id, again: true, keep: true, auto: true, who: clip(req.me && (req.me.name || req.me.email), 60) }; } catch (e) { /* that number was not a reservation */ } }
   if (op === 'checkOut' && a.id) { try { const r = core.getRes(a.id); if (r.wifi && r.wifi.id) return { kind: 'unifi', act: 'remove', res: r.id, auto: true }; } catch (e) { /* none */ } }
   return null;
 }
