@@ -791,6 +791,7 @@ async function send(text) {
     const ask = { model: $('#model').value, chat: cur.id, project: cur.proj || '', auto: true, sched: true, tz: TZ(), build: buildOn(), desktop: desk, desk: deskAllowed(), comp: compOn(), apps: window.TaiApps ? window.TaiApps.wanted() : [], messages: cp ? list.map(x => x.role === 'assistant' ? { ...x, content: stripPages(x.content) || x.content } : x) : list };   // old copies of the page never travel (Dec 19 2026: a big page rewritten a few times made 'too much text')
     if (cp) ask.page = small ? { name: cp.name, html: cp.body } : { name: cp.name, tooBig: true };
     const r = await api('POST', 'ask', ask);
+    if (r.skills && r.skills.length) a.skills = r.skills;   // the person's own saved instructions were used (Plugins > Skills): a chip under the answer
     busy.id = r.id; let from = 0, miss = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 450));

@@ -155,7 +155,7 @@ export async function runLookup(L, me, H, enabled, tool, args, tz, draft) {
   const app = TOOL_APP[tool] || CONNECT_TOOLS[tool];
   if (!app) return fail('That lookup does not exist.');
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
-  if (!(enabled || []).includes(app)) return fail((APP_NAMES[app] || CONNECT_APPS[app]) + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Your apps.');
+  if (!(enabled || []).includes(app)) return fail((APP_NAMES[app] || CONNECT_APPS[app]) + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Plugins.');
   if ((app === 'hotel' && !appOn(me, 'hotel')) || (app === 'pos' && !appOn(me, 'pos'))) return fail(APP_NAMES[app] + ' is not turned on for this login.');
   const t = H.now(), hits = (L.aiAppHits = L.aiAppHits || new Map()), mine = (hits.get(me.username) || []).filter(x => x > t - 60e3);
   if (mine.length >= 30) return fail('Too many lookups this minute. Wait a moment.');

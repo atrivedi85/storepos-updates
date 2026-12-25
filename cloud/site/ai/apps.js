@@ -1,4 +1,6 @@
-/* TrivediAI "Your apps" (Dec 20 2026). TrivediAI can look things up, read only, in the person's OWN apps on trivedipos.com (Hotel Desk, Store POS, Back Office),
+/* TrivediAI "Plugins" (Dec 24 2026; it was called "Your apps"): the page with every connector and skill, search, All / Connectors / Skills, "Needs attention",
+   a "..." menu per line and "Find and add more". New: GitHub (look only, cloud/src/ai-github.js) and Skills (cloud/src/ai-skills.js).
+   From before (Dec 20 2026): TrivediAI can look things up, read only, in the person's OWN apps on trivedipos.com (Hotel Desk, Store POS, Back Office),
    only the ones this login already has. This file adds the "Your apps" button in the sidebar, a panel with one on / off switch per app (kept in this browser,
    default on), and the small source chip under an answer that used an app ("From Hotel Desk · Evansville Inn & Suites").
    Dec 2026: the same panel has the "Gmail" and "Calendar" cards (connect your own, read only; "From Gmail" / "From Calendar" chips).
@@ -15,7 +17,7 @@ let conn = null, form = '', working = '', cmsg = {}, shown = {}, typed = {};   /
 const off = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch (e) { return []; } };
 const setOff = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* private mode: the switch lasts until the page closes */ } };
 const isOn = id => !off().includes(id);
-const personal = () => (conn ? [].concat(conn.gmail || conn.imap ? ['mail'] : [], conn.cal ? ['calendar'] : []) : []);   // connected = switched on; Disconnect is the off switch
+const personal = () => (conn ? [].concat(conn.gmail || conn.imap ? ['mail'] : [], conn.cal ? ['calendar'] : [], conn.github ? ['github'] : []).filter(isOn) : []);   // connected = switched on, until "Turn off" in its menu
 function wanted() { return list.filter(a => isOn(a.id)).map(a => a.id).concat(personal()); }   // the apps left switched on (the website still checks what this login really has)
 /* ---------- an e-mail draft TrivediAI wrote: the person sends it themselves ---------- */
 const edits = new Map();   // draft id -> what was typed into its card (the chat is redrawn often)
@@ -52,17 +54,37 @@ document.addEventListener('click', e => {
   else done('Select the text and copy');
 });
 function chips(m) {
-  const l = m && Array.isArray(m.src) ? m.src : []; if (!l.length) return '';
+  const l = m && Array.isArray(m.src) ? m.src : [], sl = m && Array.isArray(m.skills) ? m.skills : []; if (!l.length && !sl.length) return '';
   const drafts = l.filter(x => x.draft).map(x => draftCard(x.draft)).join('');
   const seen = new Set(), out = [];
   for (const x of l) { const t = 'From ' + (x.name || 'your app') + (x.place ? ' \u00b7 ' + x.place : ''); if (seen.has(t)) continue; seen.add(t); out.push('<span class="srcchip" title="TrivediAI looked this up for you (read only)' + (x.what ? ': ' + esc(x.what) : '') + '">' + esc(t) + '</span>'); }
+  for (const n of sl) out.push('<span class="srcchip skill" title="TrivediAI followed your saved instructions">Skill: ' + esc(n) + '</span>');
   return drafts + '<div class="srcchips" aria-label="Where this came from">' + out.join('') + '</div>';
 }
 const TZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+const svg = d => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+const ICON = {
+  hotel: ['#8ab8ff', svg('<path d="M3 19V6M3 15h18v4M21 15v-2a4 4 0 00-4-4h-6v6M7 12.5a1.8 1.8 0 100-3.6 1.8 1.8 0 000 3.6z"/>')],
+  pos: ['#7fce9b', svg('<path d="M4 10h16l-1.5-5h-13L4 10zM5 10v9h14v-9M9 19v-5h6v5"/>')],
+  office: ['#e6b566', svg('<path d="M3 7h18v11H3zM3 11h18M7 15h3"/>')],
+  gmail: ['#f19a8e', svg('<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>')], imap: ['#c4a6f2', svg('<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>')],
+  cal: ['#7cc7e8', svg('<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>')],
+  github: ['#d7d3ca', svg('<path d="M7 4v11M7 20a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM17 9a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM17 9c0 4-5 4-9.5 6.5"/>')],
+  skill: ['#ffc531', svg('<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/>')],
+};
+const ico = k => '<span class="pg-ico" style="color:' + ICON[k][0] + '">' + ICON[k][1] + '</span>';
 const CARDS = [
-  { kind: 'gmail', title: 'Gmail', what: 'Read your e-mail to tell you what needs an answer, and write drafts for you.', who: c => 'Connected as ' + c.user },
-  { kind: 'cal', title: 'Calendar', what: 'Read your calendar to tell you what is on today, tomorrow or this week.', who: c => 'Connected: ' + c.name + ' (' + c.host + ')' },
-  { kind: 'imap', title: 'Other e-mail', what: 'A company or other mailbox (IMAP).', who: c => 'Connected as ' + c.user },
+  { kind: 'gmail', app: 'mail', title: 'Gmail', what: 'Read your e-mail to tell you what needs an answer, and write drafts for you.', who: c => 'Connected as ' + c.user },
+  { kind: 'cal', app: 'calendar', title: 'Calendar', what: 'Read your calendar to tell you what is on today, tomorrow or this week.', who: c => 'Connected: ' + c.name + ' (' + c.host + ')' },
+  { kind: 'github', app: 'github', title: 'GitHub', what: 'See what changed in your projects, whether an update worked, and why one failed. Look only.', who: c => 'Connected as ' + c.user + ', look only' },
+  { kind: 'imap', app: 'mail', title: 'Other e-mail', what: 'A company or other mailbox (IMAP).', who: c => 'Connected as ' + c.user },
+];
+const OWN = { hotel: 'Hotel Desk', pos: 'Store POS', office: 'Back Office' };
+// ready-made skills: plain starting points a person can add and change
+const READY = [
+  { name: 'Morning brief', say: 'good morning, morning brief', body: 'Give me a short brief for today.\n1. What is on my calendar, in time order.\n2. E-mail that needs an answer from me, with the reason in a few words.\n3. Last night\'s hotel numbers, if a hotel is connected.\nKeep the whole thing under 15 lines.' },
+  { name: 'Answer a review', say: 'reply to this review, answer this review', body: 'Write a reply to the guest review I paste.\n- Thank them by name if there is one.\n- Speak to the one or two things they really said.\n- If something went wrong, say sorry once and say what we will do. Never argue.\n- Do not promise a refund or a free night.\n- Under 90 words, warm and plain.' },
+  { name: 'Weekly update check', say: 'weekly update check', body: 'Look at my GitHub projects and tell me, in plain words for a person who is not a programmer:\n1. What changed in the last 7 days.\n2. Whether every update worked. If one failed, say which one and at which step.\n3. Anything waiting for me.' },
 ];
 const field = (name, label, attrs, hint) => '<label class="cfield"><span>' + label + '</span><input name="' + name + '" ' + attrs + ' value="' + esc(typed[name] || '') + '" autocapitalize="none" autocorrect="off" spellcheck="false">' + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
 const link = (url, text) => '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + (text || url.replace('https://', '')) + '</a>';
@@ -74,69 +96,135 @@ function formHtml(kind) {
   } else if (kind === 'cal') {
     steps = '<p><b>Google Calendar</b> (easiest on a computer):</p><ol><li>Open ' + link('https://calendar.google.com') + ', press the gear, then <b>Settings</b>.</li><li>On the left, under "Settings for my calendars", click your calendar.</li><li>Find <b>Integrate calendar</b>, then copy <b>Secret address in iCal format</b>.</li></ol><p class="hint"><b>Outlook:</b> Settings, Calendar, Shared calendars, Publish a calendar, then copy the ICS link. <b>Apple:</b> share the calendar, turn on Public Calendar and copy the link.</p><p class="hint">Anyone who has this address can read your calendar, so paste it only here.</p>';
     fields = field('url', 'Calendar address', 'type="password" autocomplete="off" required placeholder="https://.../basic.ics"');
+  } else if (kind === 'github') {
+    steps = '<p><b>You need a look-only key from GitHub.</b> It is easiest on a computer.</p><ol><li>Sign in to GitHub and open ' + link('https://github.com/settings/personal-access-tokens/new', 'New fine-grained token') + '.</li><li>Name it <b>TrivediAI</b> and pick when it should expire.</li><li>Under <b>Repository access</b>, pick the projects TrivediAI may see.</li><li>Under <b>Permissions</b>, Repository, set these to <b>Read-only</b>: Contents, Actions, Issues, Pull requests. Leave the rest alone.</li><li>Press <b>Generate token</b>, copy it and paste it below.</li></ol><p class="hint">TrivediAI only looks: it has no way to change, merge or delete anything on GitHub. Choosing Read-only makes sure the key itself cannot either. Delete it on GitHub at any time.</p>';
+    fields = field('token', 'GitHub key', 'type="password" autocomplete="off" required placeholder="github_pat_..."');
   } else {
     steps = '<p>Ask whoever runs the mailbox for the <b>incoming (IMAP) server</b> name. Use an app password if the provider offers one. Some company mail (Microsoft 365) does not allow this kind of sign-in.</p>';
     fields = field('host', 'IMAP server', 'type="text" autocomplete="off" required placeholder="imap.yourcompany.com"') + field('port', 'Port', 'type="text" inputmode="numeric" placeholder="993"', 'Leave empty for 993') + field('user', 'E-mail address or user name', 'type="text" autocomplete="off" required') + field('password', 'Password', 'type="password" autocomplete="new-password" required');
   }
   return '<form class="cform" data-form="' + kind + '"><div class="csteps">' + steps + '</div>' + fields + '<div class="acts"><button type="submit" class="btn sun"' + (working ? ' disabled' : '') + '>' + (working === kind ? 'Checking\u2026' : 'Connect') + '</button><button type="button" class="btn line" data-cact="cancel">Cancel</button></div></form>';
 }
-function cardHtml(card) {
-  const k = card.kind, c = conn[k], r = shown[k];
-  const test = r ? '<div class="ctest" role="status"><b>' + (k === 'cal' ? 'Next events' : 'Newest subjects') + '</b>' + (r.length ? '<ul>' + r.map(x => '<li><span>' + esc(x.title) + '</span><small>' + esc([x.from, x.when].filter(Boolean).join(' \u00b7 ')) + '</small></li>').join('') + '</ul>' : '<p class="hint">Nothing to show yet.</p>') + '</div>' : '';
-  return '<li class="ccard" data-card="' + k + '"><div class="chead"><h3>' + card.title + '</h3>' + (c ? '<span class="con">' + esc(card.who(c)) + '</span>' : '<span class="hint">' + card.what + '</span>') + '</div>' +
-    (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') +
-    (form === k && !c ? formHtml(k) : '<div class="acts">' + (c ? '<button type="button" class="btn line" data-cact="test" data-kind="' + k + '"' + (working ? ' disabled' : '') + '>' + (working === k ? 'Testing\u2026' : 'Test') + '</button><button type="button" class="btn line danger" data-cact="remove" data-kind="' + k + '">Disconnect</button>' :
-      conn.can ? '<button type="button" class="btn line" data-cact="open" data-kind="' + k + '">Connect ' + (k === 'imap' ? 'other e-mail' : card.title) + '</button>' : '') + '</div>') + test + '</li>';
+
+/* ---------- the Plugins page: All / Connectors / Skills, search, "Needs attention", a "..." menu on every line, "Find and add more" ---------- */
+let tab = 'all', find = '', view = 'list', skills = [], sk = null, smsg = '';   // view: list | add | skill
+const DAY = 864e5;
+const trouble = c => (!c ? '' : c.bad ? c.bad : c.expires && c.expires < Date.now() ? 'The key has expired. Make a new one and connect again.' : c.expires && c.expires - Date.now() < 14 * DAY ? 'The key expires on ' + new Date(c.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '. Make a new one before then.' : '');
+const fits = (...t) => !find || t.join(' ').toLowerCase().includes(find.toLowerCase());
+const menu = (name, items) => '<details class="pg-more"><summary aria-label="More for ' + esc(name) + '" title="More"><span aria-hidden="true">\u2022\u2022\u2022</span></summary><div class="pg-menu">' + items + '</div></details>';
+const row = (attr, k, name, tag, sub, right) => '<li class="pg-row" ' + attr + '>' + ico(k) + '<div class="pg-txt"><div class="pg-name"><h4>' + esc(name) + '</h4>' + (tag || '') + '</div><p>' + sub + '</p></div><div class="pg-right">' + right + '</div></li>';
+const offTag = '<span class="pg-tag">Off</span>';
+function ownRow(a) {
+  const on = isOn(a.id);
+  return row('data-own="' + esc(a.id) + '"', a.id, a.name, on ? '' : offTag, 'Included \u00b7 ' + esc(a.places.join(' \u00b7 ')), '<label class="psw"><input type="checkbox" role="switch" data-app="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (on ? ' checked' : '') + '></label>');
 }
-function connHtml() {
-  if (!conn) return '';
-  return '<section class="connect" aria-labelledby="connT"><h2 id="connT">E-mail and calendar</h2><p class="hint"><b>TrivediAI can read your e-mail and save drafts. It cannot send or delete.</b> Connect your own, then ask "How\'s my day?", "Anything urgent in my e-mail?", "What\'s on tomorrow?" or "Draft a reply to Lee saying yes". You press Send yourself. You can also say "every weekday at 7am: how\'s my day".</p>' +
-    '<ul class="clist">' + CARDS.map(cardHtml).join('') + '</ul>' +
-    '<p class="hint">It can: read subjects, senders and message text, read your events, and put an e-mail in your Drafts when you ask. It cannot: send, delete, move or mark anything as read, open attachments, or add or change events. ' +
-    'Only you can use your connection. The password or calendar address is locked on our server and never shown again. Your mailbox is not copied there; what is read to answer you goes only to our own AI computer, and the answer is saved in your chat. Disconnect erases the saved password. If your password or two-step sign-in is reset, your e-mail and calendar connections and the chats that used them are erased.</p></section>';
+function connRow(card, add) {   // one connector: connected (menu) or not yet (Connect)
+  const k = card.kind, c = conn[k], r = shown[k], why = trouble(c), on = isOn(card.app);
+  if (form === k) return '<li class="pg-form" data-card="' + k + '"><div class="pfhead">' + ico(k) + '<div class="pg-txt"><h4>' + card.title + '</h4><p>' + card.what + '</p></div></div>' + (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') + formHtml(k) + '</li>';
+  const test = r ? '<div class="ctest" role="status"><b>' + (k === 'cal' ? 'Next events' : k === 'github' ? 'Your projects' : 'Newest subjects') + '</b>' + (r.length ? '<ul>' + r.map(x => '<li><span>' + esc(x.title) + '</span><small>' + esc([x.from, x.when].filter(Boolean).join(' \u00b7 ')) + '</small></li>').join('') + '</ul>' : '<p class="hint">Nothing to show yet.</p>') + '</div>' : '';
+  const extra = (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') + test;
+  const btn = conn.can ? '<button type="button" class="btn line sm" data-cact="open" data-kind="' + k + '" aria-label="' + (c ? 'Connect ' + card.title + ' again' : 'Connect ' + (k === 'imap' ? 'other e-mail' : card.title)) + '">' + (c ? 'Connect again' : 'Connect') + '</button>' : '';
+  const right = !c ? btn : (why ? btn : '') + menu(card.title, '<button type="button" data-cact="test" data-kind="' + k + '"' + (working ? ' disabled' : '') + '>' + (working === k ? 'Testing\u2026' : 'Test it') + '</button><button type="button" data-cact="onoff" data-kind="' + k + '">' + (on ? 'Turn off' : 'Turn on') + '</button><button type="button" class="bad" data-cact="remove" data-kind="' + k + '">Disconnect</button>');
+  return row('data-card="' + k + '"', k, card.title, !c ? '' : why ? '<span class="pg-tag warn">Needs attention</span>' : on ? '' : offTag, !c || add ? esc(card.what) : esc(card.who(c)) + (why ? '<br><span class="pwhy">' + esc(why) + '</span>' : ''), right) + (extra ? '<li class="pg-extra">' + extra + '</li>' : '');
 }
-const redraw = () => { const d = $('#appsdlg'); if (!d || !d.hasAttribute('open')) return; const y = d.scrollTop; draw(); d.scrollTop = y; };
-const setBtn = () => { const b = $('#appsBtn'); if (b) b.hidden = !(list.length || (conn && (conn.can || conn.gmail || conn.imap || conn.cal))); };
+const skillRow = s => row('data-skill="' + esc(s.id) + '"', 'skill', s.name, s.on ? '' : offTag, 'Skill \u00b7 By you \u00b7 type <b>/' + esc(s.slug) + '</b>' + (s.say ? ' or say "' + esc(s.say.split(/[,;]/)[0].trim()) + '"' : ''), menu(s.name, '<button type="button" data-sact="edit" data-id="' + esc(s.id) + '">Change</button><button type="button" data-sact="switch" data-id="' + esc(s.id) + '">' + (s.on ? 'Turn off' : 'Turn on') + '</button><button type="button" class="bad" data-sact="delete" data-id="' + esc(s.id) + '">Delete</button>'));
+const readyRow = (r, i) => row('data-ready="' + i + '"', 'skill', r.name, '', 'Skill \u00b7 ' + esc(r.body.split('\n')[0]), '<button type="button" class="btn line sm" data-sact="ready" data-id="' + i + '" aria-label="Add ' + esc(r.name) + '">Add</button>');
+const sect = (title, items) => (items.length ? '<h3 class="pg-sec">' + title + '</h3><ul class="pg-list">' + items.join('') + '</ul>' : '');
+const canConnect = () => !!(conn && (conn.can || CARDS.some(c => conn[c.kind])));
+const FACTS = '<details class="pfacts"><summary>What TrivediAI can and cannot do with your plugins</summary><p><b>TrivediAI can read your e-mail and save drafts. It cannot send or delete.</b> You press Send yourself. It cannot move or mark anything as read, open attachments, or add or change events.</p>' +
+  '<p><b>On GitHub it only looks.</b> It cannot change, merge or delete anything. If GitHub is connected, the projects and files you ask about are read by our own AI computer to answer you.</p>' +
+  '<p><b>Hotel Desk, Store POS and Back Office:</b> it only reads. It never changes anything, and it only sees what your login can already open. From these apps, passwords, card numbers and ID numbers are never shown to TrivediAI. These on / off switches are kept in this browser.</p>' +
+  '<p>Only you can use your connections. Each password, address or key is locked on our server and never shown again. What is read to answer you goes only to our own AI computer, and the answer is saved in your chat. Disconnect erases the saved password or key. If your password or two-step sign-in is reset, your e-mail and calendar connections and the chats that used them are erased. The same goes for GitHub.</p></details>';
+function listView() {
+  const con = tab !== 'skills', ski = tab !== 'connectors', mine = conn ? CARDS.filter(c => conn[c.kind]) : [], show = c => fits(c.title, c.what, conn[c.kind] ? c.who(conn[c.kind]) : '');
+  const bad = con ? mine.filter(c => trouble(conn[c.kind]) && show(c)) : [], good = con ? mine.filter(c => !trouble(conn[c.kind]) && show(c)) : [];
+  const apps = con ? list.filter(a => fits(a.name, a.places.join(' '))) : [], sks = ski ? skills.filter(s => fits(s.name, s.say)) : [];
+  const left = con && canConnect() ? CARDS.filter(c => !conn[c.kind] && show(c)) : [];
+  let h = sect('Needs attention', bad.map(c => connRow(c))) + sect('Connectors', apps.map(ownRow).concat(good.map(c => connRow(c)))) + sect('Skills', sks.map(skillRow));
+  if (!find || left.length) h += sect(mine.length ? 'More you can connect' : 'Connect your own', left.map(c => connRow(c)));
+  if (!h) h = '<p class="memnone">' + (!loaded ? 'Loading\u2026' : find ? 'Nothing here matches "' + esc(find) + '".' : tab === 'skills' ? 'No skills yet. A skill is a set of instructions you write once, like "how we answer reviews". TrivediAI follows it when it fits.' : 'No apps are connected to your login yet. Ask the owner to turn on Hotel Desk, Store POS or the Back Office for you.') + '</p>';
+  return h + '<div class="pg-foot"><button type="button" class="plink" data-pview="add">Find and add more</button><button type="button" class="plink" data-sact="new">Write a skill</button></div>' + FACTS;
+}
+function addView() {
+  const left = canConnect() ? CARDS.filter(c => !conn[c.kind] || form === c.kind) : [], rd = READY.map((r, i) => [r, i]).filter(([r]) => !skills.some(s => s.name === r.name));
+  return '<button type="button" class="plink" data-pview="list">Back to your plugins</button>' + (sect('Connectors', left.map(c => connRow(c, true))) || '<p class="memnone">You have connected everything there is so far.</p>') + sect('Ready-made skills', rd.map(([r, i]) => readyRow(r, i))) +
+    '<p class="hint">After you add a ready-made skill you can change its words.</p>' + FACTS;
+}
+function skillView() {
+  const s = sk || {};
+  return '<button type="button" class="plink" data-pview="list">Back to your plugins</button><form class="cform sform" data-skillform="1"><h3 class="pg-sec">' + (s.id ? 'Change this skill' : 'Write a skill') + '</h3>' + (smsg ? '<p class="err" role="alert">' + esc(smsg) + '</p>' : '') +
+    '<label class="cfield"><span>Name</span><input name="name" maxlength="50" required value="' + esc(s.name || '') + '" placeholder="Month-end books"></label>' +
+    '<label class="cfield"><span>Use it when I say <em>(optional)</em></span><input name="say" maxlength="200" value="' + esc(s.say || '') + '" placeholder="close the month, month end"><small>Put a comma between them. You can always type / and the name.</small></label>' +
+    '<label class="cfield"><span>What TrivediAI should do</span><textarea name="body" rows="9" maxlength="4000" required placeholder="Write it the way you would tell a new employee, step by step.">' + esc(s.body || '') + '</textarea><small>Do not put passwords or card numbers here.</small></label>' +
+    '<div class="acts"><button type="submit" class="btn sun"' + (working ? ' disabled' : '') + '>Save skill</button><button type="button" class="btn line" data-pview="list">Cancel</button></div></form>';
+}
+const redraw = () => { const d = $('#appsdlg'); if (!d || !d.hasAttribute('open')) return; const b = d.querySelector('.pg-body'), y = b ? b.scrollTop : 0; draw(); const n = d.querySelector('.pg-body'); if (n) n.scrollTop = y; };
+const setBtn = () => { const b = $('#appsBtn'); if (b) b.hidden = !(list.length || canConnect()); };
 async function loadConn() { try { const r = await call('GET', 'connect'); conn = r && 'gmail' in r ? r : null; } catch (e) { conn = null; } setBtn(); redraw(); }
+async function loadSkills() { try { const r = await call('GET', 'skills'); skills = Array.isArray(r.skills) ? r.skills : []; } catch (e) { skills = []; } redraw(); }
 async function cact(act, kind) {
   if (act === 'cancel') { form = ''; typed = {}; cmsg = {}; return redraw(); }
-  if (act === 'open') { form = kind; typed = {}; cmsg = {}; return redraw(); }
+  if (act === 'open') { form = kind; typed = {}; cmsg = {}; redraw(); const i = $('#appsdlg [data-form] input'); if (i && i.scrollIntoView) i.closest('.pg-form').scrollIntoView({ block: 'nearest' }); return; }
+  if (act === 'onoff') { const id = CARDS.find(c => c.kind === kind).app, o = off().filter(x => x !== id); if (isOn(id)) o.push(id); setOff(o); return redraw(); }
   if (working) return;
   cmsg[kind] = ''; delete shown[kind];
-  if (act === 'remove' && !window.confirm('Disconnect? The saved password or address is erased and TrivediAI can no longer read it.')) return;
+  if (act === 'remove' && !window.confirm('Disconnect? The saved password, address or key is erased and TrivediAI can no longer read it.')) return;
   working = kind; redraw();
   try {
     if (act === 'remove') conn = await call('POST', 'connect/remove', { kind });
     else shown[kind] = (await call('POST', 'connect/test', { kind, tz: TZ() })).items || [];
   } catch (e) { cmsg[kind] = e.message; }
-  working = ''; redraw(); setBtn();
+  working = ''; if (act === 'test') await loadConn(); redraw(); setBtn();
+}
+async function sact(act, id) {
+  const s = skills.find(x => x.id === id); smsg = '';
+  if (act === 'new') { sk = {}; view = 'skill'; return draw(); }
+  if (act === 'edit') { sk = { ...s }; view = 'skill'; return draw(); }
+  if (act === 'ready') { sk = { ...READY[Number(id)] }; view = 'skill'; return draw(); }
+  if (act === 'delete' && !window.confirm('Delete the skill "' + s.name + '"? This cannot be undone.')) return;
+  try { skills = (await call('POST', act === 'delete' ? 'skills/delete' : 'skills/switch', act === 'delete' ? { id } : { id, on: !s.on })).skills || []; msg = ''; } catch (e) { msg = e.message; }
+  redraw();
+}
+async function saveSkill(f) {
+  if (working) return; const v = n => f.querySelector('[name="' + n + '"]').value;
+  sk = { ...(sk || {}), name: v('name'), say: v('say'), body: v('body') }; working = 'skill'; smsg = '';
+  try { skills = (await call('POST', 'skills/save', { id: sk.id, name: sk.name, say: sk.say, body: sk.body })).skills || []; sk = null; view = 'list'; } catch (e) { smsg = e.message; }
+  working = ''; draw();
 }
 async function submit(f) {
   const kind = f.dataset.form, body = { kind, tz: TZ() };
   typed = {}; for (const i of f.querySelectorAll('input')) typed[i.name] = body[i.name] = i.value;
   if (working) return;
   working = kind; cmsg = {}; redraw();
-  try { conn = await call('POST', 'connect', body); form = ''; typed = {}; } catch (e) { cmsg[kind] = e.message; }
+  try { conn = await call('POST', 'connect', body); form = ''; typed = {}; setOff(off().filter(x => x !== CARDS.find(c => c.kind === kind).app)); view = 'list'; } catch (e) { cmsg[kind] = e.message; }
   working = ''; redraw(); setBtn();
 }
 function draw() {
   const d = $('#appsdlg'); if (!d) return;
-  const rows = list.map(a => '<li class="approw"><label class="memsw"><input type="checkbox" role="switch" data-app="' + esc(a.id) + '"' + (isOn(a.id) ? ' checked' : '') + '><span>' + esc(a.name) + '</span><small>' + esc(a.places.join(' \u00b7 ')) + '</small></label></li>').join('');
-  d.querySelector('.kitbox').innerHTML = '<h2 id="appsT">Your apps</h2><p class="hint">TrivediAI can look things up in your own apps to answer you, for example how many rooms a hotel sold last night. It only reads: it never changes anything, and it only sees what your login can already open.</p>' +
-    (msg ? '<p class="err" role="alert">' + esc(msg) + '</p>' : '') +
-    (list.length ? '<ul class="applist">' + rows + '</ul>' : '<p class="memnone">' + (loaded ? 'No apps are connected to your login yet. Ask the owner to turn on Hotel Desk, Store POS or the Back Office for you.' : 'Loading\u2026') + '</p>') +
-    '<p class="hint">The switches are kept in this browser. From these apps, passwords, card numbers and ID numbers are never shown to TrivediAI.</p>' + connHtml() + '<div class="acts"><button type="button" class="btn line" id="appsClose">Close</button></div>';
+  const seg = ['all', 'connectors', 'skills'].map(t => '<button type="button" data-ptab="' + t + '" aria-pressed="' + (tab === t) + '">' + t[0].toUpperCase() + t.slice(1) + '</button>').join('');
+  d.querySelector('.kitbox').innerHTML = '<div class="pg-head"><h2 id="appsT">' + (view === 'add' ? 'Find and add more' : view === 'skill' ? 'Skills' : 'Plugins') + '</h2><button type="button" class="ib" id="appsClose" aria-label="Close" title="Close">' + svg('<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>' +
+    (view === 'list' ? '<div class="pg-bar"><input type="search" id="pfind" placeholder="Search your plugins" aria-label="Search your plugins" value="' + esc(find) + '"><div class="pg-seg" role="group" aria-label="Show">' + seg + '</div></div>' : '') +
+    '<div class="pg-body">' + (msg ? '<p class="err" role="alert">' + esc(msg) + '</p>' : '') + (view === 'add' ? addView() : view === 'skill' ? skillView() : listView()) + '</div>';
 }
-async function load() { try { const r = await call('GET', 'apps'); list = Array.isArray(r.apps) ? r.apps : []; msg = ''; } catch (e) { msg = e.message; } loaded = true; setBtn(); draw(); }
+async function load() { try { const r = await call('GET', 'apps'); list = (Array.isArray(r.apps) ? r.apps : []).filter(a => OWN[a.id]); msg = ''; } catch (e) { msg = e.message; } loaded = true; setBtn(); draw(); }
 function mount(o) {
   call = o.api; if ($('#appsBtn')) return;
   const side = o.side || $('.side'), foot = side && side.querySelector('.sfoot'); if (!side) return;
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'snew'; b.id = 'appsBtn'; b.hidden = true; b.innerHTML = PLUG + '<span>Your apps</span>'; side.insertBefore(b, foot || null);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'snew'; b.id = 'appsBtn'; b.hidden = true; b.innerHTML = PLUG + '<span>Plugins</span>'; side.insertBefore(b, foot || null);
   const d = document.createElement('dialog'); d.className = 'kit'; d.id = 'appsdlg'; d.setAttribute('aria-labelledby', 'appsT'); d.innerHTML = '<div class="kitbox"></div>'; (side.closest('.shell') || document.body).appendChild(d);
-  b.onclick = () => { const sh = $('#sh'); if (sh) sh.classList.remove('open'); form = ''; typed = {}; cmsg = {}; shown = {}; draw(); d.showModal(); loadConn(); };
-  d.addEventListener('click', e => { if (e.target.closest('#appsClose')) { typed = {}; form = ''; return d.close(); } const c = e.target.closest('[data-cact]'); if (c) cact(c.dataset.cact, c.dataset.kind); });
-  d.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (f) { e.preventDefault(); submit(f); } });
-  d.addEventListener('change', e => { const id = e.target && e.target.dataset && e.target.dataset.app; if (!id) return; const o2 = off().filter(x => x !== id); if (!e.target.checked) o2.push(id); setOff(o2); });
+  b.onclick = () => { const sh = $('#sh'); if (sh) sh.classList.remove('open'); form = ''; typed = {}; cmsg = {}; shown = {}; find = ''; tab = 'all'; view = 'list'; sk = null; draw(); d.showModal(); loadConn(); loadSkills(); };
+  d.addEventListener('click', e => {
+    const t = e.target; for (const m of d.querySelectorAll('.pg-more[open]')) if (!m.contains(t) || t.closest('.pg-menu')) m.removeAttribute('open');
+    if (t.closest('#appsClose')) { typed = {}; form = ''; return d.close(); }
+    const tb = t.closest('[data-ptab]'); if (tb) { tab = tb.dataset.ptab; return draw(); }
+    const v = t.closest('[data-pview]'); if (v) { view = v.dataset.pview; form = ''; typed = {}; cmsg = {}; smsg = ''; return draw(); }
+    const s = t.closest('[data-sact]'); if (s) return sact(s.dataset.sact, s.dataset.id);
+    const c = t.closest('[data-cact]'); if (c) cact(c.dataset.cact, c.dataset.kind);
+  });
+  d.addEventListener('toggle', e => { const m = e.target; if (m.open && m.classList.contains('pg-more')) { const x = m.querySelector('.pg-menu'); if (x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); } }, true);
+  d.addEventListener('input', e => { if (e.target.id !== 'pfind') return; find = e.target.value.trim(); const p = d.querySelector('.pg-body'); p.innerHTML = listView(); });
+  d.addEventListener('submit', e => { const f = e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.dataset.form) submit(f); else if (f.dataset.skillform) saveSkill(f); });
+  d.addEventListener('change', e => { const id = e.target && e.target.dataset && e.target.dataset.app; if (!id) return; const o2 = off().filter(x => x !== id); if (!e.target.checked) o2.push(id); setOff(o2); redraw(); });
   load(); loadConn();
 }
 window.TaiApps = { mount, chips, wanted, _list: () => list };

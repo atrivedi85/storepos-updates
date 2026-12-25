@@ -98,6 +98,7 @@ export function eraseUser(L, u, by, H) {
     // TrivediAI
     drop('chats', 'tai_chat WHERE user IN ' + IN, ...names); drop('projects', 'tai_proj WHERE user IN ' + IN, ...names);
     drop('memory', 'tai_mem WHERE user IN ' + IN, ...names); x('DELETE FROM tai_memset WHERE user IN ' + IN, ...names);
+    drop('skills', 'tai_skill WHERE user IN ' + IN, ...names);   // Plugins > Skills
     drop('tasks', 'tai_sched WHERE user IN ' + IN, ...names);
     drop('restaurantKeys', 'tai_rdkey WHERE user IN ' + IN, ...names);   // Restaurant Desk AI keys (ai-keys.js): they stop working at once
     drop('reports', 'tai_report WHERE user IN ' + IN, ...names);   // "Report this answer"
@@ -193,8 +194,8 @@ async function preview(L, me) {
   del.push('Store POS: your notifications, and any store only you use with its daily sales summaries.');
   del.push('PdfStudio: your cloud files, saved signatures and contacts, and the documents you sent for signature (their signing links stop working).');
   const chats = n('tai_chat WHERE user IN ');
-  del.push('TrivediAI: your saved chats' + (chats ? ' (' + chats + ')' : '') + ', projects, memory, scheduled tasks and reports.');
-  if (n('tai_conn WHERE user IN ')) del.push('TrivediAI: your connected e-mail and calendar, with the saved app password and calendar address.');
+  del.push('TrivediAI: your saved chats' + (chats ? ' (' + chats + ')' : '') + ', projects, memory, skills, scheduled tasks and reports.');
+  if (n('tai_conn WHERE user IN ')) del.push('TrivediAI: your connected e-mail and calendar, and GitHub, with the saved app password, calendar address and key.');
   if (n('tai_rdkey WHERE user IN ')) del.push('TrivediAI: your Restaurant Desk AI keys. Any restaurant PC that uses one stops getting answers at once.');
   del.push('TrivediAI pictures, videos, documents, brand kit and uploaded files on our AI computers. They are removed when that computer is next online.');
   const kids = n('math_kids WHERE user IN ');

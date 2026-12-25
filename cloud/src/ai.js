@@ -23,6 +23,7 @@ import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // 
 import { keysInit, keyRoutes } from './ai-keys.js';   // Dec 22 2026: Restaurant Desk AI keys (My account)
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
 import { SAFETY_RULES, checkPrompt, safetyInit, wantsUncensored, setUncensored, safeLists, modelFor, uncensored } from './ai-safety.js';   // Dec 21 2026: safety for a 13+ app
+import { skillInit, skillsFor, skillNote, skillRoutes } from './ai-skills.js';   // Dec 24 2026: the person's own saved instructions (Plugins > Skills)
 import { memInit, memoryOn, memoryNote, memoryRoutes, applyOps } from './ai-memory.js';   // Dec 19 2026: private memory
 
 const MAX_MSGS = 80, MAX_CHARS = 400000, MAX_ONE = 250000;   // Dec 16 2026: room for files read into a question (PDF, Word, Excel ...)
@@ -108,6 +109,7 @@ export function taiInit(sql) {
   try { sql.exec("ALTER TABLE tai_chat ADD COLUMN proj TEXT NOT NULL DEFAULT ''"); } catch (e) { /* already there */ }
   try { sql.exec('ALTER TABLE tai_chat ADD COLUMN unread INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }   // Dec 19 2026: a scheduled task wrote into this chat and it was not opened yet
   schedInit(sql);
+  skillInit(sql);
   connInit(sql);   // connected mailboxes and calendars (ai-connect.js)
   privInit(sql);   // which chats used them (ai-private.js); after memInit and schedInit, it adds columns to their tables
   // "Report this answer" (Dec 21 2026): what people flag, for the owner of this TrivediAI to read. Only the owner can list or remove them.
@@ -296,6 +298,7 @@ export async function aiUser(L, req, p, me, H) {
   }
   if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login. Ask the owner to turn it on.' });
   { const r = await schedUser(L, req, p, me, H, true); if (r) return r; }   // scheduled tasks (ai-sched.js)
+  if (p.startsWith('/api/tai/skills')) { if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' }); return skillRoutes(L.sql, req, p, me, H); }
   if (p.startsWith('/api/tai/connect')) return connectRoutes(L, req, p, me, H, can);
   if (p.startsWith('/api/tai/memory')) { if (!can) return H.json(403, { error: 'TrivediAI is not turned on for your login.' }); return memoryRoutes(L.sql, req, p, me, H); }   // the Memory panel (own facts only)
   if (p.startsWith('/api/tai/chats')) {   // saved chats: always only the person's own
@@ -365,6 +368,8 @@ export async function aiUser(L, req, p, me, H) {
       let notes = memoryNote(L.sql, me.username);   // what the AI knows about this person (their Memory panel; off = nothing sent and no remember tool); the project's notes come after it and stay last
       if (b.project && chatId(b.project)) { const pr = L.sql.exec('SELECT name, notes FROM tai_proj WHERE user=? AND id=?', me.username, chatId(b.project)).toArray()[0]; if (pr && pr.notes.trim()) notes += '\n\nThis chat is in the person\'s project "' + pr.name + '". Their notes for the project (follow them):\n' + pr.notes; }
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return H.json(400, { error: 'Type a question first.' });
+      const skills = b.auto === true ? skillsFor(L.sql, me.username, msgs[msgs.length - 1].content) : [];   // Dec 24 2026: the person's own skills that fit this message (Plugins > Skills)
+      notes += skillNote(skills);
       // Dec 19 2026: a long chat no longer stops with "too much text": the newest messages go, the oldest are left out (the question itself must still fit)
       if (msgs[msgs.length - 1].content.length > MAX_ONE) return H.json(400, { error: 'That is too much text for one chat. Shorten it or start a new chat.' });
       trimHistory(msgs);
@@ -405,7 +410,7 @@ export async function aiUser(L, req, p, me, H) {
       if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) markPriv(L, me.username, chat);   // the last draft went into this question
       if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps); if (M.tz.size > 500) M.tz.clear(); if (validTz(b.tz)) M.tz.set(id, b.tz);
       if (M.draft.size > 500) { M.draft.clear(); M.drafted.clear(); } if (draftOk) M.draft.set(id, { ok: true, typed: addressesIn(said.join(' ')) });
-      return H.json(200, { id, model: r.model, where: w });
+      return H.json(200, { id, model: r.model, where: w, ...(skills.length ? { skills: skills.map(s => s.name) } : {}) });
     }
     // Desktop helpers (Dec 18 2026, widened Dec 19 2026): the TrivediAI Desktop app sends what it is looking at; the Mac's picture reader picks the one next
     // action. Browser mode sends the page (text, numbered elements, a screenshot). Computer mode (mode 'screen') sends a screenshot of the whole PC screen and
