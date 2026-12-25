@@ -34,7 +34,7 @@ function playClips(parts) {
     const once = f => () => { if (!done && mineNow === turn) { done = true; f(); } };
     const failed = once(() => { if (!speakDevice(parts.slice(i).join('. '))) { cantHear(); i++; go(); } });
     player.onended = once(() => { i++; setTimeout(go, 160); }); player.onerror = failed;
-    player.src = 'voice/' + clipKey(parts[i]) + '.mp3';
+    player.src = 'say/' + clipKey(parts[i]) + '.mp3';
     player.play().catch(e => { if (!e || !/^(Abort|NotAllowed)Error$/.test(e.name)) failed(); });   // those two only mean: a newer sound took over, or no tap yet
   };
   go();

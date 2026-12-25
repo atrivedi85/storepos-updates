@@ -18,7 +18,7 @@ async function open(init, clips) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   if (clips) await clips(page);
   page.on('pageerror', e => problems.push('page error: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error' && !(clips && /\/voice\/[0-9a-f-]+\.mp3$/.test(m.location().url))) problems.push('console: ' + m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !(clips && /\/say\/[0-9a-f-]+\.mp3$/.test(m.location().url))) problems.push('console: ' + m.text()); });
   page.on('request', q => { const u = q.url(); if (!u.startsWith('data:') && (!u.startsWith(origin) || u.includes('/api/'))) problems.push('not allowed request: ' + u); });
   if (init) await page.addInitScript(init);
   await page.goto(origin + '/math/');
@@ -73,7 +73,7 @@ async function clipChecks() {
     const asked = [];
     const p = await open(device(langs) + watch, async page => {
       await list(texts || every)(page);
-      await page.route('**/voice/*.mp3', r => { const k = r.request().url().split('/').pop().slice(0, -4); asked.push(k); const how = bad && bad[k]; if (how === 'gone') return r.abort(); if (how === 'junk') return r.fulfill({ contentType: 'audio/mpeg', body: 'not a sound' }); if (how === 'json') return r.fulfill({ contentType: 'application/json', body: '{"app":"x"}' }); r.fulfill({ contentType: 'audio/mpeg', body: wav(ms || 120) }); });
+      await page.route('**/say/*.mp3', r => { const k = r.request().url().split('/').pop().slice(0, -4); asked.push(k); const how = bad && bad[k]; if (how === 'gone') return r.abort(); if (how === 'junk') return r.fulfill({ contentType: 'audio/mpeg', body: 'not a sound' }); if (how === 'json') return r.fulfill({ contentType: 'application/json', body: '{"app":"x"}' }); r.fulfill({ contentType: 'audio/mpeg', body: wav(ms || 120) }); });
     });
     return { p, asked, said: () => p.evaluate(() => window.__said) };
   };
@@ -104,7 +104,7 @@ async function clipChecks() {
     const heard = await p.evaluate(() => { const [ka, kha] = MQGujData.CONSONANTS, has = i => { for (let n = 0; n < 200; n++) if (MQGuj.question(i).auto) return true; return false; }; return [has(ka), has(kha)]; });
     assert.deepEqual(heard, [false, true]);
     // and if that sound then fails, the question can still be answered
-    await p.evaluate(() => { const e = document.createElement('div'); e.innerHTML = '<p data-hear="kha">Tap what you hear</p>'; document.body.append(e); }); await p.unroute('**/voice/*.mp3'); await p.route('**/voice/*.mp3', r => r.abort());
+    await p.evaluate(() => { const e = document.createElement('div'); e.innerHTML = '<p data-hear="kha">Tap what you hear</p>'; document.body.append(e); }); await p.unroute('**/say/*.mp3'); await p.route('**/say/*.mp3', r => r.abort());
     await p.evaluate(() => MQGuj.say('ખ')); await rest(p); assert.equal(await p.locator('[data-hear]').innerText(), 'Find: kha'); await p.close();
   }
   { // a browser with no speech of its own still plays clips in the monster battle

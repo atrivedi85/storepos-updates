@@ -185,6 +185,17 @@ async function hotelCron(env) {
   for (const h of list) { try { await env.HOTEL.get(env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/cron', { method: 'POST', headers: { 'x-hd-kind': 'cron', 'x-hd-hotel': encodeURIComponent(JSON.stringify(h)), 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* the next run tries again */ } }
 }
 
+async function kidClip(req, env, key) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/math/voice/' + key + '.mp3', req.url), { method: 'GET' }));
+  if (r.status !== 200 || !/audio/.test(r.headers.get('content-type') || '')) return new Response('No such sound', { status: 404 });
+  const all = await r.arrayBuffer(), n = all.byteLength, h = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400' };
+  const send = (body, status) => new Response(req.method === 'HEAD' ? null : body, { status, headers: { ...h, 'content-length': String(body.byteLength) } });
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || ''); if (!m || !(m[1] || m[2])) return send(all, 200);
+  const from = m[1] ? +m[1] : Math.max(0, n - +m[2]), to = m[1] && m[2] ? Math.min(+m[2], n - 1) : n - 1;
+  if (from > to || from >= n) return new Response(null, { status: 416, headers: { ...h, 'content-range': 'bytes */' + n } });
+  h['content-range'] = `bytes ${from}-${to}/${n}`; return send(all.slice(from, to + 1), 206);
+}
+
 export default {
   // The timer (wrangler.toml [triggers] crons): Hotel Desk calendar imports. Add other timed jobs here, one after the other.
   // Channex (one account for every hotel): its booking feed is read ONCE for the whole account, then each hotel does its own timed work.
@@ -202,6 +213,8 @@ export default {
     { const m = /^\/restaurant\/(link|download|terms|office)(\/?)$/.exec(path), to = m && '/restaurant/' + m[1] + (m[1] === 'office' ? '/' : ''); if (m && to !== path && req.method === 'GET') return Response.redirect(new URL(to + new URL(req.url).search, req.url).toString(), 302); }
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
+    // Kid Quest's Gujarati clips: files in cloud/site/math/voice, asked for as /math/say/<key>.mp3 because iPhones only play sound that can be sent in parts
+    { const m = /^\/math\/say\/([0-9a-f-]{1,120})\.mp3$/.exec(path); if (m && (req.method === 'GET' || req.method === 'HEAD')) return kidClip(req, env, m[1]); }
     // What the app (7.9+) reads for "Check for updates": the newest version on trivedipos.com
     if (path === '/iptv/latest.json') {
       const m = await iptvMeta(env);
