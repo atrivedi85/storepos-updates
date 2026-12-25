@@ -82,6 +82,9 @@ await t('the Ask box mode leaves questions about guests and numbers, and orders,
 
 // Real questions, typed the way people type them.
 const QUESTIONS = [
+  // Dec 25 2026: the first one was answered with "Post a charge" because of the words "every night"
+  ['as manager i get email every night about my hotel how do i stop that', 'morningmail'], ['how do i turn off the morning e-mail', 'morningmail'], ['stop sending me emails', 'morningmail'],
+  ['add a pet fee every night', 'charge'], ['charge 103 $20 every night', 'charge'], ['email the folio to the guest', 'emailfolio'],
   ['how i add room', 'rooms-add'], ['how do i add a rom', 'rooms-add'], ['add new room', 'rooms-add'], ['how to ad room', 'rooms-add'], ['i cant add rooms', 'rooms-add'],
   ['how add all my rooms at once', 'rooms-many'], ['i want to add many rooms', 'rooms-many'], ['how do i setup rooms 101 to 120', 'rooms-many'],
   ['cant change room number', 'rooms-number'], ['room number is wrong how fix', 'rooms-number'], ['how to renumber a room', 'rooms-number'],
