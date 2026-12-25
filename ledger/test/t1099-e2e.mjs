@@ -1,0 +1,60 @@
+// Browser check of "1099 forms", 1280 and 390 wide. Every company, name, amount and tax number is invented.
+// Run: bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/t1099-e2e.mjs [picture-folder]
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { start } from '../../cloud/test/harness.mjs';
+const require = createRequire('/opt/npm-tools/node_modules/'); const { chromium } = require('playwright');
+globalThis.window = globalThis; await import('../app/vault.js'); const V = globalThis.LDVault;
+const OUT = process.argv[2] || ''; if (OUT) fs.mkdirSync(OUT, { recursive: true });
+const PW = 'correct horse battery'; let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passes++; else fails++; };
+const h = await start(); await fetch(h.url + '/api/setup-needed'); const ledger = h.inst('ledger|main'), mail = 'pat@example.com';
+{ const nv = await V.newVault(PW), u = { username: mail, email: mail, name: 'Pat Owner', admin: true, apps: { books: true }, created: new Date().toISOString(), vault: nv.vault }; ledger.setPw(u, await V.authFor(mail, PW)); ledger.setRec(u, await V.recAuthFor(mail, nv.recovery)); ledger.saveUser(u); }
+const browser = await chromium.launch({ args: ['--no-sandbox'] }), errors = [];
+const ready = p => p.waitForFunction(() => window.ledgerDesk && window.ledgerDesk.ready && window.ledger1099 && document.querySelector('#main').children.length);
+async function open(vp) { const c = await browser.newContext({ viewport: vp, colorScheme: 'dark', acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto(h.url + '/books/login?next=/books/'); await p.locator('#user').fill(mail); await p.locator('#pw').fill(PW); await p.locator('#go').click(); await ready(p); return p; }
+const page = await open({ width: 1280, height: 1080 }), shot = async (n, p = page) => { if (OUT) await p.screenshot({ path: path.join(OUT, n + '.png') }); };
+const text = async (s = '#main', p = page) => (await p.locator(s).innerText()).replace(/\s+/g, ' '), row = (n, p = page) => p.locator('tr[data-r]', { hasText: n }).first(), flushed = () => page.evaluate(() => window.ledgerServer.flushed());
+const fillW9 = async o => { for (const [k, v] of Object.entries(o)) { const e = page.locator(`#t9f [name=${k}]`); if (await e.evaluate(x => x.tagName) === 'SELECT') await e.selectOption(v); else await e.fill(v); } await page.locator('#t9f .primary').click(); };
+try {
+  await page.evaluate(() => {
+    const L = window.ledgerDeskApp, S = L.S; S.company = 'Sample Motor Inn LLC'; S.txns = []; S.auto = { by: { 'pat@example.com': false } };
+    const id = n => S.accounts.find(a => a.name === n).id, chk = id('Business Checking'), rep = id('Repairs & Maintenance'), add = (i, name, type, detail) => { if (!S.accounts.some(a => a.name === name)) S.accounts.push({ id: i, name, type, detail: detail || '', sys: '' }); return id(name); };
+    const visa = add('visa', 'Sample Visa 4417', 'liability', 'credit'), rent = add('rentx', 'Rent', 'expense'), law = add('lawx', 'Legal & Professional', 'expense'), con = add('conx', 'Contract Labor', 'expense'), un = S.accounts.find(a => a.sys === 'uncatOut').id;
+    let n = 0; const t = (d, p, a, c, acct) => S.txns.push({ id: 't' + (n++), date: '2026-' + d, payee: p, amount: -a, accountId: acct || chk, categoryId: c, source: 'qbo', memo: '' });
+    t('02-03', 'Check 2041 Handyman Joe', 1450, rep); t('05-11', 'Check 2077 Handyman Joe', 1890.5, rep); t('09-20', 'HANDYMAN JOE', 600, rep, visa); t('10-02', 'Handyman Joe', 220, rep);
+    for (let m = 1; m <= 12; m++) t(String(m).padStart(2, '0') + '-01', 'Lena Land', 1500, rent);
+    t('03-15', 'Clean Sweep Ana', 2600, con); t('06-15', 'Clean Sweep Ana', 2400, con); t('04-04', 'Sample Law Offices', 3200, law); t('07-07', 'Sample Roofing Inc', 8800, rep); t('08-08', 'Lawn Crew Bo', 950, rep); t('11-11', 'Zelle payment to Sam Unknown', 2750, un); t('06-06', 'CHECK 1176', 480, rep); t('06-07', 'CHECK 1179', 310, un);
+    L.save(); return window.ledgerServer.flushed();
+  });
+  await page.evaluate(() => { window.ledgerDeskApp.viewState.t1099.y = '2026'; }); await page.locator('#nav [data-view="t1099"]').click();
+  let t = await text(); ok(/1099-NEC forms for 2026: 02\/01\/2027/.test(t) && /copy to the person by 02\/01\/2027, to the IRS by 03\/31\/2027/.test(t), 'due days for both forms');
+  ok(/5 forms: 0 ready, 5 waiting/.test(t), 'five people need one'); ok(/2 payments \(\$790\.00\) have no name/.test(t), 'checks with no name are pointed out'); ok(/Handyman Joe \$600\.00 more by card or app, not counted 1099-NEC Services \$3,560\.50 3 payments/.test(t), 'one person under three spellings, the card payment left out'); ok(/Lena Land 1099-MISC Rent \$18,000\.00/.test(t), 'rent is the other form'); ok(/Sam Unknown \$2,750\.00 has no category yet/.test(t), 'a payment nobody sorted is not forgotten'); await shot('1-list');
+  await page.locator('summary', { hasText: 'Probably not needed' }).click(); ok(/Sample Roofing Inc Looks like a company or store/.test(await text()), 'a corporation by name is only set aside'); ok(await page.locator('[data-act=t9Csv]').isDisabled(), 'no list yet');
+
+  await page.locator('[data-act=t9Co]').click(); await fillW9({ tin: '35-1112223', street: '9 Main St.', city: 'Sampleton', state: 'IN', zip: '47700', phone: '(812) 555-0100' }); await flushed(); ok(/EIN ••-•••2223 · 9 Main St, Sampleton, IN 47700/.test(await text('.t9-co')), 'company details, the EIN masked');
+  await row('Handyman Joe').locator('[data-act=t9Edit]').click(); await fillW9({ name: 'Joseph Fixit', biz: 'Handyman Joe', cls: 'person', tin: '000-11-2233', street: '1 Sample St #4', city: 'Sampleton', state: 'IN', zip: '47701' }); ok(/not a valid Social Security number/.test(await text('#t9e')), 'a wrong number is stopped'); await page.locator('#t9f [name=tin]').fill('400-11-2233'); await shot('2-w9'); await page.locator('#t9f .primary').click(); await flushed();
+  t = await text(); ok(/Joseph Fixit .*SSN •••-••-2233/.test(t) && !/400-?11-?2233/.test(await page.content()), 'saved, and the number is masked everywhere on the page'); ok(/1 of 5 forms ready/.test(t), 'counted as ready');
+  await row('Joseph Fixit').locator('[data-act=t9Edit]').click(); ok(await page.locator('#t9f [name=tin]').inputValue() === '•••-••-2233', 'masked in the window too'); await page.locator('[data-show]').click(); ok(await page.locator('#t9f [name=tin]').inputValue() === '400-11-2233', 'Show shows it'); await page.locator('#t9x').click();
+  await row('Joseph Fixit').locator('[data-act=t9Edit]').click(); await page.locator('#t9f [name=email]').fill('joe@example.com'); await page.locator('#t9f .primary').click(); ok(await page.evaluate(() => window.ledgerDeskApp.S.t99.people[0].tin === '400112233'), 'saving with the dots keeps the number');
+  await row('Clean Sweep Ana').locator('[data-act=t9Edit]').click(); await fillW9({ name: 'Clean Sweep LLC', cls: 'corp', tt: 'EIN', tin: '35-4445556' }); ok(/4 forms/.test(await text()) && /Clean Sweep LLC Corporation/.test(await text()), 'an LLC taxed as a corporation needs none');
+  await row('Sample Law Offices').locator('[data-act=t9Edit]').click(); await fillW9({ name: 'Sample Law Offices PC', cls: 'corp', tt: 'EIN', tin: '35-7778889', street: '2 Court Sq', city: 'Sampleton', state: 'IN', zip: '47700' }); ok(/Sample Law Offices PC EIN ••-•••8889 1099-NEC Services \$3,200\.00 1 payment Ready/.test(await text()), 'a law firm does, even as a corporation');
+  await row('Sam Unknown').locator('[data-act=t9Edit]').click(); await page.locator('#t9f summary').click(); await fillW9({ no: 'wages' }); ok(/Sam Unknown .*Employee \(gets a W-2\)/.test(await text()), 'not needed, with the reason');
+
+  await row('Joseph Fixit').locator('[data-act=t9Pays]').click(); ok(await page.locator('.t9-pays input:checked').count() === 3 && /Counted: \$3,560\.50/.test(await text('#modalCard')), 'the payments behind the total'); await page.locator('.t9-pays tr', { hasText: '$220.00' }).locator('input').uncheck(); ok(/Counted: \$3,340\.50/.test(await text('#modalCard')), 'leaving one out'); await shot('3-payments'); await page.locator('#t9ok').click(); ok(/\$3,340\.50/.test(await text('.t9 >> nth=0')), 'the new total');
+  await page.locator('#t9w2').fill('9'); await page.locator('#t9w2').blur(); ok(/12 forms in all, counting W-2s: they have to be sent electronically/.test(await text()), '10 or more: electronic only');
+
+  const dl = page.waitForEvent('download'); await page.locator('[data-act=t9Csv]').click(); const f = await dl, csv = fs.readFileSync(await f.path(), 'utf8'); ok(f.suggestedFilename() === 'Sample Motor Inn LLC 1099 list 2026 PRIVATE.csv' && csv.trim().split('\r\n').length === 3 && /1099-NEC,2026,1a,3340\.50,,Sample Motor Inn LLC,35-1112223/.test(csv) && /Joseph Fixit,Handyman Joe,SSN,400-11-2233,1 Sample St 4/.test(csv) && !/Lena/.test(csv), 'the list has the two finished forms only');
+  const html = await page.evaluate(() => window.ledger1099.sheetHtml()); ok((html.match(/<section>/g) || []).length === 2 && /Worksheet only, not an official form/.test(html), 'worksheets say they are not the form'); if (OUT) { const p2 = await (await browser.newContext({ viewport: { width: 820, height: 760 } })).newPage(); await p2.setContent(html); await p2.screenshot({ path: path.join(OUT, '5-worksheet.png') }); await p2.close(); }
+  await row('Joseph Fixit').locator('[data-act=t9Sent]').click(); ok(/✓ Sent/.test(await text('.t9 >> nth=0')), 'marked as sent'); await page.evaluate(() => { const L = window.ledgerDeskApp; L.S.txns.find(x => x.id === 't0').amount = -1500; L.save(); L.render(); }); ok(/Now \$50\.00 more than on the form that was sent/.test(await text()), 'a later change to the books is pointed out');
+  await page.locator('#main').evaluate(m => { m.scrollTop = 0; }); await page.locator('#toast').evaluate(x => { x.hidden = true; }); await shot('4-ready');
+
+  // the tax number is nowhere it should not be: history, the AI's text, the server
+  await flushed(); await page.evaluate(() => window.ledgerDeskApp.go('history')); await page.locator('.hi-row').first().waitFor(); t = await text(); ok(/Changed the 1099 details of Handyman Joe/.test(t) && !/2233/.test(await page.content()), 'the history names the change, not the number');
+  ok(await page.evaluate(() => !/2233|1112223/.test(JSON.stringify([window.ledgerTax.savings('2026'), window.ledgerTax.GUIDE, (window.ledgerDeskApp.viewState.ai && window.ledgerDeskApp.viewState.ai.ctxExtra || []).map(f => f('who needs a 1099 and what is the tax number of Handyman Joe'))]))), 'the AI is never given it'); ok(!ledger.rows('SELECT * FROM blobs').some(r => /400112233|400-11-2233/.test(Buffer.from(r.data || r.value || '').toString('latin1'))), 'the server has it only locked');
+  await page.reload(); await ready(page); await page.evaluate(() => { window.ledgerDeskApp.viewState.t1099.y = '2026'; window.ledgerDeskApp.go('t1099'); }); ok(/Joseph Fixit/.test(await text()), 'still there after a reload');
+
+  const ph = await open({ width: 390, height: 844 }); await ph.evaluate(() => { window.ledgerDeskApp.viewState.t1099.y = '2026'; window.ledgerDeskApp.go('t1099'); }); ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.t9')].every(x => x.scrollWidth <= x.parentElement.clientWidth + 1)), 'phone: everything fits'); await ph.locator('.t9').first().scrollIntoViewIfNeeded(); await shot('6-phone', ph); await row('Lena Land', ph).locator('[data-act=t9Edit]').click(); await shot('7-phone-w9', ph);
+  ok(!errors.length, 'no page errors ' + errors.join(' | '));
+} catch (e) { console.log('FAIL stopped: ' + e.stack.slice(0, 900)); fails++; await shot('stopped'); console.log((await text('#main').catch(() => '')).slice(0, 1200)); }
+await browser.close(); h.close(); console.log(passes + ' passed, ' + fails + ' failed'); process.exit(fails ? 1 : 0);
