@@ -26,7 +26,8 @@ export const isOp = op => OPS.includes(op);
 export const isGet = p => p === '/card/info' || p === '/card/setup' || p === '/card/tx' || p === '/card/list';
 const MONEY = ['sale', 'refund', 'void'], KINDS = ['sale', 'refund', 'void', 'test', 'batch'];
 const FINAL = ['approved', 'partial', 'declined', 'cancelled', 'error', 'ok'];
-export const TABLE = 'CREATE TABLE IF NOT EXISTS cardtx(ecr TEXT PRIMARY KEY, res INTEGER, term TEXT, kind TEXT, amount INTEGER, orig TEXT, via TEXT, status TEXT, msg TEXT, approved INTEGER, due INTEGER, brand TEXT, last4 TEXT, entry TEXT, auth TEXT, txn TEXT, bdate TEXT, started INTEGER, done INTEGER, deadline INTEGER, user TEXT, line INTEGER, posted INTEGER, idem TEXT, helper TEXT, code TEXT)';
+export const TABLE = 'CREATE TABLE IF NOT EXISTS cardtx(ecr TEXT PRIMARY KEY, res INTEGER, term TEXT, kind TEXT, amount INTEGER, orig TEXT, via TEXT, status TEXT, msg TEXT, approved INTEGER, due INTEGER, brand TEXT, last4 TEXT, entry TEXT, auth TEXT, txn TEXT, bdate TEXT, started INTEGER, done INTEGER, deadline INTEGER, user TEXT, line INTEGER, posted INTEGER, idem TEXT, helper TEXT, code TEXT, fee INTEGER)';
+export const ADDED = 'fee INTEGER';   // Dec 25 2026: the hotel's card fee inside this payment (cents); older hotels get the column on start
 
 /* ---------- settings ---------- */
 const cfg = core => { const k = core.kv('card', null) || {}; return { terminals: Array.isArray(k.terminals) ? k.terminals : [], timeoutSec: Math.min(900, Math.max(30, Number(k.timeoutSec) || DEFAULT_WAIT)) }; };
@@ -96,7 +97,7 @@ function unpair(core, id, me) {
 const getTx = (core, ecr) => core.one('SELECT * FROM cardtx WHERE ecr=?', clip(ecr, 16));
 function view(core, r) {
   if (!r) return null; const t = cfg(core).terminals.find(x => x.id === r.term);
-  return { ecr: r.ecr, kind: r.kind, term: r.term, termName: t ? t.name : '', res: r.res, amount: r.amount, orig: r.orig || '', via: r.via, status: r.status, msg: r.msg || '', approved: r.approved || 0, due: r.due || 0, brand: r.brand || '', last4: r.last4 || '', entry: r.entry || '', auth: r.auth || '', txn: r.txn || '', bdate: r.bdate || '', at: r.started, done: r.done || 0, posted: !!r.posted, line: r.line || 0, by: r.user };
+  return { ecr: r.ecr, kind: r.kind, term: r.term, termName: t ? t.name : '', res: r.res, amount: r.amount, orig: r.orig || '', via: r.via, status: r.status, msg: r.msg || '', approved: r.approved || 0, due: r.due || 0, fee: r.fee || 0, brand: r.brand || '', last4: r.last4 || '', entry: r.entry || '', auth: r.auth || '', txn: r.txn || '', bdate: r.bdate || '', at: r.started, done: r.done || 0, posted: !!r.posted, line: r.line || 0, by: r.user };
 }
 const UNKNOWN_TEXT = 'No answer came back from the card terminal. The card may or may not have been charged. Check the terminal screen and the batch before trying again.';
 // A request that waited longer than the terminal's own wait plus the helper's clean-up time is "unknown": nothing was posted, the desk must look at the terminal.
@@ -111,6 +112,17 @@ function sendOf(core, r, op, tranNo) {
   return { ecr: r.ecr, op: op || r.kind, ip: t.ip, port: t.port, version: t.version, timeoutSec: r.kind === 'batch' ? 120 : C.timeoutSec, cents: r.amount, tranNo: tranNo || '' };
 }
 
+// The card fee, worked out exactly like Post Payment does it (hotel-core.js post()).
+export const feeOf = (c, amt) => (c.payFeePct > 0 && amt > 0 ? Math.round(amt * Math.round(c.payFeePct * 100) / 10000) : 0);
+const usd = n => '$' + (n / 100).toFixed(2);
+// How much of an earlier payment's fee goes back with this void or refund: all of it with a void, its share with a refund. Shares always add up to the whole fee.
+function feeBack(core, row, approved) {
+  const o = row.orig ? getTx(core, row.orig) : null; if (!o || !(o.fee > 0) || !(o.approved > 0)) return 0;
+  const before = core.rows("SELECT approved FROM cardtx WHERE orig=? AND kind='refund' AND posted=1", o.ecr).reduce((s, x) => s + (x.approved || 0), 0);
+  if (row.kind === 'void') return o.fee;
+  const part = n => Math.round(o.fee * Math.min(n, o.approved) / o.approved); return part(before + approved) - part(before);
+}
+
 function start(core, a, me, c, P) {
   expire(core);
   const kind = clip(a.kind, 8); if (!KINDS.includes(kind)) throw err(400, 'Pick Sale, Refund or Void.');
@@ -121,12 +133,13 @@ function start(core, a, me, c, P) {
   const key = clip(a.key, 40);
   if (key) { const had = core.one('SELECT * FROM cardtx WHERE idem=?', key); if (had) return { status: 200, json: { ok: true, tx: view(core, had), send: had.via === 'app' && had.status === 'waiting' ? sendOf(core, had) : undefined, again: true } }; }
   if (core.one("SELECT ecr FROM cardtx WHERE term=? AND status='waiting'", term.id)) throw err(409, 'This terminal is busy with another card request. Wait for it to finish (or press Cancel on the window that is waiting).');
-  let res = 0, amount = 0, orig = '', tranNo = '', code = '';
+  let res = 0, amount = 0, orig = '', tranNo = '', code = '', fee = 0;
   if (MONEY.includes(kind)) {
     const r = core.getRes(a.res); res = r.id;
     if (kind === 'sale') {
       amount = cents(a.amount); if (!(amount > 0)) throw err(400, 'Type an amount above zero.'); if (amount > 5000000) throw err(400, 'That amount is too large.');
       if (c.requireShift && !P.boss && !core.openShift(me)) throw err(400, 'Open your cashier shift first (the Shift button at the top).');
+      if (a.cardFee) { fee = feeOf(c, amount); amount += fee; }   // the hotel's card fee (Setup: "Card fee on payments"), the same as on Post Payment: the card is charged the amount plus the fee
     } else {
       const o = getTx(core, clip(a.orig, 16)); if (!o || o.kind !== 'sale' || !['approved', 'partial'].includes(o.status) || o.res !== res) throw err(400, 'Pick the card payment on this folio to ' + kind + '.');
       const used = core.rows("SELECT kind, approved, status FROM cardtx WHERE orig=? AND status IN ('approved','partial','waiting')", o.ecr);
@@ -145,8 +158,8 @@ function start(core, a, me, c, P) {
     }
   } else if (a.res) res = core.getRes(a.res).id;
   const ecr = MONEY.includes(kind) ? 'H' + res.toString(36) + rand36(6) : 'T' + rand36(8);
-  core.sql.exec('INSERT INTO cardtx(ecr,res,term,kind,amount,orig,via,status,msg,approved,due,brand,last4,entry,auth,txn,bdate,started,done,deadline,user,line,posted,idem,helper,code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    ecr, res, term.id, kind, amount, orig, via, 'waiting', '', 0, 0, '', '', '', '', '', c.bdate, now(), 0, now() + (kind === 'batch' ? 120 : C.timeoutSec) * 1000 + GRACE_MS, me.username, 0, 0, key || null, '', code);
+  core.sql.exec('INSERT INTO cardtx(ecr,res,term,kind,amount,orig,via,status,msg,approved,due,brand,last4,entry,auth,txn,bdate,started,done,deadline,user,line,posted,idem,helper,code,fee) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ecr, res, term.id, kind, amount, orig, via, 'waiting', '', 0, 0, '', '', '', '', '', c.bdate, now(), 0, now() + (kind === 'batch' ? 120 : C.timeoutSec) * 1000 + GRACE_MS, me.username, 0, 0, key || null, '', code, fee);
   core.log(me.username, 'card ' + kind + ' started on ' + term.name + (res ? ' for folio ' + res : '') + ' ' + ecr + (amount ? ' ' + amount : ''));
   const row = getTx(core, ecr);
   return { status: 200, json: { ok: true, tx: view(core, row), send: via === 'app' ? sendOf(core, row, kind, tranNo) : undefined }, task: via === 'helper' ? { kind: 'cardSend', ecr, op: kind, tranNo } : undefined };
@@ -175,11 +188,12 @@ function clean(row, op, r) {
   r = r && typeof r === 'object' ? r : {};
   const money = MONEY.includes(row.kind) || op === 'lookup', okSet = money ? ['approved', 'partial', 'declined', 'cancelled', 'unknown', 'error'] : ['ok', 'unknown', 'error'];
   let status = clip(r.status, 12); if (!okSet.includes(status)) status = 'unknown';
-  const o = { status, msg: clip(r.message, 300), approved: 0, brand: '', last4: '', entry: '', auth: '', txn: '', notFound: r.notFound === true };
+  const o = { status, msg: clip(r.message, 300), approved: 0, fee: 0, extra: 0, brand: '', last4: '', entry: '', auth: '', txn: '', notFound: r.notFound === true };
   if (status === 'approved' || status === 'partial') {
     o.approved = Math.max(0, Math.min(5000000, Math.round(Number(r.approvedCents) || 0)));
     o.brand = clip(r.brand, 20).replace(/[^A-Za-z0-9 ]/g, ''); o.last4 = String(r.last4 || '').replace(/\D/g, '').slice(-4); o.entry = clip(r.entry, 10).replace(/[^A-Za-z ]/g, '');
     o.auth = String(r.authCode || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12); o.txn = String(r.tranNo || '').replace(/\D/g, '').slice(0, 12);
+    o.extra = row.kind === 'sale' ? Math.max(0, o.approved - row.amount) + Math.max(0, Math.min(5000000, Math.round(Number(r.surchargeCents) || 0))) : 0;   // the terminal took more than it was asked to (its own fee, or a tip)
     if (row.kind === 'void') o.status = 'approved', o.approved = row.amount;   // a void takes back the whole payment, whatever amount the terminal repeats
     else if (o.approved <= 0) { o.status = 'unknown'; o.msg = MSG_UNKNOWN; }
     else { if (o.approved > row.amount) o.approved = row.amount; o.status = o.approved < row.amount ? 'partial' : 'approved'; }
@@ -195,6 +209,11 @@ function postLine(core, row, o, c) {
   const r = core.getRes(row.res), sale = row.kind === 'sale', orig = row.orig ? getTx(core, row.orig) : null;
   const k = (row.code && c.codes.find(x => x.code === row.code)) || creditCode(c, o.brand || (orig && orig.brand)); if (!k) throw err(400, 'This hotel has no credit card posting code. Add one in Setup, Posting Codes.');
   const l4 = o.last4 || (orig && orig.last4) || '', bits = [l4 ? '…' + l4 : '', (o.brand || (orig && orig.brand) || '').slice(0, 12), o.auth ? 'auth ' + o.auth : '', o.txn ? 'term #' + o.txn : '', o.entry ? o.entry.toLowerCase() : ''].filter(Boolean);
+  const fee = o.fee || 0;   // the fee is a charge of its own ("Credit Card Fee", no tax), posted right before the payment; a void or refund takes its share off again
+  if (fee > 0) {
+    if (!c.codes.some(x => x.code === 'CCF')) { c.codes.push({ code: 'CCF', name: 'Credit Card Fee', type: 'MISC', tax: [] }); core.setKv('config', c); core.log('system', 'added the charge "Credit Card Fee"'); }
+    core.postCharge(r, c, 'CCF', sale ? fee : -fee, (sale ? 'Card fee ' + (c.payFeePct || 0) + '% on ' + usd(o.approved - fee) + ' paid by ' + k.name : 'Card fee given back with the card ' + row.kind) + (l4 ? ' …' + l4 : ''), row.user);
+  }
   const text = (row.kind === 'void' ? 'VOID ' : row.kind === 'refund' ? 'REFUND ' : '') + bits.join(' ') + ' ref ' + row.ecr;
   core.addLine(r.id, c, k.code, sale ? -o.approved : o.approved, text.slice(0, 200), row.user, sale ? '' : k.name + (row.kind === 'void' ? ' void' : ' refund'));
   const ln = core.one('SELECT MAX(id) n FROM lines WHERE res=?', r.id); return { line: ln ? ln.n : 0, code: k.code };
@@ -208,9 +227,15 @@ export function finish(core, row, op, rr) {
   }
   const status = o.status; let msg = o.msg;
   if (status === 'approved' || status === 'partial') {
+    // Only part approved: that part holds its share of the fee, and what is still due is told without a fee (the fee is added again when the rest is taken).
+    o.fee = row.kind === 'sale' ? (status === 'partial' ? Math.round((row.fee || 0) * o.approved / row.amount) : row.fee || 0) : feeBack(core, row, o.approved);
+    if (o.extra > 0) {
+      msg = 'CHECK THE RECEIPT: the terminal charged the guest ' + usd(o.extra) + ' more than Hotel Desk asked for (a fee or a tip added by the terminal). Only ' + usd(o.approved) + ' was posted here. Tell a manager.';
+      core.note('alerts', 'Card terminal', '', 'The terminal added ' + usd(o.extra) + ' of its own to a card payment on folio ' + row.res + '. Ask Kurv to turn off the fee and the tip on the terminal.');
+    }
     const p = postLine(core, row, o, c);
-    core.sql.exec('UPDATE cardtx SET status=?, msg=?, approved=?, due=?, brand=?, last4=?, entry=?, auth=?, txn=?, done=?, line=?, posted=1, code=? WHERE ecr=?',
-      status, msg || (status === 'partial' ? 'Only part of the amount was approved.' : 'Approved'), o.approved, status === 'partial' ? row.amount - o.approved : 0, o.brand, o.last4, o.entry, o.auth, o.txn, t, p.line, p.code, row.ecr);
+    core.sql.exec('UPDATE cardtx SET status=?, msg=?, approved=?, due=?, brand=?, last4=?, entry=?, auth=?, txn=?, done=?, line=?, posted=1, code=?, fee=? WHERE ecr=?',
+      status, msg || (status === 'partial' ? 'Only part of the amount was approved.' : 'Approved'), o.approved, status === 'partial' ? (row.amount - (row.fee || 0)) - (o.approved - o.fee) : 0, o.brand, o.last4, o.entry, o.auth, o.txn, t, p.line, p.code, o.fee, row.ecr);
     core.log(row.user, 'card ' + row.kind + ' ' + status + ' ' + o.approved + ' folio ' + row.res + ' ' + row.ecr);
   } else {
     if (status === 'unknown' && !msg) msg = MSG_UNKNOWN; if (status === 'declined' && !msg) msg = 'Declined'; if (status === 'error' && !msg) msg = 'Nothing was charged.';
@@ -272,7 +297,7 @@ export function op(core, name, a, me, c, P) {
 /* ---------- reads ---------- */
 export function get(core, p, req, me, c, P) {
   expire(core); const q = req.query || {}, ok = j => ({ status: 200, json: j }), C = cfg(core), on = live(core);
-  if (p === '/card/info') return ok({ terminals: C.terminals.map(termView), timeoutSec: C.timeoutSec, helperOnline: on.length > 0, helpers: sec(core).helpers.map(h => ({ id: h.id, online: on.includes(h.id) })), bdate: c.bdate });
+  if (p === '/card/info') return ok({ terminals: C.terminals.map(termView), timeoutSec: C.timeoutSec, helperOnline: on.length > 0, helpers: sec(core).helpers.map(h => ({ id: h.id, online: on.includes(h.id) })), bdate: c.bdate, feePct: c.payFeePct || 0 });
   if (p === '/card/setup') {
     if (!P.boss) throw err(403, 'Only the owner or a manager can do that.'); const s = sec(core);
     return ok({ terminals: C.terminals.map(termView), timeoutSec: C.timeoutSec, helpers: s.helpers.map(h => ({ id: h.id, name: h.name, created: h.created, seen: h.seen, v: h.v || '', online: on.includes(h.id) })), pairing: s.pair && s.pair.exp > now() ? { expires: s.pair.exp } : null, recent: core.rows("SELECT * FROM cardtx WHERE kind IN ('test','batch') ORDER BY started DESC LIMIT 6").map(r => view(core, r)) });

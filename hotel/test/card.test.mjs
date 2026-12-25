@@ -1,7 +1,7 @@
 // Hotel Desk card terminal: server rules (cloud/src/hotel-card.js) with a fake Card Helper that drives the REAL POSLink driver
 // (terminal/poslink.js) against the pretend PAX terminal (terminal/test/mock-pax-terminal.js). No real card or terminal is used.
 // Run:  node --no-warnings hotel/test/card.test.mjs "$PWD"      (api.test.mjs runs it at the end too)
-import assert from 'node:assert/strict'; import path from 'node:path'; import { createRequire } from 'node:module'; import { makeSite } from './site.mjs';
+import assert from 'node:assert/strict'; import path from 'node:path'; import fs from 'node:fs'; import { createRequire } from 'node:module'; import { makeSite } from './site.mjs';
 const repo = process.argv[2] || process.cwd(), require = createRequire(import.meta.url);
 const site = await makeSite(repo), P = require(path.join(repo, 'terminal/poslink.js')), { startMock } = require(path.join(repo, 'terminal/test/mock-pax-terminal.js'));
 let cookie = '';
@@ -186,6 +186,53 @@ await t('test connection and close batch: managers only, answered like a payment
 await t('the cashier-shift rule applies to card payments too', async () => {
   await okOp('configSave', { config: { requireShift: true } }); const r = await op('cardStart', { term: term.id, via: 'helper', kind: 'sale', res: folioId, amount: 100 }, { cookie: desk });
   assert.equal(r.status, 400); assert.match(r.json.error, /shift/i); await okOp('configSave', { config: { requireShift: false } });
+});
+
+await t('the hotel\'s card fee (3%): added like on Post Payment, posted as its own line with no tax; off for a debit card; back with a void, by its share with a refund', async () => {
+  await okOp('configSave', { config: { payFeePct: 3 } });
+  const g = (await okOp('walkIn', { last: 'Fee', first: 'Fay', depart: site.addDays(D, 1), type: 'NK', room: '104', rate: 8000, taxExempt: true })).id; await okOp('post', { res: g, kind: 'charge', code: 'RM', amount: 30000 });
+  const run = async (a, opt) => { const r = await okOp('cardStart', { term: term.id, via: 'helper', res: g, ...a }, opt); return waitFor(r.tx.ecr, x => x.status !== 'waiting'); };
+  const b0 = await bal(g), tail = async k => (await lines(g)).slice(-k);
+  assert.equal((await get('/card/info')).feePct, 3);
+  let x = await run({ kind: 'sale', amount: 10000, cardFee: true }); assert.equal(x.status, 'approved', x.msg); assert.equal(x.amount, 10300, 'the card is charged the amount plus the fee'); assert.equal(x.approved, 10300); assert.equal(x.fee, 300);
+  assert.equal(site.jobs.find(j => j.msg.ecr === x.ecr).msg.cents, 10300);
+  let L = await tail(2); assert.equal(L[0].code, 'CCF'); assert.equal(L[0].amount, 300); assert.match(L[0].comment, /Card fee 3% on \$100\.00 paid by .*…5103/); assert.equal(L[1].amount, -10300); assert.equal(await bal(g), b0 - 10000, 'the folio goes down by what the guest owed');
+  const by = await okOp('post', { res: g, kind: 'payment', code: 'VI', amount: 3333, cardFee: true }); const hand = by.fee;   // the same fee as typing it by hand, to the cent
+  const y = await run({ kind: 'sale', amount: 3333, cardFee: true }); assert.equal(y.fee, hand); assert.equal(y.amount, 3333 + hand);
+  const z = await run({ kind: 'sale', amount: 500 }); assert.equal(z.fee, 0); assert.equal((await tail(2)).filter(l => l.code === 'CCF').length, 0, 'fee box unticked: no fee');
+  // void: the whole payment and its whole fee
+  let b = await bal(g); x = await run({ kind: 'void', orig: y.ecr }); assert.equal(x.status, 'approved', x.msg); assert.equal(await bal(g), b + 3333); L = await tail(2); assert.equal(L[0].code, 'CCF'); assert.equal(L[0].amount, -hand); assert.equal(L[1].amount, 3333 + hand);
+  // refund in two parts: the fee shares add up to the whole fee, and the folio is back where it was before that payment
+  const pay = (await get('/card/list?res=' + g)).payments.find(p => p.amount === 10300); b = await bal(g);
+  x = await run({ kind: 'refund', orig: pay.ecr, amount: 3300 }, { cookie: gm }); assert.equal(x.status, 'approved', x.msg); assert.equal(x.fee, 96);
+  x = await run({ kind: 'refund', orig: pay.ecr, amount: 7000 }, { cookie: gm }); assert.equal(x.fee, 204); assert.equal(await bal(g), b + 10000);
+  assert.equal((await lines(g)).filter(l => l.par === 'CCF').length, 0, 'no tax on the fee');
+  // a hotel without a card fee never adds one, even when a page asks
+  await okOp('configSave', { config: { payFeePct: 0 } }); x = await run({ kind: 'sale', amount: 700, cardFee: true }); assert.equal(x.amount, 700); assert.equal(x.fee, 0); await okOp('configSave', { config: { payFeePct: 3 } });
+});
+
+await t('card fee when only part is approved: that part holds its share, and the rest is told without a fee', async () => {
+  const g = (await okOp('walkIn', { last: 'Part', first: 'Pat', depart: site.addDays(D, 1), type: 'NK', room: '105', rate: 8000, taxExempt: true })).id; await okOp('post', { res: g, kind: 'charge', code: 'RM', amount: 20000 }); const b0 = await bal(g);
+  const real = site.onJob; site.onJob = async (h, hid, m) => { site.helper.send(helperConn, { t: 'result', ecr: m.ecr, op: m.op, result: { status: 'partial', approvedCents: 5150, brand: 'VISA', last4: '5103', authCode: 'P1', tranNo: '900' } }); };
+  const r = await okOp('cardStart', { term: term.id, via: 'helper', kind: 'sale', res: g, amount: 10000, cardFee: true }), x = await waitFor(r.tx.ecr, x => x.status !== 'waiting'); site.onJob = real;
+  assert.equal(x.status, 'partial'); assert.equal(x.fee, 150); assert.equal(x.due, 5000, '50.00 of the 100.00 is still due'); assert.equal(await bal(g), b0 - 5000);
+});
+
+await t('a terminal that adds a fee or a tip of its own: only what was asked is posted, with a loud warning for the desk and the bell', async () => {
+  const g = (await okOp('walkIn', { last: 'Extra', first: 'Eve', depart: site.addDays(D, 1), type: 'NK', room: '106', rate: 8000, taxExempt: true })).id; await okOp('post', { res: g, kind: 'charge', code: 'RM', amount: 20000 });
+  const m2 = await startMock({ port: 34600 + Math.floor(Math.random() * 300), delayMs: 40, surchargePct: 4 }); await okOp('cardTermSave', { terminals: [{ id: term.id, name: 'Front desk', ip: '127.0.0.1', port: m2.port }] }, { cookie: gm });
+  let r = await okOp('cardStart', { term: term.id, via: 'helper', kind: 'sale', res: g, amount: 10000, cardFee: true }), x = await waitFor(r.tx.ecr, x => x.status !== 'waiting');
+  assert.equal(x.status, 'approved'); assert.equal(x.approved, 10300); assert.match(x.msg, /^CHECK THE RECEIPT: the terminal charged the guest \$4\.12 more/); assert.equal((await lines(g)).slice(-1)[0].amount, -10300);
+  await m2.close(); await okOp('cardTermSave', { terminals: [{ id: term.id, name: 'Front desk', ip: '127.0.0.1', port: mock.port }] }, { cookie: gm });
+  const real = site.onJob; site.onJob = async (h, hid, m) => { site.helper.send(helperConn, { t: 'result', ecr: m.ecr, op: m.op, result: { status: 'approved', approvedCents: m.cents + 200, brand: 'VISA', last4: '5103', authCode: 'T1', tranNo: '901' } }); };   // a 2.00 tip
+  r = await okOp('cardStart', { term: term.id, via: 'helper', kind: 'sale', res: g, amount: 1000 }); x = await waitFor(r.tx.ecr, x => x.status !== 'waiting'); site.onJob = real;
+  assert.equal(x.approved, 1000); assert.match(x.msg, /\$2\.00 more/);
+});
+
+await t('a hotel from before the card fee: the new column is added and its old payments still void', async () => {
+  const cols = core().rows('PRAGMA table_info(cardtx)').map(c => c.name); assert.ok(cols.includes('fee')); const src = fs.readFileSync(path.join(repo, 'cloud/src/hotel-core.js'), 'utf8'); assert.match(src, /addCol\('cardtx', CARD\.ADDED\)/);
+  const x = await waitFor(await sale(150), x => x.status !== 'waiting'); core().sql.exec('UPDATE cardtx SET fee=NULL WHERE ecr=?', x.ecr);   // an old row
+  const v = await waitFor((await okOp('cardStart', { term: term.id, via: 'helper', kind: 'void', res: folioId, orig: x.ecr })).tx.ecr, y => y.status !== 'waiting'); assert.equal(v.status, 'approved', v.msg); assert.equal(v.fee, 0);
 });
 
 await t('unpair: the helper is removed, cannot reconnect, terminals forget it; the secrets stay out of backups', async () => {

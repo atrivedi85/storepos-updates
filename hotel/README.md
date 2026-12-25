@@ -740,7 +740,15 @@ Setup > "Learning Center" (was "AI: what staff asked and how well IDs are read";
 - **Stay signed in / lock**: the app keeps only the `hd_s` session cookie (never the password); the lock is optional (user menu: "Lock the app with fingerprint / face").
 - Test: `hotel/test/ui.test.mjs` step "Android app phone screens" uses a stand-in `window.HotelAndroid`; `cloud/test/hotel-app.test.mjs` tests the download route.
 
-## Card terminal: PAX A35 (processor Kurv) (added Dec 2, 2026; branch `hotel-pax`, NOT released, not tested with a real terminal)
+## Card terminal: PAX A35 (processor Kurv) (added Dec 2, 2026; not used at a hotel yet: a live $1 test comes first)
+
+**Dec 25, 2026 (made ready for the $1 test):**
+- **Card fee:** a sale with `cardFee: true` adds the hotel's fee (`payFeePct`, `feeOf()` = the same sum as Post Payment). `cardtx.amount` is what the card is charged (amount + fee), `cardtx.fee` the fee in it. Approved: a `CCF` line (no tax), then the payment. Partly approved: that part holds its share, `due` is told without a fee. Void gives the whole fee back, a refund its share (`feeBack()`; shares add up to the cent).
+- **The terminal took more than asked** (its own fee, or a tip): only what was asked is posted, the window says CHECK THE RECEIPT, and the bell gets a note. The helper sends `surchargeCents` for this. The Android twin `PaxLink.java` does NOT send it yet (add it with the next app update).
+- **Post Payment** has "Charge the card on the terminal" (only when a terminal is set up and a card is picked; not with Split payment). `kPayButton()` in `hotel/app/card.js`.
+- **Card Helper 1.1.0** can start with Windows (`--autostart on|off`, asked once after pairing).
+- The driver is the one that passed a live $1 sale, void and refund in Store POS (Dec 10); the only differences are texts and HTTP.
+- The kiosk deposit does not add the card fee (owner not asked yet). Tests: `card.test.mjs` (20), `cardfee-ui.test.mjs` (needs a browser).
 
 Hotel Desk can take a card payment on the PAX A35 (BroadPOS, POSLink over TCP, port 10009) from the front-desk PC (Chrome) and from the Android app. The terminal lives on the hotel Wi-Fi, so the website never talks to it:
 - **PC:** the **Hotel Desk Card Helper** (`hotel-cardhelper/`, README there in plain words) runs on the front-desk PC, keeps ONE outbound websocket to `trivedipos.com/hotel/cardhelper/ws` and talks TCP to the terminal. Download: `/hotel/cardhelper` (streams `HotelDeskCardHelper.exe` from the release `hotel-cardhelper-latest`, built by `.github/workflows/hotel-cardhelper.yml`); `/hotel/cardhelper/node` the zip for Node.js; `/hotel/cardhelper/latest.json` the version.

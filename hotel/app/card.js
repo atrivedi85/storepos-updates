@@ -29,11 +29,12 @@ window.hotelCardResult = async function (json) {   // called by the app: { ecr, 
 };
 
 /* ---------- the window on the folio ---------- */
+// prefill: { amount, fee } from the Post Payment page (what was typed there); without it the balance is filled in and the fee is on, like on Post Payment.
 async function kOpen(prefill) {
   if (!FO) return;
   await run(async () => {
     K.info = await api('/card/info'); const list = await api('/card/list?res=' + FO.res.id);
-    K.win = { res: FO.res.id, mode: 'sale', payments: list.payments, term: (K.info.terminals[0] || {}).id || '', amount: prefill != null ? prefill : (FO.balance > 0 ? FO.balance : 0), orig: '', key: '' };
+    K.win = { res: FO.res.id, mode: 'sale', payments: list.payments, term: (K.info.terminals[0] || {}).id || '', amount: prefill ? prefill.amount : (FO.balance > 0 ? FO.balance : 0), fee: prefill ? prefill.fee !== false : true, orig: '', key: '' };
     K.tx = null; kDraw();
   });
 }
@@ -46,6 +47,15 @@ function kRoute() {
   if (kApp()) return '<span class="hint">This app talks to the terminal itself (same Wi-Fi).</span>';
   return K.info.helperOnline ? '<span class="hint kok">Card Helper on the front-desk PC: connected.</span>' : '<span class="hint kbad">The Card Helper is not running on the front-desk PC. Start "Hotel Desk Card Helper" there.</span>';
 }
+// Card fee (Setup: "Card fee on payments"): the same sum as Post Payment (payFeeOf in app.js; the server works it out again itself).
+const kFeePct = () => (S.config && S.config.payFeePct) || 0;
+const kFeeOf = () => { const W = K.win; return W && W.mode === 'sale' && W.fee && kFeePct() > 0 && W.amount > 0 ? payFeeOf(W.amount) : 0; };
+function kFeeText() {
+  const W = K.win, on = $('#k_feeOut'), b = $('[data-ka=start]'); if (!W) return; const f = kFeeOf(), tot = W.amount + f;
+  if (on) on.innerHTML = W.amount > 0 ? (f ? `${money(W.amount)} + ${money(f)} card fee` : 'No card fee') : '';
+  if ($('#k_tot')) $('#k_tot').textContent = money(tot > 0 ? tot : 0);
+  if (b && W.mode === 'sale') b.textContent = W.amount > 0 ? 'Charge ' + money(tot) : 'Start card payment';
+}
 function kDraw() {
   const W = K.win; if (!W) return; let html = ''; const t = K.tx;
   if (!t) {
@@ -56,15 +66,16 @@ function kDraw() {
       <div class="grid" style="margin-top:10px">${terms.length > 1 ? `<label class="c6">Terminal<select id="k_term">${terms.map(x => `<option value="${esc(x.id)}" ${x.id === W.term ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
       ${W.mode === 'sale' ? '' : `<label class="c12">Which card payment<select id="k_orig">${pays.length ? pays.map(p => `<option value="${esc(p.ecr)}" ${p.ecr === W.orig ? 'selected' : ''}>${money(W.mode === 'void' ? p.approved : p.left)} · ${esc(kBrandLine(p))} · ${esc(p.bdate)}</option>`).join('') : '<option value="">(none on this folio' + (W.mode === 'void' ? ' that can be voided today' : '') + ')</option>'}</select></label>`}
       ${W.mode === 'void' ? '' : `<label class="c6">Amount<input id="k_amt" inputmode="decimal" value="${W.amount > 0 ? (W.amount / 100).toFixed(2) : ''}"></label>`}</div>
-      <p class="hint" style="margin:8px 0">${W.mode === 'sale' ? 'Balance on the folio: ' + money(FO.balance) + '.' : W.mode === 'void' ? 'A void takes back the whole payment and works only on the day it was taken.' : 'A refund goes back to the same card. Only a manager can do it.'}</p>
+      ${W.mode === 'sale' && kFeePct() > 0 ? `<div class="kfee"><label><input type="checkbox" id="k_fee" ${W.fee ? 'checked' : ''}> Add ${esc(String(kFeePct()))}% card fee</label><span id="k_feeOut"></span><div class="ktot"><span>The card is charged</span><b id="k_tot"></b></div><p class="hint">Turn the fee off for a debit card.</p></div>` : ''}
+      <p class="hint" style="margin:8px 0">${W.mode === 'sale' ? 'Balance on the folio: ' + money(FO.balance) + '.' : W.mode === 'void' ? 'A void takes back the whole payment, with its card fee, and works only on the day it was taken.' : 'A refund goes back to the same card. If a card fee was added, its share comes off the folio too. Only a manager can do it.'}</p>
       <div>${kRoute()}</div><div class="err" id="k_err"></div>
       <div class="mfoot"><button class="btn" data-ka="close">Close</button><button class="btn green" data-ka="start" ${canStart ? '' : 'disabled'}>${{ sale: 'Start card payment', refund: 'Start refund', void: 'Void payment' }[W.mode]}</button></div>`;
   } else if (t.status === 'waiting') {
-    html = `<div class="mtitle thin">Follow the terminal</div><div class="kbig">${esc(kTxt[t.kind])} of ${money(t.amount)}</div><p class="kwait">Ask the guest to tap, insert or swipe the card and follow the screen on <b>${esc(t.termName || 'the terminal')}</b>.</p><p class="hint" id="k_hint">Waiting for the terminal…</p>
+    html = `<div class="mtitle thin">Follow the terminal</div><div class="kbig">${esc(kTxt[t.kind])} of ${money(t.amount)}</div>${t.kind === 'sale' && t.fee ? `<p class="kfeein">${money(t.amount - t.fee)} + ${money(t.fee)} card fee</p>` : ''}<p class="kwait">Ask the guest to tap, insert or swipe the card and follow the screen on <b>${esc(t.termName || 'the terminal')}</b>.</p><p class="hint" id="k_hint">Waiting for the terminal…</p>
       <div class="mfoot"><button class="btn red" data-ka="cancel">Cancel</button></div>`;
   } else if (t.status === 'approved' || t.status === 'partial') {
-    html = `<div class="mtitle thin">${t.status === 'partial' ? 'Partly approved' : 'Approved'}</div><div class="kbig kokc">${money(t.approved)}</div><p>${esc(kBrandLine(t))}</p>
-      ${t.status === 'partial' ? `<p class="kwarn"><b>${money(t.due)} is still due.</b> Only ${money(t.approved)} was approved and posted to the folio.</p>` : `<p>${t.kind === 'sale' ? 'The payment was posted to the folio.' : 'Posted to the folio.'}</p>`}
+    html = `<div class="mtitle thin">${t.status === 'partial' ? 'Partly approved' : 'Approved'}</div><div class="kbig kokc">${money(t.approved)}</div>${t.kind === 'sale' && t.fee ? `<p class="kfeein">${money(t.approved - t.fee)} + ${money(t.fee)} card fee</p>` : ''}<p>${esc(kBrandLine(t))}</p>${/^CHECK THE RECEIPT/.test(t.msg || '') ? `<p class="kwarn"><b>${esc(t.msg)}</b></p>` : ''}
+      ${t.status === 'partial' ? `<p class="kwarn"><b>${money(t.due)} is still due${t.fee ? ' (before the card fee)' : ''}.</b> Only ${money(t.approved)} was approved and posted to the folio.</p>` : `<p>${t.kind === 'sale' ? 'The payment was posted to the folio.' : 'Posted to the folio.'}</p>`}
       <div class="mfoot">${t.status === 'partial' && t.kind === 'sale' ? '<button class="btn blue" data-ka="rest">Take the rest</button>' : ''}<button class="btn green" data-ka="close">Done</button></div>`;
   } else if (t.status === 'unknown') {
     html = `<div class="mtitle thin">Not sure what happened</div><p class="kwarn"><b>Check the terminal screen and the batch before trying again.</b></p><p>${esc(t.msg)}</p><p class="hint">Nothing was posted to the folio. If the card was charged, "Look up this payment" asks the terminal and posts it for you.</p>
@@ -74,19 +85,33 @@ function kDraw() {
       <div class="mfoot"><button class="btn" data-ka="close">Close</button><button class="btn blue" data-ka="again">Try again</button></div>`;
   }
   let box = $('#kcm'); if (!box) { $('#modal').insertAdjacentHTML('beforeend', '<div class="mback" id="kcm" style="z-index:60"><div class="mbox sm" id="kbox"></div></div>'); box = $('#kcm'); }
-  $('#kbox').innerHTML = html;
+  $('#kbox').innerHTML = html; kFeeText();
 }
 function kRead() {
   const W = K.win; if (!W) return; if ($('#k_term')) W.term = $('#k_term').value; if ($('#k_orig')) W.orig = $('#k_orig').value;
-  if ($('#k_amt')) { const c = toCents($('#k_amt').value); W.amount = c > 0 ? c : 0; }
+  if ($('#k_amt')) { const c = toCents($('#k_amt').value); W.amount = c > 0 ? c : 0; } if ($('#k_fee')) W.fee = $('#k_fee').checked;
 }
+document.addEventListener('input', e => { if (K.win && !K.tx && (e.target.id === 'k_amt' || e.target.id === 'k_fee')) { kRead(); kFeeText(); } });
+
+/* ---------- Post Payment: a button to run the card on the terminal ---------- */
+// Only when this hotel has a terminal set up. It takes the Amount and the card fee box from the page, so nothing is typed twice, and the payment posts itself.
+async function kPayButton() {
+  const bar = $('#txPage .txbar'); if (!bar || bar.querySelector('[data-ka=payRun]')) return;
+  let I; try { I = await api('/card/info'); } catch (e) { return; } if (!I.terminals.length || !$('#txPage .txbar') || $('#txPage [data-ka=payRun]')) return;
+  $('#txPage .txbar').insertAdjacentHTML('afterend', '<div class="kpayrun" id="k_payRun" hidden><button type="button" class="btn green" data-ka="payRun">Charge the card on the terminal</button><p class="hint">The payment posts by itself when the card is approved. SAVE is only for a card you already ran by hand.</p></div>'); kPayShow();
+}
+function kPayShow() {
+  const box = $('#k_payRun'), pc = $('#p_code'); if (!box || !pc) return; const k = S.config.codes.find(x => x.code === pc.value), sp = $('#p_split');
+  box.hidden = !(k && k.type === 'CRED') || !!(sp && sp.checked); const old = box.nextElementSibling; if (old && old.matches('p.hint')) old.hidden = !box.hidden;   // "Run the card on your terminal first" is only for a card run by hand
+}
+document.addEventListener('change', e => { if (['p_code', 'p_split'].includes(e.target.id)) kPayShow(); });
 async function kStart() {
   kRead(); const W = K.win, err = m => { const e = $('#k_err'); if (e) e.textContent = m; };
   if (W.mode !== 'void' && !(W.amount > 0)) return err('Type the amount.');
   if (W.mode !== 'sale' && !W.orig) return err('Pick the card payment.');
   W.key = W.key || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));   // a double click starts one payment, not two
   try {
-    const r = await op('cardStart', { kind: W.mode, term: W.term, res: W.res, amount: W.amount, orig: W.orig, via: kVia(), key: W.key });
+    const r = await op('cardStart', { kind: W.mode, term: W.term, res: W.res, amount: W.amount, cardFee: kFeeOf() > 0 || undefined, orig: W.orig, via: kVia(), key: W.key });
     K.tx = r.tx; kDraw(); if (r.send && r.tx.status === 'waiting' && !r.again) kAppSend(r.send); kPoll();
   } catch (e) { if (e.cancelled) return; err(e.message); }
 }
@@ -138,7 +163,7 @@ function kSetupDraw() {
       ${helpers}${pair}<div class="acts" style="margin-top:8px"><button class="btn blue" data-ka="pairNew">Pair a card helper</button><a class="btn" href="/hotel/cardhelper">Download the Card Helper (Windows)</a></div>
       <p class="hint">Download it to the front-desk PC, double-click it, and type the code shown here. Nothing has to be opened on the router. Details: hotel-cardhelper/README.md on GitHub.</p></div>
     <div class="card"><h2>How to set up the PAX A35</h2><ol class="kguide"><li>Connect the terminal to the hotel Wi-Fi or network cable, and find its IP address (type it above).</li><li>On the terminal, tap the four corners of the screen to open the settings menu and type the terminal password (ask Kurv).</li><li>Go to <b>ECR Comm Settings</b> › <b>Ethernet</b> › <b>TCP/IP</b>, set the port to <b>10009</b>, and save.</li><li>Back here press <b>Test connection</b>. It should say the terminal answered with its model and serial number.</li><li>Do a real $1.00 payment on a folio before the first guest, then void it.</li></ol>
-    <p class="hint">Give the terminal a fixed ("static") address in the router so it does not change. Ask Kurv to confirm: tips off, receipts, surcharge, batch closing. See hotel/README.md.</p></div>`;
+    <p class="hint">Give the terminal a fixed ("static") address in the router so it does not change. Ask Kurv to turn <b>tips OFF</b> and any <b>card fee (surcharge) OFF on the terminal</b>: Hotel Desk already adds your card fee, so the guest would pay it twice.</p></div>`;
   K.drawn = JSON.stringify(kTermRead());   // what the rows look like untouched (see kKeepTyped)
 }
 function kTermRead() {
@@ -156,6 +181,7 @@ document.addEventListener('click', async e => {
   try {
     if (a === 'resOpen') { const id = ED && ED.r && ED.r.id; if (!id) return; await openFolio(id); return kOpen(); }
     if (a === 'open') return kOpen();
+    if (a === 'payRun') { const amt = toCents($('#p_amt').value); if (!(amt > 0)) return toast('Type the amount.', true); const fee = !$('#p_fee') || $('#p_fee').checked; drawFolio(); return kOpen({ amount: amt, fee }); }
     if (a === 'close') return kClose();
     if (a === 'mode') { kRead(); K.win.mode = el.dataset.mode; K.win.orig = ''; K.win.key = ''; return kDraw(); }
     if (a === 'start') return kStart();

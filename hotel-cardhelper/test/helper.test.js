@@ -54,3 +54,13 @@ test('WebSocketLite talks to a real websocket server (text, a 200 KB message, pi
   const ws = new WebSocketLite('ws://127.0.0.1:' + wss.address().port + '/x?y=1'); const got = [], closed = new Promise(r => ws.on('close', r)); ws.on('message', m => got.push(m)); await new Promise(r => ws.on('open', r));
   ws.send('hello é'); ws.send('x'.repeat(200000)); ws.send('bye'); const code = await closed; assert.deepEqual(got, ['echo:hello é', 'big:200000', 'echo:bye']); assert.equal(code, 4001); wss.close();
 });
+
+test('start with Windows: one small file in the Startup folder, off deletes it, awkward folder names are safe', () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), A = require('../helper.js'), dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hdstart-')), 'Startup');
+  assert.equal(A.startsWithWindows(dir), false); assert.equal(A.autostart(true, { dir, exe: 'C:\\Hotel & Co 100%\\HotelDeskCardHelper.exe', packed: true }), true); assert.equal(A.startsWithWindows(dir), true);
+  const f = path.join(dir, fs.readdirSync(dir)[0]), txt = fs.readFileSync(f, 'utf8'); assert.equal(fs.readdirSync(dir).length, 1);
+  assert.equal(txt, '@echo off\r\nstart "Hotel Desk Card Helper" /min "C:\\Hotel & Co 100%%\\HotelDeskCardHelper.exe"\r\n'); assert.ok(!/token|pair/i.test(txt), 'no secret in it');
+  A.autostart(true, { dir, exe: 'C:\\node.exe', packed: false, script: 'C:\\h\\helper.js' }); assert.match(fs.readFileSync(f, 'utf8'), /"C:\\node\.exe" "C:\\h\\helper\.js"/);
+  assert.equal(A.autostart(false, { dir }), false); assert.equal(A.startsWithWindows(dir), false); A.autostart(false, { dir });
+  assert.match(A.startupDir({ APPDATA: 'X' }), /Startup$/); assert.equal(A.startupDir({}), '');
+});

@@ -10,7 +10,8 @@ It never sees or keeps a full card number. Hotel Desk only gets: approved or not
 2. On the same page press **Download the Card Helper (Windows)**. Save `HotelDeskCardHelper.exe` on the front-desk PC (for example on the desktop) and double-click it. (If Windows says "protected your PC", press More info, then Run anyway: the program is not signed yet.)
 3. Back in Hotel Desk press **Pair a card helper**. A code appears (good for 10 minutes, works once). Type or paste it into the black helper window and press Enter. It says "Paired".
 4. In Hotel Desk press **Test connection** next to the terminal. It should say the terminal answered with its model and serial number.
-5. Leave the helper window open while the hotel takes cards (you can minimize it). To start it with the PC, put a shortcut to it in the Windows Startup folder (Win+R, type `shell:startup`).
+5. Right after pairing it asks **"Start this helper by itself every time this PC starts?"** Type **Y** and press Enter. From then on it opens by itself, small, when Windows starts. (Put the file where it will stay first, for example Documents: if it is moved later, pair or run `--autostart on` again.)
+6. Leave the helper window open while the hotel takes cards (you can minimize it).
 
 Next time you start it, it connects by itself; you do not pair again.
 
@@ -26,6 +27,6 @@ Download the zip (`/hotel/cardhelper/node`), unzip it, double-click `HotelDeskCa
 ## For the next programmer
 
 - `helper.js` (connection, jobs, pairing, local config), `ws-lite.js` (a tiny websocket client, no packages), the driver is `../terminal/poslink.js` (shared with the tests and the Android twin `PaxLink.java`). `bundle.js` makes `dist/helper.bundle.js`, the one file the workflow packages with `@yao-pkg/pkg` (`.github/workflows/hotel-cardhelper.yml`, release `hotel-cardhelper-latest`).
-- The token lives in `%APPDATA%\HotelDeskCardHelper\config.json` (or `~/.hotel-desk-card-helper/config.json`; override the folder with `HOTELDESK_CARDHELPER_DIR`). It is never printed. Options: `--pair CODE`, `--unpair`, `--status`, `--server URL`.
+- The token lives in `%APPDATA%\HotelDeskCardHelper\config.json` (or `~/.hotel-desk-card-helper/config.json`; override the folder with `HOTELDESK_CARDHELPER_DIR`). It is never printed. Options: `--pair CODE`, `--unpair`, `--status`, `--autostart on|off`, `--server URL`.
 - Tests: `node --test hotel-cardhelper/test/helper.test.js` (fake websocket) and the real relay in `cloud/test/hotel-card.test.mjs`.
-- The .exe build has NOT been run yet (it needs the Windows runner). Check the first workflow run.
+- The .exe is built by the workflow (first run Dec 3). It has not been tried on a real hotel PC with a real terminal yet; the same driver passed a live $1 sale, void and refund in Store POS on Dec 10.

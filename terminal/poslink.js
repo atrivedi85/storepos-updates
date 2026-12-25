@@ -409,6 +409,7 @@ function toHotelResult(r, ctx) {
   if (status === 'approved' || status === 'partial') {
     o.approvedCents = Math.max(0, Math.round(r.approvedCents || 0)); o.brand = str(r.brand).slice(0, 20); o.last4 = last4Of(r.last4); o.entry = str(r.entry).slice(0, 10);
     o.authCode = str(r.authCode).replace(/[^A-Za-z0-9]/g, '').slice(0, 12); o.tranNo = str(r.tranNo).replace(/\D/g, '').slice(0, 12);
+    if (r.surchargeCents > 0) o.surchargeCents = Math.round(r.surchargeCents);   // the terminal added a fee of its own: Hotel Desk warns about it (Dec 25 2026)
   } else o.approvedCents = 0;
   if (r.recovered) o.recovered = true;
   if (r.busy) o.busy = true;

@@ -7,6 +7,7 @@
 //   node helper.js --pair CODE     pair with a code from Hotel Desk (Setup, Card Terminal, "Pair a card helper")
 //   node helper.js --unpair        forget the pairing on this PC (also remove it in Hotel Desk)
 //   node helper.js --status        say whether this PC is paired
+//   node helper.js --autostart on|off   start by itself when Windows starts (it also asks once, right after pairing)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,12 +17,25 @@ const readline = require('readline');
 const POSLINK = (() => { try { return require('../terminal/poslink.js'); } catch (e) { return require('./poslink.js'); } })();   // bundle.js puts poslink.js inside the single-file build
 const { WebSocketLite } = require('./ws-lite.js');
 
-const VERSION = '1.0.0', DEFAULT_SERVER = 'https://trivedipos.com';
+const VERSION = '1.1.0', DEFAULT_SERVER = 'https://trivedipos.com';
 const MONEY = ['sale', 'refund', 'void'];
 
 function configDir() { return process.env.HOTELDESK_CARDHELPER_DIR || (process.env.APPDATA ? path.join(process.env.APPDATA, 'HotelDeskCardHelper') : path.join(os.homedir(), '.hotel-desk-card-helper')); }
 function loadConfig(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir || configDir(), 'config.json'), 'utf8')); } catch (e) { return {}; } }
 function saveConfig(c, dir) { dir = dir || configDir(); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(c, null, 2), { mode: 0o600 }); }
+
+/* Start with Windows (Dec 25 2026): one small .cmd file in this person's own Startup folder that opens the helper minimized. No admin rights, nothing in the registry; "off" deletes it. */
+const START_NAME = 'Hotel Desk Card Helper.cmd';
+function startupDir(env) { env = env || process.env; return env.HOTELDESK_STARTUP_DIR || (env.APPDATA ? path.join(env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup') : ''); }
+const startupCmd = (exe, script) => '@echo off\r\nstart "Hotel Desk Card Helper" /min "' + exe.replace(/%/g, '%%') + '"' + (script ? ' "' + script.replace(/%/g, '%%') + '"' : '') + '\r\n';
+/** on: write the file (again), off: delete it. Answers true when it now starts with Windows. */
+function autostart(on, o) {
+  o = o || {}; const dir = o.dir !== undefined ? o.dir : startupDir(); if (!dir) throw new Error('This only works on Windows.'); const f = path.join(dir, START_NAME);
+  if (!on) { try { fs.unlinkSync(f); } catch (e) { if (e.code !== 'ENOENT') throw e; } return false; }
+  const packed = o.packed !== undefined ? o.packed : !!process.pkg; fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(f, startupCmd(o.exe || process.execPath, packed ? '' : (o.script || path.resolve(process.argv[1] || __filename)))); return true;
+}
+const startsWithWindows = dir => { dir = dir !== undefined ? dir : startupDir(); try { return !!dir && fs.existsSync(path.join(dir, START_NAME)); } catch (e) { return false; } };
 
 /** Trade a pairing code for this PC's device token (the code is good once, for 10 minutes). */
 function pair(server, code, name) {
@@ -78,16 +92,22 @@ async function main(argv) {
   let cfg = loadConfig(dir); if (arg('server')) cfg.server = arg('server'); const server = cfg.server || DEFAULT_SERVER;
   if (argv.includes('--status')) { say(cfg.token ? 'This PC is paired with Hotel Desk (' + server + ').' : 'This PC is not paired yet.'); return; }
   if (argv.includes('--unpair')) { delete cfg.token; saveConfig(cfg, dir); say('This PC is no longer paired. Also remove it in Hotel Desk, Setup, Card Terminal.'); return; }
+  if (argv.includes('--autostart')) { const on = arg('autostart') !== 'off'; try { autostart(on); say(on ? 'It will start by itself when Windows starts.' : 'It will not start by itself any more.'); } catch (e) { say('That did not work: ' + e.message); process.exitCode = 1; } return; }
   say('Hotel Desk Card Helper ' + VERSION);
+  const askLine = q => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); return new Promise(res => rl.question(q, a => { rl.close(); res(a); })); };
   let code = arg('pair');
   if (!cfg.token || code) {
-    if (!code) { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); code = await new Promise(r => rl.question('Type the pairing code from Hotel Desk (Setup, Card Terminal, "Pair a card helper"): ', a => { rl.close(); r(a); })); }
+    if (!code) code = await askLine('Type the pairing code from Hotel Desk (Setup, Card Terminal, "Pair a card helper"): ');
     try { cfg.token = await pair(server, code, os.hostname()); cfg.server = server; saveConfig(cfg, dir); say('Paired. This PC can now take card payments from Hotel Desk.'); }
     catch (e) { say('Pairing did not work: ' + e.message); process.exitCode = 1; return; }
+    if (startupDir() && !startsWithWindows() && process.stdin.isTTY) {   // asked once: without it the front desk has to remember to open this window every morning
+      const a = await askLine('Start this helper by itself every time this PC starts? Type Y or N, then Enter: ');
+      if (/^\s*y/i.test(a)) { try { autostart(true); say('Done. It opens by itself, small, when Windows starts. Do not move or delete this file from where it is now.'); } catch (e) { say('That did not work: ' + e.message + ' You can still open it by hand.'); } }
+    }
   }
   const h = new Helper({ server, token: cfg.token, log: s => console.log(new Date().toLocaleTimeString() + '  ' + s) });
   h.onRevoked = () => { delete cfg.token; saveConfig(cfg, dir); process.exitCode = 1; };
   say('Keep this window open while the hotel takes card payments. Press Ctrl+C to stop.'); h.start();
 }
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
-module.exports = { Helper, pair, loadConfig, saveConfig, configDir, VERSION };
+module.exports = { autostart, startsWithWindows, startupCmd, startupDir, Helper, pair, loadConfig, saveConfig, configDir, VERSION };

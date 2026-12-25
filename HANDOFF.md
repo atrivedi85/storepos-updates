@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-25, Claude: Hotel Desk card terminal (PAX A35) made ready for the first live $1 test.** The hotel's card fee (3%) now works on terminal payments, voids and refunds; "Charge the card on the terminal" on Post Payment; a warning when the terminal charges more than asked; Card Helper 1.1.0 can start with Windows. Files: `cloud/src/hotel-card.js` (new column `cardtx.fee`), `hotel-core.js` (one `addCol` line), `hotel/app/card.js`, `app.js` (one call), `style.css`, `terminal/poslink.js`, `hotel-cardhelper/`. Nothing changes for a hotel with no terminal set up. NOT done: the live test (Kurv must turn tips and the terminal's own fee OFF), the same warning in the Android app, the kiosk deposit fee, a What's new note for staff (add it after the test). Details in `hotel/README.md`.
+
 - **2026-12-25, Claude:** TrivediAI Android **1.0.9** (the older native app, only the download at trivedipos.com/ai/android): tokens and speed under every answer (`SpeedLogic.kt`, same words as the website). NOT for Google Play: that listing is the all-in-one Trivedi app now, which shows the website and has the label already.
 
 - **2026-12-25, Claude:** TrivediAI shows the speed under every answer ("118 tokens a second · 262 tokens"), for everyone. The Mac program already sent the count (`stats` in `/api/tai/part`: tokens and tokens per second of the last writing round, thinking included); the page now shows it (`speedText`, `.aspd`) and it is saved with the chat (`msg.spd`). No Mac update needed. Files: `cloud/site/ai/app.js`, `phone.css`, `index.html` (`?v=20261225d`), test in `cloud/test/ai-page.test.mjs`.
