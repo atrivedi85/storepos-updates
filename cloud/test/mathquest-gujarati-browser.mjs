@@ -10,7 +10,7 @@ const { chromium } = createRequire('/opt/npm-tools/node_modules/')('playwright')
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../site'), SHOTS = process.argv[2] || '';
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const server = http.createServer((q, r) => { let p = new URL(q.url, 'http://x').pathname; if (p.endsWith('/')) p += 'index.html'; const f = path.join(SITE, path.normalize(p)); if (!f.startsWith(SITE) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+const server = http.createServer((q, r) => { let p = new URL(q.url, 'http://x').pathname.replace(/^\/math\/say\//, '/math/voice/'); /* as the live site does */ if (p.endsWith('/')) p += 'index.html'; const f = path.join(SITE, path.normalize(p)); if (!f.startsWith(SITE) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 await new Promise(ok => server.listen(0, '127.0.0.1', ok));
 const origin = 'http://127.0.0.1:' + server.address().port, problems = [];
 const browser = await chromium.launch({ args: ['--no-sandbox', '--autoplay-policy=document-user-activation-required'] });
