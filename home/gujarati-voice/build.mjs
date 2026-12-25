@@ -23,7 +23,10 @@ if [ -z "$UV" ]; then python3 -m pip install --user -q uv >>"$LOG" 2>&1; UV="$(p
 C=c6b3768; if [ ! -d "$S/maya-$C" ]; then curl -fsSL "https://codeload.github.com/MayaResearch/maya2-native/tar.gz/COMMIT_" -o "$S/maya.tgz" && mkdir -p "$S/tmp" && tar xzf "$S/maya.tgz" -C "$S/tmp" --strip-components 1 && mv "$S/tmp" "$S/maya-$C" || fail "could not get Maya"; fi
 ${put('maya_mac.py', fs.readFileSync(at('maya_mac.py')))}${put('speak.py', fs.readFileSync(at('speak.py')))}${put('jobs.json', JSON.stringify(jobs))}F="$("$P" -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())' 2>>"$LOG")"; [ -x "$F" ] || fail "the sound converter is missing"
 echo "2 of 3: getting the voice (about 6 GB, the first time only), then speaking ${seen.size} letters and words. Leave this window open."
-caffeinate -i "$P" -W ignore "$W/work/speak.py" "$W/work/jobs.json" "$W" "$F" "$S/maya-$C" 2>>"$LOG" || fail "the voice stopped"
+speak() { PYTORCH_ENABLE_MPS_FALLBACK=1 caffeinate -i "$P" -W ignore "$W/work/speak.py" "$W/work/jobs.json" "$W" "$F" "$S/maya-$C" 2>>"$LOG"; }
+speak; R=$?
+if [ $R -gt 2 ]; then echo "The graphics chip stopped it, carrying on without it."; export KQ_CPU=1; speak; R=$?; fi
+[ $R = 0 ] || fail "the voice stopped"
 [ -f "$W/Listen.html" ] || fail "no clips were made"
 echo "3 of 3: packing"; rm -f "$HOME/Downloads/Kid Quest Gujarati voice.zip"
 (cd "$HOME/Downloads" && zip -qr "Kid Quest Gujarati voice.zip" "Kid Quest Gujarati voice" -x "*/work/*"); open "$W/Listen.html"
