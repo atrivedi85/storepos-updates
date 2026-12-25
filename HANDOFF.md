@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-25, Claude:** TrivediAI shows the speed under every answer ("118 tokens a second · 262 tokens"), for everyone. The Mac program already sent the count (`stats` in `/api/tai/part`: tokens and tokens per second of the last writing round, thinking included); the page now shows it (`speedText`, `.aspd`) and it is saved with the chat (`msg.spd`). No Mac update needed. Files: `cloud/site/ai/app.js`, `phone.css`, `index.html` (`?v=20261225d`), test in `cloud/test/ai-page.test.mjs`.
+
 - **2026-12-25, Claude:** TrivediAI Settings has a **Code mode (only you)** row at the top. It opens the separate page `/ai/code/`; only the site owner sees it (`ST.admin`), and Code is still not mixed into the chats. Files: `cloud/site/ai/app.js` (`#codeGo`), `phone.css` (`.setgo`), `index.html` (`?v=20261225c`), test in `cloud/test/ai-page.test.mjs`.
 
 - **2026-12-25, Claude (cloud)**: Ask Hotel Desk / Help: new topic **"Stop (or start) the morning e-mail about your hotel"** (`morningmail` in cloud/src/hotel-help.js; name at top right > Notifications > "Also e-mail me the 7 AM summary" > Save). The owner's question "as manager i get email every night about my hotel how do i stop that" was answered with Post a charge, because that topic had the bare words "every night"; it now needs charge/fee/post with them. Tests: help.test QUESTIONS. Nothing left open.

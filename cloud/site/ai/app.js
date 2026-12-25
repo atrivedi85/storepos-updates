@@ -11,6 +11,7 @@ let tasks = [], unreadIds = new Set(), schedEdit = null, schedMax = 10;   // sch
 let ST = null, chats = [], cur = null, busy = null, KEY = 'tai.chats', projects = [], newProj = '', shut = {}, pics = [];   // pics: pictures for the next chat question (read by the picture reader)
 const BIG = {};   // message time -> the full-size pictures of that question, while the page is open (the chat keeps small copies)
 const I = {
+  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 118 8H4l2.3-2.6A8 8 0 014 12z"/></svg>',
   folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>', caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg>',
@@ -499,6 +500,11 @@ function shareText(text) {   // the owner's apps open the phone's own share shee
   } catch (e) { return; }
   if (navigator.share) navigator.share({ text }).catch(() => {});
 }
+// The speed of an answer, counted by the AI computer itself (owner, Dec 25 2026: people should see how many tokens and how fast). Nothing when it did not count.
+function speedText(st) {
+  const n = Math.round(Number(st && st.words) || 0), v = Number(st && st.perSec) || 0; if (n < 1 || v <= 0) return '';
+  return (v < 10 ? v.toFixed(1) : Math.round(v)) + ' tokens a second · ' + n.toLocaleString('en-US') + (n === 1 ? ' token' : ' tokens');
+}
 function answerBar(m, info) {
   const id = esc(mid(m)), last = !!cur && cur.msgs[cur.msgs.length - 1] === m, text = !m.media && !!m.content;
   const b = (cls, attr, label, icon) => '<button type="button" class="abtn ' + cls + '" ' + attr + ' aria-label="' + label + '" title="' + label + '">' + icon + '</button>';
@@ -509,7 +515,7 @@ function answerBar(m, info) {
     (text && (appBridge() || navigator.share) ? b('xtra', 'data-ashare="' + id + '"', 'Share', I.share) : '') +
     (last && !m.media ? b('tvagain' + (text ? '' : ' tvact'), 'data-reask="' + id + '"', 'Ask again', I.again) : '') +
     (text || m.media ? b('tvact', 'data-more="' + id + '" aria-expanded="false" aria-haspopup="true"', 'More', I.more) + '<span class="amenu" hidden><button type="button" data-report="' + id + '">' + I.flag + '<span>Report this answer</span></button></span>' : '') +
-    '</span>' + (info ? '<span class="ainfo">' + info + '</span>' : '') + '<span class="amark" aria-hidden="true">' + STAR + '</span></div>';
+    '</span>' + (m.spd ? '<span class="aspd" title="How fast the AI wrote this answer. A token is about three quarters of a word.">' + I.bolt + esc(m.spd) + '</span>' : '') + (info ? '<span class="ainfo">' + info + '</span>' : '') + '<span class="amark" aria-hidden="true">' + STAR + '</span></div>';
 }
 function closeMenus(keep) { document.querySelectorAll('.amenu:not([hidden])').forEach(x => { if (x === keep) return; x.hidden = true; const b = x.parentNode.querySelector('[data-more]'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
 function answerClick(e) {
@@ -806,7 +812,7 @@ async function send(text) {
       if (p.mem && p.mem.length) a.mem = (a.mem || []).concat(p.mem);   // the AI saved or forgot something (Memory): a small chip under the answer
       if (p.use && ((p.use.kind === 'browser' && deskAllowed()) || (p.use.kind === 'computer' && compOn()))) use = p.use;   // the AI took over the browser or the PC (Dec 19 2026): the same Browser / Computer task the buttons start (below)
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video
-      if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); break; }
+      if (p.done) { a.meta = (r.model || '').replace(/:latest$/, '') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (busy.stopped ? ' · stopped' : ''); a.spd = speedText(p.stats); break; }
       drawThread(true);
     }
   } catch (e) { a.error = e.message; }

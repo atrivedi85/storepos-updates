@@ -604,3 +604,13 @@ test('AI page: Settings has Code mode for the site owner only, and it opens the 
     } finally { p.close(); }
   }
 });
+
+test('AI page: the speed the Mac counted shows under the answer, and nothing shows when it did not count (owner, Dec 25 2026)', async () => {
+  for (const [stats, want] of [[{ words: 1312, perSec: 77.6 }, '78 tokens a second · 1,312 tokens'], [{ words: 1, perSec: 7.25 }, '7.3 tokens a second · 1 token'], [{}, null], [undefined, null], [{ words: 5, perSec: 0 }, null]]) {
+    const p = await openPage([{ text: 'Hello.', next: 6, done: true, stats }]);
+    try {
+      await p.ask('hi'); assert.ok(await until(() => p.w.document.querySelector('.ansacts')), 'the answer row'); const s = p.w.document.querySelector('.aspd');
+      if (want) assert.equal(s && s.textContent, want); else assert.equal(s, null); assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+});
