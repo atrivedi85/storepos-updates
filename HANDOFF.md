@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-25, Claude:** TrivediAI Android **1.0.9** (the older native app, only the download at trivedipos.com/ai/android): tokens and speed under every answer (`SpeedLogic.kt`, same words as the website). NOT for Google Play: that listing is the all-in-one Trivedi app now, which shows the website and has the label already.
+
 - **2026-12-25, Claude:** TrivediAI shows the speed under every answer ("118 tokens a second · 262 tokens"), for everyone. The Mac program already sent the count (`stats` in `/api/tai/part`: tokens and tokens per second of the last writing round, thinking included); the page now shows it (`speedText`, `.aspd`) and it is saved with the chat (`msg.spd`). No Mac update needed. Files: `cloud/site/ai/app.js`, `phone.css`, `index.html` (`?v=20261225d`), test in `cloud/test/ai-page.test.mjs`.
 
 - **2026-12-25, Claude:** TrivediAI Settings has a **Code mode (only you)** row at the top. It opens the separate page `/ai/code/`; only the site owner sees it (`ST.admin`), and Code is still not mixed into the chats. Files: `cloud/site/ai/app.js` (`#codeGo`), `phone.css` (`.setgo`), `index.html` (`?v=20261225c`), test in `cloud/test/ai-page.test.mjs`.
