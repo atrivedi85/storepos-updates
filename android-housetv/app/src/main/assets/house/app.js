@@ -46,7 +46,7 @@ const held={};
 function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))held[id]=Date.now();if(held[id]&&Date.now()-held[id]<hold*1000)yes=true}return yes}
 let alert=null;
 function draw(){
-  if(!C)return;
+  if(!C||!HAS)return;
   if(!helping()&&at.length)at=[];const free=new Set(C.figure?at.map(p=>p.k):[]);
   const act={},go={};   // act: anything moving on a floor (the dot); go: a person there (the view follows people, not every movement)
   for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),mov=!l.spot&&!!(l.motion&&seen(l.motion,15)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who||mov);l.v=v&&!(l.own&&free.has(l.own));l.dim=mov&&!who;if(!l.spot){if(who)act[f]=go[f]=true;else if(mov)act[f]=true}}
@@ -195,7 +195,7 @@ function bare(px,fw,fh,fl,rf){
   const lim=[10,3,3].map((lo,i)=>{m[i]/=n;return 3*Math.max(lo,Math.sqrt(Math.max(0,q[i]/n-m[i]*m[i])))});
   let t=0,ok=0;each(fl,(a,b,c)=>{t++;if(Math.abs(a-m[0])<lim[0]&&Math.abs(b-m[1])<lim[1]&&Math.abs(c-m[2])<lim[2])ok++});return t?ok/t:1}
 /* ---------- the helper on the Mac: it looks at the cameras for every screen, and this app only shows what it saw ---------- */
-const VIEW='sensor.my_house_view',SETUP='sensor.my_house_setup',ASK='sensor.my_house_ask';
+const VIEW='sensor.my_house_view',SETUP='sensor.my_house_setup',ASK='sensor.my_house_ask',PACKS='sensor.my_house_pack';
 let viewAt=0,asked='',at=[],firstEv=false;const helping=()=>Date.now()-viewAt<60000,figs={};
 async function setState(id,s,a){const r=await fetch(HERE+'/api/states/'+id,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await fresh()},body:JSON.stringify({state:s,attributes:a})});if(!r.ok)throw Error('state '+r.status)}
 // tell the helper which cameras and parking spots to watch (only when the list changed)
@@ -258,7 +258,7 @@ async function fresh(){
   const j=await r.json();token=j.access_token;tokenEnd=Date.now()+j.expires_in*1000;return token;
 }
 function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).forEach(i=>s.add(i));
-  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>{add(t.when);add(t.motion)});Object.values(C.layers).forEach(l=>add(l.motion));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));if(C.spots||C.people)add([VIEW,SETUP,ASK]);
+  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>{add(t.when);add(t.motion)});Object.values(C.layers).forEach(l=>add(l.motion));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));if(C.spots||C.people)add([VIEW,SETUP,ASK]);add(PACKS);
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
@@ -270,17 +270,43 @@ async function connect(){
 function handle(m){
   if(m.type==='result'&&pend[m.id]){const p=pend[m.id];delete pend[m.id];m.success?p[0](m.result):p[1](Error(m.error&&m.error.message||'failed'));return}
   if(m.type==='auth_required')ws.send(JSON.stringify({type:'auth',access_token:token}));
-  else if(m.type==='auth_ok'){retry=1000;firstEv=true;ws.send(JSON.stringify({id:wsId++,type:'subscribe_entities',entity_ids:wanted()}))}
+  else if(m.type==='auth_ok'){retry=1000;firstEv=true;if(!HAS){packGet();return}ws.send(JSON.stringify({id:wsId++,type:'subscribe_entities',entity_ids:wanted()}))}
   else if(m.type==='auth_invalid'){token='';ws.close()}
   else if(m.type==='event'&&m.event){const e=m.event;
     for(const [i,v] of Object.entries(e.a||{}))S[i]={s:v.s,a:v.a||{}};
     for(const [i,v] of Object.entries(e.c||{})){const o=S[i]||(S[i]={s:'',a:{}}),p=v['+']||{};if(p.s!=null)o.s=p.s;Object.assign(o.a,p.a||{});for(const k of (v['-']&&v['-'].a)||[])delete o.a[k]}
     for(const i of e.r||[])delete S[i];
     if((e.a&&e.a[VIEW])||(e.c&&e.c[VIEW])){viewAt=firstEv?Date.parse(S[VIEW].s)||0:Date.now();fromHelper()}
+    if(HAS&&S[PACKS]&&S[PACKS].s&&S[PACKS].s!==store.get('pack')&&store.pack)packGet(true);   // the house was redrawn: fetch the new one
     if(firstEv){firstEv=false;tellHelper()}draw()}
 }
 setInterval(()=>{if(ws&&ws.readyState===1){if(Date.now()-lastMsg>75000)ws.close();else ws.send(JSON.stringify({id:wsId++,type:'ping'}))}},25000);
 setInterval(draw,1000);
+
+/* ---------- the house itself: not in the app. It comes from Home Assistant after sign-in and is wiped on sign-out ---------- */
+let HAS=false,packBusy=false,packTry=0;
+async function packGet(quiet){
+  if(packBusy||!store.pack)return;packBusy=true;
+  try{
+    const r=await fetch(HERE+'/api/states/'+PACKS,{headers:{Authorization:'Bearer '+await fresh()}});
+    if(r.status===404){packBusy=false;if(!quiet)waitPack('Signed in. Your house is not in Home Assistant yet. It comes from the helper on the Mac; this page tries again by itself.');packTry=setTimeout(()=>packGet(quiet),10000);return}
+    if(!r.ok)throw Error('Home Assistant answered '+r.status);
+    const a=(await r.json()).attributes||{},paths=[];if(!a.ver||!a.sha256||!Array.isArray(a.parts)||!a.parts.length)throw Error('the house is not ready');
+    if(!quiet)waitPack('Getting your house from Home Assistant…');
+    for(const n of a.parts){if(!/^[\w.-]+$/.test(n))throw Error('name');paths.push((await call({type:'auth/sign_path',path:'/media/local/'+n,expires:600})).path)}
+    packQuiet=!!quiet;store.pack(a.ver,a.sha256,JSON.stringify(paths));
+  }catch(e){packBusy=false;console.log('house: '+(e&&e.message||e));if(!quiet)waitPack('The house could not be fetched ('+(e&&e.message||e)+').',true)}
+}
+let packQuiet=false;
+function waitPack(t,again){closable=false;show('My House',t,[...(again?[btn('Try again',()=>packGet())]:[]),btn('Sign out',signOut)])}
+window.onPack=r=>{packBusy=false;if(r==='ok'){if(!packQuiet)store.set('greet','1');store.reload();return}console.log('house: '+r);if(!packQuiet)waitPack('The house could not be fetched ('+r.replace(/^fail:/,'')+').',true)};
+function signOut(){clearTimeout(packTry);const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());
+  if(store.packClear){store.packClear();store.reload()}else signIn()}
+/* ---------- the app updates itself ---------- */
+let upReady='';
+window.onUpdate=r=>{if(r.startsWith('ready:')){upReady=r.slice(6);if(MODE==='app'&&HAS)note3d('An update is ready. It installs when you leave the app, or from the menu.')}else if(r==='allow')say2('Allow "My House" to install its own updates on the screen that just opened, then come back and press the update button again.');else if(r.startsWith('fail:'))say2('The update did not install ('+r.slice(5)+').')};
+function say2(t){closable=true;show('My House',t,[btn('Close',hide)])}
+if(store.update){setTimeout(()=>store.update(),15000);setInterval(()=>store.update(),6*3600*1000)}
 
 /* ---------- boxes: find, sign in, menu ---------- */
 const box=$('#box'),inner=$('#box>div');let closable=false;
@@ -313,11 +339,12 @@ if(MODE==='app')document.body.classList.add('app');
   h.addEventListener('touchend',e=>{if(e.touches.length){g=null;return}
     if(g&&g.one&&g.moved<14){const n=Date.now();if(n-last<350){z=1;tx=0;ty=0;put();last=0}else last=n}g=null});
   addEventListener('resize',put)})();
-function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(helping()?'The Mac helper is watching the cameras. ':'')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
+function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House'+(store.version?' '+store.version():''),(out?'Connected from outside your home. ':'Connected on your home network. ')+(helping()?'The Mac helper is watching the cameras. ':'')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   ...(C.model?[btn(d3?'Show the house as a picture':'Show the house in 3D',()=>{hide();set3d(!d3)})]:[]),
+  ...(upReady&&store.install?[btn('Install the update ('+upReady+')',()=>{hide();store.install()})]:[]),
   btn('Check the cameras now',()=>{hide();refresh()}),
-  btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
+  btn('Sign out of Home Assistant',signOut),btn('Close',hide)],err)}
 window.onSaver=r=>{
   if(r==='ask')return say('The TV is asking "Allow USB debugging?" Tick "Always allow", then choose OK.');
   if(r==='ok')return menu();
@@ -348,11 +375,14 @@ function code(flow){show('Enter the code','From your authenticator app.',[...fie
 async function finish(j){
   if(j.type!=='create_entry')throw Error('That name or password was not right.');
   const r=await post('/auth/token',{grant_type:'authorization_code',code:j.result,client_id:CLIENT},true);if(!r.ok)throw Error('Sign-in did not finish. Try again.');
-  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if((C.tv||store.isTv())&&!store.isSaver())setTimeout(menu,4000);
+  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if(HAS&&(C.tv||store.isTv())&&!store.isSaver())setTimeout(menu,4000);
 }
 (async()=>{
-  C=await (await fetch('config.json')).json();build();draw();
-  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(C.model&&store.get('d3'))set3d(true)}
+  // no config.json = no house on this device yet (first start, or signed out)
+  try{const r=await fetch('config.json');if(!r.ok)throw 0;C=await r.json();HAS=true}catch(e){C={layers:{},rooms:[],tags:[],watch:[],rotate:[],keep:{}}}
+  console.log(HAS?'house: loaded '+store.get('pack'):'house: none');
+  if(HAS){build();draw();if(store.get('greet')){store.set('greet','');if((C.tv||store.isTv())&&!store.isSaver()&&MODE==='app')setTimeout(menu,4000)}}
+  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(C.model&&store.get('d3'))set3d(true)}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();

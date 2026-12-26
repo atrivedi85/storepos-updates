@@ -28,6 +28,6 @@ public class MainActivity extends Activity {
         if (f) getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
     }
-    @Override protected void onStop() { house.web.onPause(); super.onStop(); }
+    @Override protected void onStop() { house.web.onPause(); house.updater.install(true); super.onStop(); }   // nobody is looking now: a good time to update
     @Override protected void onDestroy() { house.close(); super.onDestroy(); }
 }

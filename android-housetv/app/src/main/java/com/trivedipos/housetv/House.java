@@ -22,8 +22,10 @@ import java.net.Inet4Address;
 import org.json.JSONObject;
 
 /**
- * The page with the house. Its files are inside the app, but it is opened under the Home Assistant address
+ * The page with the house. The page itself is inside the app, but it is opened under the Home Assistant address
  * (path /__house/), so the page may talk to Home Assistant directly. Nothing is sent anywhere else.
+ * The house (pictures, 3D models, the list of rooms and cameras) is NOT inside the app: it is fetched from the owner's
+ * Home Assistant after sign-in, kept in the app's private folder "pack", and wiped on sign-out.
  */
 final class House {
     static final String PATH = "/__house/", NOWHERE = "http://house.invalid";
@@ -37,6 +39,8 @@ final class House {
     private NsdManager.DiscoveryListener looking;
     private WifiManager.MulticastLock lock;
     private boolean closed;
+    final Updater updater;
+    private volatile boolean packing;
 
     House(Context c, String mode) {
         this.c = c; this.mode = mode;
@@ -59,6 +63,7 @@ final class House {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) { android.util.Log.i("HouseTv", m.message()); return true; }
         });
         web.addJavascriptInterface(new Tv(), "Tv");
+        updater = new Updater(c, prefs, s2 -> js("onUpdate", s2));
         open();
     }
 
@@ -78,7 +83,7 @@ final class House {
 
     private String where() {
         String home = "", away = "";
-        try (java.io.InputStream i = c.getAssets().open("house/config.json")) {
+        try (java.io.InputStream i = new java.io.FileInputStream(new java.io.File(packDir(), "config.json"))) {
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] x = new byte[8192];
             for (int n; (n = i.read(x)) > 0; ) b.write(x, 0, n);
             JSONObject j = new JSONObject(b.toString("UTF-8"));
@@ -142,8 +147,10 @@ final class House {
             String f = p.substring(PATH.length());
             try {
                 if (f.contains("..")) throw new java.io.IOException("no");
-                WebResourceResponse a = new WebResourceResponse(type(f), "utf-8", c.getAssets().open("house/" + f));
-                return a;
+                java.io.InputStream in;
+                try { in = c.getAssets().open("house/" + f); }                                           // the page's own files
+                catch (java.io.IOException e) { if (f.contains("/")) throw e; in = new java.io.FileInputStream(new java.io.File(packDir(), f)); }   // the house
+                return new WebResourceResponse(type(f), "utf-8", in);
             } catch (java.io.IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
             }
@@ -170,10 +177,78 @@ final class House {
         if (f.endsWith(".svg")) return "image/svg+xml";
         if (f.endsWith(".woff2")) return "font/woff2";
         if (f.endsWith(".wasm")) return "application/wasm";
+        if (f.endsWith(".glb")) return "model/gltf-binary";
         return "application/octet-stream";
     }
 
+    java.io.File packDir() { return new java.io.File(c.getFilesDir(), "pack"); }
+    private static void wipe(java.io.File d) {
+        java.io.File[] l = d.listFiles();
+        if (l != null) for (java.io.File f : l) { if (f.isDirectory()) wipe(f); f.delete(); }
+        d.delete();
+    }
+    /** Fetches the house from Home Assistant (signed paths made by the page) and swaps it in only when all of it is right. */
+    private void fetchPack(String ver, String sha, String[] paths) {
+        java.io.File tmp = new java.io.File(c.getCacheDir(), "pack.zip"), fresh = new java.io.File(c.getFilesDir(), "pack.new");
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            try (java.io.OutputStream o = new java.io.FileOutputStream(tmp)) {
+                for (String p : paths) {
+                    if (!p.startsWith("/media/local/")) throw new java.io.IOException("path");
+                    java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(base + p).openConnection();
+                    h.setConnectTimeout(15000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(false);
+                    try {
+                        if (h.getResponseCode() != 200) throw new java.io.IOException("Home Assistant answered " + h.getResponseCode());
+                        try (java.io.InputStream i = h.getInputStream()) { byte[] x = new byte[65536]; for (int n; (n = i.read(x)) > 0; ) { o.write(x, 0, n); md.update(x, 0, n); } }
+                    } finally { h.disconnect(); }
+                }
+            }
+            StringBuilder hex = new StringBuilder(); for (byte b : md.digest()) hex.append(String.format("%02x", b));
+            if (!hex.toString().equals(sha)) throw new java.io.IOException("the files did not arrive whole");
+            wipe(fresh); if (!fresh.mkdirs()) throw new java.io.IOException("no room");
+            long total = 0;
+            try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.FileInputStream(tmp))) {
+                for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                    String n = e.getName();
+                    if (e.isDirectory() || !n.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}")) throw new java.io.IOException("name");   // flat, plain names only
+                    try (java.io.OutputStream o = new java.io.FileOutputStream(new java.io.File(fresh, n))) {
+                        byte[] x = new byte[65536]; for (int k; (k = z.read(x)) > 0; ) { total += k; if (total > 300L * 1024 * 1024) throw new java.io.IOException("too big"); o.write(x, 0, k); }
+                    }
+                }
+            }
+            if (!new java.io.File(fresh, "config.json").exists()) throw new java.io.IOException("no house in it");
+            wipe(packDir()); if (!fresh.renameTo(packDir())) throw new java.io.IOException("could not keep it");
+            // the address he typed is not needed once the house says where home and outside are
+            try (java.io.InputStream i = new java.io.FileInputStream(new java.io.File(packDir(), "config.json"))) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] x = new byte[8192]; for (int n; (n = i.read(x)) > 0; ) b.write(x, 0, n);
+                JSONObject j = new JSONObject(b.toString("UTF-8")); String t = prefs.getString("ha", "");
+                if (t.equals(j.optString("address")) || t.equals(j.optString("away"))) prefs.edit().putString("ha", "").commit();
+            } catch (Exception ignored) { }
+            prefs.edit().putString("p_pack", ver).commit();
+            js("onPack", "ok");
+        } catch (Exception e) {
+            wipe(fresh); js("onPack", "fail:" + e.getMessage());
+        } finally { tmp.delete(); packing = false; }
+    }
+
     private final class Tv {
+        /** The house: fetch it (ver, sha256 of the whole, signed paths as a JSON list), or wipe it from this device. */
+        @JavascriptInterface public void pack(String ver, String sha, String pathsJson) {
+            if (packing) return; packing = true;
+            new Thread(() -> {
+                try { org.json.JSONArray a = new org.json.JSONArray(pathsJson); String[] p = new String[a.length()]; for (int k = 0; k < p.length; k++) p[k] = a.getString(k); fetchPack(ver, sha, p); }
+                catch (Exception e) { packing = false; js("onPack", "fail:list"); }
+            }).start();
+        }
+        @JavascriptInterface public void packClear() {   // signed out: nothing of the house stays here; the sign-in page stays on the same Home Assistant
+            wipe(packDir()); prefs.edit().remove("p_pack").remove("p_cars").putString("ha", NOWHERE.equals(base) ? "" : base).commit();
+        }
+        @JavascriptInterface public void reload() { ui.post(House.this::open); }
+        @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+        /** Look for a newer app now. The page hears the answer in onUpdate(...). */
+        @JavascriptInterface public void update() { updater.check(); }
+        /** Install the update that is ready (the owner pressed the button). */
+        @JavascriptInterface public void install() { updater.install(false); }
         @JavascriptInterface public String get(String k) { return prefs.getString("p_" + k, ""); }
         @JavascriptInterface public void set(String k, String v) {
             if (v == null || v.isEmpty()) prefs.edit().remove("p_" + k).apply(); else prefs.edit().putString("p_" + k, v).apply();

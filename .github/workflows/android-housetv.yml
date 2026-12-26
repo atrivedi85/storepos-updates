@@ -26,6 +26,7 @@ jobs:
           export VERSION_NAME=$(tr -d ' \r\n' < android-housetv/version.txt)
           gradle -p android-housetv assembleRelease --no-daemon --stacktrace
           cp android-housetv/app/build/outputs/apk/release/app-release.apk HouseTv.apk
+          echo "{\"name\":\"$VERSION_NAME\",\"code\":$((VERSION_CODE + 1))}" > version.json
       - name: Try the Mac helper (pretend Home Assistant, made-up house)
         run: sh android-housetv/helper/test.sh
       - name: Allow the test TV to run fast
@@ -47,6 +48,6 @@ jobs:
         if: always()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          mkdir -p out && cp HouseTv.apk out/ && cd out
+          mkdir -p out && cp HouseTv.apk version.json out/ && cd out
           git init -q && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "house tv test $GITHUB_SHA"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/house-tv-out

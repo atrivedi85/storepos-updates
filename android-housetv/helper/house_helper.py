@@ -6,7 +6,7 @@ It looks at the cameras through Home Assistant, finds cars and people in the pic
 Which cameras and parking spots to look at comes from the app (sensor.my_house_setup); nothing about the house is in this file.
 The Home Assistant key is read from config.json next to this file and is never written anywhere else.
 Model: YOLOX-S (Apache-2.0, Megvii), run with onnxruntime (MIT)."""
-import io, json, os, sys, time, datetime, traceback, urllib.request, urllib.error
+import hashlib, io, json, os, sys, time, datetime, traceback, urllib.request, urllib.error, uuid, zipfile
 import numpy as np
 from PIL import Image
 import onnxruntime as ort
@@ -14,7 +14,8 @@ import onnxruntime as ort
 D = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.environ.get('HOUSE_CONFIG', os.path.join(D, 'config.json'))))
 HA = CFG['ha'].rstrip('/'); TOKEN = CFG['token']; EVERY = float(CFG.get('every', 15))
-SETUP, VIEW, ASK = 'sensor.my_house_setup', 'sensor.my_house_view', 'sensor.my_house_ask'
+SETUP, VIEW, ASK, PACKS = 'sensor.my_house_setup', 'sensor.my_house_view', 'sensor.my_house_ask', 'sensor.my_house_pack'
+PACK = os.path.join(D, 'pack'); PART = 8 * 1024 * 1024   # the house itself (pictures, 3D models, the list of rooms and cameras): only on this Mac and in Home Assistant
 SZ = 640; VEH = (2, 5, 7)   # car, bus, truck; class 0 is a person
 
 def log(*a):
@@ -89,12 +90,52 @@ def place(walk, x, y):
     s, t = min(1, max(0, s)), min(1, max(0, t)); P = walk['pic']    # never outside the room
     return [round((1 - s) * (1 - t) * P[0][i] + s * (1 - t) * P[1][i] + s * t * P[2][i] + (1 - s) * t * P[3][i]) for i in (0, 1)]
 
+def upload(name, data):
+    """Puts one file into Home Assistant's own media folder (only signed-in people can read it there)."""
+    b = uuid.uuid4().hex; nl = b'\r\n'
+    body = b''.join([b'--', b.encode(), nl, b'Content-Disposition: form-data; name="media_content_id"', nl, nl, b'media-source://media_source/local/.', nl,
+                     b'--', b.encode(), nl, ('Content-Disposition: form-data; name="file"; filename="%s"' % name).encode(), nl, b'Content-Type: image/png', nl, nl, data, nl, b'--', b.encode(), b'--', nl])
+    r = urllib.request.Request(HA + '/api/media_source/local_source/upload', data=body, headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'multipart/form-data; boundary=' + b})
+    with urllib.request.urlopen(r, timeout=120) as f: f.read()
+
+class Pack:
+    """Keeps the house in Home Assistant the same as the folder 'pack' next to this file. The apps fetch it from there after sign-in."""
+    def __init__(self): self.stamp = None; self.info = None; self.at = 0
+    def sync(self):
+        if time.time() - self.at < 30 or not os.path.exists(os.path.join(PACK, 'config.json')): return
+        self.at = time.time()
+        names = sorted(f for f in os.listdir(PACK) if not f.startswith('.') and os.path.isfile(os.path.join(PACK, f)))
+        stamp = [(f, os.path.getsize(os.path.join(PACK, f)), int(os.path.getmtime(os.path.join(PACK, f)))) for f in names]
+        if stamp != self.stamp or not self.info:
+            if any(time.time() - m < 5 for _, _, m in stamp): return          # still being copied in
+            z = io.BytesIO()
+            with zipfile.ZipFile(z, 'w', zipfile.ZIP_STORED) as o:
+                for f in names: o.writestr(zipfile.ZipInfo(f, (2026, 1, 1, 0, 0, 0)), open(os.path.join(PACK, f), 'rb').read())
+            data = z.getvalue(); sha = hashlib.sha256(data).hexdigest(); ver = sha[:16]; up = os.path.join(D, 'pack-up.json'); info = None
+            try: info = json.load(open(up))
+            except Exception: pass
+            if not info or info.get('ver') != ver:
+                parts = [data[i:i + PART] for i in range(0, len(data), PART)]; info = {'ver': ver, 'sha256': sha, 'size': len(data), 'parts': []}
+                for i, p in enumerate(parts):
+                    n = 'my-house-%s-%d.png' % (ver, i)   # not a picture: Home Assistant only hands out files with a media name
+                    try: upload(n, p)
+                    except urllib.error.HTTPError as e: log('house: Home Assistant answered %d for %s (%s)' % (e.code, n, e.read()[:160].decode('utf-8', 'replace')))
+                    back = ha('/media/local/' + n, raw=True, timeout=120)
+                    if hashlib.sha256(back).digest() != hashlib.sha256(p).digest(): raise RuntimeError('the copy in Home Assistant is not the same as ' + n)
+                    info['parts'].append(n)
+                json.dump(info, open(up, 'w')); log('house: put into Home Assistant, %d files, %.1f MB, version %s' % (len(names), len(data) / 1e6, ver))
+            self.stamp = stamp; self.info = info
+        s = state(PACKS)
+        if not s or s['state'] != self.info['ver']:
+            ha('/api/states/' + PACKS, {'state': self.info['ver'], 'attributes': {'friendly_name': 'My House pictures', 'v': 1, **self.info}})
+
 class House:
     def __init__(self):
         so = ort.SessionOptions(); so.intra_op_num_threads = int(CFG.get('threads', 2))
         self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
         self.was, self.woke, self.again = {}, '', []
+        self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
         except Exception: pass
 
@@ -170,6 +211,9 @@ class House:
 
     def run(self):
         while True:
+            if os.path.getmtime(os.path.abspath(__file__)) != self.born: log('a new helper file is here: starting again'); sys.exit(0)   # launchd starts it again
+            try: self.pack.sync()
+            except Exception as e: self.say('house: could not put it into Home Assistant: ' + type(e).__name__ + ' ' + str(e)[:160])
             try: rest = self.step()
             except Exception as e: self.say('trouble: ' + type(e).__name__ + ' ' + str(e)[:120]); rest = 8
             end = time.time() + rest
@@ -188,5 +232,6 @@ if __name__ == '__main__':
         except Exception as e: print('Could not reach Home Assistant at ' + HA + ' (' + type(e).__name__ + ').'); sys.exit(1)
     h = House()
     if '--once' in sys.argv:
+        h.pack.sync()
         for _ in range(int(os.environ.get('LOOKS', '1'))): h.step()
     else: h.run()
