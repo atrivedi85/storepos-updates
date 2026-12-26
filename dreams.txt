@@ -1,0 +1,25 @@
+DREAM MANAGER (dumpsys dreams)
+
+mCurrentDreamToken=android.os.Binder@50daf2e
+mCurrentDreamName=ComponentInfo{com.trivedipos.housetv/com.trivedipos.housetv.HouseDream}
+mCurrentDreamUserId=0
+mCurrentDreamIsTest=false
+mCurrentDreamCanDoze=false
+mCurrentDreamIsDozing=false
+mCurrentDreamIsWaking=false
+mForceAmbientDisplayEnabled=false
+mCurrentDreamDozeScreenState=UNKNOWN
+mCurrentDreamDozeScreenBrightness=-1
+getDozeComponent()=null
+
+Dreamland:
+  mCurrentDream:
+    mToken=android.os.Binder@50daf2e
+    mName=ComponentInfo{com.trivedipos.housetv/com.trivedipos.housetv.HouseDream}
+    mIsTest=false
+    mCanDoze=false
+    mUserId=0
+    mBound=true
+    mService=android.service.dreams.IDreamService$Stub$Proxy@dc7cacf
+    mSentStartBroadcast=true
+    mWakingGently=false

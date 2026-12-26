@@ -1,0 +1,150 @@
+12-26 15:47:12.191  1484  1484 I AndroidIME: AbstractIme.onActivate():84 PasswordIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-26 15:47:12.198  1484  1484 I ConversationToQueryExtension: ConversationToQueryExtension.isEnabledForHostApp():252 Conv2Query not enabled due to current app [com.trivedipos.housetv] not in whitelist
+12-26 15:47:13.616  5896  5896 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:13.624  5896  5896 I AndroidRuntime: Using default boot image
+12-26 15:47:13.624  5896  5896 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:47:13.697  5896  5896 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:47:13.705  3128  3174 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:47:13.753  3128  3174 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:47:13.757  5896  5896 D AndroidRuntime: Shutting down VM
+12-26 15:47:13.757  3128  3174 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:47:14.226  5909  5909 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:14.239  5909  5909 I AndroidRuntime: Using default boot image
+12-26 15:47:14.239  5909  5909 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:47:14.311  5909  5909 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:47:14.316  5909  5909 D AndroidRuntime: Shutting down VM
+12-26 15:47:27.996  5941  5941 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:27.998  5941  5941 I AndroidRuntime: Using default boot image
+12-26 15:47:27.998  5941  5941 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:47:28.042  5941  5941 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:47:28.046  5941  5941 D AndroidRuntime: Shutting down VM
+12-26 15:47:57.398  6247  6247 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:57.399  6247  6247 I AndroidRuntime: Using default boot image
+12-26 15:47:57.399  6247  6247 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:47:57.451  6247  6247 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:47:57.455  6247  6247 D AndroidRuntime: Shutting down VM
+12-26 15:47:58.943  6260  6260 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:47:58.951  6260  6260 I AndroidRuntime: Using default boot image
+12-26 15:47:58.951  6260  6260 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:47:58.996  6260  6260 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:47:59.000  6260  6260 D AndroidRuntime: Shutting down VM
+12-26 15:48:08.629  6301  6301 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:08.630  6301  6301 I AndroidRuntime: Using default boot image
+12-26 15:48:08.630  6301  6301 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:08.682  6301  6301 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:08.687  6301  6301 D AndroidRuntime: Shutting down VM
+12-26 15:48:10.361   499   533 I DreamController: Starting dream: name=ComponentInfo{com.trivedipos.housetv/com.trivedipos.housetv.HouseDream}, isTest=false, canDoze=false, userId=0
+12-26 15:48:10.370   499  2124 I ActivityTaskManager: START u0 {flg=0x10000000 pkg=com.trivedipos.housetv cmp=com.trivedipos.housetv/android.service.dreams.DreamActivity (has extras)} from uid 10167
+12-26 15:48:10.756   499   541 D ArtManagerInternalImpl: /data/misc/iorapd/com.trivedipos.housetv/8/android.service.dreams.DreamActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 15:48:10.871   499   541 I ActivityTaskManager: Displayed com.trivedipos.housetv/android.service.dreams.DreamActivity: +348ms
+12-26 15:48:23.006   499  3862 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=0: from pid 6363
+12-26 15:48:23.006   499  3862 I ActivityManager: Killing 3081:com.trivedipos.housetv/u0a167 (adj 0): stop com.trivedipos.housetv due to from pid 6363
+12-26 15:48:23.009   499   533 I DreamController: Stopping dream: name=ComponentInfo{com.trivedipos.housetv/com.trivedipos.housetv.HouseDream}, isTest=false, canDoze=false, userId=0, reason='service disconnected'
+12-26 15:48:23.010   499  3862 W ActivityTaskManager: Force removing ActivityRecord{6e0d97a u0 com.trivedipos.housetv/android.service.dreams.DreamActivity t12 f}}: app died, no saved state
+12-26 15:48:23.018   499  3862 W ActivityTaskManager: Force removing ActivityRecord{2f5e41b u0 com.trivedipos.housetv/.MainActivity t9 f}}: app died, no saved state
+12-26 15:48:23.019   499  3862 I ActivityManager: Killing 3128:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a167i0 (adj 0): isolated not needed
+12-26 15:48:23.020   499  3862 I WindowManager:   Force finishing activity ActivityRecord{6e0d97a u0 com.trivedipos.housetv/android.service.dreams.DreamActivity t12 f} isExiting}
+12-26 15:48:23.020   499  3862 W ActivityTaskManager: Duplicate finish request for r=ActivityRecord{6e0d97a u0 com.trivedipos.housetv/android.service.dreams.DreamActivity t12 f} isExiting}
+12-26 15:48:23.020   499  3862 I WindowManager:   Force finishing activity ActivityRecord{2f5e41b u0 com.trivedipos.housetv/.MainActivity t9 f} isExiting}
+12-26 15:48:23.020   499  3862 W ActivityTaskManager: Duplicate finish request for r=ActivityRecord{2f5e41b u0 com.trivedipos.housetv/.MainActivity t9 f} isExiting}
+12-26 15:48:23.026   499   610 W InputDispatcher: channel 'f931a34 com.trivedipos.housetv/android.service.dreams.DreamActivity (server)' ~ Consumer closed input channel or an error occurred.  events=0x9
+12-26 15:48:23.026   499   610 E InputDispatcher: channel 'f931a34 com.trivedipos.housetv/android.service.dreams.DreamActivity (server)' ~ Channel is unrecoverably broken and will be disposed!
+12-26 15:48:23.039   499  2068 W WindowManager: Failed to deliver inset state change w=Window{f931a34 u0 com.trivedipos.housetv/android.service.dreams.DreamActivity}
+12-26 15:48:23.042   499   536 W WindowManager: Failed to deliver inset state change w=Window{f931a34 u0 com.trivedipos.housetv/android.service.dreams.DreamActivity}
+12-26 15:48:23.048   499  2151 I WindowManager: WIN DEATH: Window{f931a34 u0 com.trivedipos.housetv/android.service.dreams.DreamActivity}
+12-26 15:48:23.048   499  2151 W InputDispatcher: Attempted to unregister already unregistered input channel 'f931a34 com.trivedipos.housetv/android.service.dreams.DreamActivity (server)'
+12-26 15:48:23.055   499  1181 I WindowManager: WIN DEATH: Window{c6ac855 u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-26 15:48:23.055   499  1181 W InputDispatcher: Attempted to unregister already unregistered input channel 'c6ac855 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity (server)'
+12-26 15:48:23.254  6367  6367 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:23.256  6367  6367 I AndroidRuntime: Using default boot image
+12-26 15:48:23.258  6367  6367 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:23.339  6367  6367 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:23.343  6367  6367 D AndroidRuntime: Shutting down VM
+12-26 15:48:24.802   499   542 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=-1: installPackageLI
+12-26 15:48:24.803   499   560 I PackageManager: Update package com.trivedipos.housetv code path from /data/app/~~wnX38vNwcKI1RAdMJ9TLIw==/com.trivedipos.housetv-GKUFXiM2aM8AmpyKUuUA5w== to /data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==; Retain data and using new
+12-26 15:48:24.803   499   560 I PackageManager: Update package com.trivedipos.housetv resource path from /data/app/~~wnX38vNwcKI1RAdMJ9TLIw==/com.trivedipos.housetv-GKUFXiM2aM8AmpyKUuUA5w== to /data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==; Retain data and using new
+12-26 15:48:24.821   499   560 I PackageDexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==/base.apk pkg=com.trivedipos.housetv isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==/oat classLoaderContext=PCL[]{PCL[/system/framework/android.test.base.jar]}
+12-26 15:48:24.821   429   429 V installd: DexInv: --- BEGIN '/data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==/base.apk' ---
+12-26 15:48:24.833  6388  6388 I dex2oat32: /apex/com.android.art/bin/dex2oat32 --input-vdex-fd=-1 --output-vdex-fd=9 --updatable-bcp-packages-file=/system/etc/updatable-bcp-packages.txt --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=speed-profile --classpath-dir=/data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw== --class-loader-context=PCL[]{PCL[/system/framework/android.test.base.jar]} --generate-mini-debug-info --compact-dex-level=none --compilation-reason=install
+12-26 15:48:24.860   429   429 V installd: DexInv: --- END '/data/app/~~d75mPpph46GTKjUmxs3Y9g==/com.trivedipos.housetv-VO6FboyfyLWssG1SMYNLWw==/base.apk' (success) ---
+12-26 15:48:24.866   499   560 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=0: pkg removed
+12-26 15:48:24.877  1683  1683 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.trivedipos.housetv. Reason: package android.intent.action.PACKAGE_REMOVED
+12-26 15:48:24.878   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-26 15:48:24.878   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-26 15:48:24.878   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-26 15:48:24.880  1718  1718 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.PACKAGE_REMOVED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) }
+12-26 15:48:24.898  1683  1683 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.trivedipos.housetv. Reason: package android.intent.action.PACKAGE_ADDED
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-26 15:48:24.899   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-26 15:48:24.902  1718  1718 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) }
+12-26 15:48:24.907   718   718 D AvrcpMediaPlayerList: Name of package changed: com.trivedipos.housetv
+12-26 15:48:24.927   499  2067 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=0: clear data
+12-26 15:48:24.942   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-26 15:48:24.942   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-26 15:48:24.942   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-26 15:48:24.942   499   542 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-26 15:48:24.947  1718  1718 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.PACKAGE_REPLACED dat=package:com.trivedipos.housetv flg=0x4000010 (has extras) }
+12-26 15:48:24.962   499   542 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=-1: clearApplicationUserData
+12-26 15:48:25.026  1451  6454 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.trivedipos.housetv flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-26 15:48:25.053  1451  6448 I FontsPackageChangeOp: Package com.trivedipos.housetv has no metadata
+12-26 15:48:25.056  1451  6454 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://zvmScN43Va2-HOOdt1P3DIWZ57N7YqYU5pLkuFgq66Whs6xn9WapuRPxhijIQE4kONNhqNmXOqgBIsPdPmkzmg==@com.trivedipos.housetv/ was not found. Marking affiliation data as stale...
+12-26 15:48:25.058  1185  1185 I GeofencerStateMachine: removeGeofences: removeRequest=RemoveGeofencingRequest[REMOVE_ALL packageName=com.trivedipos.housetv]
+12-26 15:48:25.065   499   543 I ActivityManager: Start proc 6491:com.android.chrome/u0a131 for broadcast {com.android.chrome/org.chromium.chrome.browser.browserservices.ClientAppBroadcastReceiver}
+12-26 15:48:25.097  1451  6452 W SQLiteLog: (28) double-quoted string literal: "com.trivedipos.housetv"
+12-26 15:48:25.936   499  2067 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.trivedipos.housetv/.MainActivity} from uid 2000
+12-26 15:48:25.968   499   543 I ActivityManager: Start proc 6579:com.trivedipos.housetv/u0a167 for pre-top-activity {com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-26 15:48:26.431  1683  3040 I MediaProvider: Begin Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.trivedipos.housetv flg=0x1000010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService (has extras) }
+12-26 15:48:26.432  1683  3040 I MediaProvider: End Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.trivedipos.housetv flg=0x1000010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService (has extras) }
+12-26 15:48:26.676   499   543 I ActivityManager: Start proc 6623:com.google.android.webview:webview_service/u0a146 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+12-26 15:48:26.679  6579  6579 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/com.trivedipos.housetv/cache/WebView/Crashpad: No such file or directory (2)
+12-26 15:48:26.685  6579  6579 I TetheringManager: registerTetheringEventCallback:com.trivedipos.housetv
+12-26 15:48:26.747  6579  6636 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+12-26 15:48:26.752   499   543 I ActivityManager: Start proc 6661:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i1 for  {com.trivedipos.housetv/org.chromium.content.app.SandboxedProcessService0:0}
+12-26 15:48:26.823   499   536 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{bb9ba5f u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}, surfaceController Surface(name=com.trivedipos.housetv/com.trivedipos.housetv.MainActivity)/@0xb534ce3
+12-26 15:48:27.020  1451  6242 I Icing   : doRemovePackageData com.trivedipos.housetv [CONTEXT service_id=21 ]
+12-26 15:48:27.124   499   537 I WindowManager: Screen frozen for +1s998ms due to Window{bb9ba5f u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-26 15:48:27.131   499   541 D ArtManagerInternalImpl: /data/misc/iorapd/com.trivedipos.housetv/8/com.trivedipos.housetv.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 15:48:27.132   499   541 I ActivityTaskManager: Displayed com.trivedipos.housetv/.MainActivity: +1s160ms
+12-26 15:48:39.388  6718  6718 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:39.390  6718  6718 I AndroidRuntime: Using default boot image
+12-26 15:48:39.390  6718  6718 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:39.447  6718  6718 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:39.470  1484  1484 I AndroidIME: AbstractIme.onActivate():84 LatinIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Text : Learning = Enable : Suggestion = Hide : AutoCorrection = Enable : Microphone = Show : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-26 15:48:39.474  1484  1484 I ConversationToQueryExtension: ConversationToQueryExtension.isEnabledForHostApp():252 Conv2Query not enabled due to current app [com.trivedipos.housetv] not in whitelist
+12-26 15:48:39.484  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:39.489  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:39.731  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:39.748  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:39.782  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:39.799  6718  6718 D AndroidRuntime: Shutting down VM
+12-26 15:48:40.281  6731  6731 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:40.294  6731  6731 I AndroidRuntime: Using default boot image
+12-26 15:48:40.294  6731  6731 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:40.366  6731  6731 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:40.371  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:40.371  6731  6731 D AndroidRuntime: Shutting down VM
+12-26 15:48:40.380  1484  1484 I AndroidIME: AbstractIme.onActivate():84 PasswordIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-26 15:48:40.433  1484  1484 I AndroidIME: AbstractIme.onActivate():84 PasswordIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-26 15:48:40.434  1484  1484 I ConversationToQueryExtension: ConversationToQueryExtension.isEnabledForHostApp():252 Conv2Query not enabled due to current app [com.trivedipos.housetv] not in whitelist
+12-26 15:48:41.851  6746  6746 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:41.853  6746  6746 I AndroidRuntime: Using default boot image
+12-26 15:48:41.853  6746  6746 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:41.899  6746  6746 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:41.903  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:41.908  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:41.984  6746  6746 D AndroidRuntime: Shutting down VM
+12-26 15:48:41.992  6661  6690 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-26 15:48:42.441  6759  6759 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:42.454  6759  6759 I AndroidRuntime: Using default boot image
+12-26 15:48:42.454  6759  6759 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:42.519  6759  6759 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:42.531  6759  6759 D AndroidRuntime: Shutting down VM
+12-26 15:48:56.242  6780  6780 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 15:48:56.244  6780  6780 I AndroidRuntime: Using default boot image
+12-26 15:48:56.244  6780  6780 I AndroidRuntime: Leaving lock profiling enabled
+12-26 15:48:56.302  6780  6780 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 15:48:56.308  6780  6780 D AndroidRuntime: Shutting down VM
