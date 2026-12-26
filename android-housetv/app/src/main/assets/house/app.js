@@ -21,10 +21,20 @@ addEventListener('resize',fit);fit();
 const lay={},labs=[];
 let floor='1',pinFloor=0,quietSince=0;
 const FL=()=>C.floors||[{id:'1',name:'',picture:C.picture}];
+/* ---------- the house as a real 3D model you can turn (only when the pack has model files) ---------- */
+let d3=false,d3ok=false,d3busy=false;
+function d3size(){if(!d3ok)return;const up=isPort(),w=up?1460:1920,h=1080,px=Math.min(scaleK*(window.devicePixelRatio||1),C.tv||store.isTv()?1:2);const c=$('#gl');c.style.width=w+'px';c.style.height=h+'px';House3D.size(w,h,Math.max(.4,px),up?0:230)}
+async function set3d(yes){if(!C.model||d3busy)return;
+  if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver'});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
+  d3=yes;store.set('d3',yes?'1':'');document.body.classList.toggle('d3',yes);$('#b3d').classList.toggle('on',yes);if(d3ok){House3D.run(yes);if(yes)d3size()}draw()}
+function note3d(t){const n=$('#note');n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},5000)}
+function draw3d(){if(!d3||!d3ok)return;const m=C.model[floor];if(!m)return;const L={};for(const [n,l] of Object.entries(C.layers))if((l.floor||'1')===floor)L[n]={v:l.v,dim:l.dim};
+  House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[]}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
 function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;draw()}
 function build(){
   $('#pic').src=FL().find(f=>f.id===floor).picture;
   if(C.floors)for(const f of C.floors){new Image().src=f.picture;const d=el('div','',f.name);d.onclick=e=>{e.stopPropagation();if(MODE==='app')setFloor(f.id,true)};$('#floors').append(d);f.el=d}
+  if(C.model){const d=el('div','',  '3D');d.id='b3d';d.setAttribute('role','button');d.setAttribute('aria-label','Turn the house in 3D');d.onclick=e=>{e.stopPropagation();if(MODE==='app')set3d(!d3)};$('#floors').append(d);const c=$('#gl');for(const t of ['touchstart','touchmove','touchend'])c.addEventListener(t,e=>e.stopPropagation());addEventListener('resize',()=>setTimeout(d3size,50))}
   for(const [n,l] of Object.entries(C.layers)){const i=el('img','lay');i.src=l.src;i.style.cssText=`left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px`;$('#lays').append(i);lay[n]=i}
   for(const r of C.rooms){const d=el('div','lab'),b=el('b');d.append(r.name,b);d.style.left=r.x+'px';d.style.top=r.y+'px';$('#labs').append(d);labs.push([r,d,b])}
   for(const t of C.tags||[]){const d=el('div','lab tag',t.say);d.style.left=t.x+'px';d.style.top=t.y+'px';$('#labs').append(d);t.el=d}
@@ -46,7 +56,7 @@ function draw(){
     for(const f of C.floors){f.el.classList.toggle('on',f.id===floor);f.el.classList.toggle('who',!!act[f.id])}}
   for(const [n,l] of Object.entries(C.layers)){lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);lay[n].classList.toggle('dim',!!l.dim)}
   for(const t of C.tags||[]){const who=!!(seen(t.when,t.hold||20)||sawOwn(t.own)),mov=!!(t.motion&&seen(t.motion,15)),x=who||!t.say2?t.say:t.say2;t.el.classList.toggle('on',t.not!==floor&&(who||mov));if(t.el.textContent!==x)t.el.textContent=x}
-  figures();carText();
+  figures();draw3d();carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
   for(const [r,d,b] of labs){d.classList.toggle('off',(r.floor||'1')!==floor);
@@ -304,6 +314,7 @@ if(MODE==='app')document.body.classList.add('app');
   addEventListener('resize',put)})();
 function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(helping()?'The Mac helper is watching the cameras. ':'')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
+  ...(C.model?[btn(d3?'Show the house as a picture':'Show the house in 3D',()=>{hide();set3d(!d3)})]:[]),
   btn('Check the cameras now',()=>{hide();refresh()}),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
 window.onSaver=r=>{
@@ -340,7 +351,7 @@ async function finish(j){
 }
 (async()=>{
   C=await (await fetch('config.json')).json();build();draw();
-  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid()}
+  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(C.model&&store.get('d3'))set3d(true)}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();

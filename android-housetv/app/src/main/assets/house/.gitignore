@@ -1,3 +1,4 @@
 ort.wasm.min.js
 *.wasm
 *.onnx
+h3d.js

@@ -7,7 +7,7 @@ const all=new Set();const add=x=>[].concat(x||[]).forEach(i=>all.add(i));Object.
 for(const i of all)i.startsWith('camera.')?st(i,'recording',{access_token:'tok'}):st(i,'off');
 st('climate.living_room','heat',{current_temperature:58,temperature:75,hvac_action:'heating'});st('climate.kitchen','off',{current_temperature:75});st('climate.upper_level','off',{current_temperature:73});st(cfg.weather,'sunny',{temperature:38});
 cfg.power.solar.forEach((i,k)=>st(i,[4723,4758,3561][k]));cfg.power.use.forEach((i,k)=>st(i,[1060,762,951][k]));cfg.power.battery.forEach((i,k)=>st(i,[57,51,63][k]));
-const CAMS=process.env.CAMS||'';const ty={wasm:'application/wasm',onnx:'application/octet-stream',jpg:'image/jpeg',svg:'image/svg+xml',html:'text/html',js:'text/javascript',json:'application/json',webp:'image/webp',woff2:'font/woff2'};
+const CAMS=process.env.CAMS||'';const ty={glb:'model/gltf-binary',wasm:'application/wasm',onnx:'application/octet-stream',jpg:'image/jpeg',svg:'image/svg+xml',html:'text/html',js:'text/javascript',json:'application/json',webp:'image/webp',woff2:'font/woff2'};
 const srv=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{const u=new URL(q.url,'http://x'),J=(o,c=200)=>{r.writeHead(c,{'content-type':'application/json'});r.end(JSON.stringify(o))};
  if(u.pathname.startsWith('/__house/')){const f=u.pathname.slice(9),p=[P+'/'+f,A+'/'+f].find(x=>fs.existsSync(x));if(!p){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':ty[f.split('.').pop()]});return r.end(fs.readFileSync(p))}
  if(u.pathname==='/auth/login_flow')return J({type:'form',flow_id:'f1',step_id:'init'});
