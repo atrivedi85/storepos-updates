@@ -293,7 +293,7 @@ async function packGet(quiet){
     if(!r.ok)throw Error('Home Assistant answered '+r.status);
     const a=(await r.json()).attributes||{},paths=[];if(!a.ver||!a.sha256||!Array.isArray(a.parts)||!a.parts.length)throw Error('the house is not ready');
     if(!quiet)waitPack('Getting your house from Home Assistant…');
-    for(const n of a.parts){if(!/^[\w.-]+$/.test(n))throw Error('name');paths.push((await call({type:'auth/sign_path',path:'/media/local/'+n,expires:600})).path)}
+    for(const n of a.parts){if(!/^[\w.-]+$/.test(n))throw Error('name');paths.push((await call('auth/sign_path',{path:'/media/local/'+n,expires:600})).path)}
     packQuiet=!!quiet;store.pack(a.ver,a.sha256,JSON.stringify(paths));
   }catch(e){packBusy=false;console.log('house: '+(e&&e.message||e));if(!quiet)waitPack('The house could not be fetched ('+(e&&e.message||e)+').',true)}
 }
