@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 let r, scene, cam, ctl, sun, cv, opt = {}, floors = {}, cur = null, curKey = '', want = null, figs = {}, last = 0, dirty = true, goal = null, raf = 0, on = false;
-let prop = null, propBusy = null, tags = [], tagsOn = false, roofOff = false;   // the whole property (only when the house pack has one)
+let prop = null, propBusy = null, tags = [], tagsOn = false, roofOff = false, wedge = null, picked = null;   // the whole property (only when the house pack has one)
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 function start(canvas, o) {
@@ -81,6 +81,7 @@ function setProp(yes, f) {
   if (!yes) for (const id in prop.cars) prop.cars[id].visible = false;
   for (const o of prop.lifts) o.visible = yes && !roofOff;
   for (const t of tags) t.el.style.display = 'none';
+  if (!yes && picked) pick(null);
 }
 function light(out, f) {
   if (out) { sun.position.set(-30, 110, 120); sun.target.position.set(35, 0, 25); Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 330}); ctl.minDistance = 1.5; ctl.maxDistance = 330 }
@@ -95,7 +96,15 @@ function go(i, smooth) {
 function makeTags() {
   if (tags.length || !opt.tags || !prop) return;
   for (const c of prop.P.CAMS) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'); el.className = 'ctag'; e.textContent = c[0]; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, e);
-    el.onclick = ev => { ev.stopPropagation(); opt.onCam && opt.onCam(c[0]) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
+    el.onclick = ev => { ev.stopPropagation(); pick(picked === c ? null : c) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
+}
+// the chosen camera: an orange wedge shows where it looks, and the app shows its live picture in a small window
+function pick(c) {
+  picked = c; for (const t of tags) t.el.classList.toggle('sel', t.c === c);
+  if (!wedge) { wedge = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4, 1, true), new THREE.MeshBasicMaterial({color: 0xffa043, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false})); wedge.geometry.rotateY(Math.PI / 4); wedge.geometry.translate(0, -.5, 0); scene.add(wedge) }
+  wedge.visible = !!c;
+  if (c) { const a = new THREE.Vector3(...c[1]), d = new THREE.Vector3(...c[2]).sub(a), L = Math.min(d.length(), 24); d.normalize(); wedge.position.copy(a); wedge.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d); wedge.scale.set(L * .75, L, L * .55) }
+  dirty = true; opt.onCam && opt.onCam(c ? c[0] : null);
 }
 const tv = new THREE.Vector3();
 function placeTags() {
@@ -138,7 +147,8 @@ window.House3D = {
   THREE, start, size, show, home, go: i => go(i, true),
   places: () => prop ? prop.P.PLACES.map(p => p[0]) : [],
   roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
-  cams(yes) { tagsOn = yes; if (!yes) for (const t of tags) t.el.style.display = 'none'; dirty = true },
+  cams(yes) { tagsOn = yes; if (!yes) { for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null) } dirty = true },
+  unpick() { if (picked) pick(null) },
   run(yes) { on = yes; if (yes && !raf) { dirty = true; if (r) r.shadowMap.needsUpdate = true; tick() } },
   spin(yes) { if (ctl) ctl.autoRotate = yes },
   loaded: id => !!floors[id]

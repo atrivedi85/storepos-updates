@@ -25,15 +25,22 @@ const FL=()=>C.floors||[{id:'1',name:'',picture:C.picture}];
 let d3=false,d3ok=false,d3busy=false;
 function d3size(){if(!d3ok)return;const up=isPort(),w=up?1460:1920,h=1080,px=Math.min(scaleK*(window.devicePixelRatio||1),C.tv||store.isTv()?1:2);const c=$('#gl');c.style.width=w+'px';c.style.height=h+'px';House3D.size(w,h,Math.max(.4,px),up?0:230)}
 async function set3d(yes){if(!C.model||d3busy)return;
-  if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver',tags:$('#gltags'),onCam:n=>{const e=C.prop&&C.prop.cams[n],t=e&&tiles.find(t=>t.c.camera===e);if(t)openBig(t);else note3d(n+': no picture from this camera in the app.')}});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
+  if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver',tags:$('#gltags'),onCam:camPop});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
   if(!yes&&floor==='out'){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}
   d3=yes;store.set('d3',yes?'1':'');outBar();document.body.classList.toggle('d3',yes);$('#b3d').classList.toggle('on',yes);if(d3ok){House3D.run(yes);if(yes)d3size()}draw()}
 function note3d(t){const n=$('#note');n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},5000)}
 // the whole property: bottom buttons (places, roofs, cameras)
-let outRoof=false,outCams=false,outMade=false;
+let outRoof=false,outCams=true,outMade=false,popRun=0;
+// a small window with the live picture of the camera that was tapped in the 3D view; tap the picture for the big view
+function camPop(n){const p=$('#campop'),run=++popRun;if(!n){p.style.display='none';return}
+  const e=C.prop&&C.prop.cams[n],t=e&&tiles.find(t=>t.c.camera===e),im=p.querySelector('.im');p.querySelector('p').textContent=t?t.c.name:n;im.replaceChildren();im.classList.toggle('none',!t);p.style.display='block';
+  p.querySelector('.im').onclick=ev=>{ev.stopPropagation();if(t)openBig(t)};p.querySelector('b').onclick=ev=>{ev.stopPropagation();House3D.unpick()};
+  if(!t){im.textContent='No picture from this camera in the app';return}
+  (async()=>{while(run===popRun&&!dead){const i=await snap(e,640,360).catch(()=>null);if(run!==popRun)return;if(i){i.alt='';im.replaceChildren(i)}else if(!im.firstChild)im.textContent='Waiting for the picture…';await sleep(far()?2500:1200)}})()}
 function outBar(){const b=$('#outbar'),on=d3&&floor==='out';b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';
   if(on&&!outMade&&d3ok&&House3D.places().length){outMade=true;const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
-    House3D.places().forEach((n,i)=>mk(n,()=>House3D.go(i)));mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)});mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()})}}
+    mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()}).classList.toggle('on',outCams);mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)});House3D.places().forEach((n,i)=>mk(n,()=>House3D.go(i)));House3D.cams(outCams);$('#gltags').style.display=outCams?'block':'none'}
+  if(!on)camPop(null)}
 // people the cameras outside report: drawn where that camera looks
 function outPeople(){const P=window.HouseProp,o=[];if(!P||!C.prop)return o;const by={};for(const [n,e] of Object.entries(C.prop.cams))by[e]=n;
   const have=new Set();for(const l of Object.values(C.layers))[].concat(l.when||[]).forEach(i=>have.add(i));
