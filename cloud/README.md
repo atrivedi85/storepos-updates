@@ -134,3 +134,9 @@ Which restaurants a Trivedi account has, the counter PC of each, and the daily t
 - **Downloads:** `/restaurant/dl/windows` (signed in and turned on), `/restaurant/dl/tablet` (anyone), `/restaurant/dl/info`; streamed from the releases `restaurant-windows-latest` and `restaurant-tablet-latest`.
 - **Test:** `test/rest.test.mjs`.
 
+## Back Office for a Store POS store (Dec 26 2026)
+`src/office-store.js` + a few lines in `src/office.js`, page `site/office/app.js`. A Back Office place can read a Store POS store instead of a hotel
+(`data.store`, `data.storeBy`). Money in comes from `pos_daily` (what the store PC sends): sales, cash kept (`cashIn`; older registers send only cash before
+change, marked `rough`), cards, other, and cash paid out at the register (`payout`), which comes off cash on hand by itself. Hotel places are unchanged.
+Privacy: the site owner can link only a store he is an owner or manager of and has been let into, and it is read only while that is still true.
+A store place has the cash book only (no grocery drawer, no grocery safe). Tests in `test/office.test.mjs`; pictures: `test/office-store-shots.mjs`.

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var yr = document.getElementById('y'); if (yr) yr.textContent = new Date().getFullYear();   // here, because the page's rules block a script written in the page
-  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {}, activity = [];
+  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {}, activity = [], bo = null;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', reports: 'Reports only' };
   function api(method, path, body) {
@@ -82,7 +82,11 @@
       h += appHead('Store POS', 'Back office for your stores');
       if ((access.pos || {}).error) h += none('Your stores could not be read just now.');
       else if (!pos.length) h += none('You are not a member of a store yet. On the store PC, open Store POS → Settings → Tablets → <b>Link to my Trivedi account</b>, or ask the store owner to invite you.');
-      else h += pos.map(function (s) { return appRow(esc(s.name), '<span class="pill">' + esc(ROLE[s.role] || s.role) + '</span>' + (s.pending ? ' <span class="pill w">Waiting for approval</span>' : ''), s.pending ? '' : openBtn('/pos/?store=' + encodeURIComponent(s.storeId), 'Open back office', ' aria-label="Open back office for ' + esc(s.name) + '"')); }).join('');
+      else h += pos.map(function (s) { return appRow(esc(s.name), '<span class="pill">' + esc(ROLE[s.role] || s.role) + '</span>' + (s.pending ? ' <span class="pill w">Waiting for approval</span>' : ''), s.pending ? '' : openBtn('/backoffice/?store=' + encodeURIComponent(s.storeId), 'Open back office', ' aria-label="Open back office for ' + esc(s.name) + '"')); }).join('');
+    }
+    if (bo && ((bo.me && bo.me.admin) || (bo.places || []).length)) {   // Back Office (cash book): only for a login it is turned on for
+      h += appHead('Back Office', 'Cash book for your hotels and stores');
+      h += appRow((bo.places || []).filter(function (p) { return p.active; }).map(function (p) { return esc(p.name); }).join(', ') || 'Nothing set up yet', '<span class="apsub">Sales, cash in, money out, cash on hand</span>', openBtn('/office/', 'Open'));
     }
     var more = [];
     if (A.ai || A.aimedia || (me && me.admin)) more.push(appRow('TrivediAI', '<span class="apsub">Your AI assistant. Also an Android app.</span>', openBtn('/ai/', 'Open') + ' ' + openBtn('/ai/android', 'Get the Android app')));
@@ -149,7 +153,7 @@
       '<a class="btn pri sm" href="/ai/code/">Open TrivediAI Code</a></div>';
   }
   function load(keep) {
-    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; }), api('GET', '/api/me/activity').catch(function () { return { activity: [] }; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; activity = r[3].activity; view(); });
+    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; }), api('GET', '/api/me/activity').catch(function () { return { activity: [] }; }), api('GET', '/api/bo/me').catch(function () { return null; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; activity = r[3].activity; bo = r[4]; view(); });
   }
   api('GET', '/api/me').then(function (m) {
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });

@@ -29,5 +29,7 @@ mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
 for f in public/pos/index.html public/books/index.html public/office/index.html public/ai/index.html; do
   [ -f "$f" ] && sed -i.bak 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f" && rm -f "$f.bak"   # .bak form works on Linux and on the Mac (TrivediAI Code pictures)
 done
-printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /office/\nDisallow: /restaurant/office/\nDisallow: /restaurant/link\nDisallow: /restaurant/dl/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
+# The same back office under a plainer address (owner, Dec 26 2026): trivedipos.com/backoffice. /pos stays for the phone apps and old bookmarks.
+rm -rf public/backoffice && cp -r public/pos public/backoffice
+printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /backoffice/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /office/\nDisallow: /restaurant/office/\nDisallow: /restaurant/link\nDisallow: /restaurant/dl/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
 echo "website ready: $(find public -type f | wc -l) files"
