@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+
+// House TV: the owner's house on the Fire TV, fed by his own Home Assistant. Only for his own TV, never a store.
+android {
+    namespace 'com.trivedipos.housetv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.trivedipos.housetv'
+        minSdk 25
+        targetSdk 29
+        versionCode 1 + ((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('VERSION_NAME') ?: '0.1.0'
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false; abortOnError false }
+}

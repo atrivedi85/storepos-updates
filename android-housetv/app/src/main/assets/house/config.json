@@ -1,0 +1,63 @@
+{
+ "picture": "demo.svg",
+ "layers": {
+  "door": {
+   "src": "dot.svg",
+   "x": 500,
+   "y": 760,
+   "w": 80,
+   "h": 80,
+   "when": "binary_sensor.door_person_detected",
+   "hold": 5
+  }
+ },
+ "rooms": [
+  {
+   "name": "Living room",
+   "x": 420,
+   "y": 420,
+   "climate": "climate.living_room"
+  },
+  {
+   "name": "Kitchen",
+   "x": 900,
+   "y": 420,
+   "climate": "climate.kitchen"
+  }
+ ],
+ "watch": [
+  {
+   "name": "Front door",
+   "camera": "camera.door",
+   "when": "binary_sensor.door_person_detected",
+   "say": "Someone is at the front door",
+   "hold": 5
+  }
+ ],
+ "rotate": [
+  {
+   "name": "Front door",
+   "camera": "camera.door"
+  },
+  {
+   "name": "Garage",
+   "camera": "camera.garage"
+  }
+ ],
+ "keep": {
+  "name": "Yard",
+  "camera": "camera.yard"
+ },
+ "weather": "weather.home",
+ "power": {
+  "solar": [
+   "sensor.solar"
+  ],
+  "use": [
+   "sensor.use"
+  ],
+  "battery": [
+   "sensor.battery"
+  ]
+ }
+}

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Goes through the app with remote-control keys only, against a pretend Home Assistant.
+set -e
+D=android-housetv; P=com.trivedipos.housetv; mkdir -p out
+node $D/test/pretend-ha.mjs $D/app/src/main/assets/house $D/app/src/main/assets/house 8123 > out/ha.txt 2>&1 &
+pic() { adb exec-out screencap -p > out/$1.png; }
+key() { for k in "$@"; do adb shell input keyevent $k; sleep 1; done; }
+adb install -r HouseTv.apk
+adb logcat -c
+adb shell am start -W -n $P/.MainActivity
+sleep 12; pic 1-find
+key 20; adb shell input text http://10.0.2.2:8123; sleep 1; key 66; sleep 8; pic 2-signin
+adb shell input text owner; key 66; adb shell input text wrong; key 66; sleep 5; pic 3-wrong
+adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic 4-menu
+key 4; sleep 2; curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=on"; sleep 4; pic 5-house
+curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=off"; sleep 8; pic 6-gone
+key 66; key 66; sleep 6; pic 7-saver
+echo "screensaver: $(adb shell settings get secure screensaver_components)" | tee out/saver.txt
+adb shell settings put secure screensaver_components $P/$P.HouseDream
+key 3; adb shell am start -n com.android.systemui/.Somnambulator; sleep 12; pic 8-dream
+adb shell dumpsys dreams > out/dreams.txt || true
+adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
+if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi

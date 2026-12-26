@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>My House</title><meta name="viewport" content="width=device-width">
+<style>
+@font-face{font-family:R;src:url(font.woff2);font-weight:300 900}
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font-family:R,sans-serif;color:#f1f5fa;font-variant-numeric:tabular-nums}
+#shift{position:absolute;left:0;top:0;right:0;bottom:0;transition:transform 4s linear}
+#pic,.lay{position:absolute;left:0;top:0}
+.lay{opacity:0;transition:opacity .7s}.lay.on{opacity:1}
+#fade{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(90deg,transparent 1330px,#05080de6 1480px,#05080d 1620px)}
+.lab{position:absolute;transform:translate(-50%,-50%);background:rgba(8,13,20,.82);border-radius:8px;padding:6px 12px;font-size:23px;font-weight:600;white-space:nowrap}
+.lab b{margin-left:8px;font-weight:600;color:#a9c0dc}.lab.heat b{color:#ffb35c}.lab.cool b{color:#7cc4ff}.lab.cold{background:#5c1f14}.lab.cold b{color:#ffd2b8}
+#side{position:absolute;left:1480px;top:44px;width:400px}
+#clock{font-size:128px;line-height:.9;font-weight:400;letter-spacing:-5px;margin-left:-7px}#ap{font-size:34px;letter-spacing:0;margin-left:10px;color:#b4c3d6}
+#date{font-size:28px;font-weight:500;color:#b4c3d6;margin-top:16px;line-height:1.35}
+.cam{margin-top:22px}.cam .im{width:400px;height:225px;border-radius:10px;background:#111a26 center/cover;overflow:hidden;position:relative}
+.cam img{position:absolute;left:0;top:0;right:0;bottom:0;width:100%;height:100%;object-fit:cover}
+.cam p{font-size:26px;font-weight:600;margin-top:10px;line-height:1.2}.cam.hot .im{outline:5px solid #4da3ff}.cam.hot p{color:#8cc4ff}
+#power{margin-top:22px;font-size:26px;font-weight:600;line-height:1.35}#power span{display:block;color:#b4c3d6;font-weight:500;font-size:24px}#bar{height:10px;border-radius:5px;background:#1c2836;margin:8px 0 6px;overflow:hidden}#bar i{display:block;height:100%;background:#6fd08c;border-radius:5px}
+#note{position:absolute;left:40px;bottom:36px;font-size:26px;font-weight:600;background:rgba(8,13,20,.85);border-radius:8px;padding:10px 16px;display:none}
+#also{position:absolute;left:40px;top:930px;display:flex;flex-direction:column;align-items:flex-start}#also div{margin-top:10px;background:#123a66;border-radius:8px;padding:9px 16px;font-size:26px;font-weight:600}
+#box{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(4,8,13,.9);display:none;align-items:center;justify-content:center}
+#box>div{width:900px}#box h1{font-size:54px;font-weight:600;margin-bottom:14px}#box p{font-size:30px;line-height:1.4;color:#c3d0e0;margin-bottom:26px}
+#box label{display:block;font-size:26px;font-weight:600;margin:14px 0 8px}#box input{width:100%;font:500 34px R;padding:16px 20px;border-radius:10px;border:3px solid #33455c;background:#0d1622;color:#fff}
+#box button{display:block;width:100%;text-align:left;font:600 32px R;padding:18px 24px;margin-top:14px;border-radius:10px;border:3px solid transparent;background:#1a2a3d;color:#fff}
+#box input:focus,#box button:focus{outline:none;border-color:#ffc978}#box .err{color:#ffb09c;font-weight:600}
+</style>
+<div id="stage"><div id="shift"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="fade"></div><div id="labs"></div><div id="also"></div>
+<div id="side"><div id="clock"></div><div id="date"></div><div class="cam" id="c1"><div class="im"></div><p></p></div><div class="cam" id="c2"><div class="im"></div><p></p></div>
+<div id="power"></div></div><div id="note"></div></div><div id="box"><div></div></div></div>
+<script src="app.js"></script></html>

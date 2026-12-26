@@ -1,0 +1,24 @@
+// pretend Home Assistant: node mock.mjs ASSETS PACK PORT
+import http from 'http';import fs from 'fs';import crypto from 'crypto';import {createRequire} from 'module';
+const [,,A,P,PORT]=process.argv;const cfg=JSON.parse(fs.readFileSync(P+'/config.json'));
+const ST={};const st=(i,s,a={})=>ST[i]={s:String(s),a,c:'x',lc:1};
+const socks=new Set();let seq=0;
+const all=new Set();const add=x=>[].concat(x||[]).forEach(i=>all.add(i));Object.values(cfg.layers).forEach(l=>add(l.when));cfg.watch.forEach(w=>{add(w.when);add(w.camera)});cfg.rotate.forEach(w=>add(w.camera));add(cfg.keep.camera);
+for(const i of all)i.startsWith('camera.')?st(i,'recording',{access_token:'tok'}):st(i,'off');
+st('climate.living_room','heat',{current_temperature:58,temperature:75,hvac_action:'heating'});st('climate.kitchen','off',{current_temperature:75});st('climate.upper_level','off',{current_temperature:73});st(cfg.weather,'sunny',{temperature:38});
+cfg.power.solar.forEach((i,k)=>st(i,[4723,4758,3561][k]));cfg.power.use.forEach((i,k)=>st(i,[1060,762,951][k]));cfg.power.battery.forEach((i,k)=>st(i,[57,51,63][k]));
+const ty={svg:'image/svg+xml',html:'text/html',js:'text/javascript',json:'application/json',webp:'image/webp',woff2:'font/woff2'};
+const srv=http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{const u=new URL(q.url,'http://x'),J=(o,c=200)=>{r.writeHead(c,{'content-type':'application/json'});r.end(JSON.stringify(o))};
+ if(u.pathname.startsWith('/__house/')){const f=u.pathname.slice(9),p=[P+'/'+f,A+'/'+f].find(x=>fs.existsSync(x));if(!p){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':ty[f.split('.').pop()]});return r.end(fs.readFileSync(p))}
+ if(u.pathname==='/auth/login_flow')return J({type:'form',flow_id:'f1',step_id:'init'});
+ if(u.pathname==='/auth/login_flow/f1'){const j=JSON.parse(b);return J(j.password==='right'?{type:'create_entry',result:'CODE'}:{type:'form',step_id:'init',flow_id:'f1',errors:{base:'invalid_auth'}})}
+ if(u.pathname==='/auth/token'){const p=new URLSearchParams(b);if(p.get('refresh_token')==='bad')return J({error:'invalid_grant'},400);return J({access_token:'AT'+(++seq),refresh_token:'RT',expires_in:1800})}
+ if(u.pathname.startsWith('/api/camera_proxy/')){const n=u.pathname.split('.').pop();const h=crypto.createHash('md5').update(n).digest();r.writeHead(200,{'content-type':'image/svg+xml'});return setTimeout(()=>r.end(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="hsl(${h[0]},30%,35%)"/><text x="320" y="190" font-size="30" text-anchor="middle" fill="#fff" font-family="sans-serif">test: ${n.replace('_high_resolution_channel','')}</text></svg>`),200)}
+ if(u.pathname==='/set'){const i=u.searchParams.get('i');ST[i].s=u.searchParams.get('s');for(const s of socks)s.send({type:'event',id:1,event:{c:{[i]:{'+':{s:ST[i].s}}}}});return J({})}
+ r.writeHead(404);r.end()})});
+srv.on('upgrade',(q,s)=>{s.write('HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(q.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');
+ const send=o=>{const d=Buffer.from(JSON.stringify(o));let h;if(d.length<126)h=Buffer.from([129,d.length]);else if(d.length<65536){h=Buffer.alloc(4);h[0]=129;h[1]=126;h.writeUInt16BE(d.length,2)}else{h=Buffer.alloc(10);h[0]=129;h[1]=127;h.writeBigUInt64BE(BigInt(d.length),2)}s.write(Buffer.concat([h,d]))};
+ const me={send};let buf=Buffer.alloc(0);s.on('data',d=>{buf=Buffer.concat([buf,d]);while(buf.length>6){let n=buf[1]&127,o=2;if(n===126){n=buf.readUInt16BE(2);o=4}if(buf.length<o+4+n)return;const op=buf[0]&15,m=buf.subarray(o,o+4),p=Buffer.from(buf.subarray(o+4,o+4+n)).map((x,i)=>x^m[i%4]);buf=buf.subarray(o+4+n);if(op===8)return s.end();if(op!==1)continue;const j=JSON.parse(p);
+  if(j.type==='auth')send({type:'auth_ok'});else if(j.type==='ping')send({type:'pong',id:j.id});else if(j.type==='subscribe_entities'){socks.add(me);send({type:'result',id:j.id,success:true});const a={};for(const i of j.entity_ids){if(ST[i])a[i]=ST[i];else console.log('MISSING',i)}send({type:'event',id:j.id,event:{a}})}}});
+ s.on('error',()=>{});s.on('close',()=>socks.delete(me));send({type:'auth_required'})});
+srv.listen(+PORT,'0.0.0.0',()=>console.log('up'));
