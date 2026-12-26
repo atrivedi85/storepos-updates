@@ -119,7 +119,7 @@ addEventListener('keydown',e=>{
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l[i+1];if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
 addEventListener('click',e=>{if(MODE==='app'&&!e.target.closest('#box')&&box.style.display!=='flex')menu()});
-function menu(err){closable=true;const s=store.isSaver(),tv=store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
+function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
 window.onSaver=r=>{
@@ -149,7 +149,7 @@ function code(flow){show('Enter the code','From your authenticator app.',[...fie
 async function finish(j){
   if(j.type!=='create_entry')throw Error('That name or password was not right.');
   const r=await post('/auth/token',{grant_type:'authorization_code',code:j.result,client_id:CLIENT},true);if(!r.ok)throw Error('Sign-in did not finish. Try again.');
-  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if(store.isTv()&&!store.isSaver())setTimeout(menu,4000);
+  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if((C.tv||store.isTv())&&!store.isSaver())setTimeout(menu,4000);
 }
 (async()=>{
   C=await (await fetch('config.json')).json();build();draw();

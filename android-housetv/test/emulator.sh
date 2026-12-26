@@ -7,7 +7,7 @@ pic() { adb exec-out screencap -p > out/$1.png; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 1; done; }
 # the packed and re-signed app, the way the owner gets it
 keytool -genkeypair -keystore t.jks -storepass testtest -alias house -keyalg RSA -keysize 2048 -validity 9000 -dname CN=test
-mkdir -p pack && cp $D/app/src/main/assets/house/config.json pack/
+mkdir -p pack && sed '1s/{/{"tv":true,/' $D/app/src/main/assets/house/config.json > pack/config.json
 python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
 adb install -r Packed.apk
 adb logcat -c
@@ -27,7 +27,7 @@ key 3; adb shell am start -n com.android.systemui/.Somnambulator; sleep 12; pic 
 adb shell dumpsys dreams > out/dreams.txt || true
 # away from home: the home address is not on this network, so the outside address is used, on a wide phone, by touch
 python3 - <<'PY'
-import json; p='pack/config.json'; c=json.load(open(p)); c.update(address='http://192.168.77.7:8123', away='http://10.0.2.2:8123'); json.dump(c,open(p,'w'))
+import json; p='pack/config.json'; c=json.load(open(p)); c.pop('tv'); c.update(address='http://192.168.77.7:8123', away='http://10.0.2.2:8123'); json.dump(c,open(p,'w'))
 PY
 python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
 adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear $P; adb shell wm size 2424x1080
