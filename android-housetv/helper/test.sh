@@ -4,9 +4,9 @@ set -e
 D=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); cd "$T"
 python3 -m pip install -q onnxruntime numpy pillow
 mkdir cams
-curl -fsSL -o cams/camera.drive.jpg https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg
-curl -fsSL -o cams/camera.yard.jpg https://raw.githubusercontent.com/ultralytics/assets/main/im/bus.jpg
-curl -fsSL -o yolox_s.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
+curl -fsSL --retry 5 --retry-all-errors -o cams/camera.drive.jpg https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg
+curl -fsSL --retry 5 --retry-all-errors -o cams/camera.yard.jpg https://raw.githubusercontent.com/ultralytics/assets/main/im/bus.jpg
+curl -fsSL --retry 5 --retry-all-errors -o yolox_s.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
 cp "$D/helper/house_helper.py" . && echo '{"ha":"http://127.0.0.1:8125","token":"test","every":15}' > config.json
 CAMS=cams node "$D/test/pretend-ha.mjs" "$D/app/src/main/assets/house" "$D/app/src/main/assets/house" 8125 > ha.txt 2>&1 &
 HA=$!; trap 'kill $HA' EXIT; sleep 2

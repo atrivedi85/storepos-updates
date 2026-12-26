@@ -2,7 +2,7 @@
 # Goes through the app with remote-control keys only, against a pretend Home Assistant.
 set -e
 D=android-housetv; P=com.trivedipos.housetv; mkdir -p out
-mkdir -p cams; curl -fsSL -o cams/camera.drive.jpg https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg   # a street picture with a truck in it
+mkdir -p cams; curl -fsSL --retry 5 --retry-all-errors -o cams/camera.drive.jpg https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg   # a street picture with a truck in it
 CAMS=cams node $D/test/pretend-ha.mjs $D/app/src/main/assets/house $D/app/src/main/assets/house 8123 > out/ha.txt 2>&1 &
 pic() { adb exec-out screencap -p > out/$1.png; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 1; done; }
