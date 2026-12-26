@@ -31,7 +31,7 @@ async function set3d(yes){if(!C.model||d3busy)return;
 function note3d(t){const n=$('#note');n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},5000)}
 // the whole property: bottom buttons (places, roofs, cameras)
 let outRoof=false,outCams=false,outMade=false;
-function outBar(){const b=$('#outbar'),on=d3&&floor==='out';b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'':'none';
+function outBar(){const b=$('#outbar'),on=d3&&floor==='out';b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';
   if(on&&!outMade&&d3ok&&House3D.places().length){outMade=true;const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
     House3D.places().forEach((n,i)=>mk(n,()=>House3D.go(i)));mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)});mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()})}}
 // people the cameras outside report: drawn where that camera looks
