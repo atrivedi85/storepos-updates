@@ -14,9 +14,10 @@ adb shell input text owner; key 66; adb shell input text wrong; key 66; sleep 5;
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic 4-menu
 key 4; sleep 2; curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=on"; sleep 4; pic 5-house
 curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=off"; sleep 8; pic 6-gone
-key 66; key 66; sleep 6; pic 7-saver
+# the test TV's own ADB debugging, the same as on a Fire TV
+adb root; sleep 3; adb wait-for-device; adb shell 'setprop service.adb.tcp.port 5555; (sleep 1; stop adbd; start adbd) >/dev/null 2>&1 &' || true; sleep 8; adb wait-for-device
+key 66; key 66; sleep 8; pic 7-saver
 echo "screensaver: $(adb shell settings get secure screensaver_components)" | tee out/saver.txt
-adb shell settings put secure screensaver_components $P/$P.HouseDream
 key 3; adb shell am start -n com.android.systemui/.Somnambulator; sleep 12; pic 8-dream
 adb shell dumpsys dreams > out/dreams.txt || true
 adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
