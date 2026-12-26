@@ -95,7 +95,7 @@ function go(i, smooth) {
 }
 function makeTags() {
   if (tags.length || !opt.tags || !prop) return;
-  for (const c of prop.P.CAMS) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'); el.className = 'ctag'; e.textContent = c[0]; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, e);
+  for (const c of prop.P.CAMS) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, th, e);
     el.onclick = ev => { ev.stopPropagation(); pick(picked === c ? null : c) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
 }
 // the chosen camera: an orange wedge shows where it looks, and the app shows its live picture in a small window
@@ -108,11 +108,14 @@ function pick(c) {
 }
 const tv = new THREE.Vector3();
 function placeTags() {
-  if (curKey !== 'out' || !tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = [];
+  if (curKey !== 'out' || !tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = []; let shots = 0;
   for (const q of tags.map(t => { tv.copy(t.p).project(cam); return {t, x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, z: tv.z} }).sort((a, b) => a.z - b.z)) {
     const off = q.z > 1 || q.x < -20 || q.x > W + 20 || q.y < 0 || q.y > H || (q.t.c[3] && !roofOff); q.t.el.style.display = off ? 'none' : ''; if (off) continue;
-    const w = 60 + q.t.c[0].length * 13, hit = used.some(u => Math.abs(u.y - q.y) < 44 && q.x < u.x + u.w && u.x < q.x + w);
-    q.t.el.classList.toggle('dot', hit); if (!hit) used.push({x: q.x, y: q.y, w}); q.t.el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
+    // nearest first: a small live picture if there is room for one, else the name, else only the dot
+    const big = W < 1600 ? [330, 250] : [230, 175], free = (w, h) => !used.some(u => q.y < u.y + u.h && u.y < q.y + h && q.x < u.x + u.w && u.x < q.x + w);
+    const w = 60 + q.t.c[0].length * 13, pic = shots < (opt.tv ? 4 : 6) && q.x + big[0] < W + 40 && q.y + big[1] < H + 40 && free(big[0], big[1]), name = pic || free(w, 44);
+    if (pic) { shots++; used.push({x: q.x, y: q.y, w: big[0], h: big[1]}) } else if (name) used.push({x: q.x, y: q.y, w, h: 44});
+    q.t.el.classList.toggle('pic', pic); q.t.el.classList.toggle('dot', !name); q.t.el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
   }
 }
 // what to show: {floor, src, info, layers:{name:{v,dim}}, at:[{f,x,y,k}]}
@@ -149,6 +152,8 @@ window.House3D = {
   roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
   cams(yes) { tagsOn = yes; if (!yes) { for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null) } dirty = true },
   unpick() { if (picked) pick(null) },
+  // the cameras that have room for a small live picture right now: [name, the place to put the picture]
+  shots: () => curKey === 'out' && tagsOn ? tags.filter(t => t.el.style.display !== 'none' && t.el.classList.contains('pic')).map(t => [t.c[0], t.el.querySelector('.th')]) : [],
   run(yes) { on = yes; if (yes && !raf) { dirty = true; if (r) r.shadowMap.needsUpdate = true; tick() } },
   spin(yes) { if (ctl) ctl.autoRotate = yes },
   loaded: id => !!floors[id]

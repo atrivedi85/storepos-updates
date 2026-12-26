@@ -74,6 +74,15 @@ def bare(im, fl, rf):
     m = R.mean(0); lim = 3 * np.maximum(R.std(0), [10, 3, 3])
     return float((np.abs(F - m) < lim).all(1).mean())
 
+def warm(im, fl):
+    """A parking spot on a warm-coloured floor (tan, brown): how much of it shows that floor colour (0 to 1). Cars are white, grey
+    or black, so a parked car takes the colour away. This does not care how bright the room is. None = a black-and-white
+    night picture, where colour says nothing."""
+    w, h = im.size; r = min(416 / w, 416 / h); a = np.asarray(im.resize((round(w * r), round(h * r)), Image.BILINEAR)).astype(np.float32); h, w = a.shape[:2]
+    if float(np.abs(a[:, :, 0] - a[:, :, 2]).mean() / (a.mean() + 1)) < .03: return None
+    p = a[int(fl[1] * h):max(int(fl[1] * h) + 1, int(np.ceil(fl[3] * h))), int(fl[0] * w):max(int(fl[0] * w) + 1, int(np.ceil(fl[2] * w)))].reshape(-1, 3); s = p.sum(1) + 1
+    return float((((p[:, 0] - p[:, 2]) / s > .05) & (p[:, 0] >= p[:, 1]) & (p[:, 1] >= p[:, 2])).mean()) if len(p) else None
+
 def inz(b, z):
     x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
     return z[0] <= x <= z[2] and z[1] <= y <= z[3]
@@ -146,12 +155,14 @@ class House:
         if np.asarray(im.resize((64, 36))).mean() < 16: return       # too dark to tell: keep what was last seen
         boxes = find(self.sess, im); what = []
         for s in spots:
-            c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); f = bare(im, s['floor'], s['ref']) if s.get('floor') else None
-            hit = any(not b[5] and inz(b, s['zone']) and (f is not None or (b[0] >= .5 and (b[3] - b[1]) * (b[4] - b[2]) >= .008)) for b in boxes)
+            c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); lo, hi = s.get('lo', .35), s.get('hi', .6)
+            f = None if not s.get('floor') else warm(im, s['floor']) if s.get('warm') else bare(im, s['floor'], s['ref'])
+            hit = any(not b[5] and inz(b, s['zone']) and (s.get('floor') or (b[0] >= .5 and (b[3] - b[1]) * (b[4] - b[2]) >= .008)) for b in boxes)
             if f is not None:                                         # the floor decides; in between, the car finder, else no change
-                if f < .35: hit = True
-                elif f > .6: hit = False
+                if f < lo: hit = True
+                elif f > hi: hit = False
                 elif not hit: hit = c['on']
+            elif s.get('floor') and not hit: hit = c['on']            # a night picture: the floor says nothing, so no change
             if s['id'] not in self.sure: self.sure.add(s['id']); c['on'] = hit; c['n'] = 0
             elif hit == c['on']: c['n'] = 0
             else:

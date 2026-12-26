@@ -40,7 +40,14 @@ function camPop(n){const p=$('#campop'),run=++popRun;if(!n){p.style.display='non
 function outBar(){const b=$('#outbar'),on=d3&&floor==='out';b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';
   if(on&&!outMade&&d3ok&&House3D.places().length){outMade=true;const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
     mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()}).classList.toggle('on',outCams);mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)});House3D.places().forEach((n,i)=>mk(n,()=>House3D.go(i)));House3D.cams(outCams);$('#gltags').style.display=outCams?'block':'none'}
-  if(!on)camPop(null)}
+  if(!on)camPop(null);else if(outCams)shotLoop()}
+// small live pictures next to the camera dots: one camera after another, only those the 3D view has room for
+let shotAt=0,shotBusy=false;
+async function shotLoop(){if(shotBusy)return;shotBusy=true;
+  while(!dead&&d3&&floor==='out'&&outCams){const l=d3ok?House3D.shots():[];if(!l.length||$('#big').style.display==='block'){await sleep(700);continue}
+    const [n,box]=l[shotAt++%l.length],e=C.prop.cams[n];if(!e||!S[e]){if(!box.textContent&&!box.firstChild)box.textContent='no picture';await sleep(150);continue}
+    const i=await snap(e,320,180).catch(()=>null);if(i){i.alt='';box.replaceChildren(i)}await sleep(Math.max(250,(far()?2600:1300)/l.length))}
+  shotBusy=false}
 // people the cameras outside report: drawn where that camera looks
 function outPeople(){const P=window.HouseProp,o=[];if(!P||!C.prop)return o;const by={};for(const [n,e] of Object.entries(C.prop.cams))by[e]=n;
   const have=new Set();for(const l of Object.values(C.layers))[].concat(l.when||[]).forEach(i=>have.add(i));
@@ -372,7 +379,7 @@ window.onSaver=r=>{
 let found=false;
 function find(err){
   const i=field('Or type its address, like 192.168.1.20 or myhome.example.com','url','ad');
-  show('Looking for Home Assistant','On your home Wi-Fi it is found by itself in a few seconds. Away from home, type its outside address below.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a=(/[a-z]/i.test(a)&&!/\.local$|^[^.]+$/i.test(a.split(':')[0])?'https://':'http://')+a;   // a name on the internet is https; a number or a .local name is the home networkif(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
+  show('Looking for Home Assistant','On your home Wi-Fi it is found by itself in a few seconds. Away from home, type its outside address below.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a=(/[a-z]/i.test(a)&&!/\.local$|^[^.]+$/i.test(a.split(':')[0])?'https://':'http://')+a;if(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
   found=false;if(C.address&&!err)return onFound(C.address);store.find();
 }
 window.onFound=u=>{if(!u||found||KNOWN)return;found=true;show('Found your Home Assistant',u,[btn('Use it',()=>store.useAddress(u)),btn('Look for another one',()=>{C.address='';find()})])};
