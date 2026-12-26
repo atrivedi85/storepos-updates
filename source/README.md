@@ -98,3 +98,18 @@ Test it without a terminal:
 3. `node source/tools/test-terminal.js` runs the automatic checks of the Valor/demo drivers against the mock (approve, decline, partial, cancel, drop/hang, void, refund, settle, EBT balance, both message formats).
 PAX: `node source/tools/mock-pax-terminal.js` (port 10009; amounts ending .13 decline, .51 partial, .66 customer cancels, .77/.78 line drops, .88/.89 no answer, .97 bad checksum answer, .98 damaged request; `--surcharge 3`, `--split 40`) and `node source/tools/test-terminal-pax.js` runs the automatic PAX checks.
 `build_update.py` includes `terminal.js` in the update file.
+
+## Register menu, payment buttons, bank and the Inventory menu (1.30)
+All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, also writes pictures).
+- **☰ menu** (bottom right on Register and Pay) and the **payment buttons** on the Register and Pay screens come from one list per place:
+  `settings.btns = {reg, pay, menu}`, each button `{k, l, c}` (`k` = `t:<payment type>` or `a:<action>`, label, color). `pbDefault` is the standard set,
+  `pbShown` hides what cannot work here (no terminal = no EBT Cash / Close Batch; Pay always keeps Cash). Own payment types: `settings.payTypes`.
+  Changed in Settings > Payment Buttons & Menu.
+- **Bank Manager / Bank Swap**: the synced list `banks` (one record per drawer: start count, drops to the safe, close count, should-be, over/short).
+- **Back** button in the footer: `S.nav` is the stack of screens, emptied by Lock.
+- **Inventory** on Home opens the tile menu (screen `inv`). **Item List** is a table (`renderItemTable`, 300 rows at a time) with Advanced Item Search,
+  Clear Search Results, Modify All List Items (`renderBulk`, shows the list of changes first, has Undo, Delete needs the word DELETE typed), Print List and Report.
+  **Count** is screen `count`. The item screen has its buttons down the right side.
+- **Historical Pricing / Historical Cost**: each item keeps `hist` (newest 60 price or cost changes, who, when, how). Recorded from 1.30 on only.
+- **Link to my Trivedi account** read the boxes after the screen was redrawn, so it always said "Type your user name and password"; fixed (same for the 6-digit code).
+- Left out on purpose: Delivery Manager, Service List, Matrix, and boxes Store POS has no data for.

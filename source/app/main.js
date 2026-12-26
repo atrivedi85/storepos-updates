@@ -187,7 +187,7 @@ function findWhere(f) {
   const st = { sales: ['paid', 'refunded'], refunds: ['refund'], voids: ['void'] }[f.kind];
   if (st) { where += ` AND status IN (${st.map(() => '?').join(',')})`; params.push(...st); }
   const pay = String(f.pay || '');
-  if (pay) { where += ' AND data LIKE ?'; params.push('%"type":"' + pay.replace(/[%_"]/g, '') + '%'); }
+  if (pay) { where += ' AND data LIKE ?'; params.push('%"type":"' + pay.replace(/[%_"]/g, '') + (pay === 'EBT' ? '%' : '"%')); }
   const x = Number(f.amt), y = Number(f.amt2);
   if (f.amtOp === 'gt' && !isNaN(x)) { where += ' AND total > ?'; params.push(x); }
   else if (f.amtOp === 'lt' && !isNaN(x)) { where += ' AND total < ?'; params.push(x); }
@@ -837,7 +837,7 @@ let win = null, quitting = false;
 /* ---------- tablets on the store network (Android Store POS linked to this PC) ---------- */
 const http = require('http');
 function bumpEpoch() { cfg.syncEpoch = (Number(cfg.syncEpoch) || 0) + 1; saveCfg(); }
-const UNION_KV = { nosales: r => r.id, payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
+const UNION_KV = { nosales: r => r.id, banks: r => r.id, payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
 function mergeKv(key, local, incoming) {
   if (key === 'settings') return { ...(incoming || {}), nextOrder: local && local.nextOrder ? local.nextOrder : (incoming || {}).nextOrder };
   const kf = UNION_KV[key];

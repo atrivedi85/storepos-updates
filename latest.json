@@ -1,7 +1,7 @@
 {
- "version": "1.29.0",
- "notes": "New AI button: type or say a price change, a stock count, a special like 2 for $4 through Sunday, or a question (owner and managers). Read a vendor invoice from a photo.",
- "url": "updates/StorePOS-Update-1.29.0.posupdate",
- "sha256": "c9a79d0591fb1c54727f21481cc06da8fb723598bae9866a6ceb5d338b52406b",
+ "version": "1.30.0",
+ "notes": "New menu button in the bottom right of the register (Reprint Receipt, Refund, 10% Off, Bank Swap, Bank Manager, Open Drawer, Pay Out). You can arrange the payment buttons yourself and add your own payment types in Settings. Bank Manager counts the drawer. Back button on every screen. Inventory opens a menu; the Item List is a table with Advanced Item Search, Modify All List Items, Print List and Report. Historical Pricing and Historical Cost on each item. Link to my Trivedi account is fixed.",
+ "url": "updates/StorePOS-Update-1.30.0.posupdate",
+ "sha256": "17fbaf55afb80aea3344974dcb633c20ba4a420582d54c51d84f584ce09787c4",
  "cloudUrl": "https://trivedipos.com"
 }
