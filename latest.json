@@ -1,7 +1,7 @@
 {
- "version": "1.30.0",
- "notes": "New menu button in the bottom right of the register (Reprint Receipt, Refund, 10% Off, Bank Swap, Bank Manager, Open Drawer, Pay Out). You can arrange the payment buttons yourself and add your own payment types in Settings. Bank Manager counts the drawer. Back button on every screen. Inventory opens a menu; the Item List is a table with Advanced Item Search, Modify All List Items, Print List and Report. Historical Pricing and Historical Cost on each item. Link to my Trivedi account is fixed.",
- "url": "updates/StorePOS-Update-1.30.0.posupdate",
- "sha256": "17fbaf55afb80aea3344974dcb633c20ba4a420582d54c51d84f584ce09787c4",
+ "version": "1.31.0",
+ "notes": "The buttons on the right side of the register (Pay, Find Items, Misc. Sale, Card Fee and the rest) can now be arranged: add, remove, rename, recolor and move them in Settings, Buttons & Menu. The register also sends the day's cash and cash payouts to the Back Office cash book on trivedipos.com.",
+ "url": "updates/StorePOS-Update-1.31.0.posupdate",
+ "sha256": "ee579d8dca6689806f3b1abc374feaf4a2f5e143a019f90a97ed317046332ca8",
  "cloudUrl": "https://trivedipos.com"
 }

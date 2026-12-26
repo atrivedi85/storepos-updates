@@ -104,7 +104,7 @@ All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, a
 - **☰ menu** (bottom right on Register and Pay) and the **payment buttons** on the Register and Pay screens come from one list per place:
   `settings.btns = {reg, pay, menu}`, each button `{k, l, c}` (`k` = `t:<payment type>` or `a:<action>`, label, color). `pbDefault` is the standard set,
   `pbShown` hides what cannot work here (no terminal = no EBT Cash / Close Batch; Pay always keeps Cash). Own payment types: `settings.payTypes`.
-  Changed in Settings > Payment Buttons & Menu.
+  Changed in Settings > Buttons & Menu (called "Payment Buttons & Menu" in 1.30).
 - **Bank Manager / Bank Swap**: the synced list `banks` (one record per drawer: start count, drops to the safe, close count, should-be, over/short).
 - **Back** button in the footer: `S.nav` is the stack of screens, emptied by Lock.
 - **Inventory** on Home opens the tile menu (screen `inv`). **Item List** is a table (`renderItemTable`, 300 rows at a time) with Advanced Item Search,
@@ -113,3 +113,13 @@ All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, a
 - **Historical Pricing / Historical Cost**: each item keeps `hist` (newest 60 price or cost changes, who, when, how). Recorded from 1.30 on only.
 - **Link to my Trivedi account** read the boxes after the screen was redrawn, so it always said "Type your user name and password"; fixed (same for the 6-digit code).
 - Left out on purpose: Delivery Manager, Service List, Matrix, and boxes Store POS has no data for.
+
+## 1.31: right-side buttons, the back office address, cash for the Back Office
+- **Right side of the register** (`sideHtml`): a fourth place `settings.btns.side` in Settings > Buttons & Menu. Standard = the ten buttons it always had.
+  Pay can be renamed, recolored and moved but never removed (`pbShown` puts it back); on the Pay screen it shows as "Register".
+- **Two website addresses.** `trivedipos.com/pos` = Store POS in a browser (sells). `trivedipos.com/backoffice` = the same files, back office ONLY (`BO` in `index.html`):
+  opens on Home, no Register button, the register and Pay screens cannot be reached (message `BO_MSG`), a scanned barcode finds the item and never starts a sale.
+  `cloud/build-public.sh` copies `public/pos` to `public/backoffice`. The phone apps still use `/pos` (narrow screens get the phone back office there).
+- **Daily totals** (`main.js` `dayTotals`) also send `cashIn` (cash kept: cash taken, less change and cash refunds) and `payout` (cash paid out at the register, removed ones not counted).
+  `pay.Cash` is unchanged. Read by the Back Office cash book (`cloud/src/office-store.js`). Test: `source/test/totals.test.mjs`.
+- Web: after "Disconnect this browser" the page is reloaded once more from `index.html` (a "Welcome to Store POS" set-up screen was seen once after Disconnect; cause NOT found, not reproduced).
