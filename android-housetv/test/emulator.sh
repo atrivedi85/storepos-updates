@@ -34,6 +34,8 @@ adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear
 adb shell am start -W -n $P/.MainActivity; sleep 12; pic 9-away
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic a-phone
 adb shell input tap 700 500; sleep 3; pic b-touch
+key 4; adb shell wm size 1080x2424; sleep 10; pic c-upright
+adb shell input tap 500 700; sleep 3; pic d-upright-menu
 adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
 if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi

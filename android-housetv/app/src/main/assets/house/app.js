@@ -7,7 +7,10 @@ const HERE=location.origin, CLIENT=HERE+'/', BACK=HERE+'/__house/index.html';
 const KNOWN=location.hostname!=='house.invalid';
 let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
-const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,k=Math.min(w/1920,Math.max(h,w*.42)/1080);$('#stage').style.transform=`translate(${Math.max(0,(w-1920*k)/2)}px,0) scale(${k})`};
+const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,up=h>w*1.15,st=$('#stage');
+  document.body.classList.toggle('port',up);
+  if(up){const k=w/1460;st.style.setProperty('--cw',Math.max(620,Math.min(1320,(h/k-1230-250-2*110-250)/2/.5625))+'px');st.style.transform=`scale(${k})`}
+  else{const k=Math.min(w/1920,Math.max(h,w*.42)/1080);st.style.transform=`translate(${Math.max(0,(w-1920*k)/2)}px,0) scale(${k})`}};
 addEventListener('resize',fit);fit();
 
 /* ---------- picture ---------- */
@@ -28,7 +31,7 @@ function draw(){
   for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',l.always?true:l.when?seen(l.when,l.hold||15):false);
   for(const [r,d,b] of labs){
     const e=r.climate&&S[r.climate],t=e&&e.a.current_temperature;
-    b.textContent=t!=null?Math.round(t)+'°':'';b.style.display=t!=null?'':'none';
+    b.textContent=t!=null?Math.round(t)+'°':'';b.style.display=t!=null?'':'none';d.classList.toggle('plain',t==null);
     const act=e&&e.a.hvac_action,set=e&&e.a.temperature;
     d.classList.toggle('heat',act==='heating');d.classList.toggle('cool',act==='cooling');
     d.classList.toggle('cold',t!=null&&act==='heating'&&set!=null&&set-t>=10);

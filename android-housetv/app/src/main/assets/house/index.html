@@ -24,8 +24,18 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 #box label{display:block;font-size:26px;font-weight:600;margin:14px 0 8px}#box input{width:100%;font:500 34px R;padding:16px 20px;border-radius:10px;border:3px solid #33455c;background:#0d1622;color:#fff}
 #box button{display:block;width:100%;text-align:left;font:600 32px R;padding:18px 24px;margin-top:14px;border-radius:10px;border:3px solid transparent;background:#1a2a3d;color:#fff}
 #box input:focus,#box button:focus{outline:none;border-color:#ffc978}#box .err{color:#ffb09c;font-weight:600}
+#house{position:absolute;left:0;top:0;width:1920px;height:1080px}
+/* phone held upright: the house on top, everything else under it (1460 wide) */
+.port #stage{width:1460px;height:auto;bottom:auto}.port #house{top:110px;width:1460px;overflow:hidden}.port #fade{display:none}
+.port .lab{font-size:40px;padding:8px 18px;border-radius:12px}.port .lab.plain{display:none}
+.port #side{left:70px;top:1230px;width:1320px}.port #clock{font-size:190px;float:left}.port #ap{font-size:56px}
+.port #date{font-size:50px;margin:0 0 50px;text-align:right;padding-top:26px}
+.port .cam{clear:both;margin-top:36px}.port .cam .im{width:var(--cw);height:calc(var(--cw)*.5625);border-radius:22px}.port .cam p{font-size:54px;margin-top:16px}.port .cam.hot .im{outline-width:10px}
+.port #power{font-size:54px;margin-top:34px}.port #power span{font-size:48px}.port #bar{height:18px;border-radius:9px;margin:12px 0 10px}.port #bar i{border-radius:9px}
+.port #also{top:850px}.port #also div,.port #note{font-size:46px;padding:14px 26px}.port #note{top:30px;bottom:auto}
+.port #box{height:4000px;bottom:auto;align-items:flex-start;padding-top:330px}.port #box>div{width:880px;transform:scale(1.5);transform-origin:50% 0}
 </style>
-<div id="stage"><div id="shift"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="fade"></div><div id="labs"></div><div id="also"></div>
+<div id="stage"><div id="shift"><div id="house"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="fade"></div><div id="labs"></div><div id="also"></div></div>
 <div id="side"><div id="clock"></div><div id="date"></div><div class="cam" id="c1"><div class="im"></div><p></p></div><div class="cam" id="c2"><div class="im"></div><p></p></div>
 <div id="power"></div></div><div id="note"></div></div><div id="box"><div></div></div></div>
 <script src="app.js"></script></html>
