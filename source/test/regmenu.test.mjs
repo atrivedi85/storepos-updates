@@ -128,4 +128,24 @@ await ev(() => { window.__got = null; posAPI.acctSignIn = async o => { window.__
 if (await p.locator('#acUser').count()) { await p.fill('#acUser', 'sample.owner'); await p.fill('#acPw', 'not-a-real-password'); await p.locator('[data-a=acctLink]').click(); await p.waitForTimeout(100);
   eq('user name and password reach the sign-in', await ev(() => window.__got), { username: 'sample.owner', password: 'not-a-real-password' }); eq('user name stays, password is not kept', await ev(() => [document.getElementById('acUser').value, document.getElementById('acPw').value, S.acctErr]), ['sample.owner', '', 'Wrong password']); }
 else ok('account box', false);
+// the column on the right of the register: the store arranges it too
+await ev(() => { S.user = S.users[0]; S.cart = newCart(); S.screen = 'register'; render(); });
+const sideNames = () => p.locator('.reg > .side button').allInnerTexts();
+eq('standard right side, as it always was', await sideNames(), ['Pay', 'Find Items', 'Misc. Sale', 'Card Fee', 'Discounts', 'Hold Sale', 'Get Held', 'Refund', 'Cash Payout', 'Clear All']);
+eq('same actions as before', await ev(() => [...document.querySelectorAll('.reg > .side button')].map(x => x.dataset.a)), ['goPay', 'find', 'misc', 'fee', 'disc', 'save', 'get', 'goRefund', 'payout', 'clear']);
+await ev(() => { S.screen = 'settings'; S.setTab = 'paybtns'; render(); }); await p.locator('.pbg.pb-side').scrollIntoViewIfNeeded(); await shot('19-right-side-buttons');
+await p.locator('.pbg.pb-side button', { hasText: 'Hold Sale' }).click(); await tap('Remove');
+await p.locator('.pbg.pb-side button', { hasText: 'Get Held' }).click(); await tap('Remove');
+await p.locator('.pbg.pb-side .pbadd').click(); ok('no payment types offered for the side', !(await txt('#modal')).includes('Payment types')); await shot('20-right-side-add'); await tap('Reprint Receipt');
+await p.locator('.pbg.pb-side button', { hasText: 'Refund' }).click(); await tap('Rename'); await p.fill('#ptxt', 'Returns'); await tap('OK'); await p.locator('.pbcol button.red').click(); await tap('Done');
+await p.locator('.pbg.pb-side button', { hasText: 'Pay' }).first().click(); await tap('Remove'); ok('Pay cannot be removed', (await ev(() => document.getElementById('toast').textContent)).includes('Pay always stays')); await tap('Done');
+await ev(() => { S.screen = 'register'; render(); });
+eq('right side after the changes', await sideNames(), ['Pay', 'Find Items', 'Misc. Sale', 'Card Fee', 'Discounts', 'Returns', 'Cash Payout', 'Clear All', 'Reprint Receipt']);
+ok('Returns is red and still opens the refund', await ev(() => { const x = [...document.querySelectorAll('.reg > .side button')].find(b => b.textContent === 'Returns'); return x.classList.contains('red') && x.dataset.a === 'goRefund'; }));
+await shot('21-register-own-right-side');
+await p.locator('.reg > .side button', { hasText: 'Reprint Receipt' }).click(); await p.waitForSelector('.rpl.first'); ok('an added button works from the side', true); await tap('Close');
+await ev(() => { S.settings.btns = { ...S.settings.btns, side: [{ k: 'a:find' }] }; S.screen = 'register'; render(); }); eq('a saved list with no Pay still shows Pay', (await sideNames())[0], 'Pay');
+await add(); await p.locator('.reg > .side button', { hasText: 'Pay' }).click(); eq('Pay opens the Pay screen', await ev(() => S.screen), 'pay'); eq('on the Pay screen it is Register', (await p.locator('.pay > .side button').allInnerTexts())[0], 'Register');
+await ev(() => { S.screen = 'settings'; S.setTab = 'paybtns'; render(); }); await p.locator('[data-a=pbReset][data-w=side]').click(); await tap('Put back'); eq('Back to standard', await ev(() => pbList('side').length), 10);
+
 eq('no page errors', errs, []); await b.close(); console.log(n + ' checks passed');

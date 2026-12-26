@@ -1142,12 +1142,13 @@ const c2 = n => Math.round((Number(n) || 0) * 100) / 100;
 function localDay(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function dayTotals(day) {
   const [y, m, dd] = day.split('-').map(Number), start = new Date(y, m - 1, dd).getTime(), end = new Date(y, m - 1, dd + 1).getTime();
-  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, maxRefund: 0, noSale: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
+  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, maxRefund: 0, noSale: 0, cashIn: 0, payout: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
   for (const r of db.prepare("SELECT status, total, data FROM orders WHERE time>=? AND time<? AND status IN ('paid','refunded','refund')").all(start, end)) {
     let o = {}; try { o = JSON.parse(r.data); } catch (e) { continue; }
     if (r.status === 'refund') { const back = Math.abs(Number(r.total) || 0); t.refunds++; t.refundAmt += back; t.maxRefund = Math.max(t.maxRefund, back); } else { t.sales++; t.amount += Number(r.total) || 0; t.hours[new Date(Number(o.time) || start).getHours()]++; }
     t.tax += Number(o.tax) || 0; t.discount += Math.abs(Number(o.discount) || 0);
-    for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); }
+    for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); if (k === 'Cash') t.cashIn += Number(p.amount) || 0; }
+    t.cashIn -= Number(o.change) || 0;   // cash kept = cash taken (refunds are minus) less the change given back; for the Back Office cash book
   }
   for (const c of db.prepare('SELECT cat, SUM(net) net, SUM(qty) qty FROM order_lines WHERE time>=? AND time<? GROUP BY cat ORDER BY net DESC LIMIT 40').all(start, end)) t.cats[String(c.cat || 'Other').slice(0, 40)] = { net: c2(c.net), qty: c2(c.qty) };
   const nameOf = sku => { try { const r = Q.products && Q.products.get ? Q.products.get.get(sku) : db.prepare('SELECT data FROM products WHERE sku=?').get(sku); return String((JSON.parse(r.data) || {}).name || sku).slice(0, 60); } catch (e) { return String(sku).slice(0, 60); } };
@@ -1155,6 +1156,9 @@ function dayTotals(day) {
   t.amount = c2(t.amount); t.refundAmt = c2(t.refundAmt); t.tax = c2(t.tax); t.discount = c2(t.discount); t.maxRefund = c2(t.maxRefund);
   const ns = db.prepare("SELECT data FROM kv WHERE key='nosales'").get();   // the "Open Drawer" quick key, logged by index.html
   try { t.noSale = (JSON.parse(ns.data) || []).filter(x => x && x.time >= start && x.time < end).length; } catch (e) { /* none yet */ }
+  t.cashIn = c2(t.cashIn);
+  const po = db.prepare("SELECT data FROM kv WHERE key='payouts'").get();   // cash paid out of the drawer (Cash Payout / Pay Out); removed ones do not count
+  try { t.payout = c2((JSON.parse(po.data) || []).filter(x => x && !x.void && x.time >= start && x.time < end).reduce((a, x) => a + (Number(x.amount) || 0), 0)); } catch (e) { /* none yet */ }
   return t;
 }
 // the same rule as the Reports low-stock list in index.html. Names only.

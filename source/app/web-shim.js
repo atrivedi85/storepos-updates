@@ -294,7 +294,7 @@
     var me = null;
     try { me = await acctApi('GET', '/api/me'); if (me.needRecovery) me = null; } catch (e) { if (e.status !== 401) throw e; }
     if (!me) {   // not signed in: the shared Trivedi sign-in (same page as Ledger Desk), then back here
-      var next = '/pos/' + (wantStore ? '?store=' + encodeURIComponent(wantStore) : '');
+      var next = (location.pathname.indexOf('/backoffice') === 0 ? '/backoffice/' : '/pos/') + (wantStore ? '?store=' + encodeURIComponent(wantStore) : '');
       var box = gatePanel('<h1>Store POS — Back office</h1><p>Manage items, prices, stock, employees and reports from any browser.</p><p><b>Sign in with your Trivedi account</b> — the same one you use for Ledger Desk and PdfStudio.</p><a class="btn" id="wbSign" href="/books/login?next=' + encodeURIComponent(next) + '">Sign in</a><button class="lnk" id="wbCodeLink" type="button">Connect with a code instead</button>');
       await whenClicked(box, '#wbCodeLink'); return { code: true };
     }
