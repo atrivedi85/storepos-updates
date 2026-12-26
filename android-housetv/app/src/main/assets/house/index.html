@@ -36,8 +36,8 @@ html.port{overflow-y:auto}html.port body{overflow:visible}
 #big{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(5,8,13,.96);z-index:9;font-family:R,sans-serif;color:#f1f5fa}#big .im{position:relative;width:100vw;height:56.25vw;margin-top:18vh;background:#111a26}
 #big img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}#big p{font-size:6vw;font-weight:600;padding:3vw 4vw 1vw}#big span{display:block;font-size:4vw;color:#b4c3d6;padding:0 4vw}
 #zoom{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}#house{touch-action:pan-y}
-#gear{position:absolute;left:22px;top:22px;width:64px;height:64px;border-radius:32px;background:rgba(8,13,20,.7);display:none;align-items:center;justify-content:center}.app #gear{display:flex}
-.port #gear{left:auto;right:34px;top:136px;width:104px;height:104px;border-radius:52px}.port #gear svg{width:60px;height:60px}
+#gear,#redo{position:absolute;left:22px;top:22px;width:64px;height:64px;border-radius:32px;background:rgba(8,13,20,.7);display:none;align-items:center;justify-content:center}.app #gear,.app #redo{display:flex}#redo{left:100px}@keyframes turn{to{transform:rotate(360deg)}}#redo.busy svg{animation:turn 1s linear infinite}
+.port #gear,.port #redo{left:auto;right:34px;top:136px;width:104px;height:104px;border-radius:52px}.port #redo{right:160px}.port #gear svg,.port #redo svg{width:60px;height:60px}
 #house{position:absolute;left:0;top:0;width:1920px;height:1080px}
 /* phone held upright: the house on top, everything else under it (1460 wide) */
 .port #stage{width:1460px;height:auto;bottom:auto}.port #house{top:110px;width:1460px;overflow:hidden}.port #fade{display:none}
@@ -51,6 +51,6 @@ html.port{overflow-y:auto}html.port body{overflow:visible}
 </style>
 <div id="stage"><div id="shift"><div id="house"><div id="zoom"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="labs"></div></div><div id="fade"></div><div id="also"></div></div>
 <div id="side"><div id="clock"></div><div id="date"></div><div class="cam" id="c1"><div class="im"></div><p></p></div><div class="cam" id="c2"><div class="im"></div><p></p></div>
-<div id="power"></div><div id="cars"></div><div id="grid"></div></div><div id="note"></div><div id="gear" role="button" aria-label="Menu"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e8eef6" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div></div><div id="box"><div></div></div></div>
+<div id="power"></div><div id="cars"></div><div id="grid"></div></div><div id="note"></div><div id="redo" role="button" aria-label="Check the cameras now"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e8eef6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></div><div id="gear" role="button" aria-label="Menu"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e8eef6" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div></div><div id="box"><div></div></div></div>
 <div id="big"><div class="im"></div><p></p><span>Tap to close</span></div>
 <script src="app.js"></script></html>

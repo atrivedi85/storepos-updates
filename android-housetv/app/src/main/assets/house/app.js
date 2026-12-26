@@ -33,8 +33,8 @@ function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))
 let alert=null;
 function draw(){
   if(!C)return;
-  for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)));
-  for(const t of C.tags||[])t.el.classList.toggle('on',seen(t.when,t.hold||20));
+  for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)));
+  for(const t of C.tags||[])t.el.classList.toggle('on',seen(t.when,t.hold||20)||sawOwn(t.own));
   carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
@@ -137,26 +137,36 @@ function bare(px,fw,fh,fl,rf){
   let n=0;const m=[0,0,0],q=[0,0,0];each(rf,(a,b,c)=>{n++;m[0]+=a;m[1]+=b;m[2]+=c;q[0]+=a*a;q[1]+=b*b;q[2]+=c*c});if(!n)return 1;
   const lim=[10,3,3].map((lo,i)=>{m[i]/=n;return 3*Math.max(lo,Math.sqrt(Math.max(0,q[i]/n-m[i]*m[i])))});
   let t=0,ok=0;each(fl,(a,b,c)=>{t++;if(Math.abs(a-m[0])<lim[0]&&Math.abs(b-m[1])<lim[1]&&Math.abs(c-m[2])<lim[2])ok++});return t?ok/t:1}
+// what the app itself saw: a person on a camera (own[camera][key]) besides what Home Assistant reports
+const own={};const sawOwn=k=>k&&Object.values(own).some(o=>o[k]);
+let rush=0,wake=null;const nap=ms=>new Promise(r=>{const t=setTimeout(r,ms);wake=()=>{clearTimeout(t);r()}});
+const sure=new Set();
+// the round arrow: look at every camera right now and take what it shows at once
+function refresh(){if(carsOff||!(C.spots||C.people))return;sure.clear();rush=-1;$('#redo').classList.add('busy');carText();wake&&wake()}
 async function carLoop(){
-  const spots=C.spots||[];if(!spots.length)return;
-  const cams=[...new Set(spots.map(s=>s.camera))],sure=new Set();let k=0,fail=0;
+  const spots=C.spots||[],people=C.people||[];if(!spots.length&&!people.length)return;
+  const cams=[...new Set([...spots,...people].map(s=>s.camera))];let k=0,fail=0;
   try{Object.assign(cars,JSON.parse(store.get('cars')||'{}'))}catch(e){}
   while(!dead){
     if(!Object.keys(S).length){await sleep(1000);continue}
+    if(rush<0)rush=cams.length;
     const cam=cams[k++%cams.length];let got=null;
-    try{got=await look(cam);fail=0}catch(e){console.log('cars: '+(e&&e.message||e));if(++fail>=4){carsOff=true;for(const s of spots)delete cars[s.id];draw();return}}
-    if(got){carsSeen=true;const boxes=got.boxes,log=[];
-      for(const s of spots)if(s.camera===cam){const z=s.zone,c=cars[s.id]||(cars[s.id]={on:false,n:0}),f=got.floor[s.id];
-        let hit=boxes.some(b=>{const x=(b[1]+b[3])/2,y=(b[2]+b[4])/2;return x>=z[0]&&x<=z[2]&&y>=z[1]&&y<=z[3]});
+    try{got=await look(cam);fail=0}catch(e){console.log('cars: '+(e&&e.message||e));if(++fail>=4){carsOff=true;rush=0;$('#redo').classList.remove('busy');for(const s of spots)delete cars[s.id];draw();return}}
+    if(got){carsSeen=true;const boxes=got.boxes,log=[],mid=b=>[(b[1]+b[3])/2,(b[2]+b[4])/2],inz=(b,z)=>{const m=mid(b);return m[0]>=z[0]&&m[0]<=z[2]&&m[1]>=z[1]&&m[1]<=z[3]};
+      for(const s of spots)if(s.camera===cam){const c=cars[s.id]||(cars[s.id]={on:false,n:0}),f=got.floor[s.id];
+        // a spot with no floor check needs a sure, good-sized car
+        let hit=boxes.some(b=>!b[5]&&inz(b,s.zone)&&(f!=null||b[0]>=.5&&(b[3]-b[1])*(b[4]-b[2])>=.008));
         if(f!=null){if(f<.35)hit=true;else if(f>.6)hit=false;else if(!hit)hit=c.on}   // the floor decides; in between, the car finder, else no change
         log.push(s.id+(hit?'=car':'=empty')+(f!=null?'('+f.toFixed(2)+')':''));
         if(!sure.has(s.id)){sure.add(s.id);c.on=hit;c.n=0}else if(hit===c.on)c.n=0;else if(++c.n>=(hit?2:3)){c.on=hit;c.n=0}}   // two looks to add a car, three to take one away
+      const o=own[cam]={};for(const p of people)if(p.camera===cam){const hit=boxes.some(b=>b[5]&&b[0]>=.45&&b[4]-b[2]>=(p.min||.12)&&(!p.zone||inz(b,p.zone)));o[p.key]=o[p.key]||hit;if(hit)log.push(p.key+'=person')}
       store.set('cars',JSON.stringify(cars));console.log('cars: '+log.join(' ')+' found '+boxes.length);draw()}
-    await sleep(k<=cams.length?600:HERE.startsWith('https')?20000:C.tv||store.isTv()?15000:8000)}
+    if(rush>0&&--rush===0){$('#redo').classList.remove('busy');draw()}
+    if(rush<=0)await nap(k<=cams.length?600:far()?20000:C.tv||store.isTv()?15000:8000)}
 }
 function carText(){
   const spots=C.spots||[],b=$('#cars');if(!spots.length)return;
-  let t;if(carsOff)t='Cars: this device cannot check the cameras';else if(!carsSeen&&!Object.keys(cars).length)t='Cars: checking the cameras';
+  let t;if(rush)t='Checking every camera now';else if(carsOff)t='Cars: this device cannot check the cameras';else if(!carsSeen&&!Object.keys(cars).length)t='Cars: checking the cameras';
   else{const n={};for(const s of spots)if(cars[s.id]&&cars[s.id].on)n[s.where]=(n[s.where]||0)+1;const l=Object.entries(n).map(([w,c])=>c+' '+w);t=l.length?'Cars: '+l.join(', '):'Cars: none seen'}
   if(b.textContent!==t)b.textContent=t}
 
@@ -170,7 +180,7 @@ async function fresh(){
   const j=await r.json();token=j.access_token;tokenEnd=Date.now()+j.expires_in*1000;return token;
 }
 function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).forEach(i=>s.add(i));
-  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>add(t.when));(C.spots||[]).forEach(t=>add(t.camera));
+  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>add(t.when));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
@@ -206,7 +216,7 @@ addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
-addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else if(e.target.closest('#gear'))menu()});
+addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else if(e.target.closest('#gear'))menu();else if(e.target.closest('#redo'))refresh()});
 if(MODE==='app')document.body.classList.add('app');
 /* ---------- the house picture: two fingers to zoom, drag to move, double tap to go back ---------- */
 (()=>{const h=$('#house'),zm=$('#zoom');let z=1,tx=0,ty=0,g=null,last=0;
@@ -224,6 +234,7 @@ if(MODE==='app')document.body.classList.add('app');
   addEventListener('resize',put)})();
 function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
+  btn('Check the cameras now',()=>{hide();refresh()}),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
 window.onSaver=r=>{
   if(r==='ask')return say('The TV is asking "Allow USB debugging?" Tick "Always allow", then choose OK.');

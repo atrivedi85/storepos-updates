@@ -3,7 +3,7 @@ import http from 'http';import fs from 'fs';import crypto from 'crypto';import {
 const [,,A,P,PORT]=process.argv;const cfg=JSON.parse(fs.readFileSync(P+'/config.json'));
 const ST={};const st=(i,s,a={})=>ST[i]={s:String(s),a,c:'x',lc:1};
 const socks=new Set();let seq=0;
-const all=new Set();const add=x=>[].concat(x||[]).forEach(i=>all.add(i));Object.values(cfg.layers).forEach(l=>add(l.when));cfg.watch.forEach(w=>{add(w.when);add(w.camera)});cfg.rotate.forEach(w=>add(w.camera));(cfg.tags||[]).forEach(t=>add(t.when));(cfg.spots||[]).forEach(t=>add(t.camera));add(cfg.keep.camera);
+const all=new Set();const add=x=>[].concat(x||[]).forEach(i=>all.add(i));Object.values(cfg.layers).forEach(l=>add(l.when));cfg.watch.forEach(w=>{add(w.when);add(w.camera)});cfg.rotate.forEach(w=>add(w.camera));(cfg.tags||[]).forEach(t=>add(t.when));(cfg.spots||[]).forEach(t=>add(t.camera));(cfg.people||[]).forEach(t=>add(t.camera));add(cfg.keep.camera);
 for(const i of all)i.startsWith('camera.')?st(i,'recording',{access_token:'tok'}):st(i,'off');
 st('climate.living_room','heat',{current_temperature:58,temperature:75,hvac_action:'heating'});st('climate.kitchen','off',{current_temperature:75});st('climate.upper_level','off',{current_temperature:73});st(cfg.weather,'sunny',{temperature:38});
 cfg.power.solar.forEach((i,k)=>st(i,[4723,4758,3561][k]));cfg.power.use.forEach((i,k)=>st(i,[1060,762,951][k]));cfg.power.battery.forEach((i,k)=>st(i,[57,51,63][k]));
