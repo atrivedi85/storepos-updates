@@ -34,9 +34,10 @@ python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
 adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear $P; adb shell wm density 420; adb shell wm size 2424x1080
 adb shell am start -W -n $P/.MainActivity; sleep 12; pic 9-away
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic a-phone
-adb shell input tap 700 500; sleep 3; pic b-touch
-key 4; adb shell wm size 1080x2424; sleep 10; pic c-upright
-adb shell input tap 500 700; sleep 3; pic d-upright-menu
+adb shell input tap 308 54; sleep 3; pic b-touch   # the menu button
+key 4; adb shell wm size 1080x2424; sleep 12; pic c-upright
+adb shell input swipe 500 1900 500 900 400; sleep 6; pic d-upright-grid
+adb shell input tap 300 1200; sleep 4; pic e-upright-big
 adb logcat -d | grep -iE "chromium|AndroidRuntime|HouseTv|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
 grep "HouseTv" out/log.txt | grep "cars:" | sort | uniq -c > out/cars.txt || true
