@@ -5,7 +5,8 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
-let r, scene, cam, ctl, sun, cv, opt = {}, floors = {}, cur = null, want = null, figs = {}, last = 0, dirty = true, goal = null, raf = 0, on = false;
+let r, scene, cam, ctl, sun, cv, opt = {}, floors = {}, cur = null, curKey = '', want = null, figs = {}, last = 0, dirty = true, goal = null, raf = 0, on = false;
+let prop = null, propBusy = null, tags = [], tagsOn = false, roofOff = false;   // the whole property (only when the house pack has one)
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 function start(canvas, o) {
@@ -13,7 +14,7 @@ function start(canvas, o) {
   r = new THREE.WebGLRenderer({canvas: cv, antialias: !opt.tv, alpha: true, powerPreference: 'high-performance'});
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
   r.shadowMap.enabled = !opt.tv; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
-  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(38, 16 / 9, .1, 600);
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(38, 16 / 9, .15, 900);
   ctl = new OrbitControls(cam, cv); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * .49; ctl.autoRotateSpeed = .5; ctl.autoRotate = !!opt.spin;
   ctl.addEventListener('change', () => { dirty = true }); ctl.addEventListener('start', () => { goal = null });
   scene.add(new THREE.HemisphereLight(0xffffff, 0x56606c, 1.5));
@@ -25,7 +26,8 @@ function size(w, h, px, shift) {   // w,h: the canvas as the page lays it out; p
   if (shift) cam.setViewOffset(w, h, shift, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); dirty = true;
 }
 function home(smooth) {
-  if (!cur) return; const f = cur, up = cam.aspect < 1.2 ? 1.75 : 1.12, p = new THREE.Vector3(f.c.x + 1.25 * f.R * up, f.c.y + 1.25 * f.R * up, f.c.z + .75 * f.R * up);
+  if (!cur) return; if (curKey === 'out') return go(0, smooth);
+  const f = cur, up = cam.aspect < 1.2 ? 1.75 : 1.12, p = new THREE.Vector3(f.c.x + 1.25 * f.R * up, f.c.y + 1.25 * f.R * up, f.c.z + .75 * f.R * up);
   if (smooth) goal = {p, t: f.c.clone()}; else { cam.position.copy(p); ctl.target.copy(f.c); ctl.update() } dirty = true;
 }
 function person() {
@@ -48,18 +50,79 @@ function load(id, src, info) {
     ok(floors[id] = {m, lay, c, R: Math.max(s.x, s.z) / 2, H: info.ground, y: b.min.y});
   }, null, no));
 }
+/* ---------- the whole property: land, lake, both houses, barn (drawn by the pack's own prop.js), with the 1st floor inside it ---------- */
+function loadProp(src) {
+  if (prop) return Promise.resolve(prop);
+  return propBusy || (propBusy = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = src; s.onerror = () => { propBusy = null; no(Error('could not load ' + src)) };
+    s.onload = () => { try {
+      const P = window.HouseProp, groups = P.build(), lifts = [];
+      for (const g of groups) { g.visible = false; g.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; if (m.material && m.material.transparent && m.material.opacity < .6) m.castShadow = false } }); scene.add(g); for (const n of ['shell', 'barnroof']) { const o = g.getObjectByName(n); if (o) lifts.push(o) } }
+      ok(prop = {P, groups, lifts, yard: null, cars: {}});
+    } catch (e) { propBusy = null; no(e) } };
+    document.head.append(s);
+  }));
+}
+function setProp(yes, f) {
+  if (!prop) return;
+  for (const g of prop.groups) g.visible = yes;
+  if (f) {
+    if (!prop.yard) {   // the small yard of the house model is replaced by the real land
+      const b = new THREE.Box3(), c = new THREE.Vector3(), P = prop.P; prop.yard = [];
+      f.m.traverse(o => { if (!o.isMesh) return; const n = o.material.name; b.setFromObject(o); b.getCenter(c); const d = P.sdf(P.HOUSE, c.x, c.z);
+        if (n === '#22352a' || n === '#a09a90' || n === '#6d6a64' || (c.x < 8.2 && c.z > -16.45 && d > .1) || (n === '#35603f' && d > .3 && (c.z > -.5 || b.max.y > 1.6))) prop.yard.push(o) });
+      const src = f.lay.blue || f.lay.veh;   // a parked car to show at the spots outside the house model
+      if (src) for (const [id, [x, z, turn]] of Object.entries(P.CARS || {})) {
+        const was = src.visible; src.visible = true; const k = src.clone(true); src.visible = was; b.setFromObject(k); b.getCenter(c);
+        const piv = new THREE.Group(); piv.position.set(x, P.ground(x, z) - b.min.y, z); piv.rotation.y = turn; k.position.x -= c.x; k.position.z -= c.z; k.visible = true; piv.add(k); piv.visible = false; scene.add(piv); prop.cars[id] = piv }
+    }
+    for (const o of prop.yard) o.visible = !yes;
+  }
+  if (!yes) for (const id in prop.cars) prop.cars[id].visible = false;
+  for (const o of prop.lifts) o.visible = yes && !roofOff;
+  for (const t of tags) t.el.style.display = 'none';
+}
+function light(out, f) {
+  if (out) { sun.position.set(-30, 110, 120); sun.target.position.set(35, 0, 25); Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 330}); ctl.minDistance = 1.5; ctl.maxDistance = 330 }
+  else { const R = f.R; sun.position.set(f.c.x + R * .9, f.c.y + R * 1.6, f.c.z + R * .5); sun.target.position.copy(f.c); Object.assign(sun.shadow.camera, {left: -R * 1.3, right: R * 1.3, top: R * 1.3, bottom: -R * 1.3, near: 1, far: R * 5}); ctl.minDistance = R * .12; ctl.maxDistance = R * 4 }
+  sun.shadow.camera.updateProjectionMatrix(); if (r) r.shadowMap.needsUpdate = true;
+}
+function go(i, smooth) {
+  if (!prop || curKey !== 'out') return; const [, p, t] = prop.P.PLACES[i] || prop.P.PLACES[0], P = new THREE.Vector3(...p), T = new THREE.Vector3(...t);
+  if (cam.aspect < 1.2) P.sub(T).multiplyScalar(1.35).add(T);
+  if (smooth) goal = {p: P, t: T}; else { goal = null; cam.position.copy(P); ctl.target.copy(T); ctl.update() } dirty = true;
+}
+function makeTags() {
+  if (tags.length || !opt.tags || !prop) return;
+  for (const c of prop.P.CAMS) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'); el.className = 'ctag'; e.textContent = c[0]; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, e);
+    el.onclick = ev => { ev.stopPropagation(); opt.onCam && opt.onCam(c[0]) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
+}
+const tv = new THREE.Vector3();
+function placeTags() {
+  if (curKey !== 'out' || !tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = [];
+  for (const q of tags.map(t => { tv.copy(t.p).project(cam); return {t, x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, z: tv.z} }).sort((a, b) => a.z - b.z)) {
+    const off = q.z > 1 || q.x < -20 || q.x > W + 20 || q.y < 0 || q.y > H || (q.t.c[3] && !roofOff); q.t.el.style.display = off ? 'none' : ''; if (off) continue;
+    const w = 60 + q.t.c[0].length * 13, hit = used.some(u => Math.abs(u.y - q.y) < 44 && q.x < u.x + u.w && u.x < q.x + w);
+    q.t.el.classList.toggle('dot', hit); if (!hit) used.push({x: q.x, y: q.y, w}); q.t.el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
+  }
+}
 // what to show: {floor, src, info, layers:{name:{v,dim}}, at:[{f,x,y,k}]}
+// for the whole property: {floor:'out', prop:'prop.js', src/info of the 1st floor, layers, at, people:[{id,x,z}], cars:{spot:true}}
 async function show(st) {
-  want = st; const f = await load(st.floor, st.src, st.info); if (want !== st) return;
-  if (cur !== f) { if (cur) cur.m.visible = false; cur = f; f.m.visible = true; const R = f.R;
-    sun.position.set(f.c.x + R * .9, f.c.y + R * 1.6, f.c.z + R * .5); sun.target.position.copy(f.c); const sc = sun.shadow.camera; sc.left = sc.bottom = -R * 1.3; sc.right = sc.top = R * 1.3; sc.near = 1; sc.far = R * 5; sc.updateProjectionMatrix();
-    ctl.minDistance = R * .12; ctl.maxDistance = R * 4; home(false) }
+  want = st; const out = st.floor === 'out', fl = out ? '1' : st.floor;
+  const f = await load(fl, st.src, st.info); if (out) await loadProp(st.prop); if (want !== st) return;
+  if (curKey !== st.floor) { if (cur) cur.m.visible = false; if (prop) setProp(false, floors['1']); cur = f; curKey = st.floor; f.m.visible = true;
+    if (out) { setProp(true, f); makeTags() } light(out, f); if (out) go(0, false); else home(false) }
   let ch = false;
   for (const n in f.lay) { const l = st.layers[n], v = !!(l && l.v), o = f.lay[n]; if (o.visible !== v) { o.visible = v; ch = true }
     if (v && n.startsWith('p_')) o.traverse(x => { if (x.isMesh) { const op = l.dim ? .35 : x.userData.op; if (x.material.opacity !== op) { x.material.opacity = op; x.material.transparent = op < 1; ch = true } } }) }
   const use = {}, cnt = {};
-  for (const p of st.at || []) { if ((p.f || '1') !== st.floor || !f.H) continue; const id = p.k + '#' + (cnt[p.k] = (cnt[p.k] || 0) + 1), H = f.H, w = H[6] * p.x + H[7] * p.y + 1, X = (H[0] * p.x + H[1] * p.y + H[2]) / w, Y = (H[3] * p.x + H[4] * p.y + H[5]) / w;
+  for (const p of st.at || []) { if ((p.f || '1') !== fl || !f.H) continue; const id = p.k + '#' + (cnt[p.k] = (cnt[p.k] || 0) + 1), H = f.H, w = H[6] * p.x + H[7] * p.y + 1, X = (H[0] * p.x + H[1] * p.y + H[2]) / w, Y = (H[3] * p.x + H[4] * p.y + H[5]) / w;
     let g = figs[id]; if (!g) { g = figs[id] = person(); g.position.set(X, f.y, -Y); scene.add(g) } g.userData.to = new THREE.Vector3(X, f.y, -Y); use[id] = 1; ch = true }
+  if (out) {
+    for (const p of st.people || []) { const id = 'o:' + p.id, y = prop.P.ground(p.x, p.z); let g = figs[id]; if (!g) { g = figs[id] = person(); g.position.set(p.x, y, p.z); scene.add(g); ch = true } g.userData.to = new THREE.Vector3(p.x, y, p.z); use[id] = 1 }
+    for (const id in prop.cars) { const v = !!(st.cars && st.cars[id]); if (prop.cars[id].visible !== v) { prop.cars[id].visible = v; ch = true } }
+  }
   for (const id in figs) if (!use[id]) { scene.remove(figs[id]); delete figs[id]; ch = true }
   if (ch) { r.shadowMap.needsUpdate = true; dirty = true }
 }
@@ -67,10 +130,15 @@ function tick() {
   raf = on ? requestAnimationFrame(tick) : 0; if (!cur) return;
   if (goal) { cam.position.lerp(goal.p, .09); ctl.target.lerp(goal.t, .09); if (cam.position.distanceTo(goal.p) < .05) goal = null; dirty = true }
   for (const id in figs) { const g = figs[id], to = g.userData.to; if (to && g.position.distanceToSquared(to) > 1e-4) { g.position.lerp(to, .06); dirty = true; r.shadowMap.needsUpdate = true } }
-  ctl.update(); if (dirty) { dirty = false; r.render(scene, cam) }
+  ctl.update();
+  if (curKey === 'out' && prop) { const y = prop.P.ground(cam.position.x, cam.position.z) + .5; if (cam.position.y < y) { cam.position.y = y; dirty = true } }
+  if (dirty) { dirty = false; r.render(scene, cam); placeTags() }
 }
 window.House3D = {
-  start, size, show, home,
+  THREE, start, size, show, home, go: i => go(i, true),
+  places: () => prop ? prop.P.PLACES.map(p => p[0]) : [],
+  roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
+  cams(yes) { tagsOn = yes; if (!yes) for (const t of tags) t.el.style.display = 'none'; dirty = true },
   run(yes) { on = yes; if (yes && !raf) { dirty = true; if (r) r.shadowMap.needsUpdate = true; tick() } },
   spin(yes) { if (ctl) ctl.autoRotate = yes },
   loaded: id => !!floors[id]
