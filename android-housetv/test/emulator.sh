@@ -25,6 +25,15 @@ key 66; key 66; sleep 8; pic 7-saver
 echo "screensaver: $(adb shell settings get secure screensaver_components)" | tee out/saver.txt
 key 3; adb shell am start -n com.android.systemui/.Somnambulator; sleep 12; pic 8-dream
 adb shell dumpsys dreams > out/dreams.txt || true
+# away from home: the home address is not on this network, so the outside address is used, on a wide phone, by touch
+python3 - <<'PY'
+import json; p='pack/config.json'; c=json.load(open(p)); c.update(address='http://192.168.77.7:8123', away='http://10.0.2.2:8123'); json.dump(c,open(p,'w'))
+PY
+python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
+adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear $P; adb shell wm size 2424x1080
+adb shell am start -W -n $P/.MainActivity; sleep 12; pic 9-away
+adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic a-phone
+adb shell input tap 700 500; sleep 3; pic b-touch
 adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
 if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi

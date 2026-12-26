@@ -17,7 +17,17 @@ public class MainActivity extends Activity {
         // Back closes the menu if it is open, otherwise the app
         house.web.evaluateJavascript("window.onBack?onBack():false", v -> { if (!"true".equals(v)) finish(); });
     }
-    @Override protected void onStart() { super.onStart(); house.web.onResume(); }
+    private boolean first = true;
+    @Override protected void onStart() {
+        super.onStart(); house.web.onResume();
+        if (!first) house.open(false);       // left home, or came back
+        first = false;
+    }
+    @Override public void onWindowFocusChanged(boolean f) {
+        super.onWindowFocusChanged(f);
+        if (f) getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
     @Override protected void onStop() { house.web.onPause(); super.onStop(); }
     @Override protected void onDestroy() { house.close(); super.onDestroy(); }
 }

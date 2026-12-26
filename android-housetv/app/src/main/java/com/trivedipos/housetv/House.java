@@ -26,7 +26,8 @@ import org.json.JSONObject;
  * (path /__house/), so the page may talk to Home Assistant directly. Nothing is sent anywhere else.
  */
 final class House {
-    static final String PATH = "/__house/";
+    static final String PATH = "/__house/", NOWHERE = "http://house.invalid";
+    private String base = "";
     final WebView web;
     private final Context c;
     private final String mode;
@@ -58,9 +59,60 @@ final class House {
         open();
     }
 
-    private void open() {
-        String ha = prefs.getString("ha", "");
-        web.loadUrl((ha.isEmpty() ? "http://house.invalid" : ha) + PATH + "index.html?mode=" + mode);
+    private void open() { open(true); }
+
+    /** Home address on the home network, the outside address everywhere else. */
+    void open(boolean always) {
+        new Thread(() -> {
+            String to = where();
+            ui.post(() -> {
+                if (closed || (!always && to.equals(base))) return;
+                base = to;
+                web.loadUrl(to + PATH + "index.html?mode=" + mode);
+            });
+        }).start();
+    }
+
+    private String where() {
+        String home = "", away = "";
+        try (java.io.InputStream i = c.getAssets().open("house/config.json")) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] x = new byte[8192];
+            for (int n; (n = i.read(x)) > 0; ) b.write(x, 0, n);
+            JSONObject j = new JSONObject(b.toString("UTF-8"));
+            home = j.optString("address"); away = j.optString("away");
+        } catch (Exception ignored) { }
+        String typed = prefs.getString("ha", "");
+        if (prefs.getBoolean("another", false)) return NOWHERE;             // the owner asked for another one
+        if (!typed.isEmpty() && !typed.equals(home)) return typed;           // one he chose himself
+        if (home.isEmpty()) return away.isEmpty() ? NOWHERE : away;
+        if (away.isEmpty()) return home;
+        return sameNetwork(home) && answers(home) ? home : away;
+    }
+
+    /** The sign-in is only ever sent to the home address when this device is on the home network's own addresses. */
+    static boolean sameNetwork(String url) {
+        try {
+            byte[] h = java.net.InetAddress.getByName(Uri.parse(url).getHost()).getAddress();
+            for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (java.net.InterfaceAddress a : n.getInterfaceAddresses()) {
+                    byte[] m = a.getAddress().getAddress(); int p = a.getNetworkPrefixLength();
+                    if (m.length != 4 || h.length != 4 || p < 16 || p > 30) continue;
+                    int mask = -1 << (32 - p);
+                    if ((num(m) & mask) == (num(h) & mask)) return true;
+                }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+    private static int num(byte[] b) { return (b[0] & 255) << 24 | (b[1] & 255) << 16 | (b[2] & 255) << 8 | (b[3] & 255); }
+
+    private static boolean answers(String url) {
+        try {
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url + "/auth/providers").openConnection();
+            h.setConnectTimeout(2500); h.setReadTimeout(2500); h.setInstanceFollowRedirects(false);
+            try { return h.getResponseCode() == 200; } finally { h.disconnect(); }
+        } catch (Exception e) { return false; }
     }
 
     void close() {
@@ -124,8 +176,15 @@ final class House {
         }
         /** Remember the Home Assistant address and open the page again under it. */
         @JavascriptInterface public void useAddress(String url) {
-            prefs.edit().putString("ha", url == null ? "" : url).commit();
+            boolean none = url == null || url.isEmpty();
+            prefs.edit().putString("ha", none ? "" : url).putBoolean("another", none).commit();
             ui.post(House.this::open);
+        }
+        /** No answer: maybe the device moved between home and outside. */
+        @JavascriptInterface public void again() { open(false); }
+        @JavascriptInterface public boolean isTv() {
+            android.content.pm.PackageManager p = c.getPackageManager();
+            return p.hasSystemFeature("android.software.leanback") || p.hasSystemFeature("amazon.hardware.fire_tv");
         }
         /** Look for Home Assistant on the home network. */
         @JavascriptInterface public void find() { ui.post(House.this::look); }

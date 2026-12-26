@@ -2,12 +2,12 @@
 'use strict';
 if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...k){while(this.firstChild)this.removeChild(this.firstChild);this.append(...k)};
 const $=q=>document.querySelector(q), Q=new URLSearchParams(location.search), MODE=Q.get('mode')||'app';
-const store=window.Tv||{get:k=>localStorage['p_'+k]||'',set:(k,v)=>{v?localStorage['p_'+k]=v:delete localStorage['p_'+k]},find(){},useAddress(){},isSaver:()=>false,saver(){}};
+const store=window.Tv||{get:k=>localStorage['p_'+k]||'',set:(k,v)=>{v?localStorage['p_'+k]=v:delete localStorage['p_'+k]},find(){},useAddress(){},isSaver:()=>false,saver(){},again(){},isTv:()=>true};
 const HERE=location.origin, CLIENT=HERE+'/', BACK=HERE+'/__house/index.html';
 const KNOWN=location.hostname!=='house.invalid';
 let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
-const fit=()=>{$('#stage').style.transform=`scale(${document.documentElement.clientWidth/1920})`};
+const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,k=Math.min(w/1920,Math.max(h,w*.42)/1080);$('#stage').style.transform=`translate(${Math.max(0,(w-1920*k)/2)}px,0) scale(${k})`};
 addEventListener('resize',fit);fit();
 
 /* ---------- picture ---------- */
@@ -86,10 +86,10 @@ function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).for
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
-  try{await fresh()}catch(e){if(e.message==='signin'){MODE==='saver'?say('Open the My House app and sign in again.'):signIn('Please sign in again.')}else setTimeout(connect,retry=Math.min(retry*2,30000));draw();return}
+  try{await fresh()}catch(e){if(e.message==='signin'){MODE==='saver'?say('Open the My House app and sign in again.'):signIn('Please sign in again.')}else{if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}draw();return}
   ws=new WebSocket(HERE.replace(/^http/,'ws')+'/api/websocket');const me=ws;
   ws.onmessage=ev=>{lastMsg=Date.now();for(const m of [].concat(JSON.parse(ev.data)))handle(m)};
-  ws.onclose=()=>{if(me===ws&&!dead){ws=null;setTimeout(connect,retry=Math.min(retry*2,30000))}};
+  ws.onclose=()=>{if(me===ws&&!dead){ws=null;if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}};
 }
 function handle(m){
   if(m.type==='auth_required')ws.send(JSON.stringify({type:'auth',access_token:token}));
@@ -118,8 +118,9 @@ addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l[i+1];if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
-function menu(err){closable=true;const s=store.isSaver();show('My House',s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.',[
-  s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)}),
+addEventListener('click',e=>{if(MODE==='app'&&!e.target.closest('#box')&&box.style.display!=='flex')menu()});
+function menu(err){closable=true;const s=store.isSaver(),tv=store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
+  ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
 window.onSaver=r=>{
   if(r==='ask')return say('The TV is asking "Allow USB debugging?" Tick "Always allow", then choose OK.');
@@ -148,7 +149,7 @@ function code(flow){show('Enter the code','From your authenticator app.',[...fie
 async function finish(j){
   if(j.type!=='create_entry')throw Error('That name or password was not right.');
   const r=await post('/auth/token',{grant_type:'authorization_code',code:j.result,client_id:CLIENT},true);if(!r.ok)throw Error('Sign-in did not finish. Try again.');
-  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if(!store.isSaver())setTimeout(menu,4000);
+  const t=await r.json();store.set('refresh',t.refresh_token);store.set('client',CLIENT);token=t.access_token;tokenEnd=Date.now()+t.expires_in*1000;hide();connect();if(store.isTv()&&!store.isSaver())setTimeout(menu,4000);
 }
 (async()=>{
   C=await (await fetch('config.json')).json();build();draw();
