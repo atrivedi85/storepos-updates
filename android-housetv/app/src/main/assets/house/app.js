@@ -28,7 +28,7 @@ async function set3d(yes){if(!C.model||d3busy)return;
   if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver',tags:$('#gltags'),onCam:camPop});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
   if(!yes&&floor==='out'){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}
   d3=yes;store.set('d3',yes?'1':'');outBar();document.body.classList.toggle('d3',yes);$('#b3d').classList.toggle('on',yes);if(d3ok){House3D.run(yes);if(yes)d3size()}draw()}
-function note3d(t){const n=$('#note');n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},5000)}
+let noteHold=0;function note3d(t){const n=$('#note');noteHold=Date.now()+6000;n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},6000)}
 // the whole property: bottom buttons (places, roofs, cameras)
 let outRoof=false,outCams=true,outMade=false,popRun=0;
 // a small window with the live picture of the camera that was tapped in the 3D view; tap the picture for the big view
@@ -109,7 +109,7 @@ function draw(){
   // move everything a few pixels now and then so an OLED screen does not wear in one spot
   const m=Math.floor(Date.now()/90000)%8,sh=[[0,0],[6,0],[6,5],[0,5],[-6,5],[-6,0],[-6,-5],[0,-5]][m];$('#shift').style.transform=`translate(${sh[0]}px,${sh[1]}px)`;
   const quiet=token&&Date.now()-lastMsg>60000;
-  $('#note').style.display=quiet?'block':'none';$('#note').textContent='No answer from Home Assistant. Trying again.';
+  if(Date.now()>noteHold){$('#note').style.display=quiet?'block':'none';$('#note').textContent='No answer from Home Assistant. Trying again.'}
 }
 
 /* ---------- cameras: one picture after another, the next one only when the last has arrived ---------- */
@@ -331,7 +331,10 @@ function signOut(){clearTimeout(packTry);const t=store.get('refresh');store.set(
   if(store.packClear){store.packClear();store.reload()}else signIn()}
 /* ---------- the app updates itself ---------- */
 let upReady='';
-window.onUpdate=r=>{if(r.startsWith('ready:')){upReady=r.slice(6);if(MODE==='app'&&HAS)note3d('An update is ready. It installs when you leave the app, or from the menu.')}else if(r==='allow')say2('Allow "My House" to install its own updates on the screen that just opened, then come back and press the update button again.');else if(r.startsWith('fail:'))say2('The update did not install ('+r.slice(5)+').')};
+let upAsk=false;
+window.onUpdate=r=>{if(r.startsWith('ready:')){upReady=r.slice(6);$('#gear').classList.add('up');if(upAsk){upAsk=false;menu()}else if(MODE==='app'&&HAS)note3d('An update is ready. Open the menu to install it.')}
+  else if(r==='none'){if(upAsk){upAsk=false;say2('You have the newest version'+(store.version?' ('+store.version()+')':'')+'.')}}else if(r==='getting'){if(upAsk)say2('Downloading the update. This box changes when it is ready.')}
+  else if(r==='nonet'){if(upAsk){upAsk=false;say2('Could not reach trivedipos.com to look for an update. Try again in a moment.')}}else if(r==='allow')say2('Allow "My House" to install its own updates on the screen that just opened, then come back and press the update button again.');else if(r.startsWith('fail:'))say2('The update did not install ('+r.slice(5)+').')};
 function say2(t){closable=true;show('My House',t,[btn('Close',hide)])}
 if(store.update){setTimeout(()=>store.update(),15000);setInterval(()=>store.update(),6*3600*1000)}
 
@@ -369,7 +372,7 @@ if(MODE==='app')document.body.classList.add('app');
 function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House'+(store.version?' '+store.version():''),(out?'Connected from outside your home. ':'Connected on your home network. ')+(helping()?'The Mac helper is watching the cameras. ':'')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   ...(C.model?[btn(d3?'Show the house as a picture':'Show the house in 3D',()=>{hide();set3d(!d3)})]:[]),
-  ...(upReady&&store.install?[btn('Install the update ('+upReady+')',()=>{hide();store.install()})]:[]),
+  ...(upReady&&store.install?[btn('Install the update ('+upReady+')',()=>{hide();store.install()})]:store.update?[btn('Check for updates',()=>{upAsk=true;say2('Looking for an update…');store.update()})]:[]),
   btn('Check the cameras now',()=>{hide();refresh()}),
   btn('Sign out of Home Assistant',signOut),btn('Close',hide)],err)}
 window.onSaver=r=>{

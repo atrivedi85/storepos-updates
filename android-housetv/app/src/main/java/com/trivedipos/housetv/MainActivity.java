@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart(); house.web.onResume();
         if (!first) house.open(false);       // left home, or came back
+        if (!first) house.updater.check();   // and look for a newer app each time he comes back
         first = false;
     }
     @Override public void onWindowFocusChanged(boolean f) {

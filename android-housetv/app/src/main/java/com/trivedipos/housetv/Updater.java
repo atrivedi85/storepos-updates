@@ -46,7 +46,8 @@ final class Updater {
     }
 
     void check() {
-        if (busy || word().isEmpty()) return;
+        if (word().isEmpty()) { tell.say("none"); return; }
+        if (busy) { tell.say("getting"); return; }
         String r = ready(); if (!r.isEmpty()) { tell.say("ready:" + r); return; }
         busy = true;
         new Thread(() -> {
@@ -54,29 +55,30 @@ final class Updater {
                 java.net.HttpURLConnection h = ask("/latest.json");
                 JSONObject j;
                 try {
-                    if (h.getResponseCode() != 200) return;
+                    if (h.getResponseCode() != 200) { tell.say("nonet"); return; }
                     java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] x = new byte[8192];
                     try (java.io.InputStream i = h.getInputStream()) { for (int n; (n = i.read(x)) > 0 && b.size() < 65536; ) b.write(x, 0, n); }
                     j = new JSONObject(b.toString("UTF-8"));
                 } finally { h.disconnect(); }
                 int code = j.optInt("code"); String sha = j.optString("sha256"), name = j.optString("version");
-                if (code <= BuildConfig.VERSION_CODE || !sha.matches("[0-9a-f]{64}")) return;
+                if (code <= BuildConfig.VERSION_CODE || !sha.matches("[0-9a-f]{64}")) { tell.say("none"); return; }
+                tell.say("getting");
                 File tmp = new File(c.getCacheDir(), "update.part");
                 java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
                 h = ask("/update.apk");
                 try {
-                    if (h.getResponseCode() != 200) return;
+                    if (h.getResponseCode() != 200) { tell.say("nonet"); return; }
                     try (java.io.InputStream i = h.getInputStream(); java.io.OutputStream o = new java.io.FileOutputStream(tmp)) {
                         byte[] x = new byte[65536]; long all = 0;
                         for (int n; (n = i.read(x)) > 0; ) { all += n; if (all > 200L * 1024 * 1024) throw new java.io.IOException("too big"); o.write(x, 0, n); md.update(x, 0, n); }
                     }
                 } finally { h.disconnect(); }
                 StringBuilder hex = new StringBuilder(); for (byte b : md.digest()) hex.append(String.format("%02x", b));
-                if (!hex.toString().equals(sha)) { tmp.delete(); return; }
-                file().delete(); if (!tmp.renameTo(file())) return;
+                if (!hex.toString().equals(sha)) { tmp.delete(); tell.say("nonet"); return; }
+                file().delete(); if (!tmp.renameTo(file())) { tell.say("nonet"); return; }
                 prefs.edit().putInt("upCode", code).putString("upName", name).commit();
                 tell.say("ready:" + name);
-            } catch (Exception ignored) {
+            } catch (Exception e) { tell.say("nonet");
             } finally { busy = false; }
         }).start();
     }
