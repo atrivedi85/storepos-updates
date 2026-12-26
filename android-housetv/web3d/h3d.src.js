@@ -19,7 +19,38 @@ function start(canvas, o) {
   ctl.addEventListener('change', () => { dirty = true }); ctl.addEventListener('start', () => { goal = null });
   scene.add(new THREE.HemisphereLight(0xffffff, 0x56606c, 1.5));
   sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
-  let tap = 0; cv.addEventListener('pointerup', e => { const n = Date.now(); if (e.isPrimary && n - tap < 320) home(true); tap = n });
+  let tap = 0; cv.addEventListener('pointerup', e => { const n = Date.now(); if (e.isPrimary && e.pointerType !== 'touch' && n - tap < 320) home(true); tap = n });
+  fingers();
+}
+/* Fingers work like a map: one finger slides the ground, two fingers pinch to zoom, twist to turn, and both up or down to tilt.
+   A double tap goes back to the start view. (A mouse still turns with the left button and slides with the right.) */
+function fingers() {
+  ctl.touches = {ONE: -1, TWO: -1};   // the turning control leaves fingers alone; this does them
+  let g = null, lastTap = 0, moved = 0; const sp = new THREE.Spherical(), off = new THREE.Vector3(), right = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const pts = e => [...e.touches].map(t => [t.clientX, t.clientY]);
+  const begin = e => { const p = pts(e); g = {p, n: p.length}; goal = null; if (p.length === 1) moved = 0 };
+  cv.addEventListener('touchstart', e => { e.preventDefault(); begin(e) }, {passive: false});
+  cv.addEventListener('touchmove', e => {
+    e.preventDefault(); if (!g) return; const p = pts(e); if (p.length !== g.n) return begin(e);
+    const H = cv.getBoundingClientRect().height || 1; off.copy(cam.position).sub(ctl.target); sp.setFromVector3(off);
+    if (p.length === 1) {
+      const dx = p[0][0] - g.p[0][0], dy = p[0][1] - g.p[0][1]; moved += Math.abs(dx) + Math.abs(dy);
+      const k = sp.radius * 2 * Math.tan(cam.fov * Math.PI / 360) / H; right.setFromMatrixColumn(cam.matrix, 0); right.y = 0; right.normalize(); fwd.set(-right.z, 0, right.x);
+      const tilt = Math.max(.35, Math.cos(sp.phi));   // looking flat across the ground, a finger covers more of it
+      ctl.target.addScaledVector(right, -dx * k).addScaledVector(fwd, -dy * k / tilt);
+    } else if (p.length >= 2) {
+      const d = q => Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) || 1, an = q => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]);
+      sp.radius = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, sp.radius * d(g.p) / d(p)));
+      let da = an(p) - an(g.p); if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; sp.theta -= da;
+      const a = p[0][1] - g.p[0][1], b = p[1][1] - g.p[1][1]; if (a * b > 0) sp.phi = Math.min(ctl.maxPolarAngle, Math.max(.06, sp.phi - (a + b) / 2 * .006));
+      moved += 99;
+    }
+    if (curKey === 'out' && prop) ctl.target.y = prop.P.ground(ctl.target.x, ctl.target.z);
+    cam.position.copy(ctl.target).add(off.setFromSpherical(sp)); cam.lookAt(ctl.target); g.p = p; dirty = true;
+  }, {passive: false});
+  const end = e => { e.preventDefault(); if (e.touches.length) return begin(e);
+    if (g && g.n === 1 && moved < 14) { const n = e.timeStamp; if (n - lastTap < 400) { home(true); lastTap = 0 } else lastTap = n } g = null };
+  cv.addEventListener('touchend', end, {passive: false}); cv.addEventListener('touchcancel', end, {passive: false});
 }
 function size(w, h, px, shift) {   // w,h: the canvas as the page lays it out; px: real dots per layout dot; shift: how far to slide the house left (the side panel)
   if (!r) return; r.setPixelRatio(1); r.setSize(Math.round(w * px), Math.round(h * px), false); cam.aspect = w / h;
@@ -152,6 +183,7 @@ window.House3D = {
   roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
   cams(yes) { tagsOn = yes; if (!yes) { for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null) } dirty = true },
   unpick() { if (picked) pick(null) },
+  view: () => [ctl.target.x, ctl.target.y, ctl.target.z, cam.position.distanceTo(ctl.target), Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z)].map(v => Math.round(v * 100) / 100),   // for tests
   // the cameras that have room for a small live picture right now: [name, the place to put the picture]
   shots: () => curKey === 'out' && tagsOn ? tags.filter(t => t.el.style.display !== 'none' && t.el.classList.contains('pic')).map(t => [t.c[0], t.el.querySelector('.th')]) : [],
   run(yes) { on = yes; if (yes && !raf) { dirty = true; if (r) r.shadowMap.needsUpdate = true; tick() } },
