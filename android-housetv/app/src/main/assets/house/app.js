@@ -34,7 +34,7 @@ let alert=null;
 function draw(){
   if(!C)return;
   for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)));
-  for(const t of C.tags||[])t.el.classList.toggle('on',seen(t.when,t.hold||20)||sawOwn(t.own));
+  for(const t of C.tags||[])t.el.classList.toggle('on',!!(seen(t.when,t.hold||20)||sawOwn(t.own)));
   carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
