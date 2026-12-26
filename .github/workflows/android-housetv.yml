@@ -24,6 +24,8 @@ jobs:
           export VERSION_NAME=$(tr -d ' \r\n' < android-housetv/version.txt)
           gradle -p android-housetv assembleRelease --no-daemon --stacktrace
           cp android-housetv/app/build/outputs/apk/release/app-release.apk HouseTv.apk
+      - name: Try the Mac helper (pretend Home Assistant, made-up house)
+        run: sh android-housetv/helper/test.sh
       - name: Allow the test TV to run fast
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

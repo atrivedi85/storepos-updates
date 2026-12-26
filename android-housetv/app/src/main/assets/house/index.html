@@ -6,7 +6,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font-family:R,sans-serif;color:#f1f5fa;font-variant-numeric:tabular-nums}
 #shift{position:absolute;left:0;top:0;right:0;bottom:0;transition:transform 4s linear}
 #pic,.lay{position:absolute;left:0;top:0}
-.lay{opacity:0;transition:opacity .7s}.lay.on{opacity:1}
+.lay{opacity:0;transition:opacity .7s}.fig{transition:opacity .7s,left 1.2s,top 1.2s}.lay.on{opacity:1}
 #fade{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(90deg,transparent 1330px,#05080de6 1480px,#05080d 1620px)}
 .lab{position:absolute;transform:translate(-50%,-50%) scale(calc(1/var(--z,1)));background:rgba(8,13,20,.82);border-radius:8px;padding:6px 12px;font-size:23px;font-weight:600;white-space:nowrap}
 .lab b{margin-left:8px;font-weight:600;color:#a9c0dc}.lab.heat b{color:#ffb35c}.lab.cool b{color:#7cc4ff}.lab.cold{background:#5c1f14}.lab.cold b{color:#ffd2b8}

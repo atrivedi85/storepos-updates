@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts the My House helper when the owner signs in to the Mac and restarts it if it stops. install-house.sh fills in HOME_DIR. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.trivedi.house</string>
+  <key>ProgramArguments</key><array><string>HOME_DIR/venv/bin/python</string><string>HOME_DIR/house_helper.py</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>20</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>HOME_DIR/house.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/house.log</string>
+</dict></plist>

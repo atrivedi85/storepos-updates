@@ -37,15 +37,16 @@ function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))
 let alert=null;
 function draw(){
   if(!C)return;
+  if(!helping()&&at.length)at=[];const free=new Set(C.figure?at.map(p=>p.k):[]);
   const act={},go={};   // act: anything moving on a floor (the dot); go: a person there (the view follows people, not every movement)
-  for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),mov=!l.spot&&!!(l.motion&&seen(l.motion,15)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who||mov);l.v=v;l.dim=mov&&!who;if(!l.spot){if(who)act[f]=go[f]=true;else if(mov)act[f]=true}}
+  for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),mov=!l.spot&&!!(l.motion&&seen(l.motion,15)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who||mov);l.v=v&&!(l.own&&free.has(l.own));l.dim=mov&&!who;if(!l.spot){if(who)act[f]=go[f]=true;else if(mov)act[f]=true}}
   if(C.floors){const now=Date.now();
     // with nobody choosing: go to the floor where someone is, and back to the 1st floor when it is quiet
     if(now>pinFloor){if(go[floor]||act[floor])quietSince=0;else{const o=C.floors.find(f=>go[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
     for(const f of C.floors){f.el.classList.toggle('on',f.id===floor);f.el.classList.toggle('who',!!act[f.id])}}
   for(const [n,l] of Object.entries(C.layers)){lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);lay[n].classList.toggle('dim',!!l.dim)}
   for(const t of C.tags||[]){const who=!!(seen(t.when,t.hold||20)||sawOwn(t.own)),mov=!!(t.motion&&seen(t.motion,15)),x=who||!t.say2?t.say:t.say2;t.el.classList.toggle('on',t.not!==floor&&(who||mov));if(t.el.textContent!==x)t.el.textContent=x}
-  carText();
+  figures();carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
   for(const [r,d,b] of labs){d.classList.toggle('off',(r.floor||'1')!==floor);
@@ -183,18 +184,38 @@ function bare(px,fw,fh,fl,rf){
   let n=0;const m=[0,0,0],q=[0,0,0];each(rf,(a,b,c)=>{n++;m[0]+=a;m[1]+=b;m[2]+=c;q[0]+=a*a;q[1]+=b*b;q[2]+=c*c});if(!n)return 1;
   const lim=[10,3,3].map((lo,i)=>{m[i]/=n;return 3*Math.max(lo,Math.sqrt(Math.max(0,q[i]/n-m[i]*m[i])))});
   let t=0,ok=0;each(fl,(a,b,c)=>{t++;if(Math.abs(a-m[0])<lim[0]&&Math.abs(b-m[1])<lim[1]&&Math.abs(c-m[2])<lim[2])ok++});return t?ok/t:1}
+/* ---------- the helper on the Mac: it looks at the cameras for every screen, and this app only shows what it saw ---------- */
+const VIEW='sensor.my_house_view',SETUP='sensor.my_house_setup',ASK='sensor.my_house_ask';
+let viewAt=0,asked='',at=[],firstEv=false;const helping=()=>Date.now()-viewAt<60000,figs={};
+async function setState(id,s,a){const r=await fetch(HERE+'/api/states/'+id,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await fresh()},body:JSON.stringify({state:s,attributes:a})});if(!r.ok)throw Error('state '+r.status)}
+// tell the helper which cameras and parking spots to watch (only when the list changed)
+function tellHelper(){if(!(C.spots||C.people))return;const a={spots:C.spots||[],people:C.people||[]},t=JSON.stringify(a);let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;
+  a.hash='v1-'+h.toString(16);if(!S[SETUP]||S[SETUP].s!==a.hash)setState(SETUP,a.hash,a).catch(e=>console.log('helper: '+e.message))}
+function fromHelper(){const v=S[VIEW];if(!v||!helping())return;const a=v.a||{};
+  for(const s of C.spots||[])if(a.cars&&s.id in a.cars)cars[s.id]={on:!!a.cars[s.id],n:0};
+  for(const k in own)delete own[k];Object.assign(own,a.own||{});at=a.at||[];carsSeen=true;
+  if(asked&&a.asked===asked){asked='';rush=0;$('#redo').classList.remove('busy')}}
+// a person the helper found, drawn where they stand
+function figures(){const F=C.figure,use={},n={};if(F)for(const p of at){if((p.f||'1')!==floor)continue;const id=p.k+'#'+(n[p.k]=(n[p.k]||0)+1);use[id]=1;
+    let i=figs[id];if(!i){i=figs[id]=el('img','lay fig');i.src=F.src;i.style.width=F.w+'px';i.style.height=F.h+'px';$('#lays').append(i);i.style.left=p.x-F.fx*F.w+'px';i.style.top=p.y-F.fy*F.h+'px';i.offsetWidth}
+    i.style.left=p.x-F.fx*F.w+'px';i.style.top=p.y-F.fy*F.h+'px';i.classList.add('on')}
+  for(const id in figs)if(!use[id]){const i=figs[id];delete figs[id];i.classList.remove('on');setTimeout(()=>i.remove(),800)}}
 // what the app itself saw: a person on a camera (own[camera][key]) besides what Home Assistant reports
 const own={};const sawOwn=k=>[].concat(k||[]).some(x=>Object.values(own).some(o=>o[x]));
 let rush=0,wake=null;const nap=ms=>new Promise(r=>{const t=setTimeout(r,ms);wake=()=>{clearTimeout(t);r()}});
 const sure=new Set();
 // the round arrow: look at every camera right now and take what it shows at once
-function refresh(){if(carsOff||!(C.spots||C.people))return;sure.clear();rush=-1;$('#redo').classList.add('busy');carText();wake&&wake()}
+function refresh(){if(!(C.spots||C.people))return;
+  if(helping()){const mine=asked=String(Date.now());rush=1;$('#redo').classList.add('busy');carText();setState(ASK,mine,{}).catch(e=>console.log('helper: '+e.message));
+    setTimeout(()=>{if(asked===mine){asked='';rush=0;$('#redo').classList.remove('busy');draw()}},25000);return}
+  if(carsOff)return;sure.clear();rush=-1;$('#redo').classList.add('busy');carText();wake&&wake()}
 async function carLoop(){
   const spots=C.spots||[],people=C.people||[];if(!spots.length&&!people.length)return;
   const cams=[...new Set([...spots,...people].map(s=>s.camera))];let k=0,fail=0;
   try{Object.assign(cars,JSON.parse(store.get('cars')||'{}'))}catch(e){}
   while(!dead){
     if(!Object.keys(S).length){await sleep(1000);continue}
+    if(helping()){if(rush&&!asked){rush=0;$('#redo').classList.remove('busy')}await sleep(3000);continue}   // the Mac helper is watching: nothing to do here
     if(rush<0)rush=cams.length;
     const cam=cams[k++%cams.length];let got=null;
     try{got=await look(cam);fail=0}catch(e){console.log('cars: '+(e&&e.message||e));if(++fail>=4){carsOff=true;rush=0;$('#redo').classList.remove('busy');for(const s of spots)delete cars[s.id];draw();return}}
@@ -212,7 +233,7 @@ async function carLoop(){
 }
 function carText(){
   const spots=C.spots||[],b=$('#cars');if(!spots.length)return;
-  let t;if(rush)t='Checking every camera now';else if(carsOff)t='Cars: this device cannot check the cameras';else if(!carsSeen&&!Object.keys(cars).length)t='Cars: checking the cameras';
+  let t;if(rush)t='Checking every camera now';else if(helping()&&!carsSeen)t='Cars: checking the cameras';else if(carsOff&&!helping())t='Cars: this device cannot check the cameras';else if(!carsSeen&&!Object.keys(cars).length)t='Cars: checking the cameras';
   else{const n={};for(const s of spots)if(cars[s.id]&&cars[s.id].on)n[s.where]=(n[s.where]||0)+1;const l=Object.entries(n).map(([w,c])=>c+' '+w);t=l.length?'Cars: '+l.join(', '):'Cars: none seen'}
   if(b.textContent!==t)b.textContent=t}
 
@@ -226,7 +247,7 @@ async function fresh(){
   const j=await r.json();token=j.access_token;tokenEnd=Date.now()+j.expires_in*1000;return token;
 }
 function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).forEach(i=>s.add(i));
-  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>{add(t.when);add(t.motion)});Object.values(C.layers).forEach(l=>add(l.motion));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));
+  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>{add(t.when);add(t.motion)});Object.values(C.layers).forEach(l=>add(l.motion));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));if(C.spots||C.people)add([VIEW,SETUP,ASK]);
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
@@ -238,12 +259,14 @@ async function connect(){
 function handle(m){
   if(m.type==='result'&&pend[m.id]){const p=pend[m.id];delete pend[m.id];m.success?p[0](m.result):p[1](Error(m.error&&m.error.message||'failed'));return}
   if(m.type==='auth_required')ws.send(JSON.stringify({type:'auth',access_token:token}));
-  else if(m.type==='auth_ok'){retry=1000;ws.send(JSON.stringify({id:wsId++,type:'subscribe_entities',entity_ids:wanted()}))}
+  else if(m.type==='auth_ok'){retry=1000;firstEv=true;ws.send(JSON.stringify({id:wsId++,type:'subscribe_entities',entity_ids:wanted()}))}
   else if(m.type==='auth_invalid'){token='';ws.close()}
   else if(m.type==='event'&&m.event){const e=m.event;
     for(const [i,v] of Object.entries(e.a||{}))S[i]={s:v.s,a:v.a||{}};
     for(const [i,v] of Object.entries(e.c||{})){const o=S[i]||(S[i]={s:'',a:{}}),p=v['+']||{};if(p.s!=null)o.s=p.s;Object.assign(o.a,p.a||{});for(const k of (v['-']&&v['-'].a)||[])delete o.a[k]}
-    for(const i of e.r||[])delete S[i];draw()}
+    for(const i of e.r||[])delete S[i];
+    if((e.a&&e.a[VIEW])||(e.c&&e.c[VIEW])){viewAt=firstEv?Date.parse(S[VIEW].s)||0:Date.now();fromHelper()}
+    if(firstEv){firstEv=false;tellHelper()}draw()}
 }
 setInterval(()=>{if(ws&&ws.readyState===1){if(Date.now()-lastMsg>75000)ws.close();else ws.send(JSON.stringify({id:wsId++,type:'ping'}))}},25000);
 setInterval(draw,1000);
@@ -279,7 +302,7 @@ if(MODE==='app')document.body.classList.add('app');
   h.addEventListener('touchend',e=>{if(e.touches.length){g=null;return}
     if(g&&g.one&&g.moved<14){const n=Date.now();if(n-last<350){z=1;tx=0;ty=0;put();last=0}else last=n}g=null});
   addEventListener('resize',put)})();
-function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
+function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(helping()?'The Mac helper is watching the cameras. ':'')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   btn('Check the cameras now',()=>{hide();refresh()}),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}

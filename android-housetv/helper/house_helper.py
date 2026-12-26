@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""My House helper. Runs on the owner's Mac at home.
+
+It looks at the cameras through Home Assistant, finds cars and people in the pictures, and tells Home Assistant what it saw
+(sensor.my_house_view). Every My House app (phone, TV) then shows that, instead of each one doing the looking itself.
+Which cameras and parking spots to look at comes from the app (sensor.my_house_setup); nothing about the house is in this file.
+The Home Assistant key is read from config.json next to this file and is never written anywhere else.
+Model: YOLOX-S (Apache-2.0, Megvii), run with onnxruntime (MIT)."""
+import io, json, os, sys, time, datetime, traceback, urllib.request, urllib.error
+import numpy as np
+from PIL import Image
+import onnxruntime as ort
+
+D = os.path.dirname(os.path.abspath(__file__))
+CFG = json.load(open(os.environ.get('HOUSE_CONFIG', os.path.join(D, 'config.json'))))
+HA = CFG['ha'].rstrip('/'); TOKEN = CFG['token']; EVERY = float(CFG.get('every', 15))
+SETUP, VIEW, ASK = 'sensor.my_house_setup', 'sensor.my_house_view', 'sensor.my_house_ask'
+SZ = 640; VEH = (2, 5, 7)   # car, bus, truck; class 0 is a person
+
+def log(*a):
+    print(time.strftime('%m-%d %H:%M:%S'), *a, flush=True)
+
+def ha(path, body=None, raw=False, timeout=12):
+    r = urllib.request.Request(HA + path, data=None if body is None else json.dumps(body).encode(),
+                               headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(r, timeout=timeout) as f:
+        d = f.read()
+    return d if raw else json.loads(d)
+
+def state(e):
+    try:
+        return ha('/api/states/' + e)
+    except urllib.error.HTTPError as x:
+        if x.code == 404: return None
+        raise
+
+_grid = None
+def find(sess, im):
+    """im: PIL RGB. Returns [score, x0, y0, x1, y1, 1 person / 0 car] as parts of the picture."""
+    global _grid
+    w, h = im.size; r = min(SZ / w, SZ / h); fw, fh = round(w * r), round(h * r)
+    p = np.full((SZ, SZ, 3), 114, np.uint8); p[:fh, :fw] = np.asarray(im.resize((fw, fh), Image.BILINEAR))
+    x = p[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32)          # the model wants blue, green, red
+    o = sess.run(None, {sess.get_inputs()[0].name: x})[0][0].copy()
+    if _grid is None:
+        g, s = [], []
+        for st in (8, 16, 32):
+            n = SZ // st; yy, xx = np.meshgrid(np.arange(n), np.arange(n), indexing='ij')
+            g.append(np.stack([xx, yy], 2).reshape(-1, 2)); s.append(np.full((n * n, 1), st))
+        _grid = (np.concatenate(g), np.concatenate(s))
+    g, s = _grid
+    o[:, :2] = (o[:, :2] + g) * s; o[:, 2:4] = np.exp(o[:, 2:4]) * s
+    veh = o[:, [5 + c for c in VEH]].max(1); per = o[:, 5]; who = per > veh; sc = o[:, 4] * np.maximum(veh, per)
+    out = []
+    for i in np.argsort(-sc):
+        if sc[i] < .3: break
+        cx, cy, bw, bh = o[i, :4]; b = [float(sc[i]), (cx - bw / 2) / fw, (cy - bh / 2) / fh, (cx + bw / 2) / fw, (cy + bh / 2) / fh, int(who[i])]
+        if all(a[5] != b[5] or iou(a, b) < .45 for a in out): out.append(b)
+    return out
+
+def iou(a, b):
+    x = max(0, min(a[3], b[3]) - max(a[1], b[1])); y = max(0, min(a[4], b[4]) - max(a[2], b[2])); i = x * y
+    return i / ((a[3] - a[1]) * (a[4] - a[2]) + (b[3] - b[1]) * (b[4] - b[2]) - i + 1e-9)
+
+def bare(im, fl, rf):
+    """A parking spot: how much of its floor looks like the bare floor next to it (0 to 1). A parked car hides the floor."""
+    w, h = im.size; r = min(416 / w, 416 / h); a = np.asarray(im.resize((round(w * r), round(h * r)), Image.BILINEAR)).astype(np.float32); h, w = a.shape[:2]
+    def feat(z):
+        p = a[int(z[1] * h):max(int(z[1] * h) + 1, int(np.ceil(z[3] * h))), int(z[0] * w):max(int(z[0] * w) + 1, int(np.ceil(z[2] * w)))].reshape(-1, 3)
+        s = p.sum(1) + 1; return np.stack([s / 3, p[:, 0] / s * 255, p[:, 1] / s * 255], 1)
+    R, F = feat(rf), feat(fl)
+    if not len(R) or not len(F): return 1.0
+    m = R.mean(0); lim = 3 * np.maximum(R.std(0), [10, 3, 3])
+    return float((np.abs(F - m) < lim).all(1).mean())
+
+def inz(b, z):
+    x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
+    return z[0] <= x <= z[2] and z[1] <= y <= z[3]
+
+def place(walk, x, y):
+    """Where a person stands on the house picture. walk: the same four floor corners in the camera picture (img, as parts of
+    the picture) and on the house picture (pic, in its own dots), in the order near-left, near-right, far-right, far-left."""
+    A, b = [], []
+    for (u, v), (X, Y) in zip(walk['img'], [(0, 0), (1, 0), (1, 1), (0, 1)]):
+        A += [[u, v, 1, 0, 0, 0, -X * u, -X * v], [0, 0, 0, u, v, 1, -Y * u, -Y * v]]; b += [X, Y]
+    h = np.append(np.linalg.solve(np.array(A, float), np.array(b, float)), 1).reshape(3, 3)
+    q = h @ [x, y, 1]; w = q[2] if abs(q[2]) > 1e-6 else 1e-6; s, t = float(q[0] / w), float(q[1] / w)
+    if w < 0: t = 1.0                                              # above the horizon of that floor: as far away as the room goes
+    s, t = min(1, max(0, s)), min(1, max(0, t)); P = walk['pic']    # never outside the room
+    return [round((1 - s) * (1 - t) * P[0][i] + s * (1 - t) * P[1][i] + s * t * P[2][i] + (1 - s) * t * P[3][i]) for i in (0, 1)]
+
+class House:
+    def __init__(self):
+        so = ort.SessionOptions(); so.intra_op_num_threads = int(CFG.get('threads', 2))
+        self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
+        self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
+        try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
+        except Exception: pass
+
+    def one(self, cam):
+        spots = [s for s in self.setup.get('spots', []) if s['camera'] == cam]; people = [p for p in self.setup.get('people', []) if p['camera'] == cam]
+        try: im = Image.open(io.BytesIO(ha('/api/camera_proxy/' + cam + '?width=960&height=540', raw=True))).convert('RGB')
+        except Exception as e: return self.say('no picture from ' + cam.split('.')[-1] + ': ' + type(e).__name__)
+        if np.asarray(im.resize((64, 36))).mean() < 16: return       # too dark to tell: keep what was last seen
+        boxes = find(self.sess, im); what = []
+        for s in spots:
+            c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); f = bare(im, s['floor'], s['ref']) if s.get('floor') else None
+            hit = any(not b[5] and inz(b, s['zone']) and (f is not None or (b[0] >= .5 and (b[3] - b[1]) * (b[4] - b[2]) >= .008)) for b in boxes)
+            if f is not None:                                         # the floor decides; in between, the car finder, else no change
+                if f < .35: hit = True
+                elif f > .6: hit = False
+                elif not hit: hit = c['on']
+            if s['id'] not in self.sure: self.sure.add(s['id']); c['on'] = hit; c['n'] = 0
+            elif hit == c['on']: c['n'] = 0
+            else:
+                c['n'] += 1
+                if c['n'] >= (2 if hit else 3): c['on'] = hit; c['n'] = 0   # two looks to add a car, three to take one away
+            if c['on']: what.append(s['id'])
+        o = self.own[cam] = {}; at = self.at[cam] = []
+        for p in people:
+            got = [b for b in boxes if b[5] and b[0] >= .45 and b[4] - b[2] >= p.get('min', .12) and (not p.get('zone') or inz(b, p['zone']))]
+            o[p['key']] = o.get(p['key'], False) or bool(got)
+            if got: what.append(p['key'])
+            if p.get('walk'):                                         # feet = the middle of the bottom of the box
+                for b in got[:4]:
+                    x, y = place(p['walk'], (b[1] + b[3]) / 2, min(1, b[4])); at.append({'k': p['key'], 'f': p.get('floor', '1'), 'x': x, 'y': y})
+        return what
+
+    def say(self, t):
+        if t != self.said: self.said = t; log(t)
+
+    def tell(self):
+        now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        ha('/api/states/' + VIEW, {'state': now, 'attributes': {'friendly_name': 'My House helper', 'v': 1, 'asked': self.asked,
+            'cars': {k: bool(v['on']) for k, v in self.cars.items()}, 'own': self.own, 'at': [a for l in self.at.values() for a in l]}})
+
+    def step(self):
+        """One look (or every camera, when somebody pressed refresh). Returns how long to rest."""
+        s = state(SETUP)
+        if s and s['attributes'].get('spots') is not None and s['attributes'].get('hash') != self.hash:
+            self.setup = s['attributes']; self.hash = self.setup.get('hash'); self.sure.clear(); self.cars = {}; self.own = {}; self.at = {}
+            json.dump(self.setup, open(os.path.join(D, 'setup.json'), 'w')); log('got the list of cameras and parking spots from the app')
+        if not self.setup:
+            self.say('waiting: open the My House app once, so it can tell me which cameras to watch'); return 3
+        cams = list(dict.fromkeys(c['camera'] for c in self.setup.get('spots', []) + self.setup.get('people', [])))
+        if not cams: return 10
+        a = state(ASK); want = a['state'] if a else ''
+        rush = bool(want) and want != self.asked
+        if rush: self.sure.clear()
+        seen = []
+        for cam in (cams if rush or not self.k else [cams[self.k % len(cams)]]): seen += self.one(cam) or []
+        self.k += 1
+        if rush: self.asked = want; log('refresh asked: ' + (', '.join(seen) or 'nothing seen'))
+        self.tell(); self.say('watching ' + str(len(cams)) + ' cameras')
+        return 0 if rush else EVERY / len(cams)
+
+    def run(self):
+        while True:
+            try: rest = self.step()
+            except Exception as e: self.say('trouble: ' + type(e).__name__ + ' ' + str(e)[:120]); rest = 8
+            end = time.time() + rest
+            while time.time() < end:                                   # rest, but wake up at once when somebody presses refresh
+                time.sleep(min(1, max(0, end - time.time())))
+                try:
+                    a = state(ASK)
+                    if a and a['state'] and a['state'] != self.asked: break
+                except Exception: pass
+
+if __name__ == '__main__':
+    if '--check' in sys.argv:
+        print(ha('/api/').get('message', 'Home Assistant answered')); sys.exit(0)
+    h = House()
+    if '--once' in sys.argv:
+        for _ in range(int(os.environ.get('LOOKS', '1'))): h.step()
+    else: h.run()
