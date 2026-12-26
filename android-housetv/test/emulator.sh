@@ -5,7 +5,11 @@ D=android-housetv; P=com.trivedipos.housetv; mkdir -p out
 node $D/test/pretend-ha.mjs $D/app/src/main/assets/house $D/app/src/main/assets/house 8123 > out/ha.txt 2>&1 &
 pic() { adb exec-out screencap -p > out/$1.png; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 1; done; }
-adb install -r HouseTv.apk
+# the packed and re-signed app, the way the owner gets it
+keytool -genkeypair -keystore t.jks -storepass testtest -alias house -keyalg RSA -keysize 2048 -validity 9000 -dname CN=test
+mkdir -p pack && cp $D/app/src/main/assets/house/config.json pack/
+python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
+adb install -r Packed.apk
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 sleep 12; pic 1-find

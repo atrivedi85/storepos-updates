@@ -129,9 +129,9 @@ let found=false;
 function find(err){
   const i=field('Or type its address, like 192.168.1.20','url','ad');
   show('Looking for Home Assistant','This takes a few seconds. The TV has to be on your home Wi-Fi.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a='http://'+a;if(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
-  found=false;store.find();
+  found=false;if(C.address&&!err)return onFound(C.address);store.find();
 }
-window.onFound=u=>{if(!u||found||KNOWN)return;found=true;show('Found your Home Assistant',u,[btn('Use it',()=>store.useAddress(u)),btn('Look again',()=>find())])};
+window.onFound=u=>{if(!u||found||KNOWN)return;found=true;show('Found your Home Assistant',u,[btn('Use it',()=>store.useAddress(u)),btn('Look for another one',()=>{C.address='';find()})])};
 function signIn(err){
   closable=false;const u=field('Username','text','us'),p=field('Password','password','pw');let busy=false;
   show('Sign in to Home Assistant','Use the same name and password as in Home Assistant. The password is not kept.',[...u,...p,btn('Sign in',async()=>{
