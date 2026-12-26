@@ -11,6 +11,7 @@ import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
 import { gather as gatherOverview } from './hotel-overview.js';
 import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
 import { configure as chxConfigure } from './hotel-ota-channex.js';
+import { houseRoute } from './house.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -211,6 +212,8 @@ export default {
     if (path === '/restaurant/dl/info') return restaurantInfo();
     // Restaurant Desk pages are plain files in cloud/site/restaurant (served before this Worker). Only an address with a / too many or too few lands here: the ?c= code is kept.
     { const m = /^\/restaurant\/(link|download|terms|office)(\/?)$/.exec(path), to = m && '/restaurant/' + m[1] + (m[1] === 'office' ? '/' : ''); if (m && to !== path && req.method === 'GET') return Response.redirect(new URL(to + new URL(req.url).search, req.url).toString(), 302); }
+    // My House (the owner's own app): his download page and the app's own update check. See house.js.
+    { const r = await houseRoute(req, env, path); if (r) return r; }
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
     // Kid Quest's Gujarati clips: files in cloud/site/math/voice, asked for as /math/say/<key>.mp3 because iPhones only play sound that can be sent in parts
