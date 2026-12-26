@@ -9,7 +9,7 @@ adb install -r HouseTv.apk
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 sleep 12; pic 1-find
-key 20; adb shell input text http://10.0.2.2:8123; sleep 1; key 66; sleep 8; pic 2-signin
+key 20; adb shell input text 10.0.2.2:8123; sleep 1; key 66; sleep 8; pic 2-signin
 adb shell input text owner; key 66; adb shell input text wrong; key 66; sleep 5; pic 3-wrong
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic 4-menu
 key 4; sleep 2; curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=on"; sleep 4; pic 5-house

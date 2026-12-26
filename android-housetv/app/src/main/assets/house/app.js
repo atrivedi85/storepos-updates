@@ -7,7 +7,7 @@ const HERE=location.origin, CLIENT=HERE+'/', BACK=HERE+'/__house/index.html';
 const KNOWN=location.hostname!=='house.invalid';
 let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
-const fit=()=>{$('#stage').style.transform=`scale(${innerWidth/1920})`};
+const fit=()=>{$('#stage').style.transform=`scale(${document.documentElement.clientWidth/1920})`};
 addEventListener('resize',fit);fit();
 
 /* ---------- picture ---------- */
@@ -127,7 +127,7 @@ window.onSaver=r=>{
   menu(r.includes('off')?'ADB debugging is off. Turn it on in Settings > My Fire TV > Developer options, then try again.':r.includes('noallow')?'The TV was not given permission. Try again and choose OK when it asks.':'That did not work ('+r.replace(/^fail:/,'')+').')};
 let found=false;
 function find(err){
-  const i=field('Or type its address','url','ad','http://192.168.');
+  const i=field('Or type its address, like 192.168.1.20','url','ad');
   show('Looking for Home Assistant','This takes a few seconds. The TV has to be on your home Wi-Fi.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a='http://'+a;if(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
   found=false;store.find();
 }

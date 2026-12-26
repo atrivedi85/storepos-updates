@@ -51,6 +51,8 @@ final class House {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
+        s.setUseWideViewPort(true);      // the page is always 1920 wide
+        s.setLoadWithOverviewMode(true);
         web.setWebViewClient(new Client());
         web.addJavascriptInterface(new Tv(), "Tv");
         open();
