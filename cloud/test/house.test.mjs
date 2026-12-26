@@ -34,7 +34,7 @@ after(() => h.close());
 
 test('nothing is there before a version is put up, and nothing leaks to strangers', async () => {
   const anyone = new Br('10.0.0.9');
-  for (const p of ['/house/app.apk', '/house/latest.json', '/house/update.apk']) assert.equal((await anyone.get(p)).status, 404, p);
+  for (const p of ['/house/app.apk', '/house/latest.json', '/house/update.apk', '/myhouse']) assert.equal((await anyone.get(p)).status, 404, p);
   const r = await anyone.get('/house'); assert.equal(r.status, 200); assert.match(await r.text(), /only for the owner/);
 });
 
@@ -59,4 +59,10 @@ test('an installed app (it knows the word) sees the newest version and can fetch
   assert.equal((await owner.get('/house/update.apk')).status, 404, 'the sign-in is not the word');
   kv.delete('house.keyhash'); assert.equal((await anyone.get('/house/latest.json', { 'x-house-app': WORD })).status, 404, 'no word set = closed');
   assert.equal((await fetch(h.url + '/house/app.apk', { method: 'POST' })).status, 405);
+});
+
+test('the short address for a Fire TV hands the same empty app to anyone (the owner chose that)', async () => {
+  const anyone = new Br('10.0.0.9'), r = await anyone.get('/myhouse'); assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition'), /My-House\.apk/); assert.equal(sha(Buffer.from(await r.arrayBuffer())), sha(APK));
+  assert.equal((await anyone.get('/house/app.apk')).status, 404, 'the owner page and its link stay his');
 });

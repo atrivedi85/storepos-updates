@@ -1,14 +1,16 @@
 // My House (the owner's own Fire TV / phone app, android-housetv on the branch house-tv), added Dec 26 2026.
 // The app file has NO house in it: the house (plan, pictures, room and camera list) is fetched by the app from the owner's own
 // Home Assistant after sign-in, and never passes through this site. What lives here is only the empty app:
-//   /house              the owner's download page: only the site owner (me.admin), signed in with his Trivedi account
-//   /house/app.apk      the same file, same check
+//   /myhouse            the app file for anyone (owner's choice, Dec 26 2026: short enough to type in Downloader on a Fire TV;
+//                       the file is useless without a Home Assistant name and password he gave out)
+//   /house              the owner's page: only the site owner (me.admin), signed in with his Trivedi account
+//   /house/app.apk      the same file, for the signed-in owner
 //   /house/latest.json  what an installed app reads to see if there is a newer version
 //   /house/update.apk   the newer version, for an installed app
 // The two app addresses answer only to a copy of the app: it sends a word (header X-House-App) that is built into the app from a
 // GitHub secret; this site keeps only the word's SHA-256 (KV key house.keyhash). So nobody without the app can fetch it here.
 // The file is in KV (binding IPTV, prefix "house"; key house.meta = {"version","code","sha256","size"}), put there by the
-// workflow android-housetv.yml. Nothing here is ever public without one of the two checks.
+// workflow house-apk-upload.yml (branch house-apk). Only /myhouse is open to everyone; it hands out the same empty app.
 const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function meta(env) { try { const m = env.IPTV && await env.IPTV.get('house.meta'); const j = m ? JSON.parse(m) : null; return j && j.version && /^[0-9a-f]{64}$/.test(j.sha256 || '') ? j : null; } catch (e) { return null; } }
@@ -37,10 +39,11 @@ const page = body => new Response('<!doctype html><html lang="en"><meta charset=
 
 // Returns an answer for /house addresses, or null when the address is not one of them.
 export async function houseRoute(req, env, path) {
-  if (path !== '/house' && !path.startsWith('/house/')) return null;
+  if (path !== '/house' && !path.startsWith('/house/') && path !== '/myhouse' && path !== '/myhouse/') return null;
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('No.', { status: 405, headers: TXT });
   if (!env.IPTV) return new Response('Not set up.', { status: 404, headers: TXT });
   const m = await meta(env);
+  if (path === '/myhouse' || path === '/myhouse/') return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
   if (path === '/house/latest.json' || path === '/house/update.apk') {
     if (!(await isApp(req, env)) || !m) return new Response('Not found.', { status: 404, headers: TXT });   // the same answer for "no such thing" and "not for you"
     if (path === '/house/update.apk') return apk(env, m);
@@ -54,7 +57,7 @@ export async function houseRoute(req, env, path) {
     if (path === '/house/app.apk') return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
     if (!m) return page('<h1>My House</h1><p>No version has been put here yet.</p>');
     return page('<h1>My House</h1><p>Version ' + esc(m.version) + '. The app is empty until someone signs in with a Home Assistant name and password you gave them; your house comes from your own Home Assistant, not from this file.</p>' +
-      '<a class="b" href="/house/app.apk">Download the app (Android, Fire TV)</a><p><small>Installed copies update themselves. Only you can open this page. To share the app, send the downloaded file yourself.</small></p>');
+      '<a class="b" href="/house/app.apk">Download the app (Android, Fire TV)</a><p>For a Fire TV or anyone you share it with: <b>trivedipos.com/myhouse</b> downloads the same file without signing in here.</p><p><small>Installed copies update themselves. Only you can open this page.</small></p>');
   }
   return new Response('Not found.', { status: 404, headers: TXT });
 }
