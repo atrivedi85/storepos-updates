@@ -9,6 +9,14 @@
    "h": 80,
    "when": "binary_sensor.door_person_detected",
    "hold": 5
+  },
+  "car": {
+   "src": "dot.svg",
+   "x": 1000,
+   "y": 560,
+   "w": 80,
+   "h": 80,
+   "spot": "drive"
   }
  },
  "rooms": [
@@ -59,5 +67,28 @@
   "battery": [
    "sensor.battery"
   ]
- }
+ },
+ "spots": [
+  {
+   "id": "drive",
+   "camera": "camera.drive",
+   "zone": [
+    0.5,
+    0,
+    1,
+    0.5
+   ],
+   "where": "in the driveway"
+  }
+ ],
+ "tags": [
+  {
+   "say": "Someone is upstairs",
+   "x": 700,
+   "y": 300,
+   "when": [
+    "binary_sensor.up_person_detected"
+   ]
+  }
+ ]
 }

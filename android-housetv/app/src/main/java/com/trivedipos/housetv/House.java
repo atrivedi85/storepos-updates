@@ -55,6 +55,9 @@ final class House {
         s.setUseWideViewPort(true);      // the page is always 1920 wide
         s.setLoadWithOverviewMode(true);
         web.setWebViewClient(new Client());
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) { android.util.Log.i("HouseTv", m.message()); return true; }
+        });
         web.addJavascriptInterface(new Tv(), "Tv");
         open();
     }
@@ -166,6 +169,7 @@ final class House {
         if (f.endsWith(".png")) return "image/png";
         if (f.endsWith(".svg")) return "image/svg+xml";
         if (f.endsWith(".woff2")) return "font/woff2";
+        if (f.endsWith(".wasm")) return "application/wasm";
         return "application/octet-stream";
     }
 

@@ -3,7 +3,7 @@ The page (index.html, app.js, font) is taken from this folder. The pack is never
 import os, subprocess, sys, zipfile
 src, pack, out, ks, pw = sys.argv[1:6]
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app/src/main/assets/house')
-new = {f: os.path.join(here, f) for f in ('index.html', 'app.js')}
+new = {f: os.path.join(here, f) for f in ('index.html', 'app.js', 'detect.js')}
 new.update({f: os.path.join(pack, f) for f in sorted(os.listdir(pack))})
 A = 'assets/house/'
 with zipfile.ZipFile(src) as i, zipfile.ZipFile(out, 'w') as o:

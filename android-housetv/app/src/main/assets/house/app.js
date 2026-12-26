@@ -9,7 +9,7 @@ let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
 const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,up=h>w*1.15,st=$('#stage');
   document.body.classList.toggle('port',up);
-  if(up){const k=w/1460;st.style.setProperty('--cw',Math.max(620,Math.min(1320,(h/k-1230-250-2*110-250)/2/.5625))+'px');st.style.transform=`scale(${k})`}
+  if(up){const k=w/1460;st.style.setProperty('--cw',Math.max(560,Math.min(1320,(h/k-1230-250-2*130-360)/2/.5625))+'px');st.style.transform=`scale(${k})`}
   else{const k=Math.min(w/1920,Math.max(h,w*.42)/1080);st.style.transform=`translate(${Math.max(0,(w-1920*k)/2)}px,0) scale(${k})`}};
 addEventListener('resize',fit);fit();
 
@@ -19,6 +19,7 @@ function build(){
   $('#pic').src=C.picture;
   for(const [n,l] of Object.entries(C.layers)){const i=el('img','lay');i.src=l.src;i.style.cssText=`left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px`;$('#lays').append(i);lay[n]=i}
   for(const r of C.rooms){const d=el('div','lab'),b=el('b');d.append(r.name,b);d.style.left=r.x+'px';d.style.top=r.y+'px';$('#labs').append(d);labs.push([r,d,b])}
+  for(const t of C.tags||[]){const d=el('div','lab tag',t.say);d.style.left=t.x+'px';d.style.top=t.y+'px';$('#labs').append(d);t.el=d}
 }
 const on=id=>S[id]&&S[id].s==='on';
 const num=id=>{const v=parseFloat(S[id]&&S[id].s);return isFinite(v)?v:null};
@@ -28,7 +29,9 @@ function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))
 let alert=null;
 function draw(){
   if(!C)return;
-  for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',l.always?true:l.when?seen(l.when,l.hold||15):false);
+  for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)));
+  for(const t of C.tags||[])t.el.classList.toggle('on',seen(t.when,t.hold||20));
+  carText();
   for(const [r,d,b] of labs){
     const e=r.climate&&S[r.climate],t=e&&e.a.current_temperature;
     b.textContent=t!=null?Math.round(t)+'°':'';b.style.display=t!=null?'':'none';d.classList.toggle('plain',t==null);
@@ -68,12 +71,69 @@ async function camLoop(box,pick){
   while(!dead){
     const w=pick();if(!w){await sleep(1000);continue}
     const i=await snap(w.camera);
-    if(i){miss=0;im.replaceChildren(i);shown=w.camera}else{miss++;if(shown!==w.camera||miss>4)im.replaceChildren()}
+    if(pick()!==w)continue;   // changed while the picture was coming
+    if(i){miss=0;im.replaceChildren(i);shown=w.camera}else{miss++;if(Object.keys(S).length&&miss>1)bad[w.camera]=Date.now()+600000;if(shown!==w.camera||miss>4)im.replaceChildren()}
     const hot=w===alert;box.classList.toggle('hot',hot);p.textContent=i||miss<=4&&shown===w.camera?(hot?w.say:w.name):w.name+(Object.keys(S).length?': no picture right now':'');
     await sleep(i?700:2500);
   }
 }
-function pickTop(){if(alert&&alert.camera)return alert;const l=C.rotate;return l[Math.floor(Date.now()/14000)%l.length]}
+// top camera: the one with something happening, else every camera in turn; tap it or press left/right for the next one
+const bad={};let pin=-1,pinEnd=0,cur=0,curT=0;
+function pickTop(){
+  const l=C.rotate,now=Date.now();
+  if(now<pinEnd)return l[pin];
+  if(alert&&alert.camera)return alert;
+  if(now-curT>12000||bad[l[cur].camera]>now){curT=now;for(let k=0;k<l.length;k++){cur=(cur+1)%l.length;if(!(bad[l[cur].camera]>now))break}}
+  return l[cur]}
+function step(d){const l=C.rotate;pin=((Date.now()<pinEnd?pin:cur)+d+l.length)%l.length;cur=pin;curT=Date.now();pinEnd=Date.now()+60000;const p=$('#c1 p');p.textContent=l[pin].name;$('#c1 .im').replaceChildren()}
+
+/* ---------- cars: the app looks at the camera pictures itself and draws a car only where it sees one ---------- */
+const cars={};let det=null,detMain=null,detN=1,carsOff=false,carsSeen=false;const waiting={};
+const BASE=new URL('.',location.href).href;
+const script=u=>new Promise((ok,no)=>{const s=el('script');s.src=u;s.onload=ok;s.onerror=()=>no(Error('could not load '+u));document.head.append(s)});
+async function carsIn(px,fw,fh){
+  if(!det&&!detMain){try{det=new Worker('detect.js');det.onmessage=e=>{const f=waiting[e.data.id];delete waiting[e.data.id];f&&f(e.data)};det.onerror=()=>{for(const k in waiting){waiting[k]({err:'worker'});delete waiting[k]}}}catch(e){det=null}}
+  if(det){const r=await new Promise(ok=>{const id=detN++;waiting[id]=ok;det.postMessage({id,base:BASE,rgba:px.buffer,fw,fh},[px.buffer])});
+    if(!r.err)return r.boxes;
+    console.log('cars: worker did not work ('+r.err+'), using the page');det.terminate();det=null;detMain=true;return null}
+  if(detMain===true){await script('ort.wasm.min.js');await script('detect.js');detMain=findCars}
+  return detMain(BASE,px,fw,fh)}
+async function look(cam){
+  const i=await snap(cam);if(!i)return null;
+  const cv=look.cv||(look.cv=Object.assign(el('canvas'),{width:416,height:416})),g=cv.getContext('2d'),r=Math.min(416/i.naturalWidth,416/i.naturalHeight),fw=Math.round(i.naturalWidth*r),fh=Math.round(i.naturalHeight*r);
+  g.fillStyle='rgb(114,114,114)';g.fillRect(0,0,416,416);g.drawImage(i,0,0,fw,fh);
+  const px=g.getImageData(0,0,416,416).data;let sum=0,n=0;for(let y=4;y<fh;y+=8)for(let x=4;x<fw;x+=8){const p=(y*416+x)*4;sum+=px[p]+px[p+1]+px[p+2];n+=3}
+  if(sum/n<16)return null;                       // too dark to tell: keep what was last seen
+  const floor={};for(const s of C.spots)if(s.camera===cam&&s.floor)floor[s.id]=bare(px,fw,fh,s.floor,s.ref);
+  const boxes=await carsIn(px,fw,fh);return boxes&&{boxes,floor}}
+// A parking spot: how much of its floor looks like the bare floor next to it (0 to 1). A parked car hides the floor.
+function bare(px,fw,fh,fl,rf){
+  const each=(z,f)=>{for(let y=Math.floor(z[1]*fh);y<z[3]*fh;y++)for(let x=Math.floor(z[0]*fw);x<z[2]*fw;x++){const p=(y*416+x)*4,s=px[p]+px[p+1]+px[p+2]+1;f(s/3,px[p]/s*255,px[p+1]/s*255)}};
+  let n=0;const m=[0,0,0],q=[0,0,0];each(rf,(a,b,c)=>{n++;m[0]+=a;m[1]+=b;m[2]+=c;q[0]+=a*a;q[1]+=b*b;q[2]+=c*c});if(!n)return 1;
+  const lim=[10,3,3].map((lo,i)=>{m[i]/=n;return 3*Math.max(lo,Math.sqrt(Math.max(0,q[i]/n-m[i]*m[i])))});
+  let t=0,ok=0;each(fl,(a,b,c)=>{t++;if(Math.abs(a-m[0])<lim[0]&&Math.abs(b-m[1])<lim[1]&&Math.abs(c-m[2])<lim[2])ok++});return t?ok/t:1}
+async function carLoop(){
+  const spots=C.spots||[];if(!spots.length)return;
+  const cams=[...new Set(spots.map(s=>s.camera))],sure=new Set();let k=0,fail=0;
+  try{Object.assign(cars,JSON.parse(store.get('cars')||'{}'))}catch(e){}
+  while(!dead){
+    if(!Object.keys(S).length){await sleep(1000);continue}
+    const cam=cams[k++%cams.length];let got=null;
+    try{got=await look(cam);fail=0}catch(e){console.log('cars: '+(e&&e.message||e));if(++fail>=4){carsOff=true;for(const s of spots)delete cars[s.id];draw();return}}
+    if(got){carsSeen=true;const boxes=got.boxes,log=[];
+      for(const s of spots)if(s.camera===cam){const z=s.zone,c=cars[s.id]||(cars[s.id]={on:false,n:0}),f=got.floor[s.id];
+        let hit=boxes.some(b=>{const x=(b[1]+b[3])/2,y=(b[2]+b[4])/2;return x>=z[0]&&x<=z[2]&&y>=z[1]&&y<=z[3]});
+        if(f!=null){if(f<.35)hit=true;else if(f>.6)hit=false;else if(!hit)hit=c.on}   // the floor decides; in between, the car finder, else no change
+        log.push(s.id+(hit?'=car':'=empty')+(f!=null?'('+f.toFixed(2)+')':''));
+        if(!sure.has(s.id)){sure.add(s.id);c.on=hit;c.n=0}else if(hit===c.on)c.n=0;else if(++c.n>=(hit?2:3)){c.on=hit;c.n=0}}   // two looks to add a car, three to take one away
+      store.set('cars',JSON.stringify(cars));console.log('cars: '+log.join(' ')+' found '+boxes.length);draw()}
+    await sleep(k<=cams.length?600:HERE.startsWith('https')?20000:C.tv||store.isTv()?15000:8000)}
+}
+function carText(){
+  const spots=C.spots||[],b=$('#cars');if(!spots.length)return;
+  let t;if(carsOff)t='Cars: this device cannot check the cameras';else if(!carsSeen&&!Object.keys(cars).length)t='Cars: checking the cameras';
+  else{const n={};for(const s of spots)if(cars[s.id]&&cars[s.id].on)n[s.where]=(n[s.where]||0)+1;const l=Object.entries(n).map(([w,c])=>c+' '+w);t=l.length?'Cars: '+l.join(', '):'Cars: none seen'}
+  if(b.textContent!==t)b.textContent=t}
 
 /* ---------- Home Assistant ---------- */
 const post=(u,b,form)=>fetch(HERE+u,{method:'POST',headers:form?{}:{'Content-Type':'application/json'},body:form?new URLSearchParams(b):JSON.stringify(b)});
@@ -85,7 +145,7 @@ async function fresh(){
   const j=await r.json();token=j.access_token;tokenEnd=Date.now()+j.expires_in*1000;return token;
 }
 function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).forEach(i=>s.add(i));
-  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);
+  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>add(t.when));(C.spots||[]).forEach(t=>add(t.camera));
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
@@ -116,12 +176,12 @@ const field=(l,type,id,v)=>{const a=el('label','',l),i=el('input');i.type=type;i
 window.onBack=()=>{if(box.style.display==='flex'&&closable){hide();return true}return false};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)&&MODE==='app'){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
-  else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l[i+1];if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
+  else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
-addEventListener('click',e=>{if(MODE==='app'&&!e.target.closest('#box')&&box.style.display!=='flex')menu()});
+addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else menu()});
 function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}
@@ -138,6 +198,9 @@ function find(err){
 window.onFound=u=>{if(!u||found||KNOWN)return;found=true;show('Found your Home Assistant',u,[btn('Use it',()=>store.useAddress(u)),btn('Look for another one',()=>{C.address='';find()})])};
 function signIn(err){
   closable=false;const u=field('Username','text','us'),p=field('Password','password','pw');let busy=false;
+  const row=el('div','pw'),eye=el('button','eye');eye.type='button';
+  const pic=open=>{eye.innerHTML='<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#c3d0e0" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'+(open?'':'<path d="M4 3l16 18"/>')+'</svg>';eye.setAttribute('aria-label',open?'Hide the password':'Show the password')};
+  pic(false);const pwIn=p[1];eye.onclick=()=>{const i=pwIn,show=i.type==='password';i.type=show?'text':'password';pic(show);i.focus()};row.append(p[1],eye);p[1]=row;
   show('Sign in to Home Assistant','Use the same name and password as in Home Assistant. The password is not kept.',[...u,...p,btn('Sign in',async()=>{
     if(busy)return;busy=true;const us=$('#us').value.trim(),pw=$('#pw').value;
     try{
@@ -156,9 +219,9 @@ async function finish(j){
 }
 (async()=>{
   C=await (await fetch('config.json')).json();build();draw();
-  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep)}
+  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop()}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();
 })();
-addEventListener('pagehide',()=>{dead=true;ws&&ws.close()});
+addEventListener('pagehide',()=>{dead=true;ws&&ws.close();det&&det.terminate()});

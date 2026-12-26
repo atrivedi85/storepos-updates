@@ -2,7 +2,8 @@
 # Goes through the app with remote-control keys only, against a pretend Home Assistant.
 set -e
 D=android-housetv; P=com.trivedipos.housetv; mkdir -p out
-node $D/test/pretend-ha.mjs $D/app/src/main/assets/house $D/app/src/main/assets/house 8123 > out/ha.txt 2>&1 &
+mkdir -p cams; curl -fsSL -o cams/camera.drive.jpg https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg   # a street picture with a truck in it
+CAMS=cams node $D/test/pretend-ha.mjs $D/app/src/main/assets/house $D/app/src/main/assets/house 8123 > out/ha.txt 2>&1 &
 pic() { adb exec-out screencap -p > out/$1.png; }
 key() { for k in "$@"; do adb shell input keyevent $k; sleep 1; done; }
 # the packed and re-signed app, the way the owner gets it
@@ -30,12 +31,14 @@ python3 - <<'PY'
 import json; p='pack/config.json'; c=json.load(open(p)); c.pop('tv'); c.update(address='http://192.168.77.7:8123', away='http://10.0.2.2:8123'); json.dump(c,open(p,'w'))
 PY
 python3 $D/pack.py HouseTv.apk pack Packed.apk t.jks testtest
-adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear $P; adb shell wm size 2424x1080
+adb shell am force-stop $P; key 3; adb install -r Packed.apk; adb shell pm clear $P; adb shell wm density 420; adb shell wm size 2424x1080
 adb shell am start -W -n $P/.MainActivity; sleep 12; pic 9-away
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic a-phone
 adb shell input tap 700 500; sleep 3; pic b-touch
 key 4; adb shell wm size 1080x2424; sleep 10; pic c-upright
 adb shell input tap 500 700; sleep 3; pic d-upright-menu
-adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
+adb logcat -d | grep -iE "chromium|AndroidRuntime|HouseTv|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
+grep "HouseTv" out/log.txt | grep "cars:" | sort | uniq -c > out/cars.txt || true
+grep -q "drive=car" out/cars.txt || { echo "::error::the car finder did not see the truck"; exit 1; }
 if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi

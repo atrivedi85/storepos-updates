@@ -9,4 +9,5 @@ camera pictures, solar and battery. It is an app and a screensaver. For his own 
 - Sign-in: the owner types his Home Assistant name and password once on the TV. Only the refresh token is kept, inside the app.
 - Screensaver: Fire OS has no screen to pick one, so `Adb.java` runs one `settings put` on the same TV (127.0.0.1) after the owner allows it.
 - targetSdk is 29 on purpose (sideloaded, plain http on the home network, simple re-signing).
+- Cars: `detect.js` looks at camera pictures on the device (YOLOX-Tiny, Apache-2.0, with onnxruntime-web, MIT; fetched by `get-detector.sh`, not in the repo). A parking spot can also be checked by its floor: a parked car hides it.
 - Test: `test/emulator.sh` with `test/pretend-ha.mjs`. Results go to the branch `house-tv-out`.
