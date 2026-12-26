@@ -45,7 +45,7 @@ key 4; adb shell wm size 1080x2424; sleep 12; pic c-upright
 adb shell input swipe 500 1900 500 900 400; sleep 6; pic d-upright-grid
 adb shell input tap 300 1200; sleep 4; pic e-upright-big
 # sign out from the menu (third button): the house must be gone from the device
-adb shell am force-stop $P; adb shell wm size 2424x1080; adb shell am start -W -n $P/.MainActivity; sleep 14; adb shell input tap 308 54; sleep 3; key 20 20 66; sleep 8; pic f-signed-out
+adb shell am force-stop $P; adb shell wm size 2424x1080; adb shell am start -W -n $P/.MainActivity; sleep 14; adb shell input tap 308 54; sleep 3; key 20 20 20 20 20 19 66; sleep 8; pic f-signed-out   # down to the last button (Close), one up = Sign out
 adb logcat -d | grep "HouseTv" | grep "house: " > out/house.txt || true
 adb logcat -d | grep -iE "chromium|AndroidRuntime|HouseTv|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
