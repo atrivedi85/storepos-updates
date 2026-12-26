@@ -371,8 +371,8 @@ window.onSaver=r=>{
   menu(r.includes('off')?'ADB debugging is off. Turn it on in Settings > My Fire TV > Developer options, then try again.':r.includes('noallow')?'The TV was not given permission. Try again and choose OK when it asks.':'That did not work ('+r.replace(/^fail:/,'')+').')};
 let found=false;
 function find(err){
-  const i=field('Or type its address, like 192.168.1.20','url','ad');
-  show('Looking for Home Assistant','This takes a few seconds. The TV has to be on your home Wi-Fi.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a='http://'+a;if(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
+  const i=field('Or type its address, like 192.168.1.20 or myhome.example.com','url','ad');
+  show('Looking for Home Assistant','On your home Wi-Fi it is found by itself in a few seconds. Away from home, type its outside address below.',[btn('Look again',()=>find()),...i,btn('Use this address',()=>{let a=$('#ad').value.trim().replace(/\/+$/,'');if(!/^https?:\/\//.test(a))a=(/[a-z]/i.test(a)&&!/\.local$|^[^.]+$/i.test(a.split(':')[0])?'https://':'http://')+a;   // a name on the internet is https; a number or a .local name is the home networkif(/^http:\/\/[^/:]+$/.test(a))a+=':8123';/^https?:\/\/[\w.-]+(:\d+)?$/.test(a)?store.useAddress(a):find('That address does not look right.')})],err);
   found=false;if(C.address&&!err)return onFound(C.address);store.find();
 }
 window.onFound=u=>{if(!u||found||KNOWN)return;found=true;show('Found your Home Assistant',u,[btn('Use it',()=>store.useAddress(u)),btn('Look for another one',()=>{C.address='';find()})])};
