@@ -206,7 +206,22 @@ addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
-addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else menu()});
+addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else if(e.target.closest('#gear'))menu()});
+if(MODE==='app')document.body.classList.add('app');
+/* ---------- the house picture: two fingers to zoom, drag to move, double tap to go back ---------- */
+(()=>{const h=$('#house'),zm=$('#zoom');let z=1,tx=0,ty=0,g=null,last=0;
+  const put=()=>{z=Math.max(1,Math.min(5,z));tx=Math.min(0,Math.max((isPort()?1460:1920)-1920*z,tx));ty=Math.min(0,Math.max(1080-1080*z,ty));zm.style.transform=`translate(${tx}px,${ty}px) scale(${z})`;zm.style.setProperty('--z',z);h.style.touchAction=z>1?'none':'pan-y'};
+  const pt=t=>{const r=h.getBoundingClientRect();return[(t.clientX-r.left)/scaleK,(t.clientY-r.top)/scaleK]};
+  h.addEventListener('touchstart',e=>{const t=e.touches;
+    if(t.length===2){const a=pt(t[0]),b=pt(t[1]);g={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,z,cx:((a[0]+b[0])/2-tx)/z,cy:((a[1]+b[1])/2-ty)/z}}
+    else if(t.length===1){const a=pt(t[0]);g={one:1,x:a[0],y:a[1],tx,ty,moved:0}}},{passive:true});
+  h.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches;
+    if(t.length===2&&g.d){e.preventDefault();const a=pt(t[0]),b=pt(t[1]);z=Math.max(1,Math.min(5,g.z*Math.hypot(a[0]-b[0],a[1]-b[1])/g.d));tx=(a[0]+b[0])/2-g.cx*z;ty=(a[1]+b[1])/2-g.cy*z;put()}
+    else if(t.length===1&&g.one){const a=pt(t[0]),dx=a[0]-g.x,dy=a[1]-g.y;g.moved=Math.max(g.moved,Math.abs(dx)+Math.abs(dy));
+      if(z>1){e.preventDefault();tx=g.tx+dx;ty=g.ty+dy;put()}else if(Math.abs(dx)>Math.abs(dy)){tx=g.tx+dx;put()}}},{passive:false});
+  h.addEventListener('touchend',e=>{if(e.touches.length){g=null;return}
+    if(g&&g.one&&g.moved<14){const n=Date.now();if(n-last<350){z=1;tx=0;ty=0;put();last=0}else last=n}g=null});
+  addEventListener('resize',put)})();
 function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),out=HERE.startsWith('https');show('My House',(out?'Connected from outside your home. ':'Connected on your home network. ')+(!tv?'':s?'This is your screensaver. It comes on by itself when nobody is using the TV.':'It is not your screensaver yet.'),[
   ...(!tv?[]:[s?btn('Put the old screensaver back',()=>store.saver(false)):btn('Make this my screensaver',()=>{say('One moment');store.saver(true)})]),
   btn('Sign out of Home Assistant',()=>{const t=store.get('refresh');store.set('refresh','');post('/auth/revoke',{token:t},true).catch(()=>{});token='';ws&&(ws.onclose=null,ws.close());signIn()}),btn('Close',hide)],err)}

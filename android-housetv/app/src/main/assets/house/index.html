@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>My House</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><title>My House</title><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 @font-face{font-family:R;src:url(font.woff2);font-weight:300 900}
 *{box-sizing:border-box;margin:0}
@@ -8,7 +8,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 #pic,.lay{position:absolute;left:0;top:0}
 .lay{opacity:0;transition:opacity .7s}.lay.on{opacity:1}
 #fade{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(90deg,transparent 1330px,#05080de6 1480px,#05080d 1620px)}
-.lab{position:absolute;transform:translate(-50%,-50%);background:rgba(8,13,20,.82);border-radius:8px;padding:6px 12px;font-size:23px;font-weight:600;white-space:nowrap}
+.lab{position:absolute;transform:translate(-50%,-50%) scale(calc(1/var(--z,1)));background:rgba(8,13,20,.82);border-radius:8px;padding:6px 12px;font-size:23px;font-weight:600;white-space:nowrap}
 .lab b{margin-left:8px;font-weight:600;color:#a9c0dc}.lab.heat b{color:#ffb35c}.lab.cool b{color:#7cc4ff}.lab.cold{background:#5c1f14}.lab.cold b{color:#ffd2b8}
 #side{position:absolute;left:1480px;top:44px;width:400px}
 #clock{font-size:128px;line-height:.9;font-weight:400;letter-spacing:-5px;margin-left:-7px}#ap{font-size:34px;letter-spacing:0;margin-left:10px;color:#b4c3d6}
@@ -25,7 +25,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 #box button{display:block;width:100%;text-align:left;font:600 32px R;padding:18px 24px;margin-top:14px;border-radius:10px;border:3px solid transparent;background:#1a2a3d;color:#fff}
 #box input:focus,#box button:focus{outline:none;border-color:#ffc978}#box .err{color:#ffb09c;font-weight:600}
 #cars{margin-top:12px;font-size:24px;font-weight:500;color:#b4c3d6;line-height:1.3}
-.lab.tag{background:#123a66;display:none;transform:translate(0,-50%)}.lab.tag.on{display:block}
+.lab.tag{background:#123a66;display:none;transform:translate(0,-50%) scale(calc(1/var(--z,1)));transform-origin:0 50%}.lab.tag.on{display:block}
 .pw{position:relative}.pw input{padding-right:96px!important}#box .pw .eye{position:absolute;right:8px;top:8px;bottom:8px;width:76px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:transparent}
 .cam .im{cursor:pointer}
 .port #cars{font-size:46px;margin-top:20px}.port .lab.tag{font-size:40px}
@@ -35,6 +35,9 @@ html.port{overflow-y:auto}html.port body{overflow:visible}
 .tile p{font-size:44px;font-weight:600;margin-top:12px;line-height:1.15}.tile.hot .im{outline:8px solid #4da3ff}.tile.hot p{color:#8cc4ff}.tile.none{opacity:.45}
 #big{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(5,8,13,.96);z-index:9;font-family:R,sans-serif;color:#f1f5fa}#big .im{position:relative;width:100vw;height:56.25vw;margin-top:18vh;background:#111a26}
 #big img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}#big p{font-size:6vw;font-weight:600;padding:3vw 4vw 1vw}#big span{display:block;font-size:4vw;color:#b4c3d6;padding:0 4vw}
+#zoom{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}#house{touch-action:pan-y}
+#gear{position:absolute;left:22px;top:22px;width:64px;height:64px;border-radius:32px;background:rgba(8,13,20,.7);display:none;align-items:center;justify-content:center}.app #gear{display:flex}
+.port #gear{left:auto;right:34px;top:136px;width:104px;height:104px;border-radius:52px}.port #gear svg{width:60px;height:60px}
 #house{position:absolute;left:0;top:0;width:1920px;height:1080px}
 /* phone held upright: the house on top, everything else under it (1460 wide) */
 .port #stage{width:1460px;height:auto;bottom:auto}.port #house{top:110px;width:1460px;overflow:hidden}.port #fade{display:none}
@@ -46,8 +49,8 @@ html.port{overflow-y:auto}html.port body{overflow:visible}
 .port #also{top:850px}.port #also div,.port #note{font-size:46px;padding:14px 26px}.port #note{top:30px;bottom:auto}
 .port #box{height:4000px;bottom:auto;align-items:flex-start;padding-top:330px}.port #box>div{width:880px;transform:scale(1.5);transform-origin:50% 0}
 </style>
-<div id="stage"><div id="shift"><div id="house"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="fade"></div><div id="labs"></div><div id="also"></div></div>
+<div id="stage"><div id="shift"><div id="house"><div id="zoom"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="labs"></div></div><div id="fade"></div><div id="also"></div></div>
 <div id="side"><div id="clock"></div><div id="date"></div><div class="cam" id="c1"><div class="im"></div><p></p></div><div class="cam" id="c2"><div class="im"></div><p></p></div>
-<div id="power"></div><div id="cars"></div><div id="grid"></div></div><div id="note"></div></div><div id="box"><div></div></div></div>
+<div id="power"></div><div id="cars"></div><div id="grid"></div></div><div id="note"></div><div id="gear" role="button" aria-label="Menu"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e8eef6" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div></div><div id="box"><div></div></div></div>
 <div id="big"><div class="im"></div><p></p><span>Tap to close</span></div>
 <script src="app.js"></script></html>
