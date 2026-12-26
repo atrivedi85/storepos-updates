@@ -14,7 +14,7 @@ import datetime
 import unicodedata
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.36.0'   # 1.36.0 (Dec 24 2026): GitHub lookups, read only (github_projects / changes / runs / issues / read) for a person who connected their own GitHub under Plugins. 1.35.0 (Dec 22 2026): Ledger Desk "Look up payees" (payee_start / payee_read / payee_stop): searches the cleaned payee names on the internet and suggests one of the books' categories; one job at a time, waits for chat, keeps nothing, no names in the log. 1.34.0 (Dec 22 2026): a person can add his OWN video in Chat and say what to change (cut, speed, words, music, voice, sound, light, shape; what is inside it only up to 10 s); before, only videos made here could be changed. 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.37.0'   # 1.37.0 (Dec 25 2026): an answer never comes back empty: a model that looked things up and then wrote nothing (gpt-oss, 3 of 4 times) is asked again without any mention of tools, then with short thinking, then another chat model writes it from what was found; its private notes about calling tools are never shown. 1.36.0 (Dec 24 2026): GitHub lookups, read only (github_projects / changes / runs / issues / read) for a person who connected their own GitHub under Plugins. 1.35.0 (Dec 22 2026): Ledger Desk "Look up payees" (payee_start / payee_read / payee_stop): searches the cleaned payee names on the internet and suggests one of the books' categories; one job at a time, waits for chat, keeps nothing, no names in the log. 1.34.0 (Dec 22 2026): a person can add his OWN video in Chat and say what to change (cut, speed, words, music, voice, sound, light, shape; what is inside it only up to 10 s); before, only videos made here could be changed. 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -609,6 +609,17 @@ def draft_asked(texts):
     return bool(ASK_DRAFT.search(last) or (ASK_AGAIN.search(last) and any(ASK_DRAFT.search(x) for x in t[-6:-1])))
 # Dec 20 2026: qwen3.6 sometimes thought for 13, 16 and 36 minutes without writing a word; meanwhile no other model could load and every
 # chat waited. A round that thinks this long without writing is stopped (closing the stream makes Ollama stop) and tried once with short thinking.
+EMPTY_TRIES = 3     # an answer that came out empty is asked for again this many times (Dec 25 2026)
+TOOL_TALK = re.compile(r'\b(?:web_search|open_page)\b')      # a model's notes to itself about its tools, written as the answer
+SELF_TALK = re.compile(r"\s*(?:We(?:'ll|\u2019ll| will| need| should| can| must| have)\b|I(?:'ll|\u2019ll| will| need| should| must)\b|Let(?:'s|\u2019s| me)\b|Need\b|web_search|open_page|<\|)")   # how such notes start: held back until the round ends
+
+
+def other_writer(model, tried=()):
+    """Another installed chat model to write the answer when this one keeps silent: never an uncensored one, never a picture or coding model."""
+    names = [n for n in ((m if isinstance(m, str) else m.get('name')) for m in (ai_models() or [])) if n and n != model and n not in tried and n != DS_NAME and not re.search(r'coder|embed|[-:]vl|ocr', n, re.I)]
+    return next((n for n in names if n.startswith('qwen3.6')), None) or (names[0] if names else None)
+
+
 RUNAWAY_SECS = 300
 RUNAWAY_THINK = 30000   # characters of thinking with no answer yet
 APP_WAIT = 60    # seconds to wait for the website's answer
@@ -1308,7 +1319,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
         for m, o in zip(msgs, orig):   # the one system line (the website's) gets what this Mac can do
             if m.get('role') == 'system':
                 m['content'] = web_system(o, web_on(), [t['function']['name'] for t in mt if t['function']['name'] in MAKE_TOOLS], build, surface, schedule, bool(mm), tz, desk, comp, apps if ap else None, draft)
-        nudged = tainted = False
+        tainted, tries, found_text, question = False, 0, '', None   # tries: how often an empty answer was asked for again
 
         def lock_down():
             """E-mail and calendar text is written by strangers. Once the model has read some, this answer gets no tool that can reach outside or change
@@ -1345,7 +1356,7 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                 payload['options']['num_predict'] = 4096
             if tools and used < WEB_MAX_CALLS:
                 payload['tools'] = tools
-            calls, said, retry = [], '', False
+            calls, said, retry, held = [], '', False, ''
             t_round, think_n, runaway = time.time(), 0, False
             try:
                 r = ollama('/api/chat', payload, timeout=900)
@@ -1380,6 +1391,12 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                         runaway = True
                         break
                     with LOCK:
+                        if piece and not hold and 'gpt-oss' in model and (tools or tries) and (held or not said) and not m.get('done'):   # its first words: notes to itself, or the answer?
+                            held += piece
+                            if len(held) < 24 or SELF_TALK.match(held):
+                                a['thinking'], piece = True, ''
+                            else:
+                                piece, held = held, ''
                         if piece and hold:
                             said += piece
                             a['thinking'] = True
@@ -1396,6 +1413,11 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                             a['stats'] = {'words': n, 'perSec': round(n / (d / 1e9), 1) if d else 0}
             if retry:
                 continue
+            if held:   # what was held back: thrown away when it only talks about its tools or a tool call follows, else it is the answer
+                if not calls and not TOOL_TALK.search(held) and '<|' not in held:
+                    with LOCK:
+                        a['text'] += ('\n\n' if a['text'] and not a['text'].endswith('\n') else '') + held
+                        said, a['thinking'] = held, False
             if runaway and not a['stop'].is_set():
                 log('chat: ' + model + ' thought %d s / %d characters without answering: stopped' % (time.time() - t_round, think_n))
                 if short_think:
@@ -1458,14 +1480,31 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
                     with LOCK:
                         a['build'] = bk
                     break
-            if used and not said.strip() and not a['stop'].is_set() and not nudged and (not calls or 'tools' not in payload):   # searched, then said nothing or asked for a tool it may not use (Dec 19 2026): ask once, plainly
-                nudged = True
-                used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
-                # a fresh, plain conversation: what was found goes in as text, no tool messages at all (gpt-oss sometimes answers nothing after tools)
-                found = '\n\n'.join(m.get('content') or '' for m in msgs if m.get('role') == 'tool')[-24000:]
-                ask = [m for m in msgs if m.get('role') == 'user' and m.get('content')][-1:] or [{'role': 'user', 'content': ''}]
-                msgs[:] = [m for m in msgs if m.get('role') == 'system'] + [{'role': 'user', 'content': (ask[0].get('content') or '') +
-                           '\n\nHere is what a web search found:\n' + found + '\n\nAnswer my question now using this. End with "Sources:" and the links you used.'}]
+            if not said.strip() and not a['stop'].is_set() and tries < EMPTY_TRIES and (not calls or 'tools' not in payload) and not (mem_seen and a.get('mem') and not used and not appn):
+                # It wrote nothing (or asked for a tool it may not use). Ask again: a fresh, plain conversation, what was found goes in as text, no tool messages, and the system line
+                # no longer talks about tools (Dec 25 2026: "search first" with no tools to search with made gpt-oss end 3 of 4 answers empty). 2nd time: short thinking. 3rd: another model.
+                tries += 1
+                if tries == 1:
+                    used = WEB_MAX_CALLS   # no more tools: it has to write the answer now
+                    found_text = '\n\n'.join(m.get('content') or '' for m in msgs if m.get('role') == 'tool')[-24000:]
+                    question = dict(([m for m in msgs if m.get('role') == 'user' and (m.get('content') or m.get('images'))][-1:] or [{'role': 'user', 'content': ''}])[0])
+                    if found_text:
+                        question['content'] = (question.get('content') or '') + ('\n\nHere is what was looked up:\n' if tainted or appn else '\n\nHere is what a web search found:\n') + found_text + \
+                            '\n\nAnswer my question now using this.' + ('' if tainted or not used else ' If it is not enough, add what you know and say plainly what I should check.') + ('' if appn else ' End with "Sources:" and the links you used.')
+                    history = [dict(m) for m in messages if m.get('role') in ('user', 'assistant') and (m.get('content') or m.get('images'))][:-1]
+                    msgs[:] = [dict(m, content=web_system(o, False, None, False, surface, False).replace(' You cannot browse the internet right now.', ' Write the answer itself now, in full. You have no tools.')) for m, o in zip(messages, orig) if m.get('role') == 'system'] + history + [question]
+                else:
+                    short_think = True
+                    if tries == 3:
+                        nxt = other_writer(model)
+                        if not nxt:
+                            break
+                        log('chat: ' + model + ' wrote nothing twice; ' + nxt + ' writes the answer')
+                        model, think_ok = nxt, True
+                        with LOCK:
+                            a['model'] = nxt
+                with LOCK:
+                    a['status'] = 'Writing the answer'
                 continue
             if not calls or a['stop'].is_set() or 'tools' not in payload:
                 break
@@ -1503,6 +1542,8 @@ def ai_run(aid, model, messages, media=None, build=False, surface='', schedule=F
         with LOCK:
             if not a['text'].strip() and not a['error'] and a.get('mem') and not a.get('make') and not a.get('build') and not a.get('use'):
                 a['text'] = mem_tools.mem_confirm(a['mem'])   # it only saved or forgot something and said nothing: the chip shows what
+            if not a['text'].strip() and not a['error'] and not a['stop'].is_set() and not any(a.get(k) for k in ('make', 'build', 'use', 'schedule', 'mem')):
+                a['error'] = 'The AI worked on this but could not write an answer. Ask again, or pick another AI at the top.'
             a['done'], a['at'], a['thinking'], a['status'] = True, time.time(), False, ''
 
 

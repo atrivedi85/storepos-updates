@@ -153,6 +153,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-25, Claude: Mac program 1.37.0 (NOT installed on the Mac yet, waits for the owner's yes).** gpt-oss:120b searched the web and then wrote nothing in 3 of 4 tries on the real Mac ("No answer came back"): once out of tools it was still told "search first". Now an empty answer is asked for again: no talk of tools, then short thinking, then another chat model (qwen3.6) writes it; its notes to itself about tools are never shown; at worst a plain message. `ai_run`, `other_writer`, `SELF_TALK` in `home/agent/trivedi_home.py`, tests in `test_empty_answer.py`.
+
 - **2026-12-25, Claude (cloud)** - Hotel Desk guest Wi-Fi: **codes now follow an extended stay.** Guests complained: a UniFi code lasts until the check-out day it was made for, and nothing renewed it when the stay was extended (87 dead codes in the 3 hotels; all replaced by hand today). Now: saving a longer stay makes a new code right away (`afterReq`), and the 15-minute timer catches the rest (`renewDue`, `hotel.js` cron, 10 per run, waits an hour after a failure). The earlier code is kept in `wifi.old` and deleted at check-out, so nobody online is cut off. An old code shows "Expired" on the reservation and is not printed. Tests in `hotel/test/assist.test.mjs`. UniFi settings today (no code): One Life has the code box back (code + room/last name, password off); Evansville + North the same; 5 devices per room.
   NOT done: a phone that signed in with room + last name still has to sign in again after the old check-out day.
 

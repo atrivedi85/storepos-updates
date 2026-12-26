@@ -109,7 +109,7 @@ class Payee(unittest.TestCase):
 
     def test_info_and_version(self):
         self.assertTrue(th.info()['payeeLookup'])
-        self.assertEqual(th.VERSION, '1.36.0')
+        self.assertEqual(th.VERSION, '1.37.0')
         self.assertTrue({'payee_start', 'payee_read', 'payee_stop'} <= set(th.OPS))
 
     def test_scrub_matches_the_website(self):
