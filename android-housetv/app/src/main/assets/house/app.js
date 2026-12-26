@@ -37,14 +37,14 @@ function camPop(n){const p=$('#campop'),run=++popRun;if(!n){p.style.display='non
   p.querySelector('.im').onclick=ev=>{ev.stopPropagation();if(t)openBig(t)};p.querySelector('b').onclick=ev=>{ev.stopPropagation();House3D.unpick()};
   if(!t){im.textContent='No picture from this camera in the app';return}
   (async()=>{while(run===popRun&&!dead){const i=await snap(e,640,360).catch(()=>null);if(run!==popRun)return;if(i){i.alt='';im.replaceChildren(i)}else if(!im.firstChild)im.textContent='Waiting for the picture…';await sleep(far()?2500:1200)}})()}
-function outBar(){const b=$('#outbar'),on=d3&&floor==='out';b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';
+function outBar(){const b=$('#outbar'),on=d3&&!!C.prop;b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';document.body.classList.toggle('isout',floor==='out');
   if(on&&!outMade&&d3ok&&House3D.places().length){outMade=true;const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
-    mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()}).classList.toggle('on',outCams);mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)});House3D.places().forEach((n,i)=>mk(n,()=>House3D.go(i)));House3D.cams(outCams);$('#gltags').style.display=outCams?'block':'none'}
+    mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()}).classList.toggle('on',outCams);mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)}).classList.add('oo');House3D.places().forEach((n,i)=>{mk(n,()=>House3D.go(i)).classList.add('oo')});House3D.cams(outCams);$('#gltags').style.display=outCams?'block':'none'}
   if(!on)camPop(null);else if(outCams)shotLoop()}
 // small live pictures next to the camera dots: one camera after another, only those the 3D view has room for
 let shotAt=0,shotBusy=false;
 async function shotLoop(){if(shotBusy)return;shotBusy=true;
-  while(!dead&&d3&&floor==='out'&&outCams){const l=d3ok?House3D.shots():[];if(!l.length||$('#big').style.display==='block'){await sleep(700);continue}
+  while(!dead&&d3&&outCams){const l=d3ok?House3D.shots():[];if(!l.length||$('#big').style.display==='block'){await sleep(700);continue}
     const [n,box]=l[shotAt++%l.length],e=C.prop.cams[n];if(!e||!S[e]){if(!box.textContent&&!box.firstChild)box.textContent='no picture';await sleep(150);continue}
     const i=await snap(e,320,180).catch(()=>null);if(i){i.alt='';box.replaceChildren(i)}await sleep(Math.max(250,(far()?2600:1300)/l.length))}
   shotBusy=false}
@@ -55,7 +55,7 @@ function outPeople(){const P=window.HouseProp,o=[];if(!P||!C.prop)return o;const
   return o}
 function draw3d(){if(!d3||!d3ok)return;const out=floor==='out',fl=out?'1':floor,m=C.model[fl];if(!m)return;const L={};for(const [n,l] of Object.entries(C.layers))if((l.floor||'1')===fl)L[n]={v:l.v,dim:l.dim};
   const xc={};if(out)for(const s of C.spots||[])if(cars[s.id]&&cars[s.id].on)xc[s.id]=true;
-  House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[],prop:out?C.prop.src:null,people:out?outPeople():[],cars:xc}).then(()=>{if(out&&!outMade)outBar()}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
+  House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[],prop:C.prop?C.prop.src:null,people:out?outPeople():[],cars:xc}).then(()=>{if(!outMade)outBar()}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
 function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;outBar();if(id==='out'&&!d3)return set3d(true);draw()}
 function build(){
   $('#pic').src=FL().find(f=>f.id===floor).picture;

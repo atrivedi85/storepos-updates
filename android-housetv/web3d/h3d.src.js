@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 let r, scene, cam, ctl, sun, cv, opt = {}, floors = {}, cur = null, curKey = '', want = null, figs = {}, last = 0, dirty = true, goal = null, raf = 0, on = false;
-let prop = null, propBusy = null, tags = [], tagsOn = false, roofOff = false, wedge = null, picked = null;   // the whole property (only when the house pack has one)
+let prop = null, propBusy = null, scriptBusy = null, tags = [], tagSets = {}, tagsOn = false, roofOff = false, wedge = null, picked = null;   // the whole property (only when the house pack has one)
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 function start(canvas, o) {
@@ -82,17 +82,20 @@ function load(id, src, info) {
   }, null, no));
 }
 /* ---------- the whole property: land, lake, both houses, barn (drawn by the pack's own prop.js), with the 1st floor inside it ---------- */
+// the pack's own prop.js: where the cameras hang, and how to draw the property
+function loadScript(src) {
+  if (window.HouseProp) return Promise.resolve();
+  return scriptBusy || (scriptBusy = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onerror = () => { scriptBusy = null; no(Error('could not load ' + src)) }; s.onload = () => ok(); document.head.append(s) }));
+}
 function loadProp(src) {
   if (prop) return Promise.resolve(prop);
-  return propBusy || (propBusy = new Promise((ok, no) => {
-    const s = document.createElement('script'); s.src = src; s.onerror = () => { propBusy = null; no(Error('could not load ' + src)) };
-    s.onload = () => { try {
+  return propBusy || (propBusy = loadScript(src).then(() => new Promise((ok, no) => {
+    { try {
       const P = window.HouseProp, groups = P.build(), lifts = [];
       for (const g of groups) { g.visible = false; g.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; if (m.material && m.material.transparent && m.material.opacity < .6) m.castShadow = false } }); scene.add(g); for (const n of ['shell', 'barnroof']) { const o = g.getObjectByName(n); if (o) lifts.push(o) } }
       ok(prop = {P, groups, lifts, yard: null, cars: {}});
-    } catch (e) { propBusy = null; no(e) } };
-    document.head.append(s);
-  }));
+    } catch (e) { propBusy = null; no(e) } }
+  })));
 }
 function setProp(yes, f) {
   if (!prop) return;
@@ -111,8 +114,6 @@ function setProp(yes, f) {
   }
   if (!yes) for (const id in prop.cars) prop.cars[id].visible = false;
   for (const o of prop.lifts) o.visible = yes && !roofOff;
-  for (const t of tags) t.el.style.display = 'none';
-  if (!yes && picked) pick(null);
 }
 function light(out, f) {
   if (out) { sun.position.set(-30, 110, 120); sun.target.position.set(35, 0, 25); Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 330}); ctl.minDistance = 1.5; ctl.maxDistance = 330 }
@@ -124,9 +125,13 @@ function go(i, smooth) {
   if (cam.aspect < 1.2) P.sub(T).multiplyScalar(1.35).add(T);
   if (smooth) goal = {p: P, t: T}; else { goal = null; cam.position.copy(P); ctl.target.copy(T); ctl.update() } dirty = true;
 }
-function makeTags() {
-  if (tags.length || !opt.tags || !prop) return;
-  for (const c of prop.P.CAMS) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, th, e);
+function makeTags(key) {
+  for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null);
+  const P = window.HouseProp; tags = tagSets[key] || []; if (tagSets[key] || !opt.tags || !P) return;
+  // on a floor's own view the cameras of that floor, at that floor's height; outside, all of them
+  const list = key === 'out' ? P.CAMS : P.CAMS.filter(c => ((P.FLOORS || {})[key] || []).includes(c[0])).map(c => key === '1' ? [c[0], c[1], c[2], 0] : [c[0], [c[1][0], 2.4, c[1][2]], [c[2][0], .4, c[2][2]], 0]);
+  tags = tagSets[key] = [];
+  for (const c of list) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, th, e);
     el.onclick = ev => { ev.stopPropagation(); pick(picked === c ? null : c) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
 }
 // the chosen camera: an orange wedge shows where it looks, and the app shows its live picture in a small window
@@ -139,7 +144,7 @@ function pick(c) {
 }
 const tv = new THREE.Vector3();
 function placeTags() {
-  if (curKey !== 'out' || !tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = []; let shots = 0;
+  if (!tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = []; let shots = 0;
   for (const q of tags.map(t => { tv.copy(t.p).project(cam); return {t, x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, z: tv.z} }).sort((a, b) => a.z - b.z)) {
     const off = q.z > 1 || q.x < -20 || q.x > W + 20 || q.y < 0 || q.y > H || (q.t.c[3] && !roofOff); q.t.el.style.display = off ? 'none' : ''; if (off) continue;
     // nearest first: a small live picture if there is room for one, else the name, else only the dot
@@ -153,9 +158,9 @@ function placeTags() {
 // for the whole property: {floor:'out', prop:'prop.js', src/info of the 1st floor, layers, at, people:[{id,x,z}], cars:{spot:true}}
 async function show(st) {
   want = st; const out = st.floor === 'out', fl = out ? '1' : st.floor;
-  const f = await load(fl, st.src, st.info); if (out) await loadProp(st.prop); if (want !== st) return;
+  const f = await load(fl, st.src, st.info); if (st.prop) await (out ? loadProp(st.prop) : loadScript(st.prop).catch(() => {})); if (want !== st) return;
   if (curKey !== st.floor) { if (cur) cur.m.visible = false; if (prop) setProp(false, floors['1']); cur = f; curKey = st.floor; f.m.visible = true;
-    if (out) { setProp(true, f); makeTags() } light(out, f); if (out) go(0, false); else home(false) }
+    if (out) setProp(true, f); makeTags(st.floor); light(out, f); if (out) go(0, false); else home(false) }
   let ch = false;
   for (const n in f.lay) { const l = st.layers[n], v = !!(l && l.v), o = f.lay[n]; if (o.visible !== v) { o.visible = v; ch = true }
     if (v && n.startsWith('p_')) o.traverse(x => { if (x.isMesh) { const op = l.dim ? .35 : x.userData.op; if (x.material.opacity !== op) { x.material.opacity = op; x.material.transparent = op < 1; ch = true } } }) }
@@ -179,13 +184,13 @@ function tick() {
 }
 window.House3D = {
   THREE, start, size, show, home, go: i => go(i, true),
-  places: () => prop ? prop.P.PLACES.map(p => p[0]) : [],
+  places: () => window.HouseProp ? window.HouseProp.PLACES.map(p => p[0]) : [],
   roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
   cams(yes) { tagsOn = yes; if (!yes) { for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null) } dirty = true },
   unpick() { if (picked) pick(null) },
   view: () => [ctl.target.x, ctl.target.y, ctl.target.z, cam.position.distanceTo(ctl.target), Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z)].map(v => Math.round(v * 100) / 100),   // for tests
   // the cameras that have room for a small live picture right now: [name, the place to put the picture]
-  shots: () => curKey === 'out' && tagsOn ? tags.filter(t => t.el.style.display !== 'none' && t.el.classList.contains('pic')).map(t => [t.c[0], t.el.querySelector('.th')]) : [],
+  shots: () => tagsOn ? tags.filter(t => t.el.style.display !== 'none' && t.el.classList.contains('pic')).map(t => [t.c[0], t.el.querySelector('.th')]) : [],
   run(yes) { on = yes; if (yes && !raf) { dirty = true; if (r) r.shadowMap.needsUpdate = true; tick() } },
   spin(yes) { if (ctl) ctl.autoRotate = yes },
   loaded: id => !!floors[id]
