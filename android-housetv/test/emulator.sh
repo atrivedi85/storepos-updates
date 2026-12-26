@@ -19,6 +19,7 @@ adb shell input text owner; key 66; adb shell input text wrong; key 66; sleep 5;
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic 4-menu
 key 4; sleep 2; curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=on"; sleep 4; pic 5-house
 curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=off"; sleep 8; pic 6-gone
+key 19; sleep 2; pic 6b-floor2   # up on the remote = the next floor
 # a strict pretend adbd on the TV's own port 5555: checks the key and signature, then really runs the command
 pip install -q cryptography; python3 $D/test/pretend-adbd.py > out/adbd.txt 2>&1 &
 sleep 12; adb reverse tcp:5555 tcp:5556

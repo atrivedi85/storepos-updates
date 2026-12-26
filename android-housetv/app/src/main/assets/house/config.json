@@ -17,6 +17,16 @@
    "w": 80,
    "h": 80,
    "spot": "drive"
+  },
+  "up": {
+   "src": "dot.svg",
+   "x": 300,
+   "y": 380,
+   "w": 80,
+   "h": 80,
+   "floor": "2",
+   "when": "binary_sensor.up_person_detected",
+   "hold": 5
   }
  },
  "rooms": [
@@ -88,7 +98,20 @@
    "y": 300,
    "when": [
     "binary_sensor.up_person_detected"
-   ]
+   ],
+   "not": "2"
+  }
+ ],
+ "floors": [
+  {
+   "id": "1",
+   "name": "1st floor",
+   "picture": "demo.svg"
+  },
+  {
+   "id": "2",
+   "name": "2nd floor",
+   "picture": "demo.svg"
   }
  ]
 }

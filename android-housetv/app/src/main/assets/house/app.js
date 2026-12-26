@@ -19,8 +19,12 @@ addEventListener('resize',fit);fit();
 
 /* ---------- picture ---------- */
 const lay={},labs=[];
+let floor='1',pinFloor=0,quietSince=0;
+const FL=()=>C.floors||[{id:'1',name:'',picture:C.picture}];
+function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;draw()}
 function build(){
-  $('#pic').src=C.picture;
+  $('#pic').src=FL().find(f=>f.id===floor).picture;
+  if(C.floors)for(const f of C.floors){new Image().src=f.picture;const d=el('div','',f.name);d.onclick=e=>{e.stopPropagation();if(MODE==='app')setFloor(f.id,true)};$('#floors').append(d);f.el=d}
   for(const [n,l] of Object.entries(C.layers)){const i=el('img','lay');i.src=l.src;i.style.cssText=`left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px`;$('#lays').append(i);lay[n]=i}
   for(const r of C.rooms){const d=el('div','lab'),b=el('b');d.append(r.name,b);d.style.left=r.x+'px';d.style.top=r.y+'px';$('#labs').append(d);labs.push([r,d,b])}
   for(const t of C.tags||[]){const d=el('div','lab tag',t.say);d.style.left=t.x+'px';d.style.top=t.y+'px';$('#labs').append(d);t.el=d}
@@ -33,12 +37,18 @@ function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))
 let alert=null;
 function draw(){
   if(!C)return;
-  for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)));
-  for(const t of C.tags||[])t.el.classList.toggle('on',!!(seen(t.when,t.hold||20)||sawOwn(t.own)));
+  const act={};
+  for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who);l.v=v;if(who&&!l.spot)act[f]=true}
+  if(C.floors){const now=Date.now();
+    // with nobody choosing: go to the floor where someone is, and back to the 1st floor when it is quiet
+    if(now>pinFloor){if(act[floor])quietSince=0;else{const o=C.floors.find(f=>act[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
+    for(const f of C.floors){f.el.classList.toggle('on',f.id===floor);f.el.classList.toggle('who',!!act[f.id])}}
+  for(const [n,l] of Object.entries(C.layers))lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);
+  for(const t of C.tags||[])t.el.classList.toggle('on',t.not!==floor&&!!(seen(t.when,t.hold||20)||sawOwn(t.own)));
   carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
-  for(const [r,d,b] of labs){
+  for(const [r,d,b] of labs){d.classList.toggle('off',(r.floor||'1')!==floor);
     const e=r.climate&&S[r.climate],t=e&&e.a.current_temperature;
     b.textContent=t!=null?Math.round(t)+'°':'';b.style.display=t!=null?'':'none';d.classList.toggle('plain',t==null);
     const act=e&&e.a.hvac_action,set=e&&e.a.temperature;
@@ -138,7 +148,7 @@ function bare(px,fw,fh,fl,rf){
   const lim=[10,3,3].map((lo,i)=>{m[i]/=n;return 3*Math.max(lo,Math.sqrt(Math.max(0,q[i]/n-m[i]*m[i])))});
   let t=0,ok=0;each(fl,(a,b,c)=>{t++;if(Math.abs(a-m[0])<lim[0]&&Math.abs(b-m[1])<lim[1]&&Math.abs(c-m[2])<lim[2])ok++});return t?ok/t:1}
 // what the app itself saw: a person on a camera (own[camera][key]) besides what Home Assistant reports
-const own={};const sawOwn=k=>k&&Object.values(own).some(o=>o[k]);
+const own={};const sawOwn=k=>[].concat(k||[]).some(x=>Object.values(own).some(o=>o[x]));
 let rush=0,wake=null;const nap=ms=>new Promise(r=>{const t=setTimeout(r,ms);wake=()=>{clearTimeout(t);r()}});
 const sure=new Set();
 // the round arrow: look at every camera right now and take what it shows at once
@@ -211,7 +221,7 @@ const field=(l,type,id,v)=>{const a=el('label','',l),i=el('input');i.type=type;i
 window.onBack=()=>{if(box.style.display==='flex'&&closable){hide();return true}return false};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(MODE!=='app')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(C.floors&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const l=C.floors,i=l.findIndex(f=>f.id===floor)+(e.key==='ArrowUp'?1:-1);if(l[i])setFloor(l[i].id,true)}else if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
