@@ -29,6 +29,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 .pw{position:relative}.pw input{padding-right:96px!important}#box .pw .eye{position:absolute;right:8px;top:8px;bottom:8px;width:76px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:transparent}
 .cam .im{cursor:pointer}
 .port #cars{font-size:46px;margin-top:20px}.port .lab.tag{font-size:40px}
+html.port{overflow-y:auto}html.port body{overflow:visible}
+.port #c1,.port #c2{display:none}#grid{display:none}.port #grid{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:44px;clear:both}
+.tile{width:640px;margin-bottom:34px}.tile .im{width:640px;height:360px;border-radius:18px;background:#111a26;overflow:hidden;position:relative}.tile img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.tile p{font-size:44px;font-weight:600;margin-top:12px;line-height:1.15}.tile.hot .im{outline:8px solid #4da3ff}.tile.hot p{color:#8cc4ff}.tile.none{opacity:.45}
+#big{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(5,8,13,.96);z-index:9;font-family:R,sans-serif;color:#f1f5fa}#big .im{position:relative;width:100vw;height:56.25vw;margin-top:18vh;background:#111a26}
+#big img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}#big p{font-size:6vw;font-weight:600;padding:3vw 4vw 1vw}#big span{display:block;font-size:4vw;color:#b4c3d6;padding:0 4vw}
 #house{position:absolute;left:0;top:0;width:1920px;height:1080px}
 /* phone held upright: the house on top, everything else under it (1460 wide) */
 .port #stage{width:1460px;height:auto;bottom:auto}.port #house{top:110px;width:1460px;overflow:hidden}.port #fade{display:none}
@@ -42,5 +48,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05080d}
 </style>
 <div id="stage"><div id="shift"><div id="house"><img id="pic" width="1920" height="1080" alt=""><div id="lays"></div><div id="fade"></div><div id="labs"></div><div id="also"></div></div>
 <div id="side"><div id="clock"></div><div id="date"></div><div class="cam" id="c1"><div class="im"></div><p></p></div><div class="cam" id="c2"><div class="im"></div><p></p></div>
-<div id="power"></div><div id="cars"></div></div><div id="note"></div></div><div id="box"><div></div></div></div>
+<div id="power"></div><div id="cars"></div><div id="grid"></div></div><div id="note"></div></div><div id="box"><div></div></div></div>
+<div id="big"><div class="im"></div><p></p><span>Tap to close</span></div>
 <script src="app.js"></script></html>

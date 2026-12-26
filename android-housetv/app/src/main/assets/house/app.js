@@ -7,10 +7,14 @@ const HERE=location.origin, CLIENT=HERE+'/', BACK=HERE+'/__house/index.html';
 const KNOWN=location.hostname!=='house.invalid';
 let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
+let scaleK=1;
 const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,up=h>w*1.15,st=$('#stage');
-  document.body.classList.toggle('port',up);
-  if(up){const k=w/1460;st.style.setProperty('--cw',Math.max(560,Math.min(1320,(h/k-1230-250-2*130-360)/2/.5625))+'px');st.style.transform=`scale(${k})`}
-  else{const k=Math.min(w/1920,Math.max(h,w*.42)/1080);st.style.transform=`translate(${Math.max(0,(w-1920*k)/2)}px,0) scale(${k})`}};
+  document.body.classList.toggle('port',up);d.classList.toggle('port',up);
+  if(up){scaleK=w/1460;st.style.transform=`scale(${scaleK})`}
+  else{scaleK=Math.min(w/1920,Math.max(h,w*.42)/1080);st.style.transform=`translate(${Math.max(0,(w-1920*scaleK)/2)}px,0) scale(${scaleK})`}
+  tall()};
+// upright, the page is longer than the screen and scrolls
+const tall=()=>{const s=$('#side'),up=document.body.classList.contains('port');document.body.style.height=up?Math.ceil((s.offsetTop+s.offsetHeight+70)*scaleK)+'px':''};
 addEventListener('resize',fit);fit();
 
 /* ---------- picture ---------- */
@@ -32,6 +36,8 @@ function draw(){
   for(const [n,l] of Object.entries(C.layers)) lay[n].classList.toggle('on',!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||l.when&&seen(l.when,l.hold||15)));
   for(const t of C.tags||[])t.el.classList.toggle('on',seen(t.when,t.hold||20));
   carText();
+  for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
+  tall();
   for(const [r,d,b] of labs){
     const e=r.climate&&S[r.climate],t=e&&e.a.current_temperature;
     b.textContent=t!=null?Math.round(t)+'°':'';b.style.display=t!=null?'':'none';d.classList.toggle('plain',t==null);
@@ -60,16 +66,16 @@ function draw(){
 
 /* ---------- cameras: one picture after another, the next one only when the last has arrived ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function snap(cam){
+function snap(cam,pw=640,ph=360){
   const e=S[cam];if(!e||!e.a.access_token||e.s==='unavailable')return Promise.resolve(null);
   return new Promise(ok=>{const i=new Image(),t=setTimeout(()=>{i.src='';ok(null)},12000);
     i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);ok(null)};
-    i.src=`${HERE}/api/camera_proxy/${cam}?token=${encodeURIComponent(e.a.access_token)}&width=640&height=360&n=${Date.now()}`});
+    i.src=`${HERE}/api/camera_proxy/${cam}?token=${encodeURIComponent(e.a.access_token)}&width=${pw}&height=${ph}&n=${Date.now()}`});
 }
 async function camLoop(box,pick){
   const im=box.querySelector('.im'),p=box.querySelector('p');let shown=null,miss=0;
   while(!dead){
-    const w=pick();if(!w){await sleep(1000);continue}
+    const w=pick();if(!w||isPort()){await sleep(1000);continue}
     const i=await snap(w.camera);
     if(pick()!==w)continue;   // changed while the picture was coming
     if(i){miss=0;im.replaceChildren(i);shown=w.camera}else{miss++;if(Object.keys(S).length&&miss>1)bad[w.camera]=Date.now()+600000;if(shown!==w.camera||miss>4)im.replaceChildren()}
@@ -86,6 +92,25 @@ function pickTop(){
   if(now-curT>12000||bad[l[cur].camera]>now){curT=now;for(let k=0;k<l.length;k++){cur=(cur+1)%l.length;if(!(bad[l[cur].camera]>now))break}}
   return l[cur]}
 function step(d){const l=C.rotate;pin=((Date.now()<pinEnd?pin:cur)+d+l.length)%l.length;cur=pin;curT=Date.now();pinEnd=Date.now()+60000;const p=$('#c1 p');p.textContent=l[pin].name;$('#c1 .im').replaceChildren()}
+
+/* ---------- phone held upright: every camera in a grid; tap one to see it big ---------- */
+const tiles=[];let big=null;const isPort=()=>document.body.classList.contains('port'),far=()=>HERE.startsWith('https');
+function grid(){
+  for(const c of [C.keep,...C.rotate.filter(r=>r.camera!==C.keep.camera)]){const d=el('div','tile'),im=el('div','im'),p=el('p','',c.name),t={c,d,im,p,at:0,miss:0,bad:0};d.append(im,p);$('#grid').append(d);d.onclick=e=>{e.stopPropagation();openBig(t)};tiles.push(t)}
+  gridLoop();if(!far())gridLoop();
+  $('#big').onclick=e=>{e.stopPropagation();big=null;$('#big').style.display='none'}}
+async function gridLoop(){
+  while(!dead){
+    if(!isPort()||big||!Object.keys(S).length){await sleep(700);continue}
+    const H=innerHeight,now=Date.now();let best=null;
+    for(const t of tiles){if(t.busy||t.bad>now)continue;const r=t.d.getBoundingClientRect();if(r.bottom<-40||r.top>H+40)continue;if(!best||t.at<best.at)best=t}
+    if(!best||now-best.at<2500){await sleep(300);continue}
+    best.busy=true;const i=await snap(best.c.camera,far()?320:480,far()?180:270);best.busy=false;best.at=Date.now();
+    if(i){best.miss=0;best.im.replaceChildren(i);best.d.classList.remove('none')}
+    else if(++best.miss>1){best.bad=Date.now()+600000;best.d.classList.add('none');best.im.replaceChildren();$('#grid').append(best.d)}   // no picture: to the end, try again in ten minutes
+    await sleep(far()?400:120)}}
+function openBig(t){big=t;const b=$('#big');b.querySelector('p').textContent=t.c.name;b.querySelector('.im').replaceChildren(...[...t.im.children].map(n=>n.cloneNode()));b.style.display='block';
+  (async()=>{while(!dead&&big===t){const i=await snap(t.c.camera);if(big!==t)return;if(i)b.querySelector('.im').replaceChildren(i);await sleep(i?500:2000)}})()}
 
 /* ---------- cars: the app looks at the camera pictures itself and draws a car only where it sees one ---------- */
 const cars={};let det=null,detMain=null,detN=1,carsOff=false,carsSeen=false;const waiting={};
@@ -168,7 +193,7 @@ setInterval(draw,1000);
 
 /* ---------- boxes: find, sign in, menu ---------- */
 const box=$('#box'),inner=$('#box>div');let closable=false;
-function show(title,text,kids,err){inner.replaceChildren(el('h1','',title));if(text)inner.append(el('p','',text));if(err)inner.append(el('p','err',err));inner.append(...kids);box.style.display='flex';const f=inner.querySelector('input,button');f&&f.focus()}
+function show(title,text,kids,err){inner.replaceChildren(el('h1','',title));if(text)inner.append(el('p','',text));if(err)inner.append(el('p','err',err));inner.append(...kids);box.style.display='flex';if(isPort())scrollTo(0,0);const f=inner.querySelector('input,button');f&&f.focus()}
 const hide=()=>{box.style.display='none';closable=false};
 const say=t=>{closable=false;show(t,'',[])};
 const btn=(t,f)=>{const b=el('button','',t);b.onclick=f;return b};
@@ -219,7 +244,7 @@ async function finish(j){
 }
 (async()=>{
   C=await (await fetch('config.json')).json();build();draw();
-  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop()}
+  if(KNOWN){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid()}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();
