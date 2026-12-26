@@ -37,14 +37,14 @@ function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))
 let alert=null;
 function draw(){
   if(!C)return;
-  const act={};
-  for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who);l.v=v;if(who&&!l.spot)act[f]=true}
+  const act={},go={};   // act: anything moving on a floor (the dot); go: a person there (the view follows people, not every movement)
+  for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),mov=!l.spot&&!!(l.motion&&seen(l.motion,15)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who||mov);l.v=v;l.dim=mov&&!who;if(!l.spot){if(who)act[f]=go[f]=true;else if(mov)act[f]=true}}
   if(C.floors){const now=Date.now();
     // with nobody choosing: go to the floor where someone is, and back to the 1st floor when it is quiet
-    if(now>pinFloor){if(act[floor])quietSince=0;else{const o=C.floors.find(f=>act[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
+    if(now>pinFloor){if(go[floor]||act[floor])quietSince=0;else{const o=C.floors.find(f=>go[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
     for(const f of C.floors){f.el.classList.toggle('on',f.id===floor);f.el.classList.toggle('who',!!act[f.id])}}
-  for(const [n,l] of Object.entries(C.layers))lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);
-  for(const t of C.tags||[])t.el.classList.toggle('on',t.not!==floor&&!!(seen(t.when,t.hold||20)||sawOwn(t.own)));
+  for(const [n,l] of Object.entries(C.layers)){lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);lay[n].classList.toggle('dim',!!l.dim)}
+  for(const t of C.tags||[]){const who=!!(seen(t.when,t.hold||20)||sawOwn(t.own)),mov=!!(t.motion&&seen(t.motion,15)),x=who||!t.say2?t.say:t.say2;t.el.classList.toggle('on',t.not!==floor&&(who||mov));if(t.el.textContent!==x)t.el.textContent=x}
   carText();
   for(const t of tiles){const w=C.watch.find(w=>w.camera===t.c.camera&&seen(w.when,w.hold||20)),x=w?w.say:t.c.name+(t.d.classList.contains('none')?': no picture':'');t.d.classList.toggle('hot',!!w);if(t.p.textContent!==x)t.p.textContent=x}
   tall();
@@ -108,7 +108,8 @@ const tiles=[];let big=null;const isPort=()=>document.body.classList.contains('p
 function grid(){
   for(const c of [C.keep,...C.rotate.filter(r=>r.camera!==C.keep.camera)]){const d=el('div','tile'),im=el('div','im'),p=el('p','',c.name),t={c,d,im,p,at:0,miss:0,bad:0};d.append(im,p);$('#grid').append(d);d.onclick=e=>{e.stopPropagation();openBig(t)};tiles.push(t)}
   gridLoop();if(!far())gridLoop();
-  $('#big').onclick=e=>{e.stopPropagation();big=null;$('#big').style.display='none'}}
+  $('#big').onclick=e=>e.stopPropagation();$('#bX').onclick=closeBig;$('#bLive').onclick=()=>big&&openBig(big);$('#bRec').onclick=()=>big&&recordings(big,false)}
+function closeBig(){big=null;bigMode='live';$('#big .im').replaceChildren();$('#recs').replaceChildren();$('#big').style.display='none'}
 async function gridLoop(){
   while(!dead){
     if(!isPort()||big||!Object.keys(S).length){await sleep(700);continue}
@@ -119,8 +120,43 @@ async function gridLoop(){
     if(i){best.miss=0;best.im.replaceChildren(i);best.d.classList.remove('none')}
     else if(++best.miss>1){best.bad=Date.now()+600000;best.d.classList.add('none');best.im.replaceChildren();$('#grid').append(best.d)}   // no picture: to the end, try again in ten minutes
     await sleep(far()?400:120)}}
-function openBig(t){big=t;const b=$('#big');b.querySelector('p').textContent=t.c.name;b.querySelector('.im').replaceChildren(...[...t.im.children].map(n=>n.cloneNode()));b.style.display='block';
-  (async()=>{while(!dead&&big===t){const i=await snap(t.c.camera);if(big!==t)return;if(i)b.querySelector('.im').replaceChildren(i);await sleep(i?500:2000)}})()}
+let bigMode='live',bigRun=0;
+function openBig(t){big=t;bigMode='live';const b=$('#big'),run=++bigRun;b.querySelector('p').textContent=t.c.name;b.querySelector('.im').replaceChildren(...[...t.im.children].map(n=>n.cloneNode()));$('#recs').replaceChildren();$('#bLive').classList.add('on');$('#bRec').classList.remove('on');b.style.display='block';b.scrollTop=0;
+  (async()=>{while(!dead&&big===t&&bigMode==='live'&&run===bigRun){const i=await snap(t.c.camera);if(big!==t||bigMode!=='live'||run!==bigRun)return;if(i)b.querySelector('.im').replaceChildren(i);await sleep(i?500:2000)}})()}
+
+/* ---------- recordings: what UniFi Protect kept, asked for through Home Assistant ---------- */
+const pend={};
+const call=(type,more)=>new Promise((ok,no)=>{if(!ws||ws.readyState!==1)return no(Error('Home Assistant is not connected right now.'));const id=wsId++;pend[id]=[ok,no];ws.send(JSON.stringify(Object.assign({id,type},more)));setTimeout(()=>{if(pend[id]){delete pend[id];no(Error('Home Assistant did not answer.'))}},25000)});
+const browse=id=>call('media_source/browse_media',{media_content_id:id});
+const abs=u=>/^https?:/.test(u)?u:HERE+u;
+// "12/25/26 17:38:13 18s Audio Detection - Speak" -> when, how long, what
+function recTitle(s){const m=/^(\d+)\/(\d+)\/(\d+) (\d+):(\d+):(\d+) (.*?s) (.*)$/.exec(s);if(!m)return{when:null,line:s,what:''};
+  const d=new Date(2000+ +m[3],m[1]-1,+m[2],+m[4],+m[5],+m[6]),k=m[8],what=/person/i.test(k)?'Person':/vehicle|licen/i.test(k)?'Car':/animal/i.test(k)?'Animal':/package/i.test(k)?'Package':/ring/i.test(k)?'Doorbell':/audio/i.test(k)?'Sound':/motion/i.test(k)?'Movement':k;
+  const day=new Date().toDateString()===d.toDateString()?'Today':new Date(Date.now()-864e5).toDateString()===d.toDateString()?'Yesterday':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+  return{when:d,line:day+' '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}),what:what+', '+m[7]}}
+async function recordings(t,everything){
+  bigMode='rec';const run=++bigRun,box=$('#recs'),im=$('#big .im');$('#bRec').classList.add('on');$('#bLive').classList.remove('on');
+  const pick=el('div','pick'),b1=btn('People and cars',()=>recordings(t,false)),b2=btn('Everything',()=>recordings(t,true));(everything?b2:b1).classList.add('on');pick.append(b1,b2);
+  box.replaceChildren(pick,el('p','','Getting the last 24 hours'));
+  try{
+    let n=await browse('media-source://unifiprotect');const want=(t.c.nvr||t.c.name).trim().toLowerCase(),find=n=>(n.children||[]).find(c=>c.title.trim().toLowerCase()===want);
+    let cam=find(n);if(!cam&&n.children&&n.children.length===1){n=await browse(n.children[0].media_content_id);cam=find(n)}   // one more step when there is more than one recorder
+    if(!cam)throw Error('No recordings were found for this camera.');
+    n=await browse(cam.media_content_id);const kind=(n.children||[]).find(c=>(everything?/all/i:/object|smart/i).test(c.title))||(n.children||[])[0];
+    n=await browse(kind.media_content_id);const day=(n.children||[]).find(c=>/24/.test(c.title))||(n.children||[])[0];
+    n=await browse(day.media_content_id);if(run!==bigRun)return;
+    const ev=(n.children||[]).filter(c=>c.can_play).map(c=>Object.assign(recTitle(c.title),{c})).sort((a,b)=>(b.when||0)-(a.when||0)).slice(0,80);
+    box.replaceChildren(pick);if(!ev.length)return box.append(el('p','',everything?'Nothing was recorded in the last 24 hours.':'No people or cars in the last 24 hours. Try Everything.'));
+    const rows=ev.map(e=>{const r=el('div','rec'),i=el('i'),d=el('div');d.append(el('b','',e.line),el('span','',e.what));r.append(i,d);box.append(r);
+      r.onclick=async()=>{for(const x of box.querySelectorAll('.rec.now'))x.classList.remove('now');r.classList.add('now');
+        try{const m=await call('media_source/resolve_media',{media_content_id:e.c.media_content_id});if(run!==bigRun)return;const v=el('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');
+          v.onerror=()=>{if(run===bigRun)im.replaceChildren(Object.assign(el('p','','This device could not play that recording.'),{style:'padding:6vw;font-size:4.4vw;position:absolute'}))};v.src=abs(m.url);im.replaceChildren(v);$('#big').scrollTop=0}
+        catch(err){d.querySelector('span').textContent=err.message}};
+      return[e,i]});
+    for(const [e,i] of rows.slice(0,40)){if(run!==bigRun)return;if(!e.c.thumbnail)continue;   // the small pictures, one at a time
+      try{const r=await fetch(abs(e.c.thumbnail),{headers:{Authorization:'Bearer '+await fresh()}});if(r.ok)i.style.backgroundImage=`url(${URL.createObjectURL(await r.blob())})`}catch(err){}}
+  }catch(e){if(run===bigRun)box.replaceChildren(pick,el('p','',e.message))}
+}
 
 /* ---------- cars: the app looks at the camera pictures itself and draws a car only where it sees one ---------- */
 const cars={};let det=null,detMain=null,detN=1,carsOff=false,carsSeen=false;const waiting={};
@@ -190,7 +226,7 @@ async function fresh(){
   const j=await r.json();token=j.access_token;tokenEnd=Date.now()+j.expires_in*1000;return token;
 }
 function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).forEach(i=>s.add(i));
-  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>add(t.when));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));
+  Object.values(C.layers).forEach(l=>add(l.when));C.rooms.forEach(r=>add(r.climate));C.watch.forEach(w=>{add(w.when);add(w.camera)});C.rotate.forEach(w=>add(w.camera));add(C.keep.camera);(C.tags||[]).forEach(t=>{add(t.when);add(t.motion)});Object.values(C.layers).forEach(l=>add(l.motion));(C.spots||[]).forEach(t=>add(t.camera));(C.people||[]).forEach(t=>add(t.camera));
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
@@ -200,6 +236,7 @@ async function connect(){
   ws.onclose=()=>{if(me===ws&&!dead){ws=null;if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}};
 }
 function handle(m){
+  if(m.type==='result'&&pend[m.id]){const p=pend[m.id];delete pend[m.id];m.success?p[0](m.result):p[1](Error(m.error&&m.error.message||'failed'));return}
   if(m.type==='auth_required')ws.send(JSON.stringify({type:'auth',access_token:token}));
   else if(m.type==='auth_ok'){retry=1000;ws.send(JSON.stringify({id:wsId++,type:'subscribe_entities',entity_ids:wanted()}))}
   else if(m.type==='auth_invalid'){token='';ws.close()}
