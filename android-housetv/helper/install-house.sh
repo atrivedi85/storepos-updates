@@ -25,7 +25,7 @@ if [ ! -s config.json ] || [ "$1" = "--new-key" ]; then
   chmod 600 config.json
 fi
 if ! ./venv/bin/python house_helper.py --check; then
-  echo; echo "Home Assistant did not accept that. Run this again with --new-key at the end, or tell Claude what this window says (not the key)."; exit 1
+  echo; echo "That did not work. Run the same line again with  --new-key  at the end, or tell Claude what this window says (not the key)."; exit 1
 fi
 P="$HOME/Library/LaunchAgents/com.trivedi.house.plist"; mkdir -p "$HOME/Library/LaunchAgents"
 sed "s|HOME_DIR|$D|g" com.trivedi.house.plist > "$P"

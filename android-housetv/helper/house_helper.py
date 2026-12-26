@@ -168,7 +168,9 @@ class House:
 
 if __name__ == '__main__':
     if '--check' in sys.argv:
-        print(ha('/api/').get('message', 'Home Assistant answered')); sys.exit(0)
+        try: print('Home Assistant says:', ha('/api/').get('message', 'ok')); sys.exit(0)
+        except urllib.error.HTTPError as e: print('Home Assistant did not accept the key.' if e.code in (401, 403) else 'Home Assistant answered with error ' + str(e.code)); sys.exit(1)
+        except Exception as e: print('Could not reach Home Assistant at ' + HA + ' (' + type(e).__name__ + ').'); sys.exit(1)
     h = House()
     if '--once' in sys.argv:
         for _ in range(int(os.environ.get('LOOKS', '1'))): h.step()
