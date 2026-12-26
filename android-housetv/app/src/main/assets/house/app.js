@@ -289,7 +289,8 @@ function wanted(){const s=new Set([C.weather]);const add=x=>[].concat(x||[]).for
   if(C.power)['solar','use','battery'].forEach(k=>add(C.power[k]));s.delete(undefined);return [...s]}
 let retry=1000;
 async function connect(){
-  try{await fresh()}catch(e){if(e.message==='signin'){MODE==='saver'?say('Open the My House app and sign in again.'):signIn('Please sign in again.')}else{if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}draw();return}
+  try{await fresh()}catch(e){if(e.message==='signin'){if(HAS&&store.packClear){store.packClear();store.reload();return}   /* the login was switched off or taken away: the house leaves this device too */
+    MODE==='saver'?say('Open the My House app and sign in again.'):signIn('Please sign in again.')}else{if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}draw();return}
   ws=new WebSocket(HERE.replace(/^http/,'ws')+'/api/websocket');const me=ws;
   ws.onmessage=ev=>{lastMsg=Date.now();for(const m of [].concat(JSON.parse(ev.data)))handle(m)};
   ws.onclose=()=>{if(me===ws&&!dead){ws=null;if(retry>=4000)store.again();setTimeout(connect,retry=Math.min(retry*2,30000))}};

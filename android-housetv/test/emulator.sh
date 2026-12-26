@@ -46,11 +46,17 @@ adb shell input swipe 500 1900 500 900 400; sleep 6; pic d-upright-grid
 adb shell input tap 300 1200; sleep 4; pic e-upright-big
 # sign out from the menu (third button): the house must be gone from the device
 adb shell am force-stop $P; adb shell wm size 2424x1080; adb shell am start -W -n $P/.MainActivity; sleep 14; adb shell input tap 308 54; sleep 3; key 20 20 20 20 20 19 66; sleep 8; pic f-signed-out   # down to the last button (Close), one up = Sign out
+adb logcat -d | grep "HouseTv" | grep "house: " > out/house1.txt || true
+tail -1 out/house1.txt | grep -q "house: none" || { echo "::error::signing out did not take the house off the device"; exit 1; }
+# sign in again, then the owner switches that login off in Home Assistant: the house must leave the device by itself
+adb shell input text owner; key 66; adb shell input text right; key 66; sleep 20; pic g-back-in
+adb logcat -d | grep "HouseTv" | grep "house: " | tail -1 | grep -q "house: loaded" || { echo "::error::signing in again did not bring the house back"; exit 1; }
+curl -s "http://127.0.0.1:8123/revoke"; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 16; pic h-login-off
 adb logcat -d | grep "HouseTv" | grep "house: " > out/house.txt || true
 adb logcat -d | grep -iE "chromium|AndroidRuntime|HouseTv|$P" | tail -150 > out/log.txt || true
 grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
 grep "HouseTv" out/log.txt | grep "cars:" | sort | uniq -c > out/cars.txt || true
 grep -q "drive=car" out/cars.txt || { echo "::error::the car finder did not see the truck"; exit 1; }
 [ "$(grep -c 'house: loaded' out/house.txt)" -ge 3 ] || { echo "::error::the house was not fetched from Home Assistant"; exit 1; }
-tail -1 out/house.txt | grep -q "house: none" || { echo "::error::signing out did not take the house off the device"; exit 1; }
+tail -1 out/house.txt | grep -q "house: none" || { echo "::error::a login that was switched off still had the house on the device"; exit 1; }
 if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi
