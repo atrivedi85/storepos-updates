@@ -14,11 +14,13 @@ adb shell input text owner; key 66; adb shell input text wrong; key 66; sleep 5;
 adb shell input text owner; key 66; adb shell input text right; key 66; sleep 12; pic 4-menu
 key 4; sleep 2; curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=on"; sleep 4; pic 5-house
 curl -s "http://127.0.0.1:8123/set?i=binary_sensor.door_person_detected&s=off"; sleep 8; pic 6-gone
-# the test TV's own ADB debugging, the same as on a Fire TV
-adb root; sleep 3; adb wait-for-device; adb shell 'setprop service.adb.tcp.port 5555; (sleep 1; stop adbd; start adbd) >/dev/null 2>&1 &' || true; sleep 8; adb wait-for-device
+# a strict pretend adbd on the TV's own port 5555: checks the key and signature, then really runs the command
+pip install -q cryptography; python3 $D/test/pretend-adbd.py > out/adbd.txt 2>&1 &
+sleep 12; adb reverse tcp:5555 tcp:5556
 key 66; key 66; sleep 8; pic 7-saver
 echo "screensaver: $(adb shell settings get secure screensaver_components)" | tee out/saver.txt
 key 3; adb shell am start -n com.android.systemui/.Somnambulator; sleep 12; pic 8-dream
 adb shell dumpsys dreams > out/dreams.txt || true
 adb logcat -d | grep -iE "chromium|AndroidRuntime|$P" | tail -150 > out/log.txt || true
+grep -q "$P" out/saver.txt || { echo "::error::the screensaver button did not work"; exit 1; }
 if grep -q "FATAL EXCEPTION" out/log.txt; then echo "::error::the app stopped"; exit 1; fi
