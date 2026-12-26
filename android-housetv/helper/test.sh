@@ -28,3 +28,13 @@ assert v['own']['camera.yard']['yard'] is True and len(v['at']) >= 2, 'the peopl
 assert all(1200 <= p['x'] <= 1500 and 700 <= p['y'] <= 900 and p['k'] == 'yard' for p in v['at']), 'a person was placed outside the yard'
 print('helper ok')
 P
+# a camera alert (car or person seen) must make the helper look at every camera at once
+python3 - "$D" <<'P'
+import json, sys, urllib.request
+c = json.load(open(sys.argv[1] + '/app/src/main/assets/house/config.json'))
+urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8125/api/states/sensor.my_house_setup', json.dumps({'state': 'h2', 'attributes': {'hash': 'h2', 'spots': c['spots'], 'people': c['people'], 'wake': ['binary_sensor.door_person_detected']}}).encode(), {'Authorization': 'Bearer test'}))
+P
+(python3 house_helper.py > run.txt 2>&1 & echo $! > run.pid); sleep 12
+curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.door_person_detected&s=on" > /dev/null; sleep 6; kill $(cat run.pid); cat run.txt
+grep -q "alert from door_person_detected" run.txt || { echo "the alert did not wake the helper"; exit 1; }
+echo 'alert ok'

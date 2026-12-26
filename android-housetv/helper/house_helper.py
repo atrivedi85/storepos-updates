@@ -94,6 +94,7 @@ class House:
         so = ort.SessionOptions(); so.intra_op_num_threads = int(CFG.get('threads', 2))
         self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
+        self.was, self.woke, self.again = {}, '', []
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
         except Exception: pass
 
@@ -146,13 +147,26 @@ class House:
         if not cams: return 10
         a = state(ASK); want = a['state'] if a else ''
         rush = bool(want) and want != self.asked
+        if self.again and time.time() >= self.again[0]: self.again.pop(0); rush = True; why = 'looking again after the alert'
+        else: why = 'refresh asked'
+        if self.woke: rush = True; why = self.woke; self.woke = ''
         if rush: self.sure.clear()
         seen = []
         for cam in (cams if rush or not self.k else [cams[self.k % len(cams)]]): seen += self.one(cam) or []
         self.k += 1
-        if rush: self.asked = want; log('refresh asked: ' + (', '.join(seen) or 'nothing seen'))
+        if rush: self.asked = want; log(why + ': ' + (', '.join(seen) or 'nothing seen'))
         self.tell(); self.say('watching ' + str(len(cams)) + ' cameras')
         return 0 if rush else EVERY / len(cams)
+
+    def alerts(self):
+        """Did a camera just report a car or a person (the same alert UniFi Protect acts on)? One small question to Home Assistant."""
+        ids = [i for i in (self.setup or {}).get('wake', []) if all(c.isalnum() or c in '._' for c in i)]
+        if not ids: return False
+        now = json.loads(ha('/api/template', {'template': '{{ [' + ','.join("states('%s')" % i for i in ids) + '] | tojson }}'}, raw=True))
+        new = [i for i, v in zip(ids, now) if v == 'on' and self.was.get(i, v) != 'on']; self.was = dict(zip(ids, now))
+        if new:   # look at every camera now, and twice more while the car is still pulling in
+            self.woke = 'alert from ' + new[0].split('.')[-1]; t = time.time(); self.again = [t + 8, t + 22]; self.sure.clear()
+        return bool(new)
 
     def run(self):
         while True:
@@ -164,6 +178,7 @@ class House:
                 try:
                     a = state(ASK)
                     if a and a['state'] and a['state'] != self.asked: break
+                    if self.alerts() or (self.again and time.time() >= self.again[0]): break
                 except Exception: pass
 
 if __name__ == '__main__':

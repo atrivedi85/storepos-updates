@@ -199,7 +199,8 @@ const VIEW='sensor.my_house_view',SETUP='sensor.my_house_setup',ASK='sensor.my_h
 let viewAt=0,asked='',at=[],firstEv=false;const helping=()=>Date.now()-viewAt<60000,figs={};
 async function setState(id,s,a){const r=await fetch(HERE+'/api/states/'+id,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await fresh()},body:JSON.stringify({state:s,attributes:a})});if(!r.ok)throw Error('state '+r.status)}
 // tell the helper which cameras and parking spots to watch (only when the list changed)
-function tellHelper(){if(!(C.spots||C.people))return;const a={spots:C.spots||[],people:C.people||[]},t=JSON.stringify(a);let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;
+function tellHelper(){if(!(C.spots||C.people))return;const wk=new Set();for(const l of Object.values(C.layers))[].concat(l.when||[]).forEach(i=>wk.add(i));for(const w of C.watch||[])[].concat(w.when||[]).forEach(i=>wk.add(i));for(const t of C.tags||[])[].concat(t.when||[]).forEach(i=>wk.add(i));
+  const a={spots:C.spots||[],people:C.people||[],wake:[...wk]},t=JSON.stringify(a);let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;
   a.hash='v1-'+h.toString(16);if(!S[SETUP]||S[SETUP].s!==a.hash)setState(SETUP,a.hash,a).catch(e=>console.log('helper: '+e.message))}
 function fromHelper(){const v=S[VIEW];if(!v||!helping())return;const a=v.a||{};
   for(const s of C.spots||[])if(a.cars&&s.id in a.cars)cars[s.id]={on:!!a.cars[s.id],n:0};

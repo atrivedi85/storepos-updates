@@ -3,7 +3,7 @@
 # It does not touch Trivedi Home, Ollama or anything else in ~/TrivediHome.
 set -e
 D="$HOME/TrivediHome/house"; mkdir -p "$D"; cd "$D"
-B="https://raw.githubusercontent.com/atrivedi85/storepos-updates/house-tv/android-housetv/helper"
+B="${HOUSE_SRC:-https://raw.githubusercontent.com/atrivedi85/storepos-updates/house-tv/android-housetv/helper}"
 curl -fsSL -o house_helper.py "$B/house_helper.py"
 curl -fsSL -o com.trivedi.house.plist "$B/com.trivedi.house.plist"
 if [ ! -s yolox_s.onnx ]; then echo "Getting the car and people finder (36 MB)..."; curl -fL --progress-bar -o yolox_s.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx; fi
