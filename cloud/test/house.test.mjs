@@ -35,7 +35,7 @@ after(() => h.close());
 test('nothing is there before a version is put up, and nothing leaks to strangers', async () => {
   const anyone = new Br('10.0.0.9');
   for (const p of ['/house/app.apk', '/house/latest.json', '/house/update.apk', '/myhouse']) assert.equal((await anyone.get(p)).status, 404, p);
-  const r = await anyone.get('/house'); assert.equal(r.status, 200); assert.match(await r.text(), /only for the owner/);
+  const r = await anyone.get('/house'); assert.equal(r.status, 200); assert.match(await r.text(), /No version has been put here yet/);
 });
 
 test('the owner, signed in, gets the page and the file; staff and strangers do not', async () => {
@@ -45,7 +45,7 @@ test('the owner, signed in, gets the page and the file; staff and strangers do n
   let r = await owner.get('/house'); const t = await r.text(); assert.match(t, /Version 1\.0\.0/); assert.match(t, /\/house\/app\.apk/);
   r = await owner.get('/house/app.apk'); assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'private, no-store');
   assert.equal(sha(Buffer.from(await r.arrayBuffer())), sha(APK), 'every byte, in order');
-  for (const who of [staff, anyone]) { assert.equal((await who.get('/house/app.apk')).status, 404); assert.doesNotMatch(await (await who.get('/house')).text(), /app\.apk/); }
+  for (const who of [staff, anyone]) { assert.equal((await who.get('/house/app.apk')).status, 404); const t2 = await (await who.get('/house')).text(); assert.doesNotMatch(t2, /app\.apk|Version/); assert.match(t2, /href="\/myhouse"/, 'a TV browser that cannot sign in still gets the open download'); }
 });
 
 test('an installed app (it knows the word) sees the newest version and can fetch it; nobody else can', async () => {

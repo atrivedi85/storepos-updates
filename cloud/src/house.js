@@ -52,7 +52,8 @@ export async function houseRoute(req, env, path) {
   if (path === '/house' || path === '/house/' || path === '/house/app.apk') {
     if (!(await isOwner(req, env))) {
       if (path === '/house/app.apk') return new Response('Not found.', { status: 404, headers: TXT });
-      return page('<h1>My House</h1><p>This page is only for the owner. Sign in with your Trivedi account, then open this page again.</p><a class="b" href="/account">Sign in</a>');
+      // not signed in (a TV browser often cannot sign in): the same open download as /myhouse, nothing else
+      return page('<h1>My House</h1><p>The app for Android phones and Fire TV. It shows nothing until you sign in with a Home Assistant name and password.</p>' + (m ? '<a class="b" href="/myhouse">Download the app</a><p><small>On a Fire TV you can also type trivedipos.com/myhouse in the Downloader app.</small></p>' : '<p>No version has been put here yet.</p>'));
     }
     if (path === '/house/app.apk') return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
     if (!m) return page('<h1>My House</h1><p>No version has been put here yet.</p>');
