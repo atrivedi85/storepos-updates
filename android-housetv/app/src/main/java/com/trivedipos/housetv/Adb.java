@@ -18,7 +18,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.Signature;
-import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 
 /**
@@ -45,7 +45,7 @@ final class Adb {
             s.setSoTimeout(6000); stage = "hello";
             out = s.getOutputStream(); in = new DataInputStream(s.getInputStream());
             send(CNXN, 0x01000000, 4096, "host::\0".getBytes(StandardCharsets.UTF_8));
-            RSAPrivateCrtKey key = key();
+            PrivateKey key = key();
             boolean signed = false, shown = false;
             for (;;) {
                 int m;
@@ -88,7 +88,7 @@ final class Adb {
     }
 
     /** One key per TV, made here and kept only in this app. */
-    private RSAPrivateCrtKey key() throws Exception {
+    private PrivateKey key() throws Exception {
         SharedPreferences p = c.getSharedPreferences("adb", Context.MODE_PRIVATE);
         String k = p.getString("k", "");
         PrivateKey r;
@@ -96,16 +96,16 @@ final class Adb {
             KeyPairGenerator g = KeyPairGenerator.getInstance("RSA"); g.initialize(2048); KeyPair q = g.generateKeyPair(); r = q.getPrivate();
             p.edit().putString("k", Base64.encodeToString(r.getEncoded(), Base64.NO_WRAP)).commit();
         } else r = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.decode(k, Base64.NO_WRAP)));
-        return (RSAPrivateCrtKey) r;
+        return r;   // not every TV hands back the same kind of key object (a Fire TV does not), so nothing here depends on the kind
     }
 
     /** The public key in the layout Android's adb uses. */
-    static byte[] pub(RSAPrivateCrtKey k) {
-        BigInteger n = k.getModulus(), w = BigInteger.ONE.shiftLeft(32), rr = BigInteger.ONE.shiftLeft(4096).mod(n);
+    static byte[] pub(PrivateKey k) {
+        BigInteger n = ((RSAKey) k).getModulus(), w = BigInteger.ONE.shiftLeft(32), rr = BigInteger.ONE.shiftLeft(4096).mod(n);
         ByteBuffer b = ByteBuffer.allocate(4 + 4 + 256 + 256 + 4).order(ByteOrder.LITTLE_ENDIAN);
         b.putInt(64).putInt(w.subtract(n.mod(w).modInverse(w)).intValue());
         little(b, n); little(b, rr);
-        b.putInt(k.getPublicExponent().intValue());
+        b.putInt(65537);   // the public exponent Android always uses for a new RSA key
         return b.array();
     }
     private static void little(ByteBuffer b, BigInteger v) {
