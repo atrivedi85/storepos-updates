@@ -30,14 +30,19 @@ await t('a wide browser on trivedipos.com/pos is Store POS in a browser: it star
   const w = await open({ role: 'owner' }, false); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(ev(w, 'S.screen'), 'register'); assert.equal(w.document.querySelector('footer.phnav'), null); assert.ok(w.document.querySelector('footer .nav'));
   assert.equal(ev(w, 'BO'), false); assert.ok([...w.document.querySelectorAll('footer .nav button')].some(b => /Register/.test(b.textContent)));
 });
-await t('trivedipos.com/backoffice is the back office only: no selling screen, no way into one, and it says where Store POS is (owner, Dec 26 2026)', async () => {
-  const w = await open({ role: 'owner' }, false, null, 'https://trivedipos.com/backoffice/'); assert.equal(ev(w, 'BO'), true); assert.ok(!/bo-phone/.test(cls(w)));
-  assert.equal(ev(w, 'S.screen'), 'home', 'it opens on Home, not on the register'); assert.equal(w.document.getElementById('toast').textContent, '', 'no message just for opening it');
-  assert.ok(![...w.document.querySelectorAll('footer .nav button')].some(b => /Register/.test(b.textContent)), 'no Register button'); assert.equal(w.document.querySelector('.rmbtn'), null);
-  assert.equal(w.document.title, 'Store POS Back Office'); assert.ok(/This is the back office/.test(w.document.querySelector('.home').textContent));
+await t('trivedipos.com/backoffice on a computer is the same back office as on the phone (Today, Sales, Items, Reports, More), with the menu down the side; no selling screen and no way into one (owner, Dec 26 2026)', async () => {
+  const w = await open({ role: 'owner' }, false, null, 'https://trivedipos.com/backoffice/'); assert.equal(ev(w, 'BO'), true); assert.equal(ev(w, 'PH()'), true);
+  assert.ok(/bo-phone/.test(cls(w)) && /bo-wide/.test(cls(w)), cls(w)); assert.equal(ev(w, 'S.screen'), 'today', 'it opens on Today, with the numbers');
+  assert.ok(w.document.querySelector('footer.phnav')); assert.ok(w.document.querySelector('.ph'));
+  assert.deepEqual(tabs(w), ['Today', 'Sales', 'Items', 'Reports', 'More']); assert.equal(w.document.querySelector('.rmbtn'), null); assert.equal(w.document.title, 'Store POS Back Office');
+  ev(w, "S.screen='reports';render()"); await wait(600); assert.ok(/Net sales/.test(w.document.querySelector('.ph').textContent), 'Reports with the number tiles: ' + w.document.querySelector('.ph').textContent.slice(0, 200));
   for (const scr of ['register', 'pay']) { ev(w, `S.screen='${scr}';render()`); assert.equal(ev(w, 'S.screen'), 'home', scr + ' cannot be reached'); await wait(30); assert.match(w.document.getElementById('toast').textContent, /open Store POS from the main website/); }
-  ev(w, "onScan(S.products[0].sku)"); assert.equal(ev(w, 'S.screen'), 'items', 'a scanned barcode finds the item'); assert.equal(ev(w, 'S.cart.lines.length'), 0, 'and never starts a sale');
+  const more = w.document.querySelector('.ph').textContent; assert.ok(/Inventory tools/.test(more) && /Promos/.test(more) && /Accounting/.test(more) && /Settings/.test(more)); assert.ok(!/Use the full layout/.test(more), 'no way out to the POS screens');
+  ev(w, "onScan(S.products[0].sku)"); assert.equal(ev(w, 'S.cart.lines.length'), 0, 'a scanned barcode never starts a sale');
+  // a narrow screen at /backoffice is the phone layout too, without the side menu
+  const n = await open({ role: 'owner' }, true, null, 'https://trivedipos.com/backoffice/'); assert.ok(/bo-phone/.test(cls(n)) && !/bo-wide/.test(cls(n)));
 });
+
 
 await t('"Use the full layout" turns the phone layout off and it stays off after a reload', async () => {
   const w = await open({ role: 'owner' }); ev(w, "A.phMore({v:'full'})"); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(w.localStorage.getItem('bo_layout'), 'full'); assert.equal(ev(w, 'PH()'), false);
