@@ -39,11 +39,15 @@ const page = body => new Response('<!doctype html><html lang="en"><meta charset=
 
 // Returns an answer for /house addresses, or null when the address is not one of them.
 export async function houseRoute(req, env, path) {
-  if (path !== '/house' && !path.startsWith('/house/') && path !== '/myhouse' && path !== '/myhouse/') return null;
+  // /myhouse.apk is the same open file as /myhouse: the Downloader app on a Fire TV only saves an address that ends in .apk (Dec 26 2026).
+  const open = path === '/myhouse' || path === '/myhouse/' || path === '/myhouse.apk';
+  if (path !== '/house' && !path.startsWith('/house/') && !open) return null;
+  // typed without https (Downloader puts http:// in front): send the open download to the safe address, so the file cannot be swapped on the way
+  { const u = new URL(req.url); if (open && u.protocol === 'http:' && /(^|\.)trivedipos\.com$/.test(u.hostname)) { u.protocol = 'https:'; u.pathname = '/myhouse.apk'; return Response.redirect(u.toString(), 302); } }
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('No.', { status: 405, headers: TXT });
   if (!env.IPTV) return new Response('Not set up.', { status: 404, headers: TXT });
   const m = await meta(env);
-  if (path === '/myhouse' || path === '/myhouse/') return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
+  if (open) return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
   if (path === '/house/latest.json' || path === '/house/update.apk') {
     if (!(await isApp(req, env)) || !m) return new Response('Not found.', { status: 404, headers: TXT });   // the same answer for "no such thing" and "not for you"
     if (path === '/house/update.apk') return apk(env, m);
@@ -53,7 +57,7 @@ export async function houseRoute(req, env, path) {
     if (!(await isOwner(req, env))) {
       if (path === '/house/app.apk') return new Response('Not found.', { status: 404, headers: TXT });
       // not signed in (a TV browser often cannot sign in): the same open download as /myhouse, nothing else
-      return page('<h1>My House</h1><p>The app for Android phones and Fire TV. It shows nothing until you sign in with a Home Assistant name and password.</p>' + (m ? '<a class="b" href="/myhouse">Download the app</a><p><small>On a Fire TV you can also type trivedipos.com/myhouse in the Downloader app.</small></p>' : '<p>No version has been put here yet.</p>'));
+      return page('<h1>My House</h1><p>The app for Android phones and Fire TV. It shows nothing until you sign in with a Home Assistant name and password.</p>' + (m ? '<a class="b" href="/myhouse.apk">Download the app</a><p><small>On a Fire TV, type trivedipos.com/myhouse.apk in the Downloader app.</small></p>' : '<p>No version has been put here yet.</p>'));
     }
     if (path === '/house/app.apk') return m ? apk(env, m) : new Response('Not here yet.', { status: 404, headers: TXT });
     if (!m) return page('<h1>My House</h1><p>No version has been put here yet.</p>');

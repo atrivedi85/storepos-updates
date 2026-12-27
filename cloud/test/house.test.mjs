@@ -45,7 +45,7 @@ test('the owner, signed in, gets the page and the file; staff and strangers do n
   let r = await owner.get('/house'); const t = await r.text(); assert.match(t, /Version 1\.0\.0/); assert.match(t, /\/house\/app\.apk/);
   r = await owner.get('/house/app.apk'); assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'private, no-store');
   assert.equal(sha(Buffer.from(await r.arrayBuffer())), sha(APK), 'every byte, in order');
-  for (const who of [staff, anyone]) { assert.equal((await who.get('/house/app.apk')).status, 404); const t2 = await (await who.get('/house')).text(); assert.doesNotMatch(t2, /app\.apk|Version/); assert.match(t2, /href="\/myhouse"/, 'a TV browser that cannot sign in still gets the open download'); }
+  for (const who of [staff, anyone]) { assert.equal((await who.get('/house/app.apk')).status, 404); const t2 = await (await who.get('/house')).text(); assert.doesNotMatch(t2, /app\.apk|Version/); assert.match(t2, /href="\/myhouse\.apk"/, 'a TV browser that cannot sign in still gets the open download'); }
 });
 
 test('an installed app (it knows the word) sees the newest version and can fetch it; nobody else can', async () => {
@@ -65,4 +65,10 @@ test('the short address for a Fire TV hands the same empty app to anyone (the ow
   const anyone = new Br('10.0.0.9'), r = await anyone.get('/myhouse'); assert.equal(r.status, 200);
   assert.match(r.headers.get('content-disposition'), /My-House\.apk/); assert.equal(sha(Buffer.from(await r.arrayBuffer())), sha(APK));
   assert.equal((await anyone.get('/house/app.apk')).status, 404, 'the owner page and its link stay his');
+  // the address the Downloader app needs (ends in .apk): the same file
+  const r2 = await anyone.get('/myhouse.apk'); assert.equal(r2.status, 200); assert.equal(sha(Buffer.from(await r2.arrayBuffer())), sha(APK));
+  // typed without https on the real site: sent to the https address, never the file over plain http
+  const { houseRoute } = await import('../src/house.js');
+  const r3 = await houseRoute(new Request('http://trivedipos.com/myhouse'), { IPTV: { get: async () => null } }, '/myhouse');
+  assert.equal(r3.status, 302); assert.equal(r3.headers.get('location'), 'https://trivedipos.com/myhouse.apk');
 });
