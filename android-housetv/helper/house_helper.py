@@ -147,7 +147,7 @@ class House:
         self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
         self.was, self.woke, self.again = {}, '', []
-        self.hot, self.trk, self.miss, self.fk, self.cpu = {}, {}, {}, 0, [time.time(), time.process_time(), 0]
+        self.hot, self.trk, self.miss, self.still, self.fk, self.cpu = {}, {}, {}, {}, 0, [time.time(), time.process_time(), 0]
         self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
         except Exception: pass
@@ -181,7 +181,6 @@ class House:
             if p.get('walk'):                                         # feet = the middle of the bottom of the box
                 for b in got[:4]:
                     x, y = place(p['walk'], (b[1] + b[3]) / 2, min(1, b[4])); at.append({'k': p['key'], 'f': p.get('floor', '1'), 'x': x, 'y': y})
-        if any(b[5] and b[0] >= .45 for b in boxes) and people: self.hot[cam] = time.time() + FOLLOW_KEEP
         # steady steps: each person is drawn half way between where they were and where they are now; one missed look keeps them in place
         old = self.trk.get(cam, [])
         if not at and old and self.hot.get(cam, 0) > time.time() and self.miss.get(cam, 0) < 2: self.miss[cam] = self.miss.get(cam, 0) + 1; at.extend(old)
@@ -190,6 +189,13 @@ class House:
             for a in at:
                 near = min((o for o in left if o['k'] == a['k']), key=lambda o: (o['x'] - a['x']) ** 2 + (o['y'] - a['y']) ** 2, default=None)
                 if near: left.remove(near); a['x'] = round((near['x'] + a['x']) / 2); a['y'] = round((near['y'] + a['y']) / 2)
+        # worth following only while somebody moves: a person who appeared, or one who is not where they were (a coat on a chair
+        # that the finder takes for a person never moves, so it never keeps the Mac busy)
+        raw = [(a['x'], a['y']) for a in at] if not self.miss[cam] else None
+        if raw is not None:
+            was = self.still.get(cam, [])
+            if raw and (len(raw) != len(was) or any(min((x - u) ** 2 + (y - v) ** 2 for u, v in was) > 30 ** 2 for x, y in raw)): self.hot[cam] = time.time() + FOLLOW_KEEP; self.still[cam] = raw
+            elif not raw: self.still[cam] = []
         self.trk[cam] = [dict(a) for a in at]
         return what
 
