@@ -23,7 +23,7 @@ let floor='1',pinFloor=0,quietSince=0;
 const FL=()=>C.floors||[{id:'1',name:'',picture:C.picture}];
 /* ---------- the house as a real 3D model you can turn (only when the pack has model files) ---------- */
 let d3=false,d3ok=false,d3busy=false;
-function d3size(){if(!d3ok)return;const up=isPort(),w=up?1460:1920,h=1080,px=Math.min(scaleK*(window.devicePixelRatio||1),C.tv||store.isTv()?1:2);const c=$('#gl');c.style.width=w+'px';c.style.height=h+'px';House3D.size(w,h,Math.max(.4,px),up?0:230)}
+function d3size(){if(!d3ok)return;const up=isPort(),w=up?1460:1920,h=1080,px=Math.min(scaleK*(window.devicePixelRatio||1),C.tv||store.isTv()?.67:2);const c=$('#gl');c.style.width=w+'px';c.style.height=h+'px';House3D.size(w,h,Math.max(.4,px),up?0:230)}
 // 3D can be too much for a small device (a Fire TV stick): the page is then killed without a word. A mark is left while 3D starts or loads
 // and taken away once it has run for a while; a mark still there at the next start means 3D killed the page, so it stays off on this device.
 let d3gT=0;function d3guard(){store.set('d3try','1');clearTimeout(d3gT);d3gT=setTimeout(()=>store.set('d3try',''),25000)}
@@ -144,6 +144,10 @@ function pickTop(){
   if(alert&&alert.camera)return alert;
   if(now-curT>12000||bad[l[cur].camera]>now){curT=now;for(let k=0;k<l.length;k++){cur=(cur+1)%l.length;if(!(bad[l[cur].camera]>now))break}}
   return l[cur]}
+// second camera: stays on the one that was chosen (the app remembers it); starts on the one from the house's own setup
+const l2=()=>[C.keep,...C.rotate.filter(r=>r.camera!==C.keep.camera)];
+function pick2(){const l=l2();return l.find(c=>c.camera===store.get('cam2'))||l[0]}
+function step2(d){const l=l2(),w=l[(l.indexOf(pick2())+d+l.length)%l.length];store.set('cam2',w===l[0]?'':w.camera);$('#c2 p').textContent=w.name;$('#c2 .im').replaceChildren()}
 function step(d){const l=C.rotate;pin=((Date.now()<pinEnd?pin:cur)+d+l.length)%l.length;cur=pin;curT=Date.now();pinEnd=Date.now()+60000;const p=$('#c1 p');p.textContent=l[pin].name;$('#c1 .im').replaceChildren()}
 
 /* ---------- phone held upright: every camera in a grid; tap one to see it big ---------- */
@@ -373,12 +377,12 @@ window.onBack=()=>{
 let foc=null;const focSet=x=>{if(foc)foc.classList.remove('foc');foc=x;if(x)x.classList.add('foc')};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const fl=(C.floors||[]).filter(f=>f.id!=='out'||!d3bad()),l=[$('#gear'),$('#redo'),...fl.map(f=>f.el),$('#b3d')].filter(Boolean),cur=foc||(fl.find(f=>f.id===floor)||{}).el,n=l[(cur?l.indexOf(cur):-1)+(e.key==='ArrowRight'?1:-1)]||(cur?null:l[0]);if(n){const f=fl.find(f=>f.el===n);if(f){focSet(null);setFloor(f.id,true)}else focSet(n)}}else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(foc)foc.click();else menu()}else if(e.key==='ContextMenu'){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();(foc&&foc.id==='c2'?step2:step)(e.key==='ArrowUp'?-1:1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const fl=(C.floors||[]).filter(f=>f.id!=='out'||!d3bad()),l=[$('#gear'),$('#redo'),...fl.map(f=>f.el),$('#b3d'),...(isPort()?[]:[$('#c1'),$('#c2')])].filter(Boolean),cur=foc||(fl.find(f=>f.id===floor)||{}).el,n=l[(cur?l.indexOf(cur):-1)+(e.key==='ArrowRight'?1:-1)]||(cur?null:l[0]);if(n){const f=fl.find(f=>f.el===n);if(f){focSet(null);setFloor(f.id,true)}else focSet(n)}}else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(foc&&foc.id==='c1')step(1);else if(foc&&foc.id==='c2')step2(1);else if(foc)foc.click();else menu()}else if(e.key==='ContextMenu'){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
 });
-addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else if(e.target.closest('#gear'))menu();else if(e.target.closest('#redo'))refresh()});
+addEventListener('click',e=>{if(MODE!=='app'||e.target.closest('#box')||box.style.display==='flex')return;if(e.target.closest('#c1'))step(1);else if(e.target.closest('#c2'))step2(1);else if(e.target.closest('#gear'))menu();else if(e.target.closest('#redo'))refresh()});
 if(MODE==='app')document.body.classList.add('app');
 /* ---------- the house picture: two fingers to zoom, drag to move, double tap to go back ---------- */
 (()=>{const h=$('#house'),zm=$('#zoom');let z=1,tx=0,ty=0,g=null,last=0;
@@ -437,7 +441,7 @@ async function finish(j){
   try{const r=await fetch('config.json');if(!r.ok)throw 0;C=await r.json();HAS=true}catch(e){C={layers:{},rooms:[],tags:[],watch:[],rotate:[],keep:{}}}
   console.log(HAS?'house: loaded '+store.get('pack'):'house: none');
   if(HAS){build();draw();if(store.get('greet')){store.set('greet','');if((C.tv||store.isTv())&&!store.isSaver()&&MODE==='app')setTimeout(menu,4000)}}
-  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(store.get('d3try')){store.set('d3try','');store.set('d3','');store.set('d3bad','1')}if(d3bad())setTimeout(()=>note3d('The 3D view was too much for this device, so it is off here.'),5000);else if(C.model&&store.get('d3'))set3d(true)}
+  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),pick2);carLoop();grid();if(store.get('d3try')){store.set('d3try','');store.set('d3','');store.set('d3bad','1')}if(d3bad())setTimeout(()=>note3d('The 3D view was too much for this device, so it is off here.'),5000);else if(C.model&&store.get('d3'))set3d(true)}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();

@@ -178,8 +178,10 @@ async function show(st) {
   for (const id in figs) if (!use[id]) { scene.remove(figs[id]); delete figs[id]; ch = true }
   if (ch) { r.shadowMap.needsUpdate = true; dirty = true }
 }
+let lazy = 0;
 function tick() {
   raf = on ? requestAnimationFrame(tick) : 0; if (!cur) return;
+  if (opt.tv && ++lazy % 3) return;   // a TV stick: a third of the frames is plenty for a slow turn, and keeps the remote quick
   if (goal) { cam.position.lerp(goal.p, .09); ctl.target.lerp(goal.t, .09); if (cam.position.distanceTo(goal.p) < .05) goal = null; dirty = true }
   for (const id in figs) { const g = figs[id], to = g.userData.to; if (to && g.position.distanceToSquared(to) > 1e-4) { g.position.lerp(to, .06); dirty = true; r.shadowMap.needsUpdate = true } }
   ctl.update();
