@@ -309,4 +309,37 @@ await t('Check Out & Re-Check In: new confirmation number, same rate and guest, 
   assert.equal(ACT.fromAi({ action: 'recheck', room: rooms[2], nights: 2, move: false }, cfg).move, false);
 });
 
+await t('Check Out & Re-Check In: an out of order that starts on the check-out day (or later) moves back to the new check-out date; one from before today is still refused; nothing half done', async () => {
+  const S0 = (await call('GET', '/state')).json, D = S0.config.bdate, day = k => new Date(Date.parse(D) + k * 864e5).toISOString().slice(0, 10);
+  const used = new Set(core.activeRes().map(r => r.room)), free = S0.config.rooms.filter(r => r.type === 'NK' && !used.has(r.no) && !core.roomProblem(core.cfg(), r.no, D, day(80), 0) && !core.blocks().some(b => b.room === r.no)).map(r => r.no);
+  assert.ok(free.length >= 3, 'three free rooms for this test');
+  const walk = async (room, last, k) => (await okOp('walkIn', { last, first: 'Pat', phone: '5550002', vehicle: 'IN 77', depart: day(k), type: 'NK', room, rate: 5217, dirtyOk: true, ok: ['signed', 'steps', 'deposit', 'secHold', 'buffer', 'sameDay', 'minStay'] })).id;
+  const blk = room => core.blocks().filter(b => b.room === room).map(b => [b.start, b.end]);
+  // the picture from the hotel: the guest is due out today... here tomorrow, and the room is out of order from that day for two months
+  const [r1, r2, r3] = free, a = await walk(r1, 'Follows', 1);
+  await okOp('blockAdd', { room: r1, start: day(1), end: day(63), reason: 'ob' }); assert.deepEqual(blk(r1), [[day(1), day(63)]]);
+  const P = await okOp('recheck', { id: a, preview: true }); assert.deepEqual(P.blocks, [{ start: day(1), end: day(63), reason: 'ob' }], 'the card is told about the block'); assert.deepEqual(blk(r1), [[day(1), day(63)]], 'the preview moves nothing');
+  const X = await okOp('recheck', { id: a, nights: 20, move: true }); const nu = core.getRes(X.id);
+  assert.equal(nu.status, 'inhouse'); assert.equal(nu.room, r1); assert.equal(nu.depart, day(20)); assert.equal(X.blockMoved, day(20));
+  assert.deepEqual(blk(r1), [[day(20), day(63)]], 'the out of order now starts on the new check-out date and still ends the same day');
+  assert.ok(nu.history.some(h => /Out of order on room .* moved to start/.test(h.what)), 'written on the stay');
+  assert.match(core.roomProblem(core.cfg(), r1, day(20), day(22), 0), /out of order/, 'the room is still not for sale after the stay');
+  // again, this time past the end of the block: it is never removed, it becomes that one day
+  const X2 = await okOp('recheck', { id: X.id, nights: 70, move: true }); assert.equal(core.getRes(X2.id).depart, day(70)); assert.deepEqual(blk(r1), [[day(70), day(70)]]);
+  // a plain extension already followed the guest (Dec 11): still does
+  const b = await walk(r2, 'Extends', 2); await okOp('blockAdd', { room: r2, start: day(2), end: day(30), reason: 'paint' });
+  const rb = core.getRes(b); await okOp('resSave', { ...rb, depart: day(6) }); assert.equal(core.getRes(b).depart, day(6)); assert.deepEqual(blk(r2), [[day(6), day(30)]]);
+  // a later block that is not in the way stays where it is
+  await okOp('recheck', { id: b, nights: 3, move: true }); assert.deepEqual(blk(r2), [[day(3), day(30)]], 'a shorter new stay: the block moves up to the new check-out date, the room is never open in between');
+  // all or nothing: the new stay runs into another guest's reservation, so it is refused and the block is exactly where it was
+  const c3 = await walk(r3, 'Refused', 1); await okOp('blockAdd', { room: r3, start: day(1), end: day(4), reason: 'leak' });
+  await okOp('resSave', { last: 'Later', arrive: day(6), depart: day(8), type: 'NK', room: r3 });
+  const bad = await call('POST', '/op', { op: 'recheck', a: { id: c3, nights: 9, move: true } }); assert.equal(bad.status, 409); assert.match(bad.json.error, /taken by Later/);
+  assert.equal(core.getRes(c3).status, 'inhouse'); assert.equal(core.getRes(c3).depart, day(1)); assert.deepEqual(blk(r3), [[day(1), day(4)]], 'the block is back exactly where it was');
+  // a block that started BEFORE today is a room that is out of order now: never pushed
+  core.sql.exec('UPDATE blocks SET start=? WHERE room=?', day(-1), r3);
+  const P3 = await okOp('recheck', { id: c3, preview: true }); assert.deepEqual(P3.blocks, []);
+  const bad2 = await call('POST', '/op', { op: 'recheck', a: { id: c3, nights: 2, move: true } }); assert.equal(bad2.status, 409); assert.match(bad2.json.error, /out of order/); assert.deepEqual(blk(r3), [[day(-1), day(4)]]);
+});
+
 console.log('\ncharge: ' + n + ' passed'); export const count = n;

@@ -12,6 +12,9 @@ for (const [last, first, room] of [['King', 'Larry', d], ['Price', 'Nina', e], [
 await H.add('May', 'Tom');
 // the real route (its own rate limit is cleared: many sentences in one test)
 const say = async (q, extra) => { H.core()._rl = {}; const r = await H.ok('/help/act', { q, ...(extra || {}) }, { cookie: H.owner }); return r.json; };
+// a weekday three days from the hotel's day, so "staying till <weekday>" is always LATER than the guest's check-out date. The sentence said "monday",
+// which failed every Sunday: Monday was then the day the guest already leaves, so it was not an extension (found Sunday Dec 27 2026).
+const TILL = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][new Date(addDays(D, 3) + 'T12:00:00Z').getUTCDay()];
 const cards = o => o.card ? [o.card] : o.cards || [];
 const card = async q => { const o = await say(q); assert.equal(cards(o).length, 1, q + ' -> ' + JSON.stringify(o).slice(0, 300)); return cards(o)[0]; };
 
@@ -21,7 +24,7 @@ await t('a guest\'s name instead of the room: extend, move, charge, payment, ref
     ['move smith to ' + i9, 'Move Room ' + a + ' · Smith, John to room ' + i9], ['put smith in ' + i9, 'Move Room ' + a + ' · Smith, John to room ' + i9], ["change smith's room to " + i9, 'Move Room ' + a + ' · Smith, John to room ' + i9],
     ['charge smith 25 for smoking', /\$25\.00 on Room \S+ · Smith, John/], ['charge john 25 pet fee', /Pet.*\$25\.00 on Room \S+ · Smith, John/],
     ['smith paid 60 cash', 'Take $60.00 Cash from Room ' + a + ' · Smith, John'], ['take 40 cash from mary jones', 'Take $40.00 Cash from Room ' + b + ' · Jones, Mary'],
-    ['add note to smith: likes quiet', 'Add a note to Room ' + a + ' · Smith, John'], ['patel is staying till monday', /Patel, Ravi by \d nights?/],
+    ['add note to smith: likes quiet', 'Add a note to Room ' + a + ' · Smith, John'], ['patel is staying till ' + TILL, /Patel, Ravi by \d nights?/],
     ['garcia wants one more night', /dates of Garcia, Ana/], ['move garcia to ' + j10, 'Give room ' + j10 + ' to Garcia, Ana']]) { const k = await card(q); if (typeof title === 'string') assert.equal(k.title, title, q); else assert.match(k.title, title, q); }
 });
 

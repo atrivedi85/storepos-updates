@@ -7,6 +7,8 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20261227a', date: '2026-12-27', tag: 'Update 27 Dec', title: 'Check Out & Re-Check In moves the out of order back', hk: 'New: when a guest stays on, the out of order on that room moves back by itself. Nothing changes in your screen.',
+    lines: ['A room that is out of order from the guest\u2019s check-out day no longer stops Check Out & Re-Check In.', 'The out of order moves back to start on the new check-out date. The card tells you before you press the button.', 'It is never removed. A room that is out of order today is still refused.', 'Extending a stay already worked this way.'] },
   { id: '20261224c', date: '2026-12-24', tag: 'Update 24 Dec (C)', title: 'Do the desk work by chat', hk: 'New: Ask Hotel Desk can now do more of the desk work. Nothing changes in your screen.',
     lines: ['Type or say it in Ask Hotel Desk: new reservations, walk-ins, changes, charges, prices, housekeeping and more.', 'Also where a room is sold: "105 OTA only", "stop all OTA sales". One sentence can hold two jobs.', 'You always see a card first. Nothing is saved until you press its button.', 'It never takes passwords or card numbers, and never deletes stays or payments.'] },
   { id: '20261224b', date: '2026-12-24', tag: 'Update 24 Dec (B)', title: 'New Online sales page: OTA, hotel website, walk-in', hk: 'New: the owner can now pick where each room is sold. Nothing changes in your screen.',

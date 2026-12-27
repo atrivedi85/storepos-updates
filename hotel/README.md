@@ -1029,3 +1029,11 @@ everything online", "which rooms are website only", "what does our website show 
 with both kinds is cut into its jobs; else the OTA reader (`hotel-otachat.js`); else the desk (`hotel-actmore.js`), then the older
 orders. `otaWarn` (`hotel-actcards.js`) warns on a card that puts a front desk guest in an "OTA only" room; only the desk's answer to
 the question sends `otaOk`.
+
+## Check Out & Re-Check In pushes the out of order back (Dec 27 2026)
+Owner: a room that is out of order from the guest's check-out day stopped Check Out & Re-Check In ("Room 104 is out of order ..."), though a plain
+extension already moved the block (`slideBlocks`, Dec 11). Reason: the re-check-in makes a NEW reservation, and `roomProblem` only forgives a block for
+the guest's own reservation. Now `cloud/src/hotel-recheck.js` step 5: every out-of-order block on that room that starts today or later and is in the way
+of the new stay moves back to start on the new check-out date (never removed: past its end it becomes that one day). The preview returns `blocks`,
+the card (`hotel/app/recheck.js`) says what will move, the result returns `blockMoved`, the new stay's history and the Changes notifications get a line.
+A block that started before today is still refused. All or nothing: on any error the blocks are put back exactly. Test in `hotel/test/charge.test.mjs`.
