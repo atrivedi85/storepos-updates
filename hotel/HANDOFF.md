@@ -8,6 +8,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
+- **Dec 27, LIVE: Check Out & Re-Check In moves an out of order that is in the way back to the new check-out date** (`cloud/src/hotel-recheck.js` step 5, `hotel/app/recheck.js`). See the last section of `hotel/README.md`. Open: the owner reports a plain Extend refusing in the same situation; not reproduced.
 - **Dec 24, NOT live, branch `hotel-web3`: the Online sales page** (rooms sold on OTA, hotel website, walk-in; own prices and stops; front desk warning). See the "Online sales page" section of `hotel/README.md`. NOT finished: the chat (`hotel-otachat.js`) is still being moved to three places.
 - **Dec 24, LIVE Dec 24 2026, branch `hotel-setup-help`: Setup help until a private hotel goes live.** The master can set up rooms and prices for a private hotel by chat or photo without opening it, while its owner allows it. See the last section of `hotel/README.md`. Do not widen what a setup visit can reach without the owner's OK: owners were promised the words on their screen.
 - **LIVE Dec 24: Set up the hotel by chat**, branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
