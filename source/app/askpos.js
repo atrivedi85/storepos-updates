@@ -30,7 +30,7 @@
     'What specials are running?'
   ];
   var RANGE_NAME = { today: 'today', yesterday: 'yesterday', week: 'this week', lastweek: 'last week', month: 'this month', lastmonth: 'last month', year: 'this year', all: 'all time', day: '', custom: '' };
-  var P = { open: false, busy: false, view: { type: 'intro' }, undo: null, undoTimer: null, text: '', session: 0, abort: null, toPages: null };
+  var P = { open: false, busy: false, view: { type: 'intro' }, undo: null, undoTimer: null, text: '', session: 0, abort: null, toPages: null, log: [], logUser: '' };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function r2(x) { return Math.round((+x + (x < 0 ? -Number.EPSILON : Number.EPSILON)) * 100) / 100; }
@@ -91,7 +91,7 @@
   }
   function pubItem(p) { return { id: String(p.sku), name: String(p.name || ''), price: r2(+p.price || 0), stock: +p.stock || 0, cat: String(p.cat || '') }; }
   function candidates(text) {
-    var toks = tokens(text), prods = S.products || [];
+    var toks = tokens(text), prods = S.products || []; P.cut = 0; P.hit = false;
     if (!toks.length) {   // a question or a sentence with no item words: a few of the lowest-stock items so the AI has something to name
       return prods.filter(function (p) { return !p.nonInventory && !p.discontinued; }).sort(function (a, b) { return (a.stock || 0) - (b.stock || 0); }).slice(0, 50).map(pubItem);
     }
@@ -107,6 +107,7 @@
       if (sc) scored.push([sc, p]);
     });
     scored.sort(function (a, b) { return b[0] - a[0] || String(a[1].name).localeCompare(String(b[1].name)); });
+    P.cut = scored.length > MAX_CANDIDATES ? scored.length : 0; P.hit = scored.length > 0;   // cut: more items matched the words than one request can carry
     return scored.slice(0, MAX_CANDIDATES).map(function (x) { return pubItem(x[1]); });
   }
   function catNames() { return ((S.settings && S.settings.categories) || []).map(function (c) { return String(c.name); }); }
@@ -157,6 +158,8 @@
     // the names of the running specials go along only when the sentence is about specials
     if (canDeal() && /\b(stop|end|cancel|remove|turn off|take off|special|specials|deal|deals|promo|promos|promotion)\b/i.test(text)) body.deals = runningDeals().slice(0, 50).map(function (d) { return { id: d.id, name: (d.name + ' (' + dealHead(d.buy, d.amount) + ': ' + d.skus.slice(0, 3).map(itemName).join(', ') + ')').slice(0, 100) }; });
     if (!isWeb()) body.today = todayStr();
+    var prev = (P.log || []).slice(-4).map(function (t) { return { q: String(t.q || '').slice(0, 200), a: String(t.a || '').slice(0, 200) }; }).filter(function (t) { return t.q; });
+    if (prev.length) body.prev = prev;   // the chat so far, so “no, make it $8.99” is understood (short text only)
     var r = isWeb() ? await viaWeb('/api/tai/pos-intent', body, 130000) : await viaRegister('ask', body);
     if (r.fail) return r;
     return { reply: String(r.json.reply || ''), actions: Array.isArray(r.json.actions) ? r.json.actions : [] };
@@ -243,7 +246,7 @@
     P.busy = false;
     clearTimeout(P.undoTimer); P.undo = { rows: v.rows, text: v.text, time: Date.now() };
     P.undoTimer = setTimeout(function () { P.undo = null; if (P.view.type === 'done') draw(); }, UNDO_MS);
-    setView({ type: 'done', n: n });
+    setView({ type: 'done', n: n, text: v.text, rows: v.rows.slice(0, 3).map(function (r) { return r.name + ' ' + (r.field === 'price' ? $$(r.to) : 'stock ' + num(r.to)); }), more: Math.max(0, v.rows.length - 3) });
   }
   async function doUndo() {
     var u = P.undo; if (!u || P.busy) return;
@@ -356,6 +359,17 @@
     return { type: 'deal', text: text, d: d, skus: skus, sig: dealInfo(d, skus).sig };
   }
   // The AI's answer about a special -> the card, the "which ones?" list, or a plain message. Nothing is saved here.
+  /* “Any vape juice” means the whole category (owner, Dec 26 2026): when the sentence says all / any / every and names a category of the chosen
+     items in full, the deal covers EVERY item of that category, however many there are (one request carries at most 300, the store may have more). */
+  function wholeCats(text, chosen) {
+    var said = itemWords(text), seen = {}, out = [];
+    chosen.forEach(function (p) {
+      var c = String(p.cat || ''); if (!c || seen[c]) return; seen[c] = 1;
+      var w = itemWords(c).filter(function (x) { return x.length > 1 && !STOP.has(x); });
+      if (w.length && w.every(function (x) { return said.indexOf(x) >= 0; })) out.push(c);
+    });
+    return out;
+  }
   function startDeal(text, a, sentIds, picked, more) {
     if (!canDeal()) { setView({ type: 'msg', cls: 'warn', text: text, reply: NO_DEAL }); return; }
     var d = readDeal(a);
@@ -364,13 +378,21 @@
     if (!chosen.length) { setView({ type: 'msg', cls: '', text: text, reply: 'I could not find that item. Say the product name again.' }); return; }
     var skus = chosen.map(function (p) { return p.sku; });
     var fits = chosen.slice(); if (!picked) sameWords(text, chosen).forEach(function (p) { if (skus.indexOf(p.sku) < 0) fits.push(p); });
-    var saidAll = /\b(all|every|any|mix)\b/i.test(text), view;
-    if (!picked && fits.length > 1 && !(saidAll && fits.length === chosen.length)) {
+    var saidAll = /\b(all|every|any|mix)\b/i.test(text), view, cats = saidAll && !picked ? wholeCats(text, chosen) : [];
+    var same = P.follow && !picked && P.lastDeal ? P.lastDeal.skus.filter(findSku) : [];
+    if (same.length) {   // “no, make it $8.99”: the same items as the special just before (the whole category stays the whole category)
+      skus = same; cats = P.lastDeal.cats || []; view = dealCard(d, skus, text); if (cats.length) view.cats = cats;
+    } else if (cats.length) {   // the whole category: straight to the card, which says how many items that is
+      S.products.forEach(function (p) { if (!p.discontinued && cats.indexOf(String(p.cat || '')) >= 0 && skus.indexOf(p.sku) < 0) skus.push(p.sku); });
+      view = dealCard(d, skus, text); view.cats = cats;
+    } else if (!picked && fits.length > 1 && !(saidAll && fits.length === chosen.length)) {
       fits.sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); });
       var sel = {}; if (saidAll) skus.forEach(function (s) { sel[s] = true; });
       view = { type: 'which', text: text, d: d, options: fits.map(function (p) { return p.sku; }), sel: sel };
     } else view = dealCard(d, skus, text);
-    view.more = more; setView(view);
+    if (!cats.length && P.cut && view.type === 'deal') { view.cut = P.cut; var c0 = String(chosen[0].cat || ''); view.cutCat = c0 && chosen.every(function (p) { return String(p.cat || '') === c0; }) ? c0 : ''; }
+    view.more = more; if (view.type === 'deal') P.lastDeal = { skus: view.skus.slice(), cats: view.cats || [] };
+    setView(view);
   }
   function startStop(text, ids, more) {
     if (!canDeal()) { setView({ type: 'msg', cls: 'warn', text: text, reply: NO_DEAL }); return; }
@@ -424,8 +446,8 @@
     dealsSaved(); dealLog(v.skus, 'Special on: ' + dealHead(d.buy, d.amount) + ' \u2014 ' + said);
     P.busy = false;
     keepUndo({ deal: true, made: id, before: before, skus: v.skus, text: v.text });
-    setView({ type: 'done', title: d.start && d.start > todayStr() ? 'Done: the special is set' : 'Done: the special is on',
-      hint: dealHead(d.buy, d.amount) + ' \u00b7 ' + datesText(d) + '. It rings up by itself. You can see or change it under Promos \u2192 Mix & Match. It reaches your other registers the same way a save on that page does.' });
+    setView({ type: 'done', text: v.text, title: d.start && d.start > todayStr() ? 'Done: the special is set' : 'Done: the special is on',
+      hint: dealHead(d.buy, d.amount) + ' on ' + info.items.length + (info.items.length === 1 ? ' item' : ' items') + ' \u00b7 ' + datesText(d) + '. It rings up by itself. You can see or change it under Promos \u2192 Mix & Match. It reaches your other registers the same way a save on that page does.' });
   }
   async function doStop() {
     var v = P.view; if (v.type !== 'stop' || P.busy) return;
@@ -444,7 +466,7 @@
     dealsSaved(); dealLog(skus, 'Special stopped \u2014 ' + said);
     P.busy = false;
     keepUndo({ deal: true, made: '', before: before, skus: skus, text: v.text || '' });
-    setView({ type: 'done', title: 'Done: ' + (before.length === 1 ? 'the special is stopped' : before.length + ' specials are stopped'), hint: 'Regular prices ring up again. A stopped special stays under Promos, turned off, so you can turn it on again.' });
+    setView({ type: 'done', text: v.text || '', title: 'Done: ' + (before.length === 1 ? 'the special is stopped' : before.length + ' specials are stopped'), hint: 'Regular prices ring up again. A stopped special stays under Promos, turned off, so you can turn it on again.' });
   }
   async function undoDeal(u) {
     if (!canDeal() || Date.now() - u.time > UNDO_MS) { P.undo = null; draw(); return; }
@@ -486,6 +508,8 @@
         }).join('') +
         (I.age ? '<div class="ap-age">' + AGE_LINE + '</div>' : '') +
         '<dl class="ap-facts"><dt>When</dt><dd>' + esc(datesText(d)) + '</dd><dt>Days</dt><dd>' + esc(daysText(d.days)) + '</dd>' + (d.max ? '<dt>Limit</dt><dd>' + d.max + (d.max === 1 ? ' time' : ' times') + ' per sale</dd>' : '') + '</dl>' +
+        (v.cats && v.cats.length ? '<div class="ap-note ap-whole">Whole category: <b>' + esc(v.cats.join(', ')) + '</b>. Every item in it today is in this special. Items you add to the category later are not.</div>' : '') +
+        (v.cut ? '<div class="ap-warn">\u26a0 ' + v.cut + ' items matched those words, more than I can read at once (' + MAX_CANDIDATES + '). Only the ones listed below are in this special. ' + (v.cutCat ? 'To put the whole category in, say \u201cany ' + esc(v.cutCat) + '\u201d.' : 'To put a whole category in, say \u201cany\u201d and the category name.') + '</div>' : '') +
         '<div class="ap-tot">' + (I.items.length === 1 ? '<b>1 item</b>' : '<b>' + I.items.length + ' items</b>, any mix counts' + (I.items.length > 4 ? '. Scroll to see all.' : '')) + '</div>' +
         '<div class="ap-list ap-ditems">' + I.items.map(function (p) { return '<div class="ap-row"><b>' + esc(p.name) + '</b><span>' + $$(p.price) + '</span></div>'; }).join('') + '</div>' +
         '<dl class="ap-facts"><dt>On receipt</dt><dd>' + esc(d.name) + '</dd></dl>' + moreNote(v) +
@@ -512,8 +536,8 @@
   }
   function dealClick(a, t) {
     var v = P.view;
-    if (a === 'dall' && v.type === 'which') { var c = dealCard(v.d, v.options.filter(findSku), v.text); c.more = v.more; setView(c); }
-    else if (a === 'dnext' && v.type === 'which') { var s = v.options.filter(function (x) { return v.sel[x] && findSku(x); }); if (s.length) { var c2 = dealCard(v.d, s, v.text); c2.more = v.more; setView(c2); } }
+    if (a === 'dall' && v.type === 'which') { var c = dealCard(v.d, v.options.filter(findSku), v.text); c.more = v.more; P.lastDeal = { skus: c.skus.slice(), cats: [] }; setView(c); }
+    else if (a === 'dnext' && v.type === 'which') { var s = v.options.filter(function (x) { return v.sel[x] && findSku(x); }); if (s.length) { var c2 = dealCard(v.d, s, v.text); c2.more = v.more; P.lastDeal = { skus: c2.skus.slice(), cats: [] }; setView(c2); } }
     else if ((a === 'dtick' && v.type === 'which') || (a === 'stick' && v.type === 'stop')) { v.sel[t.dataset.id] = !v.sel[t.dataset.id]; redraw(); }
     else if (a === 'sstop' && v.type === 'specials') startStop('', [t.dataset.id]);
   }
@@ -688,9 +712,21 @@
     // button is tapped, so it has to be taken out by hand. A tap in the box brings the keyboard back.
     var box = document.getElementById('ap_text'); if (box && document.activeElement === box) box.blur();
     if (typeof oskHide === 'function' && !isWeb()) oskHide();
+    keepTurn();   // what was on the screen goes into the chat above
+    if (box && !spoken) box.value = '';   // a chat: the box is empty for the next thing (the sentence is shown above the answer)
     var my = P.session; P.busy = true; P.text = text; setView({ type: 'thinking', text: text });
     try {
-      var items = candidates(text), res = await callAI(text, items);
+      var items = candidates(text), last = (P.log || []).slice(-1)[0];
+      // “no, make it $8.99 instead” names no item: the items of the sentence before go along (first, so they are not pushed out).
+      // The cue words themselves are not item words (“No” would match every “No.1” bottle).
+      var CUE = /\b(no|it|that|those|them|this|these|instead|same|again|rather|actually|make)\b/gi;
+      if (last && last.q && (!P.hit || /\b(it|that|those|them|this|these|instead|same|again|rather|actually)\b|^\s*no\b/i.test(text))) {
+        var own = candidates(text.replace(CUE, ' ')), hit0 = P.hit, cut0 = P.cut, before0 = candidates(last.q);
+        if (P.hit) { var got = {}; before0 = before0.slice(0, hit0 ? 150 : MAX_CANDIDATES); before0.forEach(function (i) { got[i.id] = 1; }); items = before0.concat(hit0 ? own.filter(function (i) { return !got[i.id]; }) : []).slice(0, MAX_CANDIDATES); }
+        else if (!hit0) items = own;
+        P.cut = hit0 ? cut0 : 0; P.hit = hit0 || P.hit; P.follow = !hit0;   // follow: the sentence names no item of its own, it is about the one before
+      } else P.follow = false;
+      var res = await callAI(text, items);
       if (my !== P.session) return;   // the box was closed (someone is selling): the answer is dropped
       if (res.fail) { setView({ type: 'msg', cls: 'warn', text: text, reply: res.fail }); return; }
       await handle(text, res, new Set(items.map(function (i) { return i.id; })), items);
@@ -906,7 +942,11 @@
     '#askpos .ap-yes{flex:2;background:#16a34a;color:#fff;border:0;border-radius:14px;min-height:62px;font-size:21px;font-weight:800;min-width:200px}' +
     '#askpos .ap-no{flex:1;background:#243554;color:#e6edf7;border:0;border-radius:14px;min-height:62px;font-size:18px;min-width:110px}' +
     '#askpos .ap-undo{background:#b45309;color:#fff;border:0;border-radius:14px;min-height:56px;padding:0 24px;font-size:19px;font-weight:700}' +
-    '#askpos .ap-ok{color:#7ee0a8;font-size:22px;font-weight:800;margin:0 0 12px}' +
+    '#askpos .ap-ok{color:#7ee0a8;font-size:22px;font-weight:800;margin:0 0 12px}#askpos .ap-ok:before{content:"\\2713";display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:#1f7a4c;color:#fff;font-size:19px;margin-right:10px;vertical-align:2px}' +
+    '#askpos .ap-log{border-bottom:1px dashed #2c4068;margin:0 0 14px;padding:0 0 6px}#askpos .ap-logtop{display:flex;justify-content:space-between;align-items:center;color:#8ea3c4;font-size:13px;margin-bottom:8px}' +
+    '#askpos .ap-turn{margin:0 0 10px}#askpos .ap-said.ap-old{margin:0 0 4px;padding:7px 12px;font-size:15px;opacity:.85}#askpos .ap-res{padding:2px 12px 2px 14px;border-left:3px solid #3a527d;color:#c9d6ea;font-size:15px}#askpos .ap-res.ok{border-color:#2fa36b;color:#8ee6b4;font-weight:600}#askpos .ap-res.warn{border-color:#c98a1b;color:#f0c987}' +
+    '#askpos .ap-whole{border-left:3px solid #2fa36b}' +
+    '#askpos .ap-gauge{margin-left:auto;margin-right:12px;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:999px;background:#16243f;color:#c9d6ea;white-space:nowrap}#askpos .ap-gauge[hidden]{display:none}#askpos .ap-gauge i{width:9px;height:9px;border-radius:50%;background:#6b7a94}#askpos .ap-gauge.free i{background:#35c97f}#askpos .ap-gauge.busy i{background:#f0b232}#askpos .ap-gauge.full i{background:#ef5350}' +
     '#askpos .warn{color:#fbbf6a}#askpos .ap-note{color:#fbbf6a;font-size:15px;margin:4px 0}' +
     '#askpos table{width:100%;border-collapse:collapse;font-size:16px;margin:8px 0}#askpos th{text-align:left;color:#93a4bf;font-weight:600;padding:6px 8px;border-bottom:1px solid #243554}' +
     '#askpos td{padding:8px;border-bottom:1px solid #1d2c49}#askpos td:not(:first-child),#askpos th:not(:first-child){text-align:right;white-space:nowrap}' +
@@ -947,12 +987,39 @@
     '@media(max-width:600px){#askpos .ap-hd{grid-template-columns:1fr 1fr}#askpos .ap-hd label:first-child{grid-column:1/-1}#askpos .ap-nums{grid-template-columns:1fr 1fr 1fr}#askpos .ap-nums .ap-u{grid-column:1/-1;padding:0}#askpos table{font-size:14px}#askpos td,#askpos th{padding:6px 4px}#askpos td{white-space:normal!important}}';
   function ensureCss() { if (document.getElementById('askposCss')) return; var s = document.createElement('style'); s.id = 'askposCss'; s.textContent = CSS; document.head.appendChild(s); }
 
-  function setView(v) { P.view = v; draw(); }
-  function bodyHtml() {
+  /* ---------- the chat (Dec 26 2026): the box keeps what was asked and what came of it, so you can go on from there ----------
+     P.log = [{q: the sentence, a: one line about the outcome, cls}], newest last, for the person signed in; another sign-in starts empty.
+     The last few lines also go to the AI with the next sentence (callAI), so a correction or “make it $8.99” is understood. */
+  var MAX_LOG = 20;
+  function sumView(v) {
+    if (!v) return null;
+    if (v.type === 'done') return { cls: 'ok', a: (v.title || 'Done: ' + v.n + (v.n === 1 ? ' item' : ' items') + ' changed') + (v.rows && v.rows.length ? ' (' + v.rows.join(', ') + (v.more ? ' and ' + v.more + ' more' : '') + ')' : v.title && v.hint ? ' · ' + String(v.hint).split('. ')[0] : '') };
+    if (v.type === 'msg') return v.text || v.cls === 'ok' || /^Cancelled/.test(v.reply || '') ? { cls: v.cls || '', a: String(v.reply || '') } : null;
+    if (v.type === 'confirm' || v.type === 'deal' || v.type === 'stop' || v.type === 'which') return { cls: 'warn', a: 'Not saved: you went on before tapping Yes.' };
+    if (v.type === 'clarify') return { cls: '', a: String(v.question || '') + ' (not answered)' };
+    if (v.type === 'table') return { cls: '', a: (v.reply ? v.reply + ' ' : '') + v.title + (v.rows.length ? ' (' + v.rows.length + (v.rows.length === 1 ? ' line)' : ' lines)') : '') };
+    if (v.type === 'specials') return { cls: '', a: 'Showed the specials running now.' };
+    return null;
+  }
+  function keepTurn() {
+    if (P.mode !== 'ask') return;
+    var v = P.view, t = sumView(v); if (!t) return;
+    P.log.push({ q: String(v.text || '').slice(0, 300), a: t.a.slice(0, 300), cls: t.cls }); if (P.log.length > MAX_LOG) P.log = P.log.slice(-MAX_LOG);
+  }
+  function logHtml() {
+    if (P.mode !== 'ask' || !P.log.length || /^(listening|writing)$/.test(P.view.type) || P.view.type.indexOf('inv-') === 0) return '';
+    return '<div class="ap-log"><div class="ap-logtop"><span>Earlier in this chat</span><button class="ap-small" data-ap="clearlog">Clear chat</button></div>' + P.log.map(function (t) {
+      return '<div class="ap-turn">' + (t.q ? '<div class="ap-said ap-old">\u201c' + esc(t.q) + '\u201d</div>' : '') + '<div class="ap-res ' + (t.cls || '') + '">' + (t.cls === 'ok' ? '\u2713 ' : '') + esc(t.a) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function bodyHtml() { return logHtml() + '<div class="ap-now">' + viewHtml() + '</div>'; }
+  function setView(v) { P.view = v; P.toNow = true; draw(); }
+  function viewHtml() {
     var v = P.view, said = v.text ? '<div class="ap-said">' + (P.spoken ? 'I heard: ' : '') + '\u201c' + esc(v.text) + '\u201d</div>' : '';
     if (v.type === 'listening') return '<div class="ap-voice"><div class="ap-listen">\ud83c\udfa4 Listening\u2026</div><div class="ap-level"><i></i></div><div class="ap-clock">0:00</div>' +
       '<p class="ap-hint">Say it, then stop talking or tap Stop. For example: \u201cCoke, two for five dollars, through Sunday.\u201d</p><div class="ap-btns"><button class="ap-yes ap-done" data-ap="stopmic">\u25a0 Stop</button><button class="ap-no" data-ap="novoice">Cancel</button></div></div>';
     if (v.type === 'writing') return '<div class="ap-voice"><div class="ap-listen">Writing it down\u2026</div><p class="ap-hint">This takes a few seconds.' + (isWeb() ? '' : ' You can close this and keep selling.') + '</p><div class="ap-btns"><button class="ap-no" data-ap="novoice">Cancel</button></div></div>';
+    if (v.type === 'intro' && P.log.length && P.mode === 'ask') return '<p class="ap-hint">Type or say the next thing. I remember what we just did, so you can say \u201cmake it $8.99 instead\u201d or \u201cstop that special\u201d.</p>';
     if (v.type === 'intro') {
       return '<p class="ap-hint">Type what you want in plain words (on a phone, tap the mic on your keyboard). I will show you what I understood, and nothing changes until you tap Yes.' +
         (canChange() ? '' : ' You can ask questions here. Only an Owner or a Manager can change things.') + (isWeb() ? '' : ' You can close this at any time and keep selling.') + '</p><div class="ap-ex">' +
@@ -995,7 +1062,7 @@
   }
   function draw() {
     var el = document.getElementById('askpos'); if (!el) return;
-    var b = el.querySelector('.ap-body'); if (b) b.innerHTML = bodyHtml();
+    var b = el.querySelector('.ap-body'); if (b) { b.innerHTML = bodyHtml(); if (P.toNow) { P.toNow = false; var now = b.querySelector('.ap-now'); if (now && P.log.length) b.scrollTop = Math.max(0, now.offsetTop - b.offsetTop - 6); } }
     var s = el.querySelector('.ap-send'); if (s) s.disabled = P.busy || !!P.rec;
     micUi();
   }
@@ -1005,7 +1072,7 @@
     ensureCss(); P.session++; P.busy = false; P.mode = mode;
     var title = mode === 'invoice' ? '\u2728 Read a vendor invoice' : '\u2728 Ask Store POS';
     var d = document.createElement('div'); d.id = 'askpos'; d.className = isWeb() ? '' : 'ap-reg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', title.slice(2));
-    d.innerHTML = '<div class="ap-box"><div class="ap-head"><b>' + title + '</b><button class="ap-x" data-ap="close" aria-label="Close">\u2715</button></div>' +
+    d.innerHTML = '<div class="ap-box"><div class="ap-head"><b>' + title + '</b><span class="ap-gauge" hidden></span><button class="ap-x" data-ap="close" aria-label="Close">\u2715</button></div>' +
       '<div class="ap-body"></div>' + (mode === 'invoice' ? '' : '<div class="ap-in"><textarea id="ap_text" rows="2" maxlength="500" placeholder="Type what you want, for example: raise all Juul pods by 50 cents"></textarea><button class="ap-send" data-ap="send">Send</button></div><p class="ap-nomic" hidden>' + PLUG_IN + '</p>') + '</div>';
     document.body.appendChild(d); P.open = true; P.view = { type: 'intro' };
     // web back office: the app's own on-screen keyboard must not pop up, the phone's keyboard (with its mic) is used. A register keeps its own keyboard.
@@ -1021,9 +1088,10 @@
       else if (a === 'ex') { ta.value = EXAMPLES[+t.dataset.i]; ta.focus(); }
       else if (a === 'yes') { if (P.view.type === 'deal') doDeal(); else if (P.view.type === 'stop') doStop(); else doApply(); }
       else if (a === 'dall' || a === 'dnext' || a === 'dtick' || a === 'stick' || a === 'sstop') dealClick(a, t);
-      else if (a === 'cancel') { setView({ type: 'msg', cls: '', reply: 'Cancelled. Nothing was changed.' }); }
+      else if (a === 'cancel') { setView({ type: 'msg', cls: '', text: P.view.text || '', reply: 'Cancelled. Nothing was changed.' }); }
+      else if (a === 'clearlog') { P.log = []; P.lastDeal = null; draw(); }
       else if (a === 'undo') doUndo();
-      else if (a === 'again') { ta.value = ''; setView({ type: 'intro' }); ta.focus(); }
+      else if (a === 'again') { keepTurn(); ta.value = ''; setView({ type: 'intro' }); ta.focus(); }
       else if (a === 'opt') pickOption(t.dataset.id);
       else if (a.indexOf('inv') === 0) invoiceClick(a, t);
     });
@@ -1033,9 +1101,30 @@
     if (mode === 'ask') d.querySelector('#ap_text').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e.target.value); } if (e.key === 'Escape') close(); });
     return d;
   }
+  /* ---------- how busy the AI computer is (Dec 26 2026): a small chip in the title bar, asked every few seconds while the box is open ----------
+     Four numbers from the server (cloud/src/pos-intent.js posLoad). No answer (old store PC, not linked, no internet) = no chip. Never in the way of a sale. */
+  var GAUGE_MS = 6000;
+  async function gaugeAsk() {
+    try {
+      if (isWeb()) { var r = await fetch('/api/tai/pos-load', { credentials: 'same-origin', headers: { 'x-ld': '1' } }); return r.ok ? await r.json() : null; }
+      var x = await posAPI.askAI('load', {}); return x && x.status === 200 && x.json ? x.json : null;
+    } catch (e) { return null; }
+  }
+  function gaugeDraw(d) {
+    var el = document.querySelector('#askpos .ap-gauge'); if (!el) return;
+    if (!d || typeof d !== 'object') { el.hidden = true; return; }
+    var st = !d.online ? 'off' : d.state === 'full' ? 'full' : d.state === 'busy' ? 'busy' : 'free', w = +d.waiting || 0;
+    el.hidden = false; el.className = 'ap-gauge ' + st; el.title = 'How busy the AI computer is';
+    el.innerHTML = '<i></i>' + (st === 'off' ? 'AI is off' : st === 'free' ? 'AI ready' : st === 'busy' ? 'AI busy \u00b7 ' + (+d.busy || 1) + ' of ' + (+d.max || 3) : 'AI full' + (w ? ' \u00b7 ' + w + ' waiting' : ''));
+  }
+  function gaugeStart() {
+    clearInterval(P.gaugeT); var my = P.session, go = function () { if (my !== P.session || !document.getElementById('askpos')) { clearInterval(P.gaugeT); return; } gaugeAsk().then(function (d) { if (my === P.session) gaugeDraw(d); }); };
+    P.gaugeT = setInterval(go, GAUGE_MS); go();
+  }
   function open(speak) {
     if (!S.user || !canAsk() || !shell('ask')) return;
-    P.spoken = false; P.hasMic = undefined; draw();
+    var who = String((S.user && (S.user.id || S.user.name)) || ''); if (P.logUser !== who) { P.log = []; P.logUser = who; P.lastDeal = null; }   // the chat is the signed-in person's own
+    P.spoken = false; P.hasMic = undefined; P.toNow = true; draw(); gaugeStart();
     var at = P.session;
     // look for a microphone every time the box opens; the microphone button on the Register screen starts listening right away
     Promise.resolve(typeof micCheck === 'function' ? micCheck() : false).then(function (has) {
@@ -1050,6 +1139,7 @@
     }
   }
   function close() {
+    keepTurn(); clearInterval(P.gaugeT); P.gaugeT = null;   // what was on the screen stays in the chat for next time
     dropRecording(); P.voice = (P.voice || 0) + 1;
     var el = document.getElementById('askpos'); if (el) el.remove();
     if (P.abort) { try { P.abort.abort(); } catch (e) { } P.abort = null; }

@@ -1105,12 +1105,12 @@ ipcMain.handle('acctUnlink', async () => {
    with the device token from the account link above (never a password or key on the screen). A PC linked to another store PC asks that PC.
    Nothing here runs at start-up and nothing waits for it: selling never depends on it. kind: 'status' | 'ask' | 'invoice' | 'voice'. */
 async function askAI(kind, body) {
-  if (!['status', 'ask', 'invoice', 'voice'].includes(kind)) return { offline: 'Unknown request' };
+  if (!['status', 'ask', 'invoice', 'voice', 'load'].includes(kind)) return { offline: 'Unknown request' };   // load = how busy the AI computer is (four numbers)
   const a = cfg.cloud && cfg.cloud.acct;
   if (linkCfg()) {
     if (kind === 'status') return { linked: true };
     try {
-      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : kind === 'voice' ? 170000 : 280000);
+      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : kind === 'voice' ? 170000 : kind === 'load' ? 10000 : 280000);
       return r.ai || { offline: 'The store PC is off or not online right now.' };
     } catch (e) { return e.status === 404 ? { oldPc: true } : { offline: e.message }; }
   }

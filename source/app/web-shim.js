@@ -358,16 +358,24 @@
     } catch (e) { }
   }
   setInterval(approvePending, 180000);
-  function saveLink(L) { return metaSet('link', L && L.acct ? Object.assign({}, L, { key: '' }) : L); }   // an account link never keeps the store key in browser storage
+  var GONE = false, TABS = null;   // GONE: this browser was disconnected (here or in another tab); nothing may write the link back
+  try { TABS = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('storepos-link') : null; if (TABS) TABS.onmessage = function (e) { if (e.data === 'unlinked' && !GONE) { GONE = true; LINK = null; try { if (CW.ws) CW.ws.close(); } catch (x) { } setTimeout(function () { location.reload(); }, 600); } }; } catch (e) { TABS = null; }
+  function saveLink(L) { if (GONE) return Promise.resolve(); return metaSet('link', L && L.acct ? Object.assign({}, L, { key: '' }) : L); }   // an account link never keeps the store key in browser storage
 
   /* ---------- start ---------- */
   var READY = (async function () {
     await idbOpen();
     var stored = (await idbGet('meta', 'link')) || null; CFG = (await idbGet('meta', 'cfg')) || {};
     var want = new URLSearchParams(location.search).get('store');
+    var recs = stored && !stored.acct && stored.ready && stored.token ? await idbAll('rec') : [];
+    /* A link with no copy of the store behind it (Dec 26 2026). Seen on the owner's laptop: two Store POS tabs were open, one was disconnected (which empties
+       this browser's copy) and the other tab, still running, wrote its link back. The page then started on an EMPTY store and showed the first-time
+       "Welcome to Store POS" set-up, and saving that would have gone to the real store. Such a link is thrown away: sign in or type the code again. */
+    if (recs.length === 0 && stored && !stored.acct) { if (stored.ready && stored.token) await idbTx(['outbox', 'meta'], function (t) { t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); }); stored = null; }
+    else if (stored && !stored.acct && stored.ready && stored.token && !recs.some(function (r) { return r.store === 'kv' && r.key === 'settings'; })) { await idbTx(['rec', 'outbox', 'meta'], function (t) { t.objectStore('rec').clear(); t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); }); stored = null; }
     if (stored && !stored.acct && stored.ready && stored.token) {   // linked the old way (with a Cloud code): unchanged
       LINK = stored;
-      (await idbAll('rec')).forEach(function (r) { if (MEM[r.store]) MEM[r.store].set(r.key, r.data); });
+      recs.forEach(function (r) { if (MEM[r.store]) MEM[r.store].set(r.key, r.data); });
       OUT = await idbAll('outbox');
       setTimeout(syncOnce, 800);
       return;
@@ -454,7 +462,8 @@
     acctRemove: function (username) { return acctApi('POST', '/api/pos/members/remove', { storeId: LINK.storeId, username: username }); },
     acctCancelInvite: function (id) { return acctApi('POST', '/api/pos/members/cancel-invite', { storeId: LINK.storeId, inviteId: id }); },
     unlink: async function () {
-      LINK = null; try { if (CW.ws) CW.ws.close(); } catch (e) { }
+      GONE = true; LINK = null; try { if (CW.ws) CW.ws.close(); } catch (e) { }
+      try { if (TABS) TABS.postMessage('unlinked'); } catch (e) { }   // other tabs of this browser stop too (they share the copy that is being emptied)
       await idbTx(['rec', 'outbox', 'meta'], function (t) { t.objectStore('rec').clear(); t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); });
       setTimeout(function () { location.reload(); }, 300); return { ok: true };
     }

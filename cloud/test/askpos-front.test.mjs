@@ -100,7 +100,7 @@ inBrowser('speak: listening, stops by itself after quiet, writes it down, sends 
 inBrowser('speak: tap to stop; Cancel throws it away; a spoken price change shows the new price large', async () => {
   const p = await reg({ ai: k => k === 'voice' ? { status: 200, json: { text: 'coke can is 1.75' } } : says([{ kind: 'price', ids: [COKE], set: 1.75 }]) });
   await p.page.click('.gbar .aibtn'); await p.page.click('#askpos .ap-mic'); await p.page.waitForSelector('#askpos .ap-mic.on'); await sleep(900);
-  await p.page.click('#askpos [data-ap=novoice]'); await sleep(400); assert.equal(p.asked.filter(a => a.kind !== 'status').length, 0); assert.equal(await has(p, '#askpos .ap-mic.on'), 0);
+  await p.page.click('#askpos [data-ap=novoice]'); await sleep(400); assert.equal(p.asked.filter(a => a.kind !== 'status' && a.kind !== 'load').length, 0); assert.equal(await has(p, '#askpos .ap-mic.on'), 0);
   await p.page.click('#askpos .ap-mic'); await p.page.waitForSelector('#askpos .ap-mic.on'); await sleep(900); await p.page.click('#askpos .ap-mic');
   await p.page.waitForSelector('#askpos .ap-yes'); assert.equal((await p.page.textContent('#askpos .ap-spoken .ap-big')).trim(), '$1.75');
   assert.equal(await p.page.evaluate(sku => findSku(sku).price, COKE), 1.5);

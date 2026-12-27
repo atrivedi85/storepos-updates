@@ -42,7 +42,7 @@ test('register: owner and managers get the button, a cashier does not, and nothi
   for (const user of [undefined, manager]) {
     const p = await open({ user });
     assert.ok(p.w.document.querySelector('#apBtn'), 'button shown'); assert.equal(p.scripts.length, 0, 'askpos.js is not loaded at start'); assert.equal(p.asked.length, 0);
-    await openBox(p); assert.equal(p.scripts.length, 1); assert.deepEqual(p.asked.map(a => a.kind), ['status']); assert.deepEqual(p.errors, []); p.close();
+    await openBox(p); assert.equal(p.scripts.length, 1); assert.deepEqual(p.asked.map(a => a.kind).filter(k => k !== 'load'), ['status']); assert.ok(p.asked.filter(a => a.kind === 'load').every(a => JSON.stringify(a.body) === '{}'), 'the AI busy chip asks with nothing in it'); assert.deepEqual(p.errors, []); p.close();
   }
   const c = await open({ user: cashier });
   assert.equal(c.w.document.querySelector('#apBtn'), null); assert.ok(!/Ask/.test(c.w.document.querySelector('footer').textContent));

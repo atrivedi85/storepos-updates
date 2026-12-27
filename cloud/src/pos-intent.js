@@ -11,12 +11,13 @@
 // "JSON only" system line. The model is asked about NUMBERS (1, 2, 3 ... in the list), which are turned back into the real ids here,
 // so a model cannot mangle a long id; anything that is not in the list is dropped.
 import { studioRpc, studioOnline } from './studio.js';
+import { loadFor } from './ai-load.js';
 import { appOn } from './accounts.js';
 import { models } from './ai.js';
 import { safeLists, modelFor } from './ai-safety.js';
 import * as SPEECH from './speech.js';
 
-export const MAX_ITEMS = 300, MAX_TEXT = 500, MAX_ACTIONS = 10, PER_MINUTE = 30, WAIT_MS = 120000;
+export const MAX_PREV = 4, MAX_ITEMS = 300, MAX_TEXT = 500, MAX_ACTIONS = 10, PER_MINUTE = 30, WAIT_MS = 120000;
 export const MAX_DEALS = 50, MAX_BUY = 100, MAX_PER_SALE = 1000;
 export const INVOICES_PER_MINUTE = 10, MAX_PICTURE = 2600000, MAX_INVOICE_LINES = 200, INVOICE_WAIT_MS = 180000;
 // The only lookups a question can ask for. The register or browser answers them from its own data (source/app/askpos.js keeps the same list).
@@ -84,7 +85,10 @@ export function cleanRequest(b) {
     if (!id || id.length > 100 || had.has(id)) continue;
     had.add(id); deals.push({ id, name: clip(x.name, 100) });
   }
-  return { text, storeName: clip(b.storeName, 80), items, cats, deals, today: realDay(b.today) };
+  // the chat so far (Dec 26 2026): the last few things this person said here and what came of each, so "no, make it $8.99" or "the 3rd, not the 31st"
+  // can be understood. Short text only, never item lists; it is used for this one answer and not kept.
+  const prev = (Array.isArray(b.prev) ? b.prev : []).slice(-MAX_PREV).map(x => ({ q: clip(x && x.q, 200), a: clip(x && x.a, 200) })).filter(x => x.q);
+  return { text, storeName: clip(b.storeName, 80), items, cats, deals, today: realDay(b.today), prev };
 }
 // "2026-03-05" and only real days; anything else is ''.
 export function realDay(v) {
@@ -104,6 +108,8 @@ export function promptFor(q) {
   }
   const specials = (q.deals || []).length ? '\nSpecials running now (S number | name):\n' + q.deals.map((d, i) => 'S' + (i + 1) + ' | ' + d.name).join('\n') : '';
   return today + 'Store: ' + (q.storeName || '(not named)') + '\nCategories: ' + (q.cats.join(', ') || '(none)') + '\nItems (number | name | price | stock | category):\n' + (list || '(no items matched the words)') + specials +
+    ((q.prev || []).length ? '\n\nEarlier in this chat, oldest first. Use it only to understand words like "it", "that one", "instead" or a correction ("no, the 3rd"); when the new sentence corrects the one before, answer with the whole corrected request:\n' +
+      q.prev.map(p => 'Person: ' + p.q + (p.a ? '\nWhat happened: ' + p.a : '')).join('\n') : '') +
     '\n\nThe person says: ' + q.text + '\n\nAnswer with the JSON object only.';
 }
 
@@ -325,7 +331,14 @@ async function hearSentence(L, who, b, H) {
   }
 }
 
+/* "How busy is the AI computer?" for Ask Store POS (Dec 26 2026): the same question the TrivediAI gauge asks (ai-load.js, shared for a few seconds),
+   cut down to four numbers. Nobody's jobs, names or words are in it. */
+export async function posLoad(L, H) {
+  const d = await loadFor(L, { username: '' }, { online: l => studioOnline(l), rpc: l => studioRpc(l, 'ai_load', {}), owner: () => '' });
+  return H.json(200, d.online ? { online: true, state: d.state, busy: d.busy, max: d.max, waiting: d.waiting } : { online: false });
+}
 export async function posIntent(L, req, me, H, kind = 'ask') {
+  if (kind === 'load') { if (!me.admin && !appOn(me, 'pos')) return H.json(403, { error: 'Store POS is not turned on for your login.' }); try { return await posLoad(L, H); } catch (e) { return H.json(200, { online: false }); } }
   if (req.method !== 'POST') return H.json(405, { error: 'POST only' });
   if (!me.admin && !appOn(me, 'pos')) return H.json(403, { error: 'Store POS is not turned on for your login.' });
   if (tooMany(L, (kind === 'ask' ? '' : kind === 'voice' ? 'voice:' : 'inv:') + me.username, kind === 'ask' ? PER_MINUTE : kind === 'voice' ? VOICE_PER_MINUTE : INVOICES_PER_MINUTE, H.now())) return H.json(429, { error: SLOW });
@@ -340,6 +353,7 @@ export async function posIntent(L, req, me, H, kind = 'ask') {
 // A register, through its store PC: pos.js has already checked the store PC's device token. These two things and nothing else.
 export async function posDeviceAI(L, req, path, store, H) {
   if (req.method !== 'POST') return H.json(405, { error: 'POST only' });
+  if (path === '/api/pos/device/load') { try { return await posLoad(L, H); } catch (e) { return H.json(200, { online: false }); } }
   const invoice = path === '/api/pos/device/invoice', voice = path === '/api/pos/device/voice', owner = L.findUser(store.owner);
   if (!owner || owner.disabled || (!owner.admin && !appOn(owner, 'pos'))) return H.json(403, { error: 'Store POS is not turned on for the account this store is linked to.' });
   if (tooMany(L, (invoice ? 'inv-store:' : voice ? 'voice-store:' : 'store:') + store.id, invoice ? INVOICES_PER_MINUTE : voice ? VOICE_PER_MINUTE : PER_MINUTE, H.now())) return H.json(429, { error: SLOW });

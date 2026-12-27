@@ -152,6 +152,7 @@ const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   if (p === '/api/tai/keys' || p.startsWith('/api/tai/keys/')) return keyRoutes(L, req, p, me, H);   // Dec 22 2026: Restaurant Desk AI keys (ai-keys.js)
+  if (p === '/api/tai/pos-load') return posIntent(L, req, me, H, 'load');   // Dec 26 2026: the AI busy chip in Ask Store POS (four numbers, nobody's jobs)
   if (p === '/api/tai/pos-intent') return posIntent(L, req, me, H);   // Dec 21 2026: needs Store POS on the login, not the TrivediAI box
   if (p === '/api/tai/pos-invoice') return posIntent(L, req, me, H, 'invoice');   // Dec 22 2026: the web back office reads an invoice picture, same rule
   if (p === '/api/tai/pos-voice') return posIntent(L, req, me, H, 'voice');   // Dec 23 2026: speaking to Ask Store POS, same rule

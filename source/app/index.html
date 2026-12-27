@@ -156,6 +156,7 @@ body.osk-on .mbox{max-height:calc(100vh - var(--oskh,330px) - 22px)}
 .done{text-align:center}.check{width:84px;height:84px;border-radius:50%;background:var(--green);color:#fff;font-size:50px;display:flex;align-items:center;justify-content:center;margin:4px auto 10px}
 .change{background:#fff4dc;border-radius:12px;padding:12px;margin:10px 0;font-size:18px}.change b{display:block;font-size:48px}
 .qacts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+#rnote{position:fixed;top:10px;left:50%;transform:translate(-50%,-260px);background:#0f3d2e;color:#fff;border:2px solid #35c97f;padding:12px 20px;border-radius:12px;font-size:16px;z-index:98;transition:transform .25s;max-width:min(92vw,760px);box-shadow:0 8px 28px rgba(0,0,0,.35);cursor:pointer}#rnote.show{transform:translate(-50%,0)}#rnote b{display:block;font-size:17px;margin-bottom:3px}#rnote div{line-height:1.3}#rnote small{display:block;opacity:.7;margin-top:4px;font-size:12px}
 #toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-120px);background:#14213d;color:#fff;padding:14px 22px;border-radius:12px;font-weight:700;font-size:17px;z-index:99;transition:transform .2s;max-width:90vw;text-align:center}
 #toast.show{transform:translate(-50%,0)}#toast.bad{background:var(--red)}
 /* admin screens */
@@ -224,7 +225,7 @@ label.btn{cursor:pointer}
 body.osk-on .mback{bottom:var(--oskh,330px)}body.osk-on #app{height:calc(100vh - var(--oskh,330px))}body.osk-on .mback{align-items:flex-start;padding-top:14px;bottom:var(--oskh,330px)}
 #hist{position:fixed;right:14px;top:10px;max-width:330px;pointer-events:none;background:#14213d;color:#fff;padding:12px 16px;border-radius:12px;font-weight:700;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none}#hist.on{display:block}#hist small{display:block;font-weight:600;opacity:.8}.pbar{height:8px;background:#33415c;border-radius:4px;margin-top:8px;overflow:hidden}.pbar i{display:block;height:100%;background:#1e9e5a}
 .rc{width:72mm;font:12px/1.35 "Courier New",monospace;color:#000}.rc .c{text-align:center}.rc .r{display:flex;justify-content:space-between;gap:6px}.rc .b{font-weight:700;font-size:14px}.rc hr{border:0;border-top:1px dashed #000;margin:5px 0}.rc .sm{font-size:11px}
-@media print{body{background:#fff;overflow:visible;height:auto}#app,#modal,#toast{display:none!important}#print{display:block}@page{size:80mm auto;margin:3mm}}
+@media print{body{background:#fff;overflow:visible;height:auto}#app,#modal,#toast,#rnote{display:none!important}#print{display:block}@page{size:80mm auto;margin:3mm}}
 .pqgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.pqrow{display:flex;gap:6px}.pqrow .btn{min-width:54px;font-size:24px}#pq_qty,#pq_cost{font-size:24px;text-align:right;padding:8px 10px;border:2px solid var(--line);border-radius:8px;min-height:52px;width:100%;background:#fff;cursor:pointer}#pq_qty.foc,#pq_cost.foc{border-color:var(--blue);background:#eef4ff}.pqtot{margin-top:10px;text-align:right}.pqtot small{display:block;color:var(--mut)}.pqtot b{font-size:28px}.pqkp button{min-height:52px;font-size:21px}
 .pqbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.pqbar input:not([type=checkbox]){flex:1;min-width:220px;font-size:17px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;min-height:46px}.pqbar select{font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);min-height:46px}.pqlist{max-height:58vh;overflow:auto;border:1px solid var(--line);border-radius:8px}.pqlist .tbl td{padding:9px 10px}
 .cats.fill .cat{background:var(--cc);color:#fff;border-left:0;opacity:.82}.cats.fill .cat.on{opacity:1;box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 0 0 2px #14213d}
@@ -375,11 +376,20 @@ let ORDV=0;const DC={ord:null,rep:null,det:{},im:{},ordLoading:0,repLoading:0};
 function bumpOrders(){ORDV++;DC.ord=null;DC.rep=null;DC.im={};DC.acct=null}
 /* changes made on another register (PC ⇄ tablet) */
 function quietRender(){const ae=document.activeElement;const typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);if(S.dirty||S.mmDirty||modalOpen()||S.screen==='pay'||typing){if(S.screen==='register'){const g=$('#grid');if(g&&!S.gq)g.innerHTML=gridHtml()}return}render()}
-function applyRemote(ch){if(!ch||!S.settings)return;let any=false;
- if(ch.products&&ch.products.length){const idx=new Map(S.products.map((p,i)=>[p.sku,i]));let del=false;for(const r of ch.products){if(r.deleted){del=true;const i=idx.get(r.sku);if(i!=null)S.products[i]=null;continue}const p=ensureItem(r);const i=idx.get(p.sku);if(i!=null)S.products[i]=p;else{idx.set(p.sku,S.products.length);S.products.push(p)}}if(del)S.products=S.products.filter(Boolean);reindex();any=true}
+/* A price or a special was changed on ANOTHER device (the back office, Ask Store POS on a laptop, another register): say so on this one (owner, Dec 26 2026).
+   A strip at the top that goes away by itself and never stops a sale. Worked out by comparing what was here with what arrived; nothing is stored. */
+let rnT;function remoteNotice(lines){if(!lines.length||!S.user)return;let el=$('#rnote');if(!el){el=document.createElement('div');el.id='rnote';el.setAttribute('role','status');document.body.appendChild(el);el.addEventListener('click',()=>{el.className='';clearTimeout(rnT)})}
+ el.innerHTML=`<b>Changed from another device</b>${lines.slice(0,4).map(l=>`<div>${esc(l)}</div>`).join('')}${lines.length>4?`<div>and ${lines.length-4} more</div>`:''}<small>Tap to close</small>`;el.className='show';clearTimeout(rnT);rnT=setTimeout(()=>{el.className=''},15000)}
+function dealWords(m){return `${m.name||'Special'} (${m.buy>1?m.buy+' for $'+money(m.amount):'$'+money(m.amount)+' each'}, ${(m.skus||[]).length} item${(m.skus||[]).length===1?'':'s'})`}
+function applyRemote(ch){if(!ch||!S.settings)return;let any=false;const told=[],priced=[];
+ if(ch.kv&&Array.isArray(ch.kv.mixmatch)){const was=new Map((S.mixmatch||[]).map(m=>[String(m.id),m])),now=new Map(ch.kv.mixmatch.map(m=>[String(m.id),m])),on=m=>m&&m.active!==false,sig=m=>JSON.stringify([m.buy,m.amount,m.start||'',m.end||'',m.days||[],(m.skus||[]).length]);
+  for(const [id,m] of now){const o=was.get(id);if(on(m)&&!on(o))told.push('Special ON: '+dealWords(m));else if(on(m)&&on(o)&&sig(m)!==sig(o))told.push('Special changed: '+dealWords(m));else if(!on(m)&&on(o))told.push('Special stopped: '+(m.name||'Special'))}
+  for(const [id,o] of was)if(!now.has(id)&&on(o))told.push('Special removed: '+(o.name||'Special'))}
+ if(ch.products&&ch.products.length){const idx=new Map(S.products.map((p,i)=>[p.sku,i]));let del=false;for(const r of ch.products){if(r.deleted){del=true;const i=idx.get(r.sku);if(i!=null)S.products[i]=null;continue}const p=ensureItem(r);const i=idx.get(p.sku);if(i!=null&&S.products[i]&&r2(+S.products[i].price||0)!==r2(+p.price||0))priced.push(`${p.name}: $${money(S.products[i].price)} → $${money(p.price)}`);if(i!=null)S.products[i]=p;else{idx.set(p.sku,S.products.length);S.products.push(p)}}if(del)S.products=S.products.filter(Boolean);reindex();any=true}
  if(ch.kv)for(const [k,v] of Object.entries(ch.kv)){if(!KV_KEYS.includes(k)||v==null)continue;if(k==='settings'){S.settings={...defaultSettings(),...v,nextOrder:S.settings.nextOrder}}else S[k]=v;if(k==='users'&&S.user){S.user=S.users.find(u=>u.id===S.user.id)||S.user}any=true}
  if(ch.orders){bumpOrders();any=true}
- if(any)quietRender()}
+ if(priced.length)told.push(priced.length>3?priced.length+' prices changed':'Price changed: '+priced.join(', '));
+ if(any)quietRender();remoteNotice(told)}
 /* signed in to the web back office with a Trivedi account: the account's role picks the POS permission preset (no PIN) */
 function acctUser(ai){const rep=ai.role==='reports',role=ai.role==='owner'?'admin':ai.role==='manager'?'manager':'cashier';
  return {id:'acct:'+ai.user,name:ai.name||ai.user,role,acct:true,acctRole:ai.role,pin:'',...(rep?{perms:{txn_view:true,items_view:true,reports_view:true,reports_print:true}}:{})}}
@@ -2425,6 +2435,10 @@ async function boot(){
  if(DESK){try{S.cfg=await posAPI.getConfig();S.printers=await posAPI.printers();posAPI.comPorts().then(p=>S.comPorts=p);S.scanState=await posAPI.scannerState()}catch(e){}posAPI.onScan(c=>onScan(c));posAPI.onScannerState(st=>{S.scanState=st;if(S.screen==='settings'&&S.setTab==='hw')render()})}
  const first=!saved&&DESK?await posAPI.firstRunData().catch(()=>null):null;
  if(first&&Array.isArray(first.products)){S.settings=defaultSettings();await restore(first);toast(`Welcome! Loaded ${S.products.length} items from your old POS`)}
+ else if(!saved&&WEB){   // a browser always opens a store that already exists on its store PC: no settings here means this browser's copy is empty, never a new store.
+  // The first-time set-up must not show (saving it would write over the real store). Seen Dec 26 2026 after Disconnect with two tabs open.
+  document.body.innerHTML='<div style="font:17px system-ui,sans-serif;max-width:520px;margin:14vh auto;padding:24px;text-align:center"><h2>This browser\u2019s copy of the store is empty</h2><p>Nothing is wrong with your store. Tap the button to open it again.</p><button id="webEmpty" style="font:inherit;font-weight:700;padding:14px 26px;border-radius:10px;border:0;background:#1d5fd1;color:#fff">Open the store again</button></div>';
+  document.getElementById('webEmpty').onclick=async()=>{try{await posAPI.unlink()}catch(e){}location.reload()};return}
  else if(!saved){S.settings=defaultSettings();S.products=[];S.discounts=seedDiscounts();S.mixmatch=[];S.users=[];S.held=[];S.invlog=[];S.payouts=[];S.cart=newCart();S.setupMode=true}
  else{S.settings={...defaultSettings(),...saved};S.products=(await DB.all('products')).map(ensureItem);S.orders=DESK?[]:await DB.all('orders');for(const k of KV_KEYS.slice(1))S[k]=(await DB.get(k))||[];if(!S.users.length)S.users=seedUsers();S.cart=(await DB.get('cart'))||newCart()}
  if(!S.setupMode&&!S.settings.ebtSetup){S.settings.ebtSetup=1;if(!S.settings.categories.some(c=>c.ebt)){const c=S.settings.categories.find(c=>c.name.toUpperCase()==='EBT');if(c)c.ebt=true;else S.settings.categories.push({name:'EBT',color:'#1e9e5a',ebt:true})}saveKV('settings')}
