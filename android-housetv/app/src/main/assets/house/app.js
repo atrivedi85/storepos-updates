@@ -366,7 +366,7 @@ window.onBack=()=>{
   if(Date.now()-backAt<2500)return false;backAt=Date.now();note3d('Press Back again to leave My House.');return true};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(MODE!=='app')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(C.floors&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const l=C.floors,i=l.findIndex(f=>f.id===floor)+(e.key==='ArrowUp'?1:-1);if(l[i])setFloor(l[i].id,true)}else if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}else if(C.floors&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();const l=C.floors,i=l.findIndex(f=>f.id===floor)+(e.key==='ArrowRight'?1:-1);if(l[i])setFloor(l[i].id,true)}else if(['Enter',' ','ArrowLeft','ArrowRight','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
