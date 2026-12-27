@@ -89,6 +89,16 @@ final class House {
             JSONObject j = new JSONObject(b.toString("UTF-8"));
             home = j.optString("address"); away = j.optString("away");
         } catch (Exception ignored) { }
+        if (home.isEmpty() && away.isEmpty()) {
+            // no house on this device yet: a copy signed for one household knows where its Home Assistant is (home.json is put in
+            // when the app is signed, never in the repo), so it can go straight to the sign-in
+            try (java.io.InputStream i = c.getAssets().open("house/home.json")) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] x = new byte[4096];
+                for (int n; (n = i.read(x)) > 0; ) b.write(x, 0, n);
+                JSONObject j = new JSONObject(b.toString("UTF-8"));
+                home = j.optString("address"); away = j.optString("away");
+            } catch (Exception ignored) { }
+        }
         String typed = prefs.getString("ha", "");
         if (prefs.getBoolean("another", false)) return NOWHERE;             // the owner asked for another one
         if (!typed.isEmpty() && !typed.equals(home)) return typed;           // one he chose himself
