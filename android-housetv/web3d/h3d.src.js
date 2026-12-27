@@ -135,7 +135,7 @@ function makeTags(key) {
   // on a floor's own view the cameras of that floor, at that floor's height; outside, all of them
   const list = key === 'out' ? P.CAMS : P.CAMS.filter(c => ((P.FLOORS || {})[key] || []).includes(c[0])).map(c => key === '1' ? [c[0], c[1], c[2], 0] : [c[0], [c[1][0], 2.4, c[1][2]], [c[2][0], .4, c[2][2]], 0]);
   tags = tagSets[key] = [];
-  for (const c of list) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(i, th, e);
+  for (const c of list) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; th.dataset.n = c[0]; const ln = document.createElement('b'); ln.className = 'ln'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(ln, i, th, e);
     el.onclick = ev => { ev.stopPropagation(); pick(picked === c ? null : c) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
 }
 // the chosen camera: an orange wedge shows where it looks, and the app shows its live picture in a small window
@@ -148,15 +148,27 @@ function pick(c) {
 }
 const tv = new THREE.Vector3();
 function placeTags() {
-  if (!tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = []; let shots = 0;
+  if (!tagsOn || !tags.length) return; const W = opt.tags.clientWidth, H = opt.tags.clientHeight, used = [], taken = [], slots = []; let shots = 0;
+  for (let k = 0; 24 + k * 212 + 198 < W - 520; k++) slots.push([24 + k * 212, 104]); for (let k = 1; 104 + k * 124 + 114 < H - 230; k++) slots.push([24, 104 + k * 124]);
   for (const q of tags.map(t => { tv.copy(t.p).project(cam); return {t, x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, z: tv.z} }).sort((a, b) => a.z - b.z)) {
     const off = q.z > 1 || q.x < -20 || q.x > W + 20 || q.y < 0 || q.y > H || (q.t.c[3] && !roofOff); q.t.el.style.display = off ? 'none' : ''; if (off) continue;
     // nearest first: a small live picture if there is room for one, else the name, else only the dot
     // (a wide screen, a TV: names only, so nothing covers the drawing; the live pictures are in the column on the right)
-    const big = W < 1600 ? [330, 250] : [230, 175], free = (w, h) => !used.some(u => q.y < u.y + u.h && u.y < q.y + h && q.x < u.x + u.w && u.x < q.x + w);
-    const w = 60 + q.t.c[0].length * 13, pic = W < 1600 && shots < 6 && q.x + big[0] < W + 40 && q.y + big[1] < H + 40 && free(big[0], big[1]), name = pic || free(w, 44);
+    const wide = W >= 1600, big = wide ? [230, 175] : [330, 250], free = (w, h) => !used.some(u => q.y < u.y + u.h && u.y < q.y + h && q.x < u.x + u.w && u.x < q.x + w);
+    const w = 60 + q.t.c[0].length * 13, el = q.t.el, th = el.children[2], ln = el.children[0];
+    if (wide) {
+      // a wide screen (a TV): the live pictures sit along the top and the left edge, off the drawing, each with a thin line to its camera
+      let best = -1, bd = 1e9; if (q.t.slot >= 0 && q.t.slot < slots.length && !taken[q.t.slot]) best = q.t.slot; else for (let k = 0; k < slots.length; k++) if (!taken[k]) { const d = Math.hypot(slots[k][0] + 99 - q.x, slots[k][1] + 57 - q.y); if (d < bd) { bd = d; best = k } }
+      const pic = best >= 0, name = free(w, 44); if (name) used.push({x: q.x, y: q.y, w, h: 44});
+      el.classList.toggle('pic', pic); el.classList.toggle('edge', pic); el.classList.toggle('dot', !name); el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
+      q.t.slot = best; if (pic) { taken[best] = 1; const sx = slots[best][0], sy = slots[best][1], dx = sx + 99 - q.x, dy = sy + 57 - q.y;
+        th.style.transform = `translate(${sx - q.x + 16}px,${sy - q.y + 18}px)`; ln.style.width = Math.hypot(dx, dy) + 'px'; ln.style.transform = `rotate(${Math.atan2(dy, dx)}rad)` }
+      continue;
+    }
+    if (th.style.transform) { th.style.transform = ''; el.classList.remove('edge') }
+    const pic = shots < 6 && q.x + big[0] < W + 40 && q.y + big[1] < H + 40 && free(big[0], big[1]), name = pic || free(w, 44);
     if (pic) { shots++; used.push({x: q.x, y: q.y, w: big[0], h: big[1]}) } else if (name) used.push({x: q.x, y: q.y, w, h: 44});
-    q.t.el.classList.toggle('pic', pic); q.t.el.classList.toggle('dot', !name); q.t.el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
+    el.classList.toggle('pic', pic); el.classList.toggle('dot', !name); el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
   }
 }
 // what to show: {floor, src, info, layers:{name:{v,dim}}, at:[{f,x,y,k}]}

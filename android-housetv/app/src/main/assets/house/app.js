@@ -377,7 +377,7 @@ window.onBack=()=>{
 let foc=null;const focSet=x=>{if(foc)foc.classList.remove('foc');foc=x;if(x)x.classList.add('foc')};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();(foc&&foc.id==='c2'?step2:step)(e.key==='ArrowUp'?-1:1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const fl=(C.floors||[]).filter(f=>f.id!=='out'||!d3bad()),l=[$('#gear'),$('#redo'),...fl.map(f=>f.el),$('#b3d'),...(isPort()?[]:[$('#c1'),$('#c2')])].filter(Boolean),cur=foc||(fl.find(f=>f.id===floor)||{}).el,n=l[(cur?l.indexOf(cur):-1)+(e.key==='ArrowRight'?1:-1)]||(cur?null:l[0]);if(n){const f=fl.find(f=>f.el===n);if(f){focSet(null);setFloor(f.id,true)}else focSet(n)}}else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(foc&&foc.id==='c1')step(1);else if(foc&&foc.id==='c2')step2(1);else if(foc)foc.click();else menu()}else if(e.key==='ContextMenu'){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();(foc&&foc.id==='c2'?step2:step)(e.key==='ArrowUp'?-1:1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const fl=C.floors||[],l=[$('#gear'),$('#redo'),...fl.map(f=>f.el),$('#b3d'),...(isPort()?[]:[$('#c1'),$('#c2')])].filter(Boolean),cur=foc||(fl.find(f=>f.id===floor)||{}).el,n=l[(cur?l.indexOf(cur):-1)+(e.key==='ArrowRight'?1:-1)]||(cur?null:l[0]);if(n){const f=fl.find(f=>f.el===n);if(f){focSet(null);setFloor(f.id,true)}else focSet(n)}}else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(foc&&foc.id==='c1')step(1);else if(foc&&foc.id==='c2')step2(1);else if(foc)foc.click();else menu()}else if(e.key==='ContextMenu'){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
@@ -441,7 +441,7 @@ async function finish(j){
   try{const r=await fetch('config.json');if(!r.ok)throw 0;C=await r.json();HAS=true}catch(e){C={layers:{},rooms:[],tags:[],watch:[],rotate:[],keep:{}}}
   console.log(HAS?'house: loaded '+store.get('pack'):'house: none');
   if(HAS){build();draw();if(store.get('greet')){store.set('greet','');if((C.tv||store.isTv())&&!store.isSaver()&&MODE==='app')setTimeout(menu,4000)}}
-  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),pick2);carLoop();grid();if(store.get('d3try')){store.set('d3try','');store.set('d3','');store.set('d3bad','1')}if(d3bad())setTimeout(()=>note3d('The 3D view was too much for this device, so it is off here.'),5000);else if(C.model&&store.get('d3'))set3d(true)}
+  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),pick2);carLoop();grid();if(store.get('d3try')){store.set('d3try','');store.set('d3','');store.set('d3bad','1')}if(d3bad()){store.set('d3bad','');setTimeout(()=>note3d('3D was turned off because the app stopped last time. Choose 3D to turn it on again.'),5000)}else if(C.model&&store.get('d3'))set3d(true)}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();
