@@ -37,9 +37,9 @@ let noteHold=0;function note3d(t){const n=$('#note');noteHold=Date.now()+6000;n.
 // the whole property: bottom buttons (places, roofs, cameras)
 let outRoof=false,outCams=true,outMade=false,popRun=0;
 // a small window with the live picture of the camera that was tapped in the 3D view; tap the picture for the big view
-function camPop(n){const p=$('#campop'),run=++popRun;if(!n){p.style.display='none';return}
-  const e=C.prop&&C.prop.cams[n],t=e&&tiles.find(t=>t.c.camera===e),im=p.querySelector('.im');p.querySelector('p').textContent=t?t.c.name:n;im.replaceChildren();im.classList.toggle('none',!t);p.style.display='block';
-  p.querySelector('.im').onclick=ev=>{ev.stopPropagation();if(t)openBig(t)};p.querySelector('b').onclick=ev=>{ev.stopPropagation();House3D.unpick()};
+function camPop(n,ent,say){const p=$('#campop'),run=++popRun;if(!n){p.style.display='none';return}
+  const e=ent||C.prop&&C.prop.cams[n],t=e&&tiles.find(t=>t.c.camera===e),im=p.querySelector('.im');p.querySelector('p').textContent=say||(t?t.c.name:n);im.replaceChildren();im.classList.toggle('none',!t);p.style.display='block';
+  p.querySelector('.im').onclick=ev=>{ev.stopPropagation();if(t)openBig(t)};p.querySelector('b').onclick=ev=>{ev.stopPropagation();if(d3ok&&!ent)House3D.unpick();else camPop(null)};
   if(!t){im.textContent='No picture from this camera in the app';return}
   (async()=>{while(run===popRun&&!dead){const i=await snap(e,640,360).catch(()=>null);if(run!==popRun)return;if(i){i.alt='';im.replaceChildren(i)}else if(!im.firstChild)im.textContent='Waiting for the picture…';await sleep(far()?2500:1200)}})()}
 function outBar(){const b=$('#outbar'),on=d3&&!!C.prop;b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';document.body.classList.toggle('isout',floor==='out');
@@ -76,7 +76,7 @@ const num=id=>{const v=parseFloat(S[id]&&S[id].s);return isFinite(v)?v:null};
 const held={};
 // a person or car stays on the picture a little after the camera stops seeing it
 function seen(ids,hold){let yes=false;for(const id of [].concat(ids)){if(on(id))held[id]=Date.now();if(held[id]&&Date.now()-held[id]<hold*1000)yes=true}return yes}
-let alert=null;
+let alert=null,alert2=null,popAl='';const began={};
 function draw(){
   if(!C||!HAS)return;
   if(!helping()&&at.length)at=[];const free=new Set(C.figure?at.map(p=>p.k):[]);
@@ -98,8 +98,12 @@ function draw(){
     d.classList.toggle('heat',act==='heating');d.classList.toggle('cool',act==='cooling');
     d.classList.toggle('cold',t!=null&&act==='heating'&&set!=null&&set-t>=10);
   }
-  alert=null;const also=[];
-  for(const w of C.watch){if(!seen(w.when,w.hold||20))continue;if(!alert)alert=w;else also.push(w.say)}
+  // a camera that reports a person or a car comes up at once: the newest in the top picture, the one before it in the second
+  const al=[];C.watch.forEach((w,k)=>{if(!seen(w.when,w.hold||20)){delete began[k];return}began[k]=began[k]||Date.now();al.push([began[k],w])});
+  al.sort((a,b)=>b[0]-a[0]);const one=al.filter((a,i)=>al.findIndex(b=>b[1].camera===a[1].camera)===i);
+  alert=one[0]?one[0][1]:null;alert2=one[1]?one[1][1]:null;const also=one.slice(2).map(a=>a[1].say);
+  // a phone held upright has no camera column on screen: there the camera comes up in the small window
+  if(MODE==='app'&&isPort()&&!big){const k=alert?alert.camera+one[0][0]:'';if(k&&k!==popAl&&alert.camera){popAl=k;camPop(alert.name,alert.camera,alert.say)}else if(!k&&popAl){popAl='';camPop(null)}}
   const a=$('#also'),k=also.slice(0,2).join('|');if(a.dataset.k!==k){a.dataset.k=k;a.replaceChildren(...also.slice(0,2).map(t=>el('div','',t)))}
   const w=S[C.weather];
   const now=new Date(),h=now.getHours();
@@ -132,7 +136,7 @@ async function camLoop(box,pick){
     const i=await snap(w.camera);
     if(pick()!==w)continue;   // changed while the picture was coming
     if(i){miss=0;im.replaceChildren(i);shown=w.camera}else{miss++;if(Object.keys(S).length&&miss>1)bad[w.camera]=Date.now()+600000;if(shown!==w.camera||miss>4)im.replaceChildren()}
-    const hot=w===alert;box.classList.toggle('hot',hot);p.textContent=i||miss<=4&&shown===w.camera?(hot?w.say:w.name):w.name+(Object.keys(S).length?': no picture right now':'');
+    const hot=w===alert||w===alert2;box.classList.toggle('hot',hot);p.textContent=i||miss<=4&&shown===w.camera?(hot?w.say:w.name):w.name+(Object.keys(S).length?': no picture right now':'');
     await sleep(i?700:2500);
   }
 }
@@ -146,7 +150,7 @@ function pickTop(){
   return l[cur]}
 // second camera: stays on the one that was chosen (the app remembers it); starts on the one from the house's own setup
 const l2=()=>[C.keep,...C.rotate.filter(r=>r.camera!==C.keep.camera)];
-function pick2(){const l=l2();return l.find(c=>c.camera===store.get('cam2'))||l[0]}
+function pick2(){if(alert2&&alert2.camera)return alert2;const l=l2();return l.find(c=>c.camera===store.get('cam2'))||l[0]}
 function step2(d){const l=l2(),w=l[(l.indexOf(pick2())+d+l.length)%l.length];store.set('cam2',w===l[0]?'':w.camera);$('#c2 p').textContent=w.name;$('#c2 .im').replaceChildren()}
 function step(d){const l=C.rotate;pin=((Date.now()<pinEnd?pin:cur)+d+l.length)%l.length;cur=pin;curT=Date.now();pinEnd=Date.now()+60000;const p=$('#c1 p');p.textContent=l[pin].name;$('#c1 .im').replaceChildren()}
 
