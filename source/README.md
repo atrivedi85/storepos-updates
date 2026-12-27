@@ -123,3 +123,20 @@ All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, a
 - **Daily totals** (`main.js` `dayTotals`) also send `cashIn` (cash kept: cash taken, less change and cash refunds) and `payout` (cash paid out at the register, removed ones not counted).
   `pay.Cash` is unchanged. Read by the Back Office cash book (`cloud/src/office-store.js`). Test: `source/test/totals.test.mjs`.
 - Web: after "Disconnect this browser" the page is reloaded once more from `index.html` (a "Welcome to Store POS" set-up screen was seen once after Disconnect; cause NOT found, not reproduced).
+
+## 1.32: Ask Store POS is a chat; whole-category specials; AI busy chip; notice on the register
+- **Whole category** (`askpos.js` `wholeCats`, `startDeal`): when the sentence says all / any / every and names a category of the chosen items in full
+  ("any vape juice"), the special covers EVERY item of that category today, however many (one request still carries at most 300). The card says
+  "Whole category: ..." and the count. When more than 300 matched and no category was named in full, the card warns that only the listed items are in.
+- **Chat** (`P.log`, `keepTurn`, `logHtml`): the box keeps what was asked and what came of it (for the signed-in person; another sign-in starts empty;
+  it survives closing the box, not a restart). The last 4 turns go to the AI as `prev` (short text, `cloud/src/pos-intent.js`), and a sentence that
+  names no item of its own ("no, make it $8.99 instead") is about the items of the special just before (`P.lastDeal`).
+- **AI busy chip** (`gaugeStart`): asks every 6 seconds while the box is open: web `GET /api/tai/pos-load`, register `askAI('load')` ->
+  `/api/pos/device/load`. Four numbers (online, state, busy, max, waiting), nobody's jobs. No answer = no chip.
+- **Notice on a register** (`index.html` `applyRemote` -> `remoteNotice`): a special turned on / changed / stopped, or prices changed, on ANOTHER device
+  shows a green strip for 15 seconds. It never stops a sale and nothing is stored.
+- **Website: no first-time set-up.** A browser always opens a store that exists on its store PC, so `index.html` never shows "Welcome to Store POS" on
+  the web (it says the browser's copy is empty and opens the store again), `web-shim.js` throws away an old Cloud-code link that has no copy of
+  the store behind it, and "Disconnect this browser" tells the other tabs (BroadcastChannel `storepos-link`) so none writes the link back.
+  This is the likely cause of the Welcome screen the owner saw (two tabs open); NOT tried in a real browser with two tabs.
+- Tests: `cloud/test/askpos-chat.test.mjs`.

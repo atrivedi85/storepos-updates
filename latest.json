@@ -1,7 +1,7 @@
 {
- "version": "1.31.0",
- "notes": "The buttons on the right side of the register (Pay, Find Items, Misc. Sale, Card Fee and the rest) can now be arranged: add, remove, rename, recolor and move them in Settings, Buttons & Menu. The register also sends the day's cash and cash payouts to the Back Office cash book on trivedipos.com.",
- "url": "updates/StorePOS-Update-1.31.0.posupdate",
- "sha256": "ee579d8dca6689806f3b1abc374feaf4a2f5e143a019f90a97ed317046332ca8",
+ "version": "1.32.0",
+ "notes": "Ask Store POS: a special on a whole category (for example any vape juice) now covers every item in it. The Ask box is a chat that stays, with a clear Done line, and shows how busy the AI is. The register shows a notice when a price or special is changed from another device.",
+ "url": "updates/StorePOS-Update-1.32.0.posupdate",
+ "sha256": "1236617779e99c61d9031279447dab54951b99eac552a5c7148b8e95ae6bc2b1",
  "cloudUrl": "https://trivedipos.com"
 }
