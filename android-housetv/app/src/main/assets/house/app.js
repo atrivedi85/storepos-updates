@@ -354,7 +354,16 @@ const hide=()=>{box.style.display='none';closable=false};
 const say=t=>{closable=false;show(t,'',[])};
 const btn=(t,f)=>{const b=el('button','',t);b.onclick=f;return b};
 const field=(l,type,id,v)=>{const a=el('label','',l),i=el('input');i.type=type;i.id=id;i.value=v||'';i.autocapitalize='off';i.autocomplete='off';i.spellcheck=false;return[a,i]};
-window.onBack=()=>{if(box.style.display==='flex'&&closable){hide();return true}return false};
+// Back goes one step back inside the app: the menu, the big camera view, the small camera window, then the 1st floor.
+// Only a second Back on the 1st floor, right after the first, leaves the app.
+let backAt=0;
+window.onBack=()=>{
+  const open=box.style.display==='flex';if(open&&closable){hide();return true}
+  if(!open){                                                                          // a box that must be answered (sign-in) stays; Back twice still leaves
+    if($('#big').style.display==='block'){closeBig();return true}
+    if($('#campop').style.display==='block'){if(d3ok)House3D.unpick();else camPop(null);return true}
+    if(HAS&&floor!=='1'){setFloor('1',true);return true}}
+  if(Date.now()-backAt<2500)return false;backAt=Date.now();note3d('Press Back again to leave My House.');return true};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
   if(!open){if(MODE!=='app')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(C.floors&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const l=C.floors,i=l.findIndex(f=>f.id===floor)+(e.key==='ArrowUp'?1:-1);if(l[i])setFloor(l[i].id,true)}else if(['Enter',' ','ArrowDown','ArrowUp','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
