@@ -19,6 +19,9 @@ PACK = os.path.join(D, 'pack'); PART = 8 * 1024 * 1024   # the house itself (pic
 # Following people as they walk: a camera that sees a person is looked at about once a second (at most FOLLOW_MAX cameras at a time),
 # until nobody has been in its picture for FOLLOW_KEEP seconds. "follow": false in config.json switches it off (back to the slow round only).
 FOLLOW = CFG.get('follow', True) is not False; FOLLOW_MAX = int(CFG.get('follow_max', 3)); FOLLOW_KEEP = float(CFG.get('follow_keep', 20))
+# The Mac is only kept busy when a camera itself reports a person or a car: then that one camera is looked at (now, and twice more
+# while things settle). Besides that there is only a slow round, every camera once in ROUND seconds, in case a report was missed.
+ROUND = float(CFG.get('round', 300))
 SZ = 640; VEH = (2, 5, 7)   # car, bus, truck; class 0 is a person
 
 def log(*a):
@@ -146,7 +149,7 @@ class House:
         so = ort.SessionOptions(); so.intra_op_num_threads = int(CFG.get('threads', 2))
         self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
-        self.was, self.woke, self.again = {}, '', []
+        self.was, self.woke, self.todo, self.of, self.ofat = {}, '', [], {}, None
         self.hot, self.trk, self.miss, self.still, self.fk, self.cpu = {}, {}, {}, {}, 0, [time.time(), time.process_time(), 0]
         self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
@@ -218,17 +221,20 @@ class House:
         cams = list(dict.fromkeys(c['camera'] for c in self.setup.get('spots', []) + self.setup.get('people', [])))
         if not cams: return 10
         a = state(ASK); want = a['state'] if a else ''
-        rush = bool(want) and want != self.asked
-        if self.again and time.time() >= self.again[0]: self.again.pop(0); rush = True; why = 'looking again after the alert'
-        else: why = 'refresh asked'
+        rush = bool(want) and want != self.asked; why = 'refresh asked'
         if self.woke: rush = True; why = self.woke; self.woke = ''
-        if rush: self.sure.clear()
+        now = time.time(); due = list(dict.fromkeys(c for t, c in self.todo if t <= now and c in cams)); self.todo = [x for x in self.todo if x[0] > now]
         seen = []
-        for cam in (cams if rush or not self.k else [cams[self.k % len(cams)]]): seen += self.one(cam) or []
-        self.k += 1
-        if rush: self.asked = want; log(why + ': ' + (', '.join(seen) or 'nothing seen'))
+        if rush: self.sure.clear(); look = cams; self.todo = []
+        elif due:
+            look = due; why = 'alert, looked at ' + ', '.join(c.split('.')[-1].replace('_high_resolution_channel', '') for c in due)
+            self.sure -= {s['id'] for s in self.setup.get('spots', []) if s['camera'] in due}
+        else: look = [cams[self.k % len(cams)]]; self.k += 1
+        for cam in look: seen += self.one(cam) or []
+        if rush: self.asked = want
+        if rush or due: log(why + ': ' + (', '.join(seen) or 'nothing seen'))
         self.tell(); self.say('watching ' + str(len(cams)) + ' cameras')
-        return 0 if rush else EVERY / len(cams)
+        return 0 if rush else ROUND / len(cams)
 
     def follow(self):
         """Look again at the cameras that have a person in the picture, so the figure in the house walks with them."""
@@ -244,14 +250,36 @@ class House:
             if self.cpu[2]: log('following people: %d looks in 5 minutes, using %.0f%% of one processor core' % (self.cpu[2], used * 100))
             self.cpu = [now, time.process_time(), 0]
 
+    def cams_of(self):
+        """Which camera each report belongs to, from the house's own list (pack/config.json). A report from a camera I do not
+        watch gives None: nothing to look at."""
+        p = os.path.join(PACK, 'config.json')
+        try: at = os.path.getmtime(p)
+        except OSError: return self.of
+        if at != self.ofat:
+            self.ofat = at; m = {}
+            try:
+                c = json.load(open(p)); mine = {x['camera'] for x in self.setup.get('spots', []) + self.setup.get('people', [])}
+                for w in c.get('watch', []):
+                    for i in [w.get('when')] if isinstance(w.get('when'), str) else w.get('when') or []: m[i] = w.get('camera') if w.get('camera') in mine else None
+                for n, l in (c.get('layers') or {}).items():
+                    k = next((x['camera'] for x in self.setup.get('people', []) if x['key'] in (n, n[2:])), None)
+                    for i in [l.get('when')] if isinstance(l.get('when'), str) else l.get('when') or []:
+                        if k or i not in m: m[i] = k
+            except Exception as e: log('could not read which camera each report belongs to: ' + type(e).__name__)
+            self.of = m
+        return self.of
+
     def alerts(self):
         """Did a camera just report a car or a person (the same alert UniFi Protect acts on)? One small question to Home Assistant."""
         ids = [i for i in (self.setup or {}).get('wake', []) if all(c.isalnum() or c in '._' for c in i)]
         if not ids: return False
         now = json.loads(ha('/api/template', {'template': '{{ [' + ','.join("states('%s')" % i for i in ids) + '] | tojson }}'}, raw=True))
         new = [i for i, v in zip(ids, now) if v == 'on' and self.was.get(i, v) != 'on']; self.was = dict(zip(ids, now))
-        if new:   # look at every camera now, and twice more while the car is still pulling in
-            self.woke = 'alert from ' + new[0].split('.')[-1]; t = time.time(); self.again = [t + 8, t + 22]; self.sure.clear()
+        for i in new:   # look at the camera that reported it: now, and twice more while the car is still pulling in
+            cam = self.cams_of().get(i, ''); t = time.time()
+            if cam: self.todo += [(t, cam), (t + 8, cam), (t + 22, cam)]
+            elif cam is not None: self.woke = 'alert from ' + i.split('.')[-1]   # a report I cannot tie to one camera: look at them all
         return bool(new)
 
     def run(self):
@@ -269,7 +297,7 @@ class House:
                 try:
                     a = state(ASK)
                     if a and a['state'] and a['state'] != self.asked: break
-                    if self.alerts() or (self.again and time.time() >= self.again[0]): break
+                    if self.alerts() or self.woke or (self.todo and time.time() >= min(t for t, _ in self.todo)): break
                 except Exception: pass
 
 if __name__ == '__main__':

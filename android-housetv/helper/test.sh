@@ -41,10 +41,21 @@ P
 python3 - "$D" <<'P'
 import json, sys, urllib.request
 c = json.load(open(sys.argv[1] + '/madeup/config.json'))
-urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8125/api/states/sensor.my_house_setup', json.dumps({'state': 'h2', 'attributes': {'hash': 'h2', 'spots': c['spots'], 'people': c['people'], 'wake': ['binary_sensor.door_person_detected']}}).encode(), {'Authorization': 'Bearer test'}))
+urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8125/api/states/sensor.my_house_setup', json.dumps({'state': 'h2', 'attributes': {'hash': 'h2', 'spots': c['spots'], 'people': c['people'], 'wake': ['binary_sensor.door_person_detected', 'binary_sensor.yard_person_detected', 'binary_sensor.mystery_detected']}}).encode(), {'Authorization': 'Bearer test'}))
+P
+python3 - <<'P'
+import json
+c = json.load(open('pack/config.json')); c['watch'].append({'name': 'Yard', 'camera': 'camera.yard', 'when': 'binary_sensor.yard_person_detected', 'say': 'Someone is in the yard'})
+json.dump(c, open('pack/config.json', 'w'))
 P
 (python3 house_helper.py > run.txt 2>&1 & echo $! > run.pid); sleep 12
-curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.door_person_detected&s=on" > /dev/null; sleep 6; kill $(cat run.pid); cat run.txt
-grep -q "alert from door_person_detected" run.txt || { echo "the alert did not wake the helper"; exit 1; }
+# a report from a camera the helper watches: only that camera is looked at; one from a camera it does not watch: nothing;
+# one it cannot tie to a camera: every camera
+curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.door_person_detected&s=on" > /dev/null
+curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.yard_person_detected&s=on" > /dev/null; sleep 5
+curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.mystery_detected&s=on" > /dev/null; sleep 5; kill $(cat run.pid); cat run.txt
+grep -q "alert, looked at yard: yard" run.txt || { echo "the alert did not make the helper look at that camera"; exit 1; }
+grep -q "alert, looked at.*door\|alert from door" run.txt && { echo "a camera that is not watched was looked at"; exit 1; }
+grep -q "alert from mystery_detected: drive, yard" run.txt || { echo "the unknown alert did not wake the helper"; exit 1; }
 if grep -q "trouble" run.txt; then echo "the helper had trouble while following people"; exit 1; fi
 echo 'alert ok'

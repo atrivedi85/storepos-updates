@@ -28,7 +28,7 @@ const srv=http.createServer((q,r)=>{const ch=[];q.on('data',d=>ch.push(d)).on('e
  if(u.pathname.startsWith('/api/states/')){const i=u.pathname.slice(12);if(!(q.headers.authorization||'').startsWith('Bearer '))return J({message:'no key'},401);
   if(q.method==='POST'){const j=JSON.parse(b);ST[i]={s:String(j.state),a:j.attributes||{},c:'x',lc:Date.now()/1000};for(const s of socks)s.send({type:'event',id:1,event:{a:{[i]:ST[i]}}});return J({},201)}
   return ST[i]?J({entity_id:i,state:ST[i].s,attributes:ST[i].a}):J({message:'Entity not found.'},404)}
- if(u.pathname==='/set'){const i=u.searchParams.get('i');ST[i].s=u.searchParams.get('s');for(const s of socks)s.send({type:'event',id:1,event:{c:{[i]:{'+':{s:ST[i].s}}}}});return J({})}
+ if(u.pathname==='/set'){const i=u.searchParams.get('i');ST[i]=ST[i]||{s:'off',a:{}};ST[i].s=u.searchParams.get('s');for(const s of socks)s.send({type:'event',id:1,event:{c:{[i]:{'+':{s:ST[i].s}}}}});return J({})}
  r.writeHead(404);r.end()})});
 srv.on('upgrade',(q,s)=>{s.write('HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(q.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');
  const send=o=>{const d=Buffer.from(JSON.stringify(o));let h;if(d.length<126)h=Buffer.from([129,d.length]);else if(d.length<65536){h=Buffer.alloc(4);h[0]=129;h[1]=126;h.writeUInt16BE(d.length,2)}else{h=Buffer.alloc(10);h[0]=129;h[1]=127;h.writeBigUInt64BE(BigInt(d.length),2)}s.write(Buffer.concat([h,d]))};
