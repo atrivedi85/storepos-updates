@@ -24,7 +24,12 @@ const FL=()=>C.floors||[{id:'1',name:'',picture:C.picture}];
 /* ---------- the house as a real 3D model you can turn (only when the pack has model files) ---------- */
 let d3=false,d3ok=false,d3busy=false;
 function d3size(){if(!d3ok)return;const up=isPort(),w=up?1460:1920,h=1080,px=Math.min(scaleK*(window.devicePixelRatio||1),C.tv||store.isTv()?1:2);const c=$('#gl');c.style.width=w+'px';c.style.height=h+'px';House3D.size(w,h,Math.max(.4,px),up?0:230)}
-async function set3d(yes){if(!C.model||d3busy)return;
+// 3D can be too much for a small device (a Fire TV stick): the page is then killed without a word. A mark is left while 3D starts or loads
+// and taken away once it has run for a while; a mark still there at the next start means 3D killed the page, so it stays off on this device.
+let d3gT=0;function d3guard(){store.set('d3try','1');clearTimeout(d3gT);d3gT=setTimeout(()=>store.set('d3try',''),25000)}
+const d3bad=()=>!!store.get('d3bad');
+addEventListener('visibilitychange',()=>{if(document.hidden&&store.get('d3try')){clearTimeout(d3gT);store.set('d3try','')}});   // left the app the normal way: not a crash
+async function set3d(yes){if(!C.model||d3busy)return;if(yes)d3guard();
   if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver',tags:$('#gltags'),onCam:camPop});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
   if(!yes&&floor==='out'){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}
   d3=yes;store.set('d3',yes?'1':'');outBar();document.body.classList.toggle('d3',yes);$('#b3d').classList.toggle('on',yes);if(d3ok){House3D.run(yes);if(yes)d3size()}draw()}
@@ -56,12 +61,12 @@ function outPeople(){const P=window.HouseProp,o=[];if(!P||!C.prop)return o;const
 function draw3d(){if(!d3||!d3ok)return;const out=floor==='out',fl=out?'1':floor,m=C.model[fl];if(!m)return;const L={};for(const [n,l] of Object.entries(C.layers))if((l.floor||'1')===fl)L[n]={v:l.v,dim:l.dim};
   const xc={};if(out)for(const s of C.spots||[])if(cars[s.id]&&cars[s.id].on)xc[s.id]=true;
   House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[],prop:C.prop?C.prop.src:null,people:out?outPeople():[],cars:xc}).then(()=>{if(!outMade)outBar()}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
-function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;outBar();if(id==='out'&&!d3)return set3d(true);draw()}
+function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;outBar();if(d3)d3guard();if(id==='out'&&!d3)return set3d(true);draw()}
 function build(){
   $('#pic').src=FL().find(f=>f.id===floor).picture;
   if(C.floors&&C.prop&&C.model&&!C.floors.some(f=>f.id==='out'))C.floors.push({id:'out',name:'Outside',picture:C.picture});
   if(C.floors)for(const f of C.floors){new Image().src=f.picture;const d=el('div','',f.name);d.onclick=e=>{e.stopPropagation();if(MODE==='app')setFloor(f.id,true)};$('#floors').append(d);f.el=d}
-  if(C.model){const d=el('div','',  '3D');d.id='b3d';d.setAttribute('role','button');d.setAttribute('aria-label','Turn the house in 3D');d.onclick=e=>{e.stopPropagation();if(MODE==='app')set3d(!d3)};$('#floors').append(d);const c=$('#gl');for(const t of ['touchstart','touchmove','touchend'])c.addEventListener(t,e=>e.stopPropagation());addEventListener('resize',()=>setTimeout(d3size,50))}
+  if(C.model){const d=el('div','',  '3D');d.id='b3d';d.setAttribute('role','button');d.setAttribute('aria-label','Turn the house in 3D');d.onclick=e=>{e.stopPropagation();if(MODE==='app'){store.set('d3bad','');set3d(!d3)}};$('#floors').append(d);const c=$('#gl');for(const t of ['touchstart','touchmove','touchend'])c.addEventListener(t,e=>e.stopPropagation());addEventListener('resize',()=>setTimeout(d3size,50))}
   for(const [n,l] of Object.entries(C.layers)){const i=el('img','lay');i.src=l.src;i.style.cssText=`left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px`;$('#lays').append(i);lay[n]=i}
   for(const r of C.rooms){const d=el('div','lab'),b=el('b');d.append(r.name,b);d.style.left=r.x+'px';d.style.top=r.y+'px';$('#labs').append(d);labs.push([r,d,b])}
   for(const t of C.tags||[]){const d=el('div','lab tag',t.say);d.style.left=t.x+'px';d.style.top=t.y+'px';$('#labs').append(d);t.el=d}
@@ -364,9 +369,11 @@ window.onBack=()=>{
     if($('#campop').style.display==='block'){if(d3ok)House3D.unpick();else camPop(null);return true}
     if(HAS&&floor!=='1'){setFloor('1',true);return true}}
   if(Date.now()-backAt<2500)return false;backAt=Date.now();note3d('Press Back again to leave My House.');return true};
+// the remote: left/right walk the top row (menu, check now, the floors, 3D); the floors change at once, the round buttons light up and OK presses them
+let foc=null;const focSet=x=>{if(foc)foc.classList.remove('foc');foc=x;if(x)x.classList.add('foc')};
 addEventListener('keydown',e=>{
   const open=box.style.display==='flex';
-  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}else if(C.floors&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();const l=C.floors,i=l.findIndex(f=>f.id===floor)+(e.key==='ArrowRight'?1:-1);if(l[i])setFloor(l[i].id,true)}else if(['Enter',' ','ArrowLeft','ArrowRight','ContextMenu'].includes(e.key)){e.preventDefault();menu()}return}
+  if(!open){if(MODE!=='app')return;if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const fl=(C.floors||[]).filter(f=>f.id!=='out'||!d3bad()),l=[$('#gear'),$('#redo'),...fl.map(f=>f.el),$('#b3d')].filter(Boolean),cur=foc||(fl.find(f=>f.id===floor)||{}).el,n=l[(cur?l.indexOf(cur):-1)+(e.key==='ArrowRight'?1:-1)]||(cur?null:l[0]);if(n){const f=fl.find(f=>f.el===n);if(f){focSet(null);setFloor(f.id,true)}else focSet(n)}}else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(foc)foc.click();else menu()}else if(e.key==='ContextMenu'){e.preventDefault();menu()}return}
   const l=[...inner.querySelectorAll('input,button')],i=l.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();(l[i+(e.key==='ArrowDown'?1:-1)]||l[i<0?0:i])?.focus()}
   else if(e.key==='Enter'&&document.activeElement.tagName==='INPUT'){const n=l.slice(i+1).find(x=>!x.classList.contains('eye'));if(n){e.preventDefault();n.focus();if(n.tagName==='BUTTON')n.click()}}
@@ -430,7 +437,7 @@ async function finish(j){
   try{const r=await fetch('config.json');if(!r.ok)throw 0;C=await r.json();HAS=true}catch(e){C={layers:{},rooms:[],tags:[],watch:[],rotate:[],keep:{}}}
   console.log(HAS?'house: loaded '+store.get('pack'):'house: none');
   if(HAS){build();draw();if(store.get('greet')){store.set('greet','');if((C.tv||store.isTv())&&!store.isSaver()&&MODE==='app')setTimeout(menu,4000)}}
-  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(C.model&&store.get('d3'))set3d(true)}
+  if(KNOWN&&HAS){camLoop($('#c1'),pickTop);camLoop($('#c2'),()=>C.keep);carLoop();grid();if(store.get('d3try')){store.set('d3try','');store.set('d3','');store.set('d3bad','1')}if(d3bad())setTimeout(()=>note3d('The 3D view was too much for this device, so it is off here.'),5000);else if(C.model&&store.get('d3'))set3d(true)}
   if(!KNOWN)return MODE==='saver'?say('Open the My House app to set it up.'):find();
   if(!store.get('refresh'))return MODE==='saver'?say('Open the My House app and sign in.'):signIn();
   connect();

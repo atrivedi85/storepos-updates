@@ -171,6 +171,9 @@ final class House {
             return u.getPath() == null || !u.getPath().startsWith(PATH);
         }
         @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+            // the page was killed: if 3D was on or starting, it was most likely too much for this device, so it stays off here
+            if (!prefs.getString("p_d3", "").isEmpty() || !prefs.getString("p_d3try", "").isEmpty())
+                prefs.edit().putString("p_d3", "").putString("p_d3try", "").putString("p_d3bad", "1").commit();
             if (c instanceof MainActivity) ((MainActivity) c).finish();
             else if (c instanceof HouseDream) ((HouseDream) c).finish();
             return true;
