@@ -142,7 +142,7 @@ function pickTop(){
 function step(d){const l=C.rotate;pin=((Date.now()<pinEnd?pin:cur)+d+l.length)%l.length;cur=pin;curT=Date.now();pinEnd=Date.now()+60000;const p=$('#c1 p');p.textContent=l[pin].name;$('#c1 .im').replaceChildren()}
 
 /* ---------- phone held upright: every camera in a grid; tap one to see it big ---------- */
-const tiles=[];let big=null;const isPort=()=>document.body.classList.contains('port'),far=()=>HERE.startsWith('https');
+const tiles=[];let big=null,bigUrl='';const isPort=()=>document.body.classList.contains('port'),far=()=>HERE.startsWith('https');
 function grid(){
   for(const c of [C.keep,...C.rotate.filter(r=>r.camera!==C.keep.camera)]){const d=el('div','tile'),im=el('div','im'),p=el('p','',c.name),t={c,d,im,p,at:0,miss:0,bad:0};d.append(im,p);$('#grid').append(d);d.onclick=e=>{e.stopPropagation();openBig(t)};tiles.push(t)}
   gridLoop();if(!far())gridLoop();
@@ -187,8 +187,16 @@ async function recordings(t,everything){
     box.replaceChildren(pick);if(!ev.length)return box.append(el('p','',everything?'Nothing was recorded in the last 24 hours.':'No people or cars in the last 24 hours. Try Everything.'));
     const rows=ev.map(e=>{const r=el('div','rec'),i=el('i'),d=el('div');d.append(el('b','',e.line),el('span','',e.what));r.append(i,d);box.append(r);
       r.onclick=async()=>{for(const x of box.querySelectorAll('.rec.now'))x.classList.remove('now');r.classList.add('now');
-        try{const m=await call('media_source/resolve_media',{media_content_id:e.c.media_content_id});if(run!==bigRun)return;const v=el('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');
-          v.onerror=()=>{if(run===bigRun)im.replaceChildren(Object.assign(el('p','','This device could not play that recording.'),{style:'padding:6vw;font-size:4.4vw;position:absolute'}))};v.src=abs(m.url);im.replaceChildren(v);$('#big').scrollTop=0}
+        try{const m=await call('media_source/resolve_media',{media_content_id:e.c.media_content_id});if(run!==bigRun)return;
+          // The whole clip is fetched first and played from the device: Home Assistant hands a recording over in one piece, and a player that asks for it bit by bit just keeps spinning.
+          const msg=t=>{if(run===bigRun)im.replaceChildren(Object.assign(el('p','',t),{style:'padding:6vw;font-size:4.4vw;position:absolute'}))};msg('Getting the recording…');$('#big').scrollTop=0;
+          const ac=new AbortController();let got=0,last=Date.now();const slow=setInterval(()=>{if(run!==bigRun||Date.now()-last>45000)ac.abort()},2000);
+          let blob;try{const r=await fetch(abs(m.url),{signal:ac.signal});if(!r.ok)throw Error('Home Assistant answered '+r.status);const rd=r.body.getReader(),parts=[];
+            for(;;){const x=await rd.read();if(x.done)break;parts.push(x.value);got+=x.value.length;last=Date.now();if(got>400e6)throw Error('too big');msg('Getting the recording… '+(got/1048576).toFixed(1)+' MB')}
+            blob=new Blob(parts,{type:'video/mp4'})}catch(e2){clearInterval(slow);if(run===bigRun)msg(e2.name==='AbortError'?'Home Assistant did not send the recording. Try again, or try a shorter one.':'The recording could not be fetched ('+e2.message+').');return}
+          clearInterval(slow);if(run!==bigRun)return;if(bigUrl)URL.revokeObjectURL(bigUrl);bigUrl=URL.createObjectURL(blob);
+          const v=el('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.setAttribute('playsinline','');
+          v.onerror=()=>msg('This device could not play that recording ('+(got/1048576).toFixed(1)+' MB arrived). The camera records in a format this device does not show.');v.src=bigUrl;im.replaceChildren(v);v.play().catch(()=>{})}
         catch(err){d.querySelector('span').textContent=err.message}};
       return[e,i]});
     for(const [e,i] of rows.slice(0,40)){if(run!==bigRun)return;if(!e.c.thumbnail)continue;   // the small pictures, one at a time
