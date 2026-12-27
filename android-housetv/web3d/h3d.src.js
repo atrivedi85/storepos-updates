@@ -28,7 +28,7 @@ function fingers() {
   ctl.touches = {ONE: -1, TWO: -1};   // the turning control leaves fingers alone; this does them
   let g = null, lastTap = 0, moved = 0; const sp = new THREE.Spherical(), off = new THREE.Vector3(), right = new THREE.Vector3(), fwd = new THREE.Vector3();
   const pts = e => [...e.touches].map(t => [t.clientX, t.clientY]);
-  const begin = e => { const p = pts(e); g = {p, n: p.length}; goal = null; if (p.length === 1) moved = 0 };
+  const begin = e => { const p = pts(e); g = {p, p0: p, n: p.length, mode: ''}; goal = null; if (p.length === 1) moved = 0 };
   cv.addEventListener('touchstart', e => { e.preventDefault(); begin(e) }, {passive: false});
   cv.addEventListener('touchmove', e => {
     e.preventDefault(); if (!g) return; const p = pts(e); if (p.length !== g.n) return begin(e);
@@ -40,9 +40,13 @@ function fingers() {
       ctl.target.addScaledVector(right, -dx * k).addScaledVector(fwd, -dy * k / tilt);
     } else if (p.length >= 2) {
       const d = q => Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) || 1, an = q => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]);
-      sp.radius = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, sp.radius * d(g.p) / d(p)));
-      let da = an(p) - an(g.p); if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; sp.theta -= da;
-      const a = p[0][1] - g.p[0][1], b = p[1][1] - g.p[1][1]; if (a * b > 0) sp.phi = Math.min(ctl.maxPolarAngle, Math.max(.06, sp.phi - (a + b) / 2 * .006));
+      // one thing at a time, decided by how the two fingers start out: both sliding up or down together = tilt;
+      // anything else = zoom (pinch) and turn (twist), and the picture turns the same way the fingers do
+      if (!g.mode) { const u = [p[0][0] - g.p0[0][0], p[0][1] - g.p0[0][1]], v = [p[1][0] - g.p0[1][0], p[1][1] - g.p0[1][1]];
+        if (Math.max(Math.hypot(u[0], u[1]), Math.hypot(v[0], v[1])) > 10) g.mode = u[1] * v[1] > 0 && Math.abs(u[1]) > 1.4 * Math.abs(u[0]) && Math.abs(v[1]) > 1.4 * Math.abs(v[0]) && Math.abs(d(p) - d(g.p0)) < 24 ? 'tilt' : 'turn' }
+      if (g.mode === 'tilt') sp.phi = Math.min(ctl.maxPolarAngle, Math.max(.06, sp.phi - ((p[0][1] - g.p[0][1]) + (p[1][1] - g.p[1][1])) / 2 * .006));
+      else if (g.mode === 'turn') { sp.radius = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, sp.radius * d(g.p) / d(p)));
+        let da = an(p) - an(g.p); if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; sp.theta += da }
       moved += 99;
     }
     if (curKey === 'out' && prop) ctl.target.y = prop.P.ground(ctl.target.x, ctl.target.z);
