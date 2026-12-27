@@ -49,7 +49,7 @@ function fingers() {
         let da = an(p) - an(g.p); if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; sp.theta += da }
       moved += 99;
     }
-    if (curKey === 'out' && prop) ctl.target.y = prop.P.ground(ctl.target.x, ctl.target.z);
+    if (PP()) ctl.target.y = PP().ground(ctl.target.x, ctl.target.z);
     cam.position.copy(ctl.target).add(off.setFromSpherical(sp)); cam.lookAt(ctl.target); g.p = p; dirty = true;
   }, {passive: false});
   const end = e => { e.preventDefault(); if (e.touches.length) return begin(e);
@@ -61,7 +61,7 @@ function size(w, h, px, shift) {   // w,h: the canvas as the page lays it out; p
   if (shift) cam.setViewOffset(w, h, shift, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); dirty = true;
 }
 function home(smooth) {
-  if (!cur) return; if (curKey === 'out') return go(0, smooth);
+  if (!cur) return; if (PP()) return go(0, smooth);
   const f = cur, up = cam.aspect < 1.2 ? 1.75 : 1.12, p = new THREE.Vector3(f.c.x + 1.25 * f.R * up, f.c.y + 1.25 * f.R * up, f.c.z + .75 * f.R * up);
   if (smooth) goal = {p, t: f.c.clone()}; else { cam.position.copy(p); ctl.target.copy(f.c); ctl.update() } dirty = true;
 }
@@ -87,6 +87,17 @@ function load(id, src, info) {
 }
 /* ---------- the whole property: land, lake, both houses, barn (drawn by the pack's own prop.js), with the 1st floor inside it ---------- */
 // the pack's own prop.js: where the cameras hang, and how to draw the property
+// another place with its own drawing (a business, a second property): the pack has one file for it, which sets
+// window.HouseSites[id] = {build, ground, PLACES, CAMS, SUN:[[sun from],[sun to],half width]}. It is shown alone, without the house.
+const sites = {}, siteBusy = {};
+function loadSite(id, src) {
+  if (sites[id]) return Promise.resolve(sites[id].f);
+  return siteBusy[id] || (siteBusy[id] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onerror = () => { delete siteBusy[id]; no(Error('could not load ' + src)) };
+    s.onload = () => { try { const P = (window.HouseSites || {})[id], m = new THREE.Group(), lifts = []; for (const g of P.build()) { g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material && o.material.transparent && o.material.opacity < .6) o.castShadow = false } }); m.add(g); const o = g.getObjectByName('roof'); if (o) lifts.push(o) }
+      m.visible = false; scene.add(m); sites[id] = {P, lifts, f: {m, lay: {}, H: null, y: 0, c: new THREE.Vector3(), R: 40}}; ok(sites[id].f) } catch (e) { delete siteBusy[id]; no(e) } };
+    document.head.append(s) }));
+}
+const PP = () => sites[curKey] ? sites[curKey].P : curKey === 'out' && prop ? prop.P : null;   // the land the view is over now
 function loadScript(src) {
   if (window.HouseProp) return Promise.resolve();
   return scriptBusy || (scriptBusy = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onerror = () => { scriptBusy = null; no(Error('could not load ' + src)) }; s.onload = () => ok(); document.head.append(s) }));
@@ -120,20 +131,22 @@ function setProp(yes, f) {
   for (const o of prop.lifts) o.visible = yes && !roofOff;
 }
 function light(out, f) {
-  if (out) { sun.position.set(-30, 110, 120); sun.target.position.set(35, 0, 25); Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 330}); ctl.minDistance = 1.5; ctl.maxDistance = 330 }
+  const S = sites[curKey] && sites[curKey].P.SUN;
+  if (S) { sun.position.set(...S[0]); sun.target.position.set(...S[1]); Object.assign(sun.shadow.camera, {left: -S[2], right: S[2], top: S[2], bottom: -S[2], near: 1, far: S[2] * 6}); ctl.minDistance = 1.5; ctl.maxDistance = S[2] * 5 }
+  else if (out) { sun.position.set(-30, 110, 120); sun.target.position.set(35, 0, 25); Object.assign(sun.shadow.camera, {left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 330}); ctl.minDistance = 1.5; ctl.maxDistance = 330 }
   else { const R = f.R; sun.position.set(f.c.x + R * .9, f.c.y + R * 1.6, f.c.z + R * .5); sun.target.position.copy(f.c); Object.assign(sun.shadow.camera, {left: -R * 1.3, right: R * 1.3, top: R * 1.3, bottom: -R * 1.3, near: 1, far: R * 5}); ctl.minDistance = R * .12; ctl.maxDistance = R * 4 }
   sun.shadow.camera.updateProjectionMatrix(); if (r) r.shadowMap.needsUpdate = true;
 }
 function go(i, smooth) {
-  if (!prop || curKey !== 'out') return; const [, p, t] = prop.P.PLACES[i] || prop.P.PLACES[0], P = new THREE.Vector3(...p), T = new THREE.Vector3(...t);
+  if (!PP()) return; const [, p, t] = PP().PLACES[i] || PP().PLACES[0], P = new THREE.Vector3(...p), T = new THREE.Vector3(...t);
   if (cam.aspect < 1.2) P.sub(T).multiplyScalar(1.35).add(T);
   if (smooth) goal = {p: P, t: T}; else { goal = null; cam.position.copy(P); ctl.target.copy(T); ctl.update() } dirty = true;
 }
 function makeTags(key) {
   for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null);
-  const P = window.HouseProp; tags = tagSets[key] || []; if (tagSets[key] || !opt.tags || !P) return;
+  const P = sites[key] ? sites[key].P : window.HouseProp; tags = tagSets[key] || []; if (tagSets[key] || !opt.tags || !P) return;
   // on a floor's own view the cameras of that floor, at that floor's height; outside, all of them
-  const list = key === 'out' ? P.CAMS : P.CAMS.filter(c => ((P.FLOORS || {})[key] || []).includes(c[0])).map(c => key === '1' ? [c[0], c[1], c[2], 0] : [c[0], [c[1][0], 2.4, c[1][2]], [c[2][0], .4, c[2][2]], 0]);
+  const list = key === 'out' || sites[key] ? P.CAMS : P.CAMS.filter(c => ((P.FLOORS || {})[key] || []).includes(c[0])).map(c => key === '1' ? [c[0], c[1], c[2], 0] : [c[0], [c[1][0], 2.4, c[1][2]], [c[2][0], .4, c[2][2]], 0]);
   tags = tagSets[key] = [];
   for (const c of list) { const el = document.createElement('button'), i = document.createElement('i'), e = document.createElement('em'), th = document.createElement('span'); el.className = 'ctag'; e.textContent = c[0]; th.className = 'th'; th.dataset.n = c[0]; const ln = document.createElement('b'); ln.className = 'ln'; el.setAttribute('aria-label', c[0] + ' camera'); el.append(ln, i, th, e);
     el.onclick = ev => { ev.stopPropagation(); pick(picked === c ? null : c) }; el.style.display = 'none'; opt.tags.append(el); tags.push({el, p: new THREE.Vector3(...c[1]), c}) }
@@ -175,9 +188,9 @@ function placeTags() {
 // for the whole property: {floor:'out', prop:'prop.js', src/info of the 1st floor, layers, at, people:[{id,x,z}], cars:{spot:true}}
 async function show(st) {
   want = st; const out = st.floor === 'out', fl = out ? '1' : st.floor;
-  const f = await load(fl, st.src, st.info); if (st.prop) await (out ? loadProp(st.prop) : loadScript(st.prop).catch(() => {})); if (want !== st) return;
+  const f = st.site ? await loadSite(st.floor, st.site) : await load(fl, st.src, st.info); if (st.prop && !st.site) await (out ? loadProp(st.prop) : loadScript(st.prop).catch(() => {})); if (want !== st) return;
   if (curKey !== st.floor) { if (cur) cur.m.visible = false; if (prop) setProp(false, floors['1']); cur = f; curKey = st.floor; f.m.visible = true;
-    if (out) setProp(true, f); makeTags(st.floor); light(out, f); if (out) go(0, false); else home(false) }
+    if (out) setProp(true, f); makeTags(st.floor); light(out, f); if (sites[curKey]) for (const o of sites[curKey].lifts) o.visible = !roofOff; if (out) go(0, false); else home(false) }
   let ch = false;
   for (const n in f.lay) { const l = st.layers[n], v = !!(l && l.v), o = f.lay[n]; if (o.visible !== v) { o.visible = v; ch = true }
     if (v && n.startsWith('p_')) o.traverse(x => { if (x.isMesh) { const op = l.dim ? .35 : x.userData.op; if (x.material.opacity !== op) { x.material.opacity = op; x.material.transparent = op < 1; ch = true } } }) }
@@ -198,13 +211,14 @@ function tick() {
   if (goal) { cam.position.lerp(goal.p, .09); ctl.target.lerp(goal.t, .09); if (cam.position.distanceTo(goal.p) < .05) goal = null; dirty = true }
   for (const id in figs) { const g = figs[id], to = g.userData.to; if (to && g.position.distanceToSquared(to) > 1e-4) { g.position.lerp(to, .06); dirty = true; r.shadowMap.needsUpdate = true } }
   ctl.update();
-  if (curKey === 'out' && prop) { const y = prop.P.ground(cam.position.x, cam.position.z) + .5; if (cam.position.y < y) { cam.position.y = y; dirty = true } }
+  if (PP()) { const y = PP().ground(cam.position.x, cam.position.z) + .5; if (cam.position.y < y) { cam.position.y = y; dirty = true } }
   if (dirty) { dirty = false; r.render(scene, cam); placeTags() }
 }
 window.House3D = {
   THREE, start, size, show, home, go: i => go(i, true),
-  places: () => window.HouseProp ? window.HouseProp.PLACES.map(p => p[0]) : [],
-  roof(off) { roofOff = off; if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
+  places: () => sites[curKey] ? sites[curKey].P.PLACES.map(p => p[0]) : window.HouseProp ? window.HouseProp.PLACES.map(p => p[0]) : [],
+  placeKey: () => sites[curKey] ? curKey : 'out',
+  roof(off) { roofOff = off; if (sites[curKey]) { for (const o of sites[curKey].lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } if (prop && curKey === 'out') { for (const o of prop.lifts) o.visible = !off; r.shadowMap.needsUpdate = true; dirty = true } },
   cams(yes) { tagsOn = yes; if (!yes) { for (const t of tags) t.el.style.display = 'none'; if (picked) pick(null) } dirty = true },
   unpick() { if (picked) pick(null) },
   view: () => [ctl.target.x, ctl.target.y, ctl.target.z, cam.position.distanceTo(ctl.target), Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z)].map(v => Math.round(v * 100) / 100),   // for tests

@@ -31,26 +31,28 @@ const d3bad=()=>!!store.get('d3bad');
 addEventListener('visibilitychange',()=>{if(document.hidden&&store.get('d3try')){clearTimeout(d3gT);store.set('d3try','')}});   // left the app the normal way: not a crash
 async function set3d(yes){if(!C.model||d3busy)return;if(yes)d3guard();
   if(yes&&!d3ok){d3busy=true;$('#b3d').textContent='3D …';try{await script('h3d.js');const tv=!!(C.tv||store.isTv());House3D.start($('#gl'),{tv,spin:tv||MODE==='saver',tags:$('#gltags'),onCam:camPop});d3ok=true}catch(e){console.log('3d: '+(e&&e.message||e));d3busy=false;$('#b3d').textContent='3D';note3d('This device cannot show the 3D view.');return}d3busy=false;$('#b3d').textContent='3D'}
-  if(!yes&&floor==='out'){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}
+  if(!yes&&(floor==='out'||siteOf(floor))){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}
   d3=yes;store.set('d3',yes?'1':'');outBar();document.body.classList.toggle('d3',yes);$('#b3d').classList.toggle('on',yes);if(d3ok){House3D.run(yes);if(yes)d3size()}draw()}
 let noteHold=0;function note3d(t){const n=$('#note');noteHold=Date.now()+6000;n.textContent=t;n.style.display='block';setTimeout(()=>{if(n.textContent===t)n.style.display=''},6000)}
 // the whole property: bottom buttons (places, roofs, cameras)
 let outRoof=false,outCams=true,outMade=false,popRun=0;
 // a small window with the live picture of the camera that was tapped in the 3D view; tap the picture for the big view
 function camPop(n,ent,say){const p=$('#campop'),run=++popRun;if(!n){p.style.display='none';return}
-  const e=ent||C.prop&&C.prop.cams[n],t=e&&tiles.find(t=>t.c.camera===e),im=p.querySelector('.im');p.querySelector('p').textContent=say||(t?t.c.name:n);im.replaceChildren();im.classList.toggle('none',!t);p.style.display='block';
+  const e=ent||camEnt(n),t=e&&tiles.find(t=>t.c.camera===e),im=p.querySelector('.im');p.querySelector('p').textContent=say||(t?t.c.name:n);im.replaceChildren();im.classList.toggle('none',!t);p.style.display='block';
   p.querySelector('.im').onclick=ev=>{ev.stopPropagation();if(t)openBig(t)};p.querySelector('b').onclick=ev=>{ev.stopPropagation();if(d3ok&&!ent)House3D.unpick();else camPop(null)};
   if(!t){im.textContent='No picture from this camera in the app';return}
   (async()=>{while(run===popRun&&!dead){const i=await snap(e,640,360).catch(()=>null);if(run!==popRun)return;if(i){i.alt='';im.replaceChildren(i)}else if(!im.firstChild)im.textContent='Waiting for the picture…';await sleep(far()?2500:1200)}})()}
-function outBar(){const b=$('#outbar'),on=d3&&!!C.prop;b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';document.body.classList.toggle('isout',floor==='out');
-  if(on&&!outMade&&d3ok&&House3D.places().length){outMade=true;const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
+// another place with its own 3D drawing (config: sites:[{id,name,src,cams:{name:camera}}])
+const siteOf=id=>(C.sites||[]).find(s=>s.id===id),camEnt=n=>((siteOf(floor)||C.prop||{}).cams||{})[n];
+function outBar(){const b=$('#outbar'),key=siteOf(floor)?floor:'out',on=d3&&(!!C.prop||!!siteOf(floor));b.style.display=on?'flex':'none';$('#gltags').style.display=on&&outCams?'block':'none';document.body.classList.toggle('isout',floor==='out'||!!siteOf(floor));
+  if(on&&outMade!==key&&d3ok&&House3D.placeKey()===key&&House3D.places().length){outMade=key;b.replaceChildren();const mk=(t,f)=>{const d=el('div','',t);d.setAttribute('role','button');d.onclick=e=>{e.stopPropagation();f(d)};b.append(d);return d};
     mk('Cameras',d=>{outCams=!outCams;d.classList.toggle('on',outCams);House3D.cams(outCams);outBar()}).classList.toggle('on',outCams);mk('Roofs off',d=>{outRoof=!outRoof;d.classList.toggle('on',outRoof);House3D.roof(outRoof)}).classList.add('oo');House3D.places().forEach((n,i)=>{mk(n,()=>House3D.go(i)).classList.add('oo')});House3D.cams(outCams);$('#gltags').style.display=outCams?'block':'none'}
   if(!on)camPop(null);else if(outCams)shotLoop()}
 // small live pictures next to the camera dots: one camera after another, only those the 3D view has room for
 let shotAt=0,shotBusy=false;
 async function shotLoop(){if(shotBusy)return;shotBusy=true;
   while(!dead&&d3&&outCams){const l=d3ok?House3D.shots():[];if(!l.length||$('#big').style.display==='block'){await sleep(700);continue}
-    const [n,box]=l[shotAt++%l.length],e=C.prop.cams[n];if(!e||!S[e]){if(!box.textContent&&!box.firstChild)box.textContent='no picture';await sleep(150);continue}
+    const [n,box]=l[shotAt++%l.length],e=camEnt(n);if(!e||!S[e]){if(!box.textContent&&!box.firstChild)box.textContent='no picture';await sleep(150);continue}
     const i=await snap(e,320,180).catch(()=>null);if(i){i.alt='';box.replaceChildren(i)}await sleep(Math.max(250,(far()?2600:1300)/l.length))}
   shotBusy=false}
 // people the cameras outside report: drawn where that camera looks
@@ -58,13 +60,16 @@ function outPeople(){const P=window.HouseProp,o=[];if(!P||!C.prop)return o;const
   const have=new Set();for(const l of Object.values(C.layers))[].concat(l.when||[]).forEach(i=>have.add(i));
   for(const w of C.watch){const c=P.CAMS.find(c=>c[0]===by[w.camera]);if(!c||c[3]||!w.when||[].concat(w.when).some(i=>have.has(i))||!seen(w.when,w.hold||20))continue;o.push({id:c[0],x:c[1][0]*.35+c[2][0]*.65,z:c[1][2]*.35+c[2][2]*.65})}
   return o}
-function draw3d(){if(!d3||!d3ok)return;const out=floor==='out',fl=out?'1':floor,m=C.model[fl];if(!m)return;const L={};for(const [n,l] of Object.entries(C.layers))if((l.floor||'1')===fl)L[n]={v:l.v,dim:l.dim};
+function draw3d(){if(!d3||!d3ok)return;const st=siteOf(floor);
+  if(st){House3D.show({floor,site:st.src,layers:{},at:[]}).then(()=>outBar()).catch(e=>{console.log('3d: '+(e&&e.message||e));setFloor('1');note3d('That place did not load.')});return}
+  const out=floor==='out',fl=out?'1':floor,m=C.model[fl];if(!m)return;const L={};for(const [n,l] of Object.entries(C.layers))if((l.floor||'1')===fl)L[n]={v:l.v,dim:l.dim};
   const xc={};if(out)for(const s of C.spots||[])if(cars[s.id]&&cars[s.id].on)xc[s.id]=true;
-  House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[],prop:C.prop?C.prop.src:null,people:out?outPeople():[],cars:xc}).then(()=>{if(!outMade)outBar()}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
-function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;outBar();if(d3)d3guard();if(id==='out'&&!d3)return set3d(true);draw()}
+  House3D.show({floor,src:m.src,info:m,layers:L,at:C.figure?at:[],prop:C.prop?C.prop.src:null,people:out?outPeople():[],cars:xc}).then(()=>{if(outMade!=='out')outBar()}).catch(e=>{console.log('3d: '+(e&&e.message||e));set3d(false);note3d('The 3D view did not load.')})}
+function setFloor(id,pin){const f=FL().find(f=>f.id===id);if(!f)return;if(pin)pinFloor=Date.now()+120000;if(floor===id)return draw();floor=id;$('#pic').src=f.picture;outBar();if(d3)d3guard();if((id==='out'||siteOf(id))&&!d3)return set3d(true);draw()}
 function build(){
   $('#pic').src=FL().find(f=>f.id===floor).picture;
   if(C.floors&&C.prop&&C.model&&!C.floors.some(f=>f.id==='out'))C.floors.push({id:'out',name:'Outside',picture:C.picture});
+  if(C.floors&&C.model)for(const s of C.sites||[])if(!C.floors.some(f=>f.id===s.id))C.floors.push({id:s.id,name:s.name,picture:C.picture});
   if(C.floors)for(const f of C.floors){new Image().src=f.picture;const d=el('div','',f.name);d.onclick=e=>{e.stopPropagation();if(MODE==='app')setFloor(f.id,true)};$('#floors').append(d);f.el=d}
   if(C.model){const d=el('div','',  '3D');d.id='b3d';d.setAttribute('role','button');d.setAttribute('aria-label','Turn the house in 3D');d.onclick=e=>{e.stopPropagation();if(MODE==='app'){store.set('d3bad','');set3d(!d3)}};$('#floors').append(d);const c=$('#gl');for(const t of ['touchstart','touchmove','touchend'])c.addEventListener(t,e=>e.stopPropagation());addEventListener('resize',()=>setTimeout(d3size,50))}
   for(const [n,l] of Object.entries(C.layers)){const i=el('img','lay');i.src=l.src;i.style.cssText=`left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px`;$('#lays').append(i);lay[n]=i}
@@ -84,7 +89,7 @@ function draw(){
   for(const [n,l] of Object.entries(C.layers)){const f=l.floor||'1',who=!!(l.when&&seen(l.when,l.hold||15)||sawOwn(l.own)),mov=!l.spot&&!!(l.motion&&seen(l.motion,15)),v=!!(l.always||l.spot&&cars[l.spot]&&cars[l.spot].on||who||mov);l.v=v&&!(l.own&&free.has(l.own));l.dim=mov&&!who;if(!l.spot){if(who)act[f]=go[f]=true;else if(mov)act[f]=true}}
   if(C.floors){const now=Date.now();
     // with nobody choosing: go to the floor where someone is, and back to the 1st floor when it is quiet
-    if(floor==='out'){}else if(now>pinFloor){if(go[floor]||act[floor])quietSince=0;else{const o=C.floors.find(f=>go[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
+    if(floor==='out'||siteOf(floor)){}else if(now>pinFloor){if(go[floor]||act[floor])quietSince=0;else{const o=C.floors.find(f=>go[f.id]);if(o){quietSince=0;floor=o.id;$('#pic').src=o.picture}else if(floor!=='1'){quietSince=quietSince||now;if(now-quietSince>20000){floor='1';$('#pic').src=FL().find(f=>f.id==='1').picture}}}}
     for(const f of C.floors){f.el.classList.toggle('on',f.id===floor);f.el.classList.toggle('who',!!act[f.id])}}
   for(const [n,l] of Object.entries(C.layers)){lay[n].classList.toggle('on',l.v&&(l.floor||'1')===floor);lay[n].classList.toggle('dim',!!l.dim)}
   for(const t of C.tags||[]){const who=!!(seen(t.when,t.hold||20)||sawOwn(t.own)),mov=!!(t.motion&&seen(t.motion,15)),x=who||!t.say2?t.say:t.say2;t.el.classList.toggle('on',t.not!==floor&&(who||mov));if(t.el.textContent!==x)t.el.textContent=x}
