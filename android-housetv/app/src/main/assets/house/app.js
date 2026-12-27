@@ -407,7 +407,7 @@ function menu(err){closable=true;const s=store.isSaver(),tv=C.tv||store.isTv(),o
 window.onSaver=r=>{
   if(r==='ask')return say('The TV is asking "Allow USB debugging?" Tick "Always allow", then choose OK.');
   if(r==='ok')return menu();
-  menu(r.includes('off')?'ADB debugging is off. Turn it on in Settings > My Fire TV > Developer options, then try again.':r.includes('noallow')?'The TV was not given permission. Try again and choose OK when it asks.':'That did not work ('+r.replace(/^fail:/,'')+').')};
+  menu(r.includes('off')?'ADB debugging is off. Turn it on in Settings > My Fire TV > Developer options, then try again.':r.includes('noallow')?'The TV was not given permission. Try again and choose OK when it asks.':r.includes('closed at')?'The TV closed the door on the app ('+r.replace(/^fail:/,'')+'). Turn ADB debugging off and on again in Settings > My Fire TV > Developer options, then try again.':'That did not work ('+r.replace(/^fail:/,'')+').')};
 let found=false;
 function find(err){
   const i=field('Or type its address, like 192.168.1.20 or myhome.example.com','url','ad');

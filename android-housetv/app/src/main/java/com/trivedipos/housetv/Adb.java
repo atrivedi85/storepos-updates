@@ -37,10 +37,12 @@ final class Adb {
 
     Adb(Context c) { this.c = c; }
 
+    /** Where the talk with the TV had got to, for the message when it fails. */
+    String stage = "start";
     String run(String cmd, Runnable asking) throws Exception {
         try (Socket s = new Socket()) {
             try { s.connect(new InetSocketAddress("127.0.0.1", 5555), 4000); } catch (IOException e) { throw new IOException("off"); }
-            s.setSoTimeout(6000);
+            s.setSoTimeout(6000); stage = "hello";
             out = s.getOutputStream(); in = new DataInputStream(s.getInputStream());
             send(CNXN, 0x01000000, 4096, "host::\0".getBytes(StandardCharsets.UTF_8));
             RSAPrivateCrtKey key = key();
@@ -52,13 +54,13 @@ final class Adb {
                 if (m != AUTH) throw new IOException("answer");
                 if (!signed) {
                     Signature g = Signature.getInstance("NONEwithRSA"); g.initSign(key); g.update(SHA1); g.update(data);
-                    send(AUTH, 2, 0, g.sign()); signed = true;
+                    send(AUTH, 2, 0, g.sign()); signed = true; stage = "signed";
                 } else if (!shown) {
-                    shown = true; asking.run(); s.setSoTimeout(90000);
+                    shown = true; asking.run(); s.setSoTimeout(90000); stage = "asked";
                     send(AUTH, 3, 0, (Base64.encodeToString(pub(key), Base64.NO_WRAP) + " my-house@tv\0").getBytes(StandardCharsets.UTF_8));
                 } else throw new IOException("noallow");
             }
-            s.setSoTimeout(8000);
+            s.setSoTimeout(8000); stage = "command";
             send(OPEN, 1, 0, ("shell:" + cmd + "\0").getBytes(StandardCharsets.UTF_8));
             StringBuilder b = new StringBuilder();
             for (;;) {
@@ -66,7 +68,7 @@ final class Adb {
                 if (m == WRTE) { b.append(new String(data, StandardCharsets.UTF_8)); send(OKAY, 1, arg0, new byte[0]); }
                 else if (m == CLSE) break;
             }
-            return b.toString();
+            stage = "done"; return b.toString();
         }
     }
 

@@ -298,7 +298,11 @@ final class House {
                         : "settings put secure screensaver_components " + to.replace("$", "\\$"))
                         + "; settings put secure screensaver_enabled 1";
                 String err = "";
-                try { new Adb(c).run(cmd, () -> js("onSaver", "ask")); } catch (Exception e) { err = String.valueOf(e.getMessage()); }
+                Adb adb = new Adb(c); String said = "";
+                try { said = adb.run(cmd, () -> js("onSaver", "ask")); }
+                catch (Exception e) { err = e.getMessage() != null ? e.getMessage() : (e instanceof java.io.EOFException ? "closed" : e.getClass().getSimpleName()) + " at " + adb.stage; }
+                if (err.isEmpty()) err = "the TV said: " + said.trim().replaceAll("[^A-Za-z0-9 .,:_/-]", " ");
+                if (err.length() > 120) err = err.substring(0, 120);
                 js("onSaver", isSaver() == on ? "ok" : "fail:" + err);
             }).start();
         }
