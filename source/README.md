@@ -140,3 +140,9 @@ All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, a
   the store behind it, and "Disconnect this browser" tells the other tabs (BroadcastChannel `storepos-link`) so none writes the link back.
   This is the likely cause of the Welcome screen the owner saw (two tabs open); NOT tried in a real browser with two tabs.
 - Tests: `cloud/test/askpos-chat.test.mjs`.
+
+## The back office on a computer (website only, Dec 26 2026, after 1.32)
+`trivedipos.com/backoffice` now ALWAYS uses the phone back office (`PH()` is true for `BO`): Today, Sales, Items, Reports, Ask, More, on a computer too,
+with the menu down the left side (`body.bo-phone.bo-wide`, CSS next to the phone rules). The owner wanted the computer to open "like on my phone", not
+the POS-style Home. More has Inventory tools, Promos, Accounting and the Cash book (for logins that have it) and no "Use the full layout".
+`/pos` is unchanged: narrow = phone back office, wide = Store POS in a browser. No register change; registers get the same file with the next release.
