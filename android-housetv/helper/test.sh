@@ -46,4 +46,5 @@ P
 (python3 house_helper.py > run.txt 2>&1 & echo $! > run.pid); sleep 12
 curl -fsS "http://127.0.0.1:8125/set?i=binary_sensor.door_person_detected&s=on" > /dev/null; sleep 6; kill $(cat run.pid); cat run.txt
 grep -q "alert from door_person_detected" run.txt || { echo "the alert did not wake the helper"; exit 1; }
+if grep -q "trouble" run.txt; then echo "the helper had trouble while following people"; exit 1; fi
 echo 'alert ok'

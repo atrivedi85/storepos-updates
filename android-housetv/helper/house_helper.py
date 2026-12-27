@@ -16,6 +16,9 @@ CFG = json.load(open(os.environ.get('HOUSE_CONFIG', os.path.join(D, 'config.json
 HA = CFG['ha'].rstrip('/'); TOKEN = CFG['token']; EVERY = float(CFG.get('every', 15))
 SETUP, VIEW, ASK, PACKS = 'sensor.my_house_setup', 'sensor.my_house_view', 'sensor.my_house_ask', 'sensor.my_house_pack'
 PACK = os.path.join(D, 'pack'); PART = 8 * 1024 * 1024   # the house itself (pictures, 3D models, the list of rooms and cameras): only on this Mac and in Home Assistant
+# Following people as they walk: a camera that sees a person is looked at about once a second (at most FOLLOW_MAX cameras at a time),
+# until nobody has been in its picture for FOLLOW_KEEP seconds. "follow": false in config.json switches it off (back to the slow round only).
+FOLLOW = CFG.get('follow', True) is not False; FOLLOW_MAX = int(CFG.get('follow_max', 3)); FOLLOW_KEEP = float(CFG.get('follow_keep', 20))
 SZ = 640; VEH = (2, 5, 7)   # car, bus, truck; class 0 is a person
 
 def log(*a):
@@ -144,6 +147,7 @@ class House:
         self.sess = ort.InferenceSession(os.path.join(D, 'yolox_s.onnx'), so, providers=['CPUExecutionProvider'])
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
         self.was, self.woke, self.again = {}, '', []
+        self.hot, self.trk, self.miss, self.fk, self.cpu = {}, {}, {}, 0, [time.time(), time.process_time(), 0]
         self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
         except Exception: pass
@@ -177,6 +181,16 @@ class House:
             if p.get('walk'):                                         # feet = the middle of the bottom of the box
                 for b in got[:4]:
                     x, y = place(p['walk'], (b[1] + b[3]) / 2, min(1, b[4])); at.append({'k': p['key'], 'f': p.get('floor', '1'), 'x': x, 'y': y})
+        if any(b[5] and b[0] >= .45 for b in boxes) and people: self.hot[cam] = time.time() + FOLLOW_KEEP
+        # steady steps: each person is drawn half way between where they were and where they are now; one missed look keeps them in place
+        old = self.trk.get(cam, [])
+        if not at and old and self.hot.get(cam, 0) > time.time() and self.miss.get(cam, 0) < 2: self.miss[cam] = self.miss.get(cam, 0) + 1; at.extend(old)
+        else:
+            self.miss[cam] = 0; left = list(old)
+            for a in at:
+                near = min((o for o in left if o['k'] == a['k']), key=lambda o: (o['x'] - a['x']) ** 2 + (o['y'] - a['y']) ** 2, default=None)
+                if near: left.remove(near); a['x'] = round((near['x'] + a['x']) / 2); a['y'] = round((near['y'] + a['y']) / 2)
+        self.trk[cam] = [dict(a) for a in at]
         return what
 
     def say(self, t):
@@ -210,6 +224,20 @@ class House:
         self.tell(); self.say('watching ' + str(len(cams)) + ' cameras')
         return 0 if rush else EVERY / len(cams)
 
+    def follow(self):
+        """Look again at the cameras that have a person in the picture, so the figure in the house walks with them."""
+        if not FOLLOW or not self.setup: return
+        now = time.time(); self.hot = {c: t for c, t in self.hot.items() if t > now}
+        cams = sorted(self.hot)
+        if cams:
+            n = min(FOLLOW_MAX, len(cams))
+            for i in range(n): self.one(cams[(self.fk + i) % len(cams)])
+            self.fk += n; self.cpu[2] += n; self.tell()
+        if now - self.cpu[0] >= 300:                                   # every five minutes: how busy this made the Mac
+            used = (time.process_time() - self.cpu[1]) / (now - self.cpu[0])
+            if self.cpu[2]: log('following people: %d looks in 5 minutes, using %.0f%% of one processor core' % (self.cpu[2], used * 100))
+            self.cpu = [now, time.process_time(), 0]
+
     def alerts(self):
         """Did a camera just report a car or a person (the same alert UniFi Protect acts on)? One small question to Home Assistant."""
         ids = [i for i in (self.setup or {}).get('wake', []) if all(c.isalnum() or c in '._' for c in i)]
@@ -230,6 +258,8 @@ class House:
             end = time.time() + rest
             while time.time() < end:                                   # rest, but wake up at once when somebody presses refresh
                 time.sleep(min(1, max(0, end - time.time())))
+                try: self.follow()
+                except Exception as e: self.say('trouble following: ' + type(e).__name__ + ' ' + str(e)[:120])
                 try:
                     a = state(ASK)
                     if a and a['state'] and a['state'] != self.asked: break
@@ -241,6 +271,8 @@ if __name__ == '__main__':
         try: print('Home Assistant says:', ha('/api/').get('message', 'ok')); sys.exit(0)
         except urllib.error.HTTPError as e: print('Home Assistant did not accept the key.' if e.code in (401, 403) else 'Home Assistant answered with error ' + str(e.code)); sys.exit(1)
         except Exception as e: print('Could not reach Home Assistant at ' + HA + ' (' + type(e).__name__ + ').'); sys.exit(1)
+    try: os.nice(10)                                                # a background job: anything else on this Mac goes first
+    except Exception: pass
     h = House()
     if '--once' in sys.argv:
         h.pack.sync()
