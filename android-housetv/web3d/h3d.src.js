@@ -152,8 +152,9 @@ function placeTags() {
   for (const q of tags.map(t => { tv.copy(t.p).project(cam); return {t, x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, z: tv.z} }).sort((a, b) => a.z - b.z)) {
     const off = q.z > 1 || q.x < -20 || q.x > W + 20 || q.y < 0 || q.y > H || (q.t.c[3] && !roofOff); q.t.el.style.display = off ? 'none' : ''; if (off) continue;
     // nearest first: a small live picture if there is room for one, else the name, else only the dot
+    // (a wide screen, a TV: names only, so nothing covers the drawing; the live pictures are in the column on the right)
     const big = W < 1600 ? [330, 250] : [230, 175], free = (w, h) => !used.some(u => q.y < u.y + u.h && u.y < q.y + h && q.x < u.x + u.w && u.x < q.x + w);
-    const w = 60 + q.t.c[0].length * 13, pic = shots < (opt.tv ? 4 : 6) && q.x + big[0] < W + 40 && q.y + big[1] < H + 40 && free(big[0], big[1]), name = pic || free(w, 44);
+    const w = 60 + q.t.c[0].length * 13, pic = W < 1600 && shots < 6 && q.x + big[0] < W + 40 && q.y + big[1] < H + 40 && free(big[0], big[1]), name = pic || free(w, 44);
     if (pic) { shots++; used.push({x: q.x, y: q.y, w: big[0], h: big[1]}) } else if (name) used.push({x: q.x, y: q.y, w, h: 44});
     q.t.el.classList.toggle('pic', pic); q.t.el.classList.toggle('dot', !name); q.t.el.style.transform = `translate(${q.x - 16}px,${q.y - 18}px)`;
   }
