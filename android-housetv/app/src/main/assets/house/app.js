@@ -8,7 +8,7 @@ const KNOWN=location.hostname!=='house.invalid';
 let C=null,S={},ws=null,wsId=1,token='',tokenEnd=0,lastMsg=0,dead=false;
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
 let scaleK=1;
-const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,up=h>w*1.15,st=$('#stage');
+const fit=()=>{const d=document.documentElement,w=d.clientWidth,h=innerHeight,up=h>w*.8,st=$('#stage');
   document.body.classList.toggle('port',up);d.classList.toggle('port',up);
   if(up){scaleK=w/1460;st.style.transform=`scale(${scaleK})`}
   else{scaleK=Math.min(w/1920,Math.max(h,w*.42)/1080);st.style.transform=`translate(${Math.max(0,(w-1920*scaleK)/2)}px,0) scale(${scaleK})`}
