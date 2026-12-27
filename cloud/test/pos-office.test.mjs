@@ -50,7 +50,7 @@ test('widget: signed out gets nothing; owner and manager see the money numbers; 
   assert.equal((await new B(h.url).call('GET', '/api/pos/widget')).status, 401);
   const t = todayParts().day, wk = new Date(t + 'T12:00:00Z').getUTCDay(), start = addD(t, -wk);
   const days = [mk(addD(t, -1), { amount: 800, sales: 30, refundAmt: 0, refunds: 0, pay: { Cash: 200, Credit: 600 } }), mk(t)];
-  if (wk >= 2) days.push(mk(addD(t, -2), { amount: 100, refundAmt: 0, sales: 5 })); else days.push(mk(addD(start, -1), { amount: 9999, sales: 99 }));   // last week: must not count in "this week"
+  if (wk >= 2) days.push(mk(addD(t, -2), { amount: 100, refundAmt: 0, sales: 5 })); else days.push(mk(addD(start, wk === 0 ? -2 : -1), { amount: 9999, sales: 99 }));   // last week: must not count in "this week". On a Sunday the day before the week starts IS yesterday (already sent above with $800), so the extra last-week day is one day earlier; sending yesterday twice made this test fail every Sunday (found Dec 27 2026)
   assert.equal((await send(days)).status, 200);
   for (const u of ['olivia', 'maya', 'rita']) {
     const r = await new B(h.url).login(u).then(b => b.call('GET', '/api/pos/widget')); assert.equal(r.status, 200); assert.equal(r.data.stores.length, 1, u);
