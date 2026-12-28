@@ -1037,3 +1037,11 @@ the guest's own reservation. Now `cloud/src/hotel-recheck.js` step 5: every out-
 of the new stay moves back to start on the new check-out date (never removed: past its end it becomes that one day). The preview returns `blocks`,
 the card (`hotel/app/recheck.js`) says what will move, the result returns `blockMoved`, the new stay's history and the Changes notifications get a line.
 A block that started before today is still refused. All or nothing: on any error the blocks are put back exactly. Test in `hotel/test/charge.test.mjs`.
+
+## A page file that does not load (Dec 28 2026)
+One Life front desk: Walk-In stayed on "Stay Information" and said "Pick a room type". Reproduced exactly by blocking `ota.js`: step 2 calls `otaOnlyLeft`, so it threw
+and the old page stayed on the screen. (Which file failed on that computer was not seen; the hotel's own data opened step 2 fine.) Now in `hotel/app/app.js`:
+- a page file that fails is asked for again up to two times with `&again=` (past a bad kept copy in `sw.js`); if it still fails, a yellow bar with "Reload the page".
+- step 2, the kiosk and AI check-in room lists work without `ota.js` (only its extra words are missing; the server still asks about rooms not for walk-ins).
+- `drawFail`: if any page of the reservation window cannot be drawn, it says so (BACK / RELOAD / CLOSE). Both cases go to the owner's Learning screen (`uxNote` 'err').
+Test: `node --no-warnings hotel/test/loadfail.test.mjs "$PWD"` (real browser, not in the publish check).
