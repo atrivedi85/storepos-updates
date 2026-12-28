@@ -1,10 +1,10 @@
 extends Node3D
 # The bank mission: robbers, hostages, shooting, winning and losing.
-var world:World; var pl:Player; var state:="menu"; var bad:=[]; var good:=[]; var t:=0.0; var endt:=0.0; var board:Node3D; var text:Label3D; var head:Label3D; var marks:=[]; var fx:=[]; var msg:=""
+var world:World; var pl:Player; var state:="menu"; var bad:=[]; var good:=[]; var t:=0.0; var endt:=0.0; var board:Node3D; var text:Label3D; var head:Label3D; var marks:=[]; var fx:=[]; var saved:=0
 const ROB=[["Business_Male_02",Color(.62,.07,.06),Vector3(-2.2,0,-1.9),15,[Vector3(-4.2,0,-.9),Vector3(-6.6,0,-2.2)]],["Business_Male_03",Color(.80,.79,.74),Vector3(5.9,0,1.9),-100,[Vector3(5.9,0,.0),Vector3(6.6,0,3.6)]],
 ["Business_Male_04",Color(.08,.20,.55),Vector3(1.0,0,-4.6),10,[Vector3(-3.4,0,-4.4),Vector3(3.6,0,-4.4)]],["Business_Male_02",Color(.80,.62,.10),Vector3(-4.4,0,-7.7),20,[Vector3(-1.0,0,-7.6),Vector3(-4.6,0,-5.0)]],
 ["Business_Male_03",Color(.10,.38,.16),Vector3(4.2,0,-10.9),0,[Vector3(7.9,0,-10.6),Vector3(4.2,0,-12.6)]],["Business_Male_04",Color(.62,.07,.06),Vector3(-3.4,0,-12.4),-50,[Vector3(-3.0,0,-10.4)]]]
-const HOS=[["Male_Adult_07",Vector3(-1.5,0,1.6),200],["Female_Adult_05",Vector3(1.7,0,2.0),160],["Female_Adult_01",Vector3(3.2,0,-.6),190],["Male_Adult_14",Vector3(-6.9,0,.4),130],["Business_Female_03",Vector3(-.6,0,-6.0),20],["Business_Male_06",Vector3(3.4,0,-7.8),-40],["Female_Adult_09",Vector3(7.9,0,-12.6),-60],["Business_Female_03",Vector3(-8.3,0,-10.2),100]]
+const HOS=[["Male_Adult_07",Vector3(-1.5,0,1.6),200],["Female_Adult_05",Vector3(1.7,0,2.0),160],["Female_Adult_01",Vector3(3.2,0,-.6),190],["Male_Adult_14",Vector3(-6.9,0,.4),130],["Business_Female_03",Vector3(-.6,0,-6.0),20],["Business_Male_06",Vector3(5.7,0,-7.3),-40],["Female_Adult_09",Vector3(7.9,0,-12.6),-60],["Business_Female_03",Vector3(-8.3,0,-10.2),100]]
 class Rob:
 	var p:Person
 	var st:="guard"
@@ -32,13 +32,13 @@ func reset()->void:
 	for r in bad: r.p.queue_free()
 	for h in good: h.p.queue_free()
 	for m in marks: m.queue_free()
-	bad=[]; good=[]; marks=[]; t=0; msg=""
+	bad=[]; good=[]; marks=[]; t=0; saved=0
 	for r in ROB:
 		var x:=Rob.new(); x.p=Person.new(); add_child(x.p); x.p.position=r[2]; x.home=r[2]; x.face=deg_to_rad(r[3]); x.p.rotation.y=x.face; x.spots=r[4]; x.p.setup(world,r[0],["m_idle_neutral_01","m_run_neutral_01","m_walk_neutral_01","m_idle_look_around_01"]); x.p.wear_mask(r[1]); x.p.hold(Gun.new()); bad.append(x)
 	for h in HOS: var p:=Person.new(); add_child(p); p.position=h[1]; p.rotation.y=deg_to_rad(h[2]); var g:="f_" if h[0].contains("Female") else "m_"; p.setup(world,h[0],[g+"crouch_idle",g+"idle_nervous_01",g+"run_neutral_01"]); good.append({p=p,path=[],wait=0.0,out=false})
 	var c:=Vector3(0,0,9.4); pl.global_position=Vector3.ZERO; pl.rotation.y=0; pl.global_position+=Vector3(c.x-pl.head().x,0,c.z-pl.head().z); pl.ammo=15; pl.health=5; pl.fired=0; pl.hits=0; pl.gun.mag_in=true; pl.gun.locked=false; pl.low_on=false
 func alive()->int: return bad.filter(func(r): return not r.p.dead).size()
-func safe()->int: return good.size()
+func safe()->int: return good.size()+saved
 func trigger()->void:
 	if state=="menu": state="play"; board.visible=false; Sfx.play(self,"click",pl.head())
 	elif endt<=0: reset(); state="play"; board.visible=false
@@ -51,7 +51,7 @@ func finish(win:bool,why:String)->void:
 		var i:=0
 		for h in good: i+=1; h.wait=1.0+i*.5; var z:float=h.p.position.z; var x:float=h.p.position.x; h.path=[]; if z<-9: h.path+=[Vector3(5,0,-10.2),Vector3(5,0,-8.2)] if x>1.7 else [Vector3(-4.65,0,-10),Vector3(-4.65,0,-8)]
 		for h in good:
-			if h.p.position.z<-3.4: h.path+=[Vector3(8.3 if h.p.position.x>-3 else -8.3,0,-5.0),Vector3(8.3 if h.p.position.x>-3 else -8.3,0,-2.4),Vector3(3.6 if h.p.position.x>-3 else -3.6,0,3.4)]
+			if h.p.position.z<-3.4: h.path+=[Vector3((5.0 if h.p.position.x>1.7 else -4.8) if h.p.position.z<-9 else h.p.position.x,0,-4.4),Vector3(8.3 if h.p.position.x>-3 else -8.3,0,-4.4),Vector3(8.3 if h.p.position.x>-3 else -8.3,0,-2.2),Vector3(3.4 if h.p.position.x>-3 else -3.4,0,1.6),Vector3(2.4 if h.p.position.x>-3 else -2.4,0,4.6)]
 			h.path+=[Vector3(0,0,5.2),Vector3(0,0,8),Vector3(randf_range(-6,6),0,9.8)]
 func ray(a:Vector3,b:Vector3,mask:=1)->Dictionary: return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,mask))
 # one bullet. Returns true when it stopped a robber or marked one
@@ -131,8 +131,12 @@ func escape(g:Dictionary,dt:float)->void:
 	g.wait-=dt; if g.wait>0: return
 	var p:Person=g.p; var s:="m_" if p.male else "f_"
 	if not g.out: g.out=true; g.wait=.7; p.play(s+"idle_nervous_01"); return
-	var d:Vector3=g.path[0]-p.position; d.y=0; p.play(s+"run_neutral_01"); if d.length()<.2: g.path.pop_front(); if g.path.is_empty(): good.erase(g); p.queue_free()
-	else: p.position+=d.normalized()*minf(d.length(),3.0*dt); p.rotation.y=lerp_angle(p.rotation.y,atan2(d.x,d.z),dt*8)
+	var d:Vector3=g.path[0]-p.position; d.y=0; p.play(s+"run_neutral_01")
+	if d.length()<.2:
+		g.path.pop_front()
+		if g.path.is_empty(): good.erase(g); p.queue_free(); saved+=1
+		return
+	p.position+=d.normalized()*minf(d.length(),3.0*dt); p.rotation.y=lerp_angle(p.rotation.y,atan2(d.x,d.z),dt*8)
 # ---- small effects ----
 static var _tm:StandardMaterial3D
 func tracer(a:Vector3,b:Vector3)->void:

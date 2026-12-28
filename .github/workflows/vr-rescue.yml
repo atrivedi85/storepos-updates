@@ -29,5 +29,7 @@ jobs:
           godot --headless --install-android-build-template --export-debug Quest ../out/Rescue.apk 2>&1 | tail -60
           ls -la ../out; $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump badging ../out/Rescue.apk | head -30
           $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump xmltree --file AndroidManifest.xml ../out/Rescue.apk | grep -iE "oculus|openxr|horizon|category" | head -20
-      - uses: actions/upload-artifact@v4
-        with: {name: Rescue, path: vr-rescue/out/Rescue.apk, retention-days: 7}
+      - name: Hand the app over (split, on its own branch)
+        run: |
+          test -s vr-rescue/out/Rescue.apk; mkdir /tmp/o && cd /tmp/o && split -b 45M $GITHUB_WORKSPACE/vr-rescue/out/Rescue.apk Rescue.apk. && sha256sum $GITHUB_WORKSPACE/vr-rescue/out/Rescue.apk | cut -c1-64 > sha256.txt && echo $GITHUB_SHA > commit.txt
+          git init -q . && git config user.name ci && git config user.email ci@users.noreply.github.com && git checkout -q -b vr-rescue-out && git add -A && git commit -qm "Rescue VR test build" && git push -q -f https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY vr-rescue-out

@@ -7,7 +7,7 @@ M={'floor':('floor',2.4,.5,.12,0),'wall':('wall',2.4,.28,.3,0),'dark':('dark',1.
 'plaster':('plaster',2,0,1,0),'ceil':('ceil',.6,0,1,0),'steel':('steel',1,.75,.3,0),'brass':('brass',1,.8,.25,0),'leather':('leather',.7,.18,.45,0),'concrete':('concrete',2.5,0,1,0),
 'brick':('brick',1.2,0,1,0),'asphalt':('asphalt',2,0,1,0),'black':('black',.5,.25,.4,0),'leaf':('leaf',.5,.06,.7,0),'boxes':('boxes',1.6,.5,.35,0),'sign':('sign',0,.2,.4,0),'teller':('teller',0,.1,.5,0),
 'screen':('screen',0,.1,.3,1.3),'atm':('atm',0,.25,.3,.35),'art':('art',0,.1,.4,0),'poster':('poster',0,.2,.3,.25),'money':('money',.16,0,.9,0),'clock':('clock',0,.1,.5,0),'city':('city',0,0,1,0),
-'light':('ceil',.6,0,1,9),'lampw':('plaster',1,0,1,14),'glass':('plaster',1,1,.05,0)}
+'light':('ceil',.6,0,1,15),'lampw':('plaster',1,0,1,14),'glass':('plaster',1,1,.05,0)}
 lin=lambda c:np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 AL={k:lin(np.asarray(Image.open(T+m[0]+'.png').convert('RGB').resize((64,64)))/255.).reshape(-1,3).mean(0) for k,m in M.items()}
 Q=[]; COL=[]; DYN=[]; X=np.eye(4)
@@ -100,10 +100,13 @@ for x in (-5,5):
 # lobby lights: two rows of square panels, brass pendant drums
 for x in (-7.5,-2.5,2.5,7.5):
     for z in (-1.8,1.8,4.6): box(x-.62,H-.03,z-.62,x+.62,H,z+.62,'plaster','u',0,.6); box(x-.55,H-.035,z-.55,x+.55,H-.03,z+.55,'light','ulrfb',0,.3)
-for x in (-7,-3.5,0,3.5,7):
+for x in (-8,-4.8,-1.6,1.6,4.8,8):
     for z in (-5.2,-7.6): box(x-.6,HB-.02,z-.3,x+.6,HB-.01,z+.3,'light','ulrfb',0,.3)
-for x in (-6.5,): box(x-1,HB-.02,-12,x+1,HB-.01,-11.2,'light','ulrfb',0,.3)
-for x in (4,8): box(x-.9,HB-.02,-11.8,x+.9,HB-.01,-11.3,'light','ulrfb',0,.3)
+for x in (-8,-4.4,-.8):
+    for z in (-10.4,-12.8): box(x-.6,HB-.02,z-.3,x+.6,HB-.01,z+.3,'light','ulrfb',0,.3)
+for x in (3.2,5.9,8.6):
+    for z in (-10.2,-12.7): box(x-.6,HB-.02,z-.3,x+.6,HB-.01,z+.3,'light','ulrfb',0,.3)
+box(-10.4,H+.22,-14.4,10.4,H+.3,6.4,'plaster','',0,.15)
 # ---------- teller line ----------
 for a,b in ((-7.4,7.4),):
     box(a,0,-3.4,b,1.02,-2.85,'panel','d'); box(a-.06,1.02,-3.55,b+.06,1.09,-2.76,'dark'); box(a-.02,0,-2.87,b+.02,.16,-2.8,'dark','d',0,.7)
