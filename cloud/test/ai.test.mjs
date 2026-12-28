@@ -1410,7 +1410,7 @@ test('TrivediAI chat builds websites (Dec 19 2026): build_website is only offere
   const app = fs.readFileSync(path.join(root, 'cloud/site/ai/app.js'), 'utf8'), css = fs.readFileSync(path.join(root, 'cloud/site/ai/style.css'), 'utf8');
   assert.match(app, /data-fact="open"[^]*Open preview/); assert.match(app, /data-fact="html"[^]*Download \.html/); assert.match(app, /\(document\|sheet\|pdfedit\|webpage\)/); assert.match(app, /isPage\(code\)/);
   const card = /if \(kind === 'webpage'\) \{[^]*?\n  \}/.exec(app)[0]; assert.ok(!/Download Word/.test(card));
-  assert.match(app, /sandbox="allow-scripts allow-forms allow-popups" srcdoc=/); assert.match(app, /D\.previewHtml/); assert.match(app, /D\.previewHtml\(f\.body, f\.name\)/);
+  assert.match(app, /sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc=/); assert.match(app, /D\.previewHtml/); assert.match(app, /D\.previewHtml\(f\.body, f\.name\)/);
   assert.match(app, /build: buildOn\(\)/); assert.match(app, /if \(p\.build && buildOn\(\)\) bld = p\.build/); assert.match(app, /return sendBuild\(bld\.request\)/);
   assert.match(css, /\.seg\{[^}]*flex-wrap:wrap/); assert.match(css, /\.dk \.seg\{[^}]*flex-wrap:wrap/); assert.match(css, /\.dk \.modes\{[^}]*flex-wrap:wrap/); assert.ok(!/\.dk \.seg\{[^}]*nowrap/.test(css));
   const py = fs.readFileSync(path.join(root, 'home/agent/trivedi_home.py'), 'utf8'); assert.match(py, /HOW TO MAKE A WEBSITE THAT LOOKS PROFESSIONAL/); assert.match(py, /\[phone number\]/);

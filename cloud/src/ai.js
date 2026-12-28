@@ -96,6 +96,32 @@ export const SYSTEM = 'You are TrivediAI, an AI assistant on trivedipos.com. You
   '5. A chart (Dec 19 2026): when your answer has numbers worth seeing as a picture (sales by month, a comparison, shares of a total), when the person says "chart this" / "graph this", or when they attach a spreadsheet or CSV and ask about it, write ONE code block whose first line is ```chart and whose content is JSON only: {"type":"bar","title":"Sales by month","labels":["Jan","Feb"],"series":[{"name":"Sales","values":[1200,1500]}]}. type is bar, line or pie (pie: one series). Use real numbers (no $ signs or commas) and the same number of values as labels, at most 30 labels and 6 series. Never invent numbers: use only numbers the person gave you or that you can read in their files. Then add one or two short lines saying what the chart shows. The page draws the chart with Download PNG and Download CSV buttons.\n' +
   'Never say you cannot make files: use these blocks. Keep the words around a block short.\n\n' + SAFETY_RULES;
 
+// Is this message asking the chat to build an app (or to change the one it just built)? Then the Mac's coding model answers that one message: the chat model writes
+// games that end at once. Real test Dec 28 2026: about 30 seconds, about 12 more when the Mac has to change models.
+const APP_WORD = '(?:apps?|application|games?|calculators?|trackers?|programs?|web ?apps?|tools?|timer|planner|quiz|emulators?)', BUILD_WORD = '(?:build|make|create|code|develop|program|write|design)';
+const APP_RE = new RegExp('\\b' + BUILD_WORD + '\\b[^.?!\\n]{0,80}\\b' + APP_WORD + '\\b', 'i'), NEED_RE = new RegExp('\\b(?:i|we) (?:want|need|would like)\\b[^.?!\\n]{0,40}\\b' + APP_WORD + '\\b', 'i');
+const GO_RE = /^\s*(?:(?:ok(?:ay)?|yes|yeah|sure|please|great)[,.! ]*\s*)*(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:go ahead|do it|(?:build|make|create)\s+(?:it|that|one|this)\b|let'?s do it|yes|yeah|sure)/i;
+const ASKING_RE = /^\s*(?:how|what|which|why|when|where|who|is|are|does|did|should|explain|tell me)\b/i, CHANGE_RE = /\b(?:add|change|make|fix|remove|move|put|use|bigger|smaller|faster|slower|does ?n[o']?t work|not working|broken)\b/i;
+// Too big for one page: the chat model answers these. It says so honestly; the coding model wrote a page and called it a working emulator (real test Dec 28 2026).
+const BIG_RE = /\bemulators?\b|\b(?:play|app) ?store\b|\bgoogle play\b|\b(?:android|iphone|ios|native)\s+(?:app|game)|\bapk\b|\b(?:take|takes|accept|accepts|process|and|online|card)\s+pay(?:ments?)?\b/i;
+export function asksApp(msgs, page) {
+  const users = msgs.filter(m => m.role === 'user'), last = String((users[users.length - 1] || {}).content || '').slice(0, 2000); if (!last || ASKING_RE.test(last)) return false;
+  const i = msgs.length - 2, said = i >= 0 && msgs[i].role === 'assistant' ? String(msgs[i].content || '').slice(-700) : '', before = String((users[users.length - 2] || {}).content || '').slice(0, 2000), go = last.length < 200 && GO_RE.test(last);
+  if (BIG_RE.test(last) || (go && BIG_RE.test(before) && !/\b(?:instead|smaller|simple|basic|demo|mini)\b/i.test(said))) return false;   // "yes" to the smaller thing that was offered is fine
+  if (APP_RE.test(last) || NEED_RE.test(last)) return true;
+  if (page && last.length < 600 && CHANGE_RE.test(last)) return true;
+  return go && (APP_RE.test(before) || NEED_RE.test(before) || APP_RE.test(said));
+}
+// Dec 28 2026 (owner: "build that app for me\" on the phone got "I'm sorry, but I can't build a full-scale app"): what to do when someone asks for an app and this
+// chat has no builder (the phone, the website, or a login without Code mode). `pc` = this login may also build in TrivediAI Desktop; others are not sent there.
+export const appNote = pc => '\n\nAPPS: when the person asks you to build, make or create an app, a game, a tool, a calculator, a tracker or a program, you CAN do it here: write it yourself as a small web app, ONE complete ```webpage name.html block with everything inside it. It opens and works on their phone or computer. ' +
+  'This also counts when they say "build it", "go ahead" or "do it" about an app you just talked about, and even if you said earlier in this chat that you could not. Never answer only "I can\'t build an app", never answer with only a plan or a list of tools, and never send them to a developer.\n' +
+  'App rules (these replace the hero, services, about and contact sections of a business website): the app itself fills the screen at once; every button must really work, no "coming soon" and no parts left for later; big buttons for a thumb (at least 44px), fits a 360px wide phone without scrolling sideways; a game also needs touch buttons on the screen laid out like a game pad (a 3 column grid: empty, up, empty, then left, down, right), a Start button before it begins and a Play again button when it ends; a game starts slowly enough for a beginner (a snake makes about 6 steps a second, one timer only, and stands still until the first arrow is pressed), and standing still is never a crash; numbers and results update as the person types; NEVER use alert(), confirm() or prompt(), show messages on the page itself; keep what it must remember in localStorage inside try/catch; no outside libraries or links. On a canvas use real colours such as #4caf50, never var(--name): that draws nothing. Check the script in your head from top to bottom: nothing may be used before it is declared. ' +
+  'If something small is unclear, choose a sensible default and build it now. Afterwards say in one or two short lines what it does and how to open it, and that it is a web app, not an app from an app store.\n' +
+  'Too big for one page (a console or computer emulator, an online shop with payments, accounts for many people, chat between people, a real Android or iPhone app for a store): do NOT write a pretend or half version. Start with what you CAN do, not with "I\'m sorry". Say in one plain sentence why the full one is too big for this chat. ' +
+  (pc ? 'Always add this sentence too: "For a bigger app with several files, use TrivediAI Desktop on your Windows PC." For an emulator add that even that one would struggle with it. ' : '') +
+  'Then offer ONE smaller thing you can build right now that is close to what they want, and ask if you should. Never offer or link to copyrighted games or ROM files.';
+
 export const CHAT_MAX = 1500000;
 const CHAT_KEEP = 300, PROJ_MAX = 100, NOTES_MAX = 8000;
 const IMG_ONE = 2600000, IMG_ALL = 6000000, IMG_N = 4;   // pictures in a question (base64 JPEG, made small in the browser): at most 4, about 4.5 MB in all   // one saved chat at most ~1.5 MB; the newest 300 chats per person are kept
@@ -379,7 +405,9 @@ export async function aiUser(L, req, p, me, H) {
       // Which computer answers: the one that has the model asked for; if both have it, the less busy one; pictures in a question go to the
       // Mac's picture reader. If that computer cannot answer now (making a video, not connected), the other answers with its own model.
       const asked = typeof b.model === 'string' ? b.model.slice(0, 120) : '', every = await models(L), showAll = wantsUncensored(L.sql, me), ms = safeLists(every, showAll), has = (w, m) => !!(ms[w] && (ms[w].models || []).some(x => x.name === m));
-      const want = ms.mac || ms.pc ? (has('mac', asked) || has('pc', asked) ? asked : '') : asked;   // a hidden model that is asked for is not used
+      let want = ms.mac || ms.pc ? (has('mac', asked) || has('pc', asked) ? asked : '') : asked;   // a hidden model that is asked for is not used
+      const coder = !imgs.length && !(b.build === true && codeOk) && ms.mac && asksApp(msgs, b.page && typeof b.page === 'object' && !!b.page.html) ? ((ms.mac.models || []).find(x => /coder/i.test(x.name)) || {}).name : '';
+      if (coder) want = coder;   // an app to build: the coding model, for this one answer
       const load = w => (ms[w] ? (ms[w].busy || 0) / Math.max(1, ms[w].max || 1) : 9);
       let order = imgs.length ? ['mac', 'pc'] : want && has('pc', want) && !has('mac', want) ? ['pc', 'mac'] : want && has('pc', want) && load('pc') < load('mac') ? ['pc', 'mac'] : !want && load('pc') < load('mac') ? ['pc', 'mac'] : ['mac', 'pc'];
       order = order.filter(w => ms[w] || (w === 'mac' && studioOnline(L)));
@@ -399,7 +427,7 @@ export async function aiUser(L, req, p, me, H) {
       for (const x of order) {
         const use = modelFor(every, ms, x, want);
         if (use === null) { last = last || Object.assign(new Error('No AI model is available right now.'), { code: 503 }); continue; }
-        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + (canBuild ? '' : appNote(codeOk)) + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
