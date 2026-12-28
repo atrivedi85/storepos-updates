@@ -3,8 +3,8 @@
 import os, subprocess, glob, shutil
 from PIL import Image
 D=os.path.dirname(os.path.abspath(__file__)); G=D+'/game'; T=os.environ.get('RB','/tmp/rb')
-C=['Business_Male_02','Business_Male_03','Business_Male_04','Business_Male_06','Business_Female_03','Male_Adult_07','Male_Adult_14','Female_Adult_01','Female_Adult_05','Female_Adult_09','Police_Male_02']
-A=['m_idle_nervous_01','m_idle_neutral_01','m_crouch_idle','m_walk_neutral_01','m_run_neutral_01','f_idle_nervous_01','f_crouch_idle','f_run_neutral_01','m_idle_look_around_01']
+C=['Business_Male_02','Business_Male_03','Business_Male_04','Business_Male_06','Business_Female_03','Male_Adult_07','Male_Adult_14','Female_Adult_01','Female_Adult_05','Female_Adult_09','Police_Male_02','Male_Adult_03','Male_Adult_12','Female_Adult_03','Female_Adult_08','Male_Adult_20','Construction_Male_03']
+A=['m_idle_nervous_01','m_idle_neutral_01','m_crouch_idle','m_walk_neutral_01','m_run_neutral_01','f_idle_nervous_01','f_crouch_idle','f_run_neutral_01','m_idle_look_around_01','m_walk_drunk','f_walk_drunk','m_walk_bruised','f_walk_bruised','m_run_injured','f_run_injured','m_sit_chair_idle_nervous_01','m_sit_chair_idle_neutral_01','f_sit_chair_idle_neutral_01','f_sit_chair_idle_look_around']
 if not os.path.isdir(T): subprocess.check_call(['git','clone','-q','--depth','1','--filter=blob:none','--no-checkout','https://github.com/microsoft/Microsoft-Rocketbox',T])
 names=subprocess.check_output(['git','-C',T,'ls-tree','-r','--name-only','HEAD'],text=True).split('\n')
 get=[p for p in names if p.startswith('Assets/Avatars/') and any('/'+c+'/' in p for c in C) and 'facial' not in p]+[p for p in names if p.startswith('Assets/Animations') and p.endswith('.max.fbx') and p.split('/')[-1][:-8] in A]+['LICENSE.md']
@@ -18,3 +18,6 @@ for c in C:
 os.makedirs(G+'/anim',exist_ok=True)
 for a in A: shutil.copy(glob.glob(f'{T}/Assets/Animations/*/{a}.max.fbx')[0],f'{G}/anim/{a}.fbx')
 shutil.copy(T+'/LICENSE.md',G+'/people/LICENSE-Rocketbox.txt'); print('people ready:',len(C),'models,',len(A),'movements')
+
+# zombie skins are painted over the people's own pictures (last part of level/tex2.py)
+os.chdir(D+'/level'); exec(open('tex.py').read().split('f=marble(1024')[0]+'\n# zombie skins'+open('tex2.py').read().split('# zombie skins',1)[1]); print('zombie skins:',len(glob.glob(G+'/people/*/zhead_color.png')))

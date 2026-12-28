@@ -25,10 +25,10 @@ static int hit(V o,V d,float*tm,int any){int st[64],sp=0,best=-1;float inv[3]={1
  return best;}
 static inline float rnd(uint64_t*s){*s^=*s<<13;*s^=*s>>7;*s^=*s<<17;return (*s>>40)*(1.f/16777216.f);}
 static V SUN={-.42f,.62f,.66f},SC={7.f,6.3f,5.1f};int*L;int nl;float*lc;
-static V sky(V d){float t=d.y<0?0:sqrtf(d.y);V a=v(1.3f,1.4f,1.5f),b=v(.45f,.75f,1.4f);if(d.y<0)return v(.5f,.5f,.48f);return add(mul(a,1-t),mul(b,t));}
+static V SA,SB,SG;static V sky(V d){float t=d.y<0?0:sqrtf(d.y);V a=SA,b=SB;if(d.y<0)return SG;return add(mul(a,1-t),mul(b,t));}
 static V cosd(V n,uint64_t*s){float a=6.2831853f*rnd(s),r=rnd(s),c=sqrtf(1-r),e=sqrtf(r);V t=norm(cross(fabsf(n.y)<.9f?v(0,1,0):v(1,0,0),n)),b=cross(n,t);return add(add(mul(t,e*cosf(a)),mul(b,e*sinf(a))),mul(n,c));}
 static V direct(V p,V n,uint64_t*s){V r=v(0,0,0);
- {V d=norm(add(SUN,mul(v(rnd(s)-.5f,rnd(s)-.5f,rnd(s)-.5f),.012f)));float c=dot(d,n);if(c>0){float t=1e6;if(hit(p,d,&t,1)<0)r=mul(SC,c/3.14159265f);}}
+ if(SC.x>0){V d=norm(add(SUN,mul(v(rnd(s)-.5f,rnd(s)-.5f,rnd(s)-.5f),.012f)));float c=dot(d,n);if(c>0){float t=1e6;if(hit(p,d,&t,1)<0)r=mul(SC,c/3.14159265f);}}
  if(nl){Q*bg=0;V bx=v(0,0,0);float bw=0,sw=0;for(int k=0;k<10;k++){float u=rnd(s)*lc[nl-1];int lo=0,hi=nl-1;while(lo<hi){int m=(lo+hi)/2;if(lc[m]<u)lo=m+1;else hi=m;}Q*g=q+L[lo];float pr=(lc[lo]-(lo?lc[lo-1]:0))/lc[nl-1]/g->area,a=rnd(s),b=rnd(s);if(g->tri&&a+b>1)a=1-a,b=1-b;V x=add(g->o,add(mul(g->a,a),mul(g->b,b))),d=sub(x,p);float D=dot(d,d),l=sqrtf(D),c=dot(d,n)/l,e=-dot(d,g->n)/l;if(c<=0||e<=0)continue;float ph=(g->em.x+g->em.y+g->em.z)*c*e/(D+.01f),w=ph/pr;sw+=w;if(rnd(s)*sw<w){bg=g;bx=x;bw=ph;}}
   if(bg){V d=sub(bx,p);float D=dot(d,d),l=sqrtf(D);d=mul(d,1/l);float c=dot(d,n),e=-dot(d,bg->n),t=l-2e-3f;if(hit(p,d,&t,1)<0)r=add(r,mul(bg->em,c*e/(D+.01f)/3.14159265f*(sw/10/bw)));}}
  return r;} // radiance factor: multiply by albedo
@@ -53,11 +53,11 @@ static void*cube(void*a){for(;;){pthread_mutex_lock(&mx);int i=ccj++;pthread_mut
 static float*gr;static int gx,gy,gz,cg;static V go,gs;
 static void*grid(void*a){for(;;){pthread_mutex_lock(&mx);int i=cg++;pthread_mutex_unlock(&mx);if(i>=gx*gy*gz)return 0;V p=v(go.x+gs.x*(i%gx),go.y+gs.y*(i/gx%gy),go.z+gs.z*(i/gx/gy));uint64_t s=777767777ull*(i+3);for(int f=0;f<6;f++){V n=fd(f,0,0),r=v(0,0,0);int S=160;for(int j=0;j<S;j++)r=add(r,add(direct(p,n,&s),path(p,cosd(n,&s),&s,0,4)));float*o=gr+(size_t)18*i+3*f;o[0]=r.x/S;o[1]=r.y/S;o[2]=r.z/S;}}}
 static void run(void*(*f)(void*)){pthread_t t[2];for(int i=0;i<2;i++)pthread_create(t+i,0,f,0);for(int i=0;i<2;i++)pthread_join(t[i],0);}
-int main(int c,char**a){FILE*f=fopen(a[1],"r");SPP=atoi(a[2]);int np;if(fscanf(f,"%d %d %d %d",&W,&H,&nq,&np)!=4)return 1;q=calloc(nq,sizeof(Q));ix=malloc(4*nq);nd=malloc(sizeof(N)*2*nq);L=malloc(4*nq);lc=malloc(4*nq);
+int main(int c,char**a){float z[15];for(int i=0;i<15;i++)z[i]=atof(a[4+i]);SUN=v(z[0],z[1],z[2]);SC=v(z[3],z[4],z[5]);SA=v(z[6],z[7],z[8]);SB=v(z[9],z[10],z[11]);SG=v(z[12],z[13],z[14]);FILE*f=fopen(a[1],"r");SPP=atoi(a[2]);int np;if(fscanf(f,"%d %d %d %d",&W,&H,&nq,&np)!=4)return 1;q=calloc(nq,sizeof(Q));ix=malloc(4*nq);nd=malloc(sizeof(N)*2*nq);L=malloc(4*nq);lc=malloc(4*nq);
  for(int i=0;i<nq;i++){Q*g=q+i;float*F=(float*)g;for(int k=0;k<9;k++)if(!fscanf(f,"%f",F+k))return 1;float x[6];for(int k=0;k<6;k++)if(!fscanf(f,"%f",x+k))return 1;if(!fscanf(f,"%d %d %d %d %d %d",&g->tri,&g->glass,&g->lx,&g->ly,&g->lw,&g->lh))return 1;g->alb=v(x[0],x[1],x[2]);g->em=v(x[3],x[4],x[5]);V n=cross(g->a,g->b);g->area=sqrtf(dot(n,n))*(g->tri?.5f:1);g->n=norm(n);g->iaa=dot(g->a,g->a);g->ibb=dot(g->b,g->b);g->iab=dot(g->a,g->b);g->idet=1/(g->iaa*g->ibb-g->iab*g->iab);ix[i]=i;
   float e=x[3]+x[4]+x[5];if(e>0&&!g->glass){lc[nl]=(nl?lc[nl-1]:0)+e*g->area;L[nl++]=i;}}
  build(0,nq);SUN=norm(SUN);im=calloc((size_t)W*H*4,4);
  for(int i=0;i<np;i++){V p;int n;if(fscanf(f,"%f %f %f %d",&p.x,&p.y,&p.z,&n)!=4)return 1;cj[ncj].p=p;cj[ncj].n=n;cj[ncj++].o=malloc(sizeof(float)*18*n*n);}
  if(fscanf(f,"%d %d %d %f %f %f %f %f %f",&gx,&gy,&gz,&go.x,&go.y,&go.z,&gs.x,&gs.y,&gs.z)!=9)return 1;gr=malloc((size_t)gx*gy*gz*72);
  run(job);run(cube);run(grid);
- f=fopen("light.f32","wb");fwrite(im,16,(size_t)W*H,f);fclose(f);f=fopen("cube.f32","wb");for(int i=0;i<ncj;i++)fwrite(cj[i].o,12,(size_t)6*cj[i].n*cj[i].n,f);fclose(f);f=fopen("grid.f32","wb");fwrite(gr,72,gx*gy*gz,f);fclose(f);return 0;}
+ char nm[200];sprintf(nm,"light_%s.f32",a[3]);f=fopen(nm,"wb");fwrite(im,16,(size_t)W*H,f);fclose(f);sprintf(nm,"cube_%s.f32",a[3]);f=fopen(nm,"wb");for(int i=0;i<ncj;i++)fwrite(cj[i].o,12,(size_t)6*cj[i].n*cj[i].n,f);fclose(f);sprintf(nm,"grid_%s.f32",a[3]);f=fopen(nm,"wb");fwrite(gr,72,gx*gy*gz,f);fclose(f);return 0;}

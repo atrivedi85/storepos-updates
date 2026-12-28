@@ -18,7 +18,7 @@ jobs:
           $C -o g.zip https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_linux.x86_64.zip && unzip -q g.zip && sudo mv Godot_v${V}_linux.x86_64 /usr/local/bin/godot
           $C -o t.tpz https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_export_templates.tpz && unzip -q t.tpz && mkdir -p ~/.local/share/godot/export_templates && mv templates ~/.local/share/godot/export_templates/4.8.stable
           $C -o v.zip https://github.com/GodotVR/godot_openxr_vendors/releases/download/$P/godotopenxrvendorsaddon.zip && mkdir v && unzip -q v.zip -d v && mkdir -p vr-rescue/game/addons && cp -r $(find v -type d -name godotopenxrvendors | head -1) vr-rescue/game/addons/
-          pip install -q pillow; python3 vr-rescue/prepare.py; cp vr-rescue/game_export.cfg vr-rescue/game/export_presets.cfg
+          pip install -q pillow numpy scipy; python3 vr-rescue/prepare.py; cp vr-rescue/game_export.cfg vr-rescue/game/export_presets.cfg
           test -f ~/debug.keystore || keytool -genkeypair -keystore ~/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p ~/.config/godot; printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/debug.keystore" > ~/.config/godot/editor_settings-4.8.tres
           (yes || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true

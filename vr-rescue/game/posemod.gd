@@ -33,17 +33,19 @@ func start(push:Vector3)->void:
 func step(dt:float)->void:
 	var R:=[.13,.13,.09,.11,.07,.05,.05,.07,.05,.05,.1,.07,.05,.1,.07,.05]
 	for i in J.size(): var v:Vector3=(J[i]-Pv[i])*.985; Pv[i]=J[i]; J[i]+=v+Vector3(0,-9.8*dt*dt,0)
+	var fl:=[]; var gt:=get_skeleton().global_transform; for q in J: fl.append(p.world.floor_at(gt*q)-gt.origin.y)
 	for it in 8:
 		for k in LK.size():
 			var a:int=LK[k][0]; var b:int=LK[k][1]; var d:Vector3=J[b]-J[a]; var l:=d.length(); var c:Vector3=d*(.5*(l-L[k])/maxf(l,1e-4)); J[a]+=c; J[b]-=c
 		# knees do not fold through each other or through the floor
 		for i in J.size():
-			if J[i].y<R[i]: J[i].y=R[i]; Pv[i]=Vector3(lerpf(Pv[i].x,J[i].x,.25),J[i].y,lerpf(Pv[i].z,J[i].z,.25))
+			if J[i].y<R[i]+fl[i]: J[i].y=R[i]+fl[i]; Pv[i]=Vector3(lerpf(Pv[i].x,J[i].x,.25),J[i].y,lerpf(Pv[i].z,J[i].z,.25))
 		for q in [[4,7],[5,8],[11,14],[12,15],[6,0],[9,0]]:
 			var d2:Vector3=J[q[1]]-J[q[0]]; var l2:=d2.length(); if l2<.17: var c2:=d2.normalized()*(.17-l2)*.5; J[q[0]]-=c2; J[q[1]]+=c2
 func _process_modification_with_delta(dt:float)->void:
 	if p==null: return
 	if falling: _fall(dt); return
+	if p.zombie: _undead(); return
 	if p.gun==null: return
 	var w:=smoothstep(0,1,p.aim); var sk:=get_skeleton(); var inv:=sk.global_transform.affine_inverse(); var t:=inv*p.aim_at; var ch:=gp("Neck").origin; var dir:=(t-ch).normalized()
 	if w>0: # lean into the shot and keep the head on the target
@@ -65,3 +67,8 @@ func _fall(dt:float)->void:
 	var A2:Basis=fr.call(I[1].origin,I[2].origin,I[4].origin,I[7].origin); var B2:Basis=fr.call(o[1],o[2],o[4],o[7]); var g:=gp("Spine2"); setg("Spine2",Transform3D(B2*A2.inverse()*sp0,g.origin))
 	turn("Neck",gp("Head").origin-gp("Neck").origin,o[3]-o[2])
 	for q in [["L UpperArm","L Forearm",4,5],["L Forearm","L Hand",5,6],["R UpperArm","R Forearm",7,8],["R Forearm","R Hand",8,9],["L Thigh","L Calf",10,11],["L Calf","L Foot",11,12],["R Thigh","R Calf",13,14],["R Calf","R Foot",14,15]]: turn(q[0],gp(q[1]).origin-gp(q[0]).origin,o[q[3]]-o[q[2]])
+func _undead()->void:
+	var t:=Time.get_ticks_msec()*.001+p.get_instance_id()%97; var g:=gp("Neck"); setg("Neck",Transform3D(Basis(Vector3.FORWARD,.30*sin(p.get_instance_id()%7)+.08*sin(t*1.7))*Basis(Vector3.RIGHT,.18)*g.basis,g.origin))
+	var ch:=gp("Neck").origin; var w:=p.reach; var up:=.30*p.kick
+	arm("L",ch+Vector3(.17+.03*sin(t*1.3),-.12+.05*sin(t*1.9)+up,.52),Vector3(.8,-1,0),w); arm("R",ch+Vector3(-.17+.03*sin(t*1.1),-.20+.05*sin(t*2.3)+up,.47),Vector3(-.8,-1,0),w)
+	hand("L",Vector3(-.1,-.45,.9).normalized(),Vector3(-1,.2,0),w,.35); hand("R",Vector3(.1,-.5,.9).normalized(),Vector3(1,.2,0),w,.35)

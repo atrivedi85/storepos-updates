@@ -12,12 +12,12 @@ void fragment(){
  vec4 t=texture(tex,UV); %s
  vec3 m=texture(nm,UV).rgb*2.0-1.0; vec3 n=normalize(TANGENT*m.x+BINORMAL*m.y+NORMAL*m.z); n=normalize((INV_VIEW_MATRIX*vec4(n,0.0)).xyz);
  vec3 s=n*n; vec3 l=s.x*(n.x>0.0?amb[0]:amb[1])+s.y*(n.y>0.0?amb[2]:amb[3])+s.z*(n.z>0.0?amb[4]:amb[5]);
- vec3 d=flash.xyz-wp; l+=vec3(1.0,0.75,0.42)*flash.w*max(dot(normalize(d),n)*0.8+0.2,0.0)/(1.0+dot(d,d)*1.5);
+ vec3 d=flash.xyz-wp; l+=vec3(1.0,0.75,0.42)*flash.w*max(dot(normalize(d),n)*0.8+0.2,0.0)/(1.0+dot(d,d)*1.5)+torch(wp,n);
  vec3 v=normalize(CAMERA_POSITION_WORLD-wp); float rim=pow(1.0-max(dot(n,v),0.0),3.0);
  vec3 a=t.rgb*tint; ALBEDO=out_c(a*l+amb[2]*rim*0.05+amb[2]*pow(max(dot(n,normalize(v+vec3(0.0,1.0,0.0))),0.0),24.0)*0.06); }"
 static var shaders:={}; static var clips:={}; static var flat_nm:Texture2D
 var sk:Skeleton3D; var ap:AnimationPlayer; var mats:=[]; var world:World; var male:=true; var gun:Node3D; var mod:PoseMod
-var aim:=0.0; var aim_want:=0.0; var aim_at:=Vector3.ZERO; var dead:=false; var kick:=0.0; var cur:=""; var shadow:MeshInstance3D; var lit:=0
+var aim:=0.0; var aim_want:=0.0; var aim_at:=Vector3.ZERO; var dead:=false; var kick:=0.0; var cur:=""; var shadow:MeshInstance3D; var lit:=0; var zombie:=false; var reach:=.85
 static func shader(cut:bool)->Shader:
 	if not shaders.has(cut): var s:=Shader.new(); s.code=SHC%["cull_disabled" if cut else "cull_back","if(t.a<0.5) discard;" if cut else ""]; shaders[cut]=s
 	return shaders[cut]
@@ -46,7 +46,7 @@ func setup(w:World,model:String,anims:Array,tint:=Color.WHITE)->void:
 		mi.custom_aabb=AABB(Vector3(-1.4,-1.4,-1.4),Vector3(2.8,3.4,3.4)); mi.gi_mode=0
 		for i in mi.mesh.get_surface_count():
 			var n:String=mi.mesh.surface_get_material(i).resource_name.get_slice("_",1); var x:=ShaderMaterial.new(); x.shader=shader(n=="opacity"); var d:="res://people/%s/%s_"%[model,n]
-			x.set_shader_parameter("tex",load(d+"color.png")); x.set_shader_parameter("nm",load(d+"normal.png") if ResourceLoader.exists(d+"normal.png") else flat_nm)
+			x.set_shader_parameter("tex",load(d+"color.png") if not (zombie and n in ["head","body"]) else load("res://people/%s/z%s_color.png"%[model,n])); x.set_shader_parameter("nm",load(d+"normal.png") if ResourceLoader.exists(d+"normal.png") else flat_nm)
 			if n=="body": x.set_shader_parameter("tint",Vector3(tint.r,tint.g,tint.b))
 			mi.set_surface_override_material(i,x); mats.append(x)
 	ap=AnimationPlayer.new(); m.add_child(ap); ap.root_node=NodePath(".."); sk.name="Skeleton3D"; if sk.get_parent()!=m: sk.reparent(m)
@@ -78,7 +78,8 @@ func hold(g:Node3D)->void: gun=g; sk.add_child(g)
 func _process(dt:float)->void:
 	aim=move_toward(aim,aim_want,dt*4.0); kick=move_toward(kick,0,dt*7.0); lit+=1
 	if lit%6==0 and not (dead and mod.rest>1.5): relight()
-	if dead: var c:=bone("Spine"); shadow.global_position=Vector3(c.origin.x,.018,c.origin.z)
+	if dead: var c:=bone("Spine"); shadow.global_position=Vector3(c.origin.x,world.floor_at(c.origin)+.018,c.origin.z)
+func revive()->void: dead=false; mod.falling=false; mod.rest=0; kick=0; aim=0; visible=true; shadow.position=Vector3(0,.018,0)
 func die(push:Vector3)->void: dead=true; aim_want=0; mod.start(push)
 # where a shot along a line hits: "" or head / body / limb
 func hit(o:Vector3,d:Vector3,far:float)->Array:

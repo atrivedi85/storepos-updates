@@ -21,4 +21,6 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 [shader_globals]
+torch_p={"type":"vec4","value":Vector4(0, 0, 0, 0)}
+torch_d={"type":"vec3","value":Vector3(0, 0, -1)}
 flash={"type":"vec4","value":Vector4(0, 0, 0, 0)}
