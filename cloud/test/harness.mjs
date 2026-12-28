@@ -20,9 +20,9 @@ export async function start({ port = 0, publicDir = path.join(root, 'cloud/publi
     idFromName: n => key + '|' + n,
     get: id => ({ schedTick: () => { let i = instances.get(id); return i && i.schedTick ? i.schedTick() : true; }, fetch: req => { let i = instances.get(id); if (!i) { const ctx = makeCtx(); i = new Cls(ctx, env); ctx.instance = i; instances.set(id, i); } return i.fetch(req); } }),
   });
-  env.HUB = ns(mod.Hub, 'hub'); env.LEDGER = ns(mod.Ledger, 'ledger'); env.HOTEL = ns(mod.Hotel, 'hotel');
+  env.HUB = ns(mod.Hub, 'hub'); env.LEDGER = ns(mod.Ledger, 'ledger'); env.HOTEL = ns(mod.Hotel, 'hotel'); env.NESROOM = ns(mod.NesRoom, 'nesroom');
   const inst = id => instances.get(id);
-  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
   async function assets(req) {
     const u = new URL(req.url); let p = decodeURIComponent(u.pathname);
     const tries = [p, p + '.html', path.join(p, 'index.html')];
@@ -68,7 +68,8 @@ export async function start({ port = 0, publicDir = path.join(root, 'cloud/publi
       const srv = r.webSocket._server, inst = srv._ctx.instance;
       wss.handleUpgrade(inc, socket, head, ws => {
         srv._out = ws;
-        ws.on('message', d => { Promise.resolve(inst.webSocketMessage(srv, d.toString())).catch(e => console.error('ws message error', e)); });
+        for (const f of srv._early.splice(0)) f();
+        ws.on('message', (d, bin) => { Promise.resolve(inst.webSocketMessage(srv, bin ? new Uint8Array(d).buffer : d.toString())).catch(e => console.error('ws message error', e)); });
         ws.on('close', (c, rsn) => { srv._closed = true; try { inst.webSocketClose(srv, c, String(rsn || ''), true); } catch (e) { /* closed */ } });
       });
     } catch (e) { try { socket.destroy(); } catch (x) { /* gone */ } }

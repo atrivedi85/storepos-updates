@@ -7,6 +7,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { checkLicense, looksShort } from './poscode.js';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
+export { NesRoom } from './nes.js';
+import { nesRoute } from './nes.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
 import { gather as gatherOverview } from './hotel-overview.js';
 import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
@@ -214,6 +216,8 @@ export default {
     { const m = /^\/restaurant\/(link|download|terms|office)(\/?)$/.exec(path), to = m && '/restaurant/' + m[1] + (m[1] === 'office' ? '/' : ''); if (m && to !== path && req.method === 'GET') return Response.redirect(new URL(to + new URL(req.url).search, req.url).toString(), 302); }
     // My House (the owner's own app): his download page and the app's own update check. See house.js.
     { const r = await houseRoute(req, env, path); if (r) return r; }
+    // Retro Duo (trivedipos.com/nes): the room where two phones find each other. See nes.js.
+    { const r = await nesRoute(req, env, path); if (r) return r; }
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
     // Kid Quest's Gujarati clips: files in cloud/site/math/voice, asked for as /math/say/<key>.mp3 because iPhones only play sound that can be sent in parts

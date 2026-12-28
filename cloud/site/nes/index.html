@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Retro Duo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#15161a"><meta name="robots" content="noindex"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/nes/app.webmanifest"><link rel="icon" href="/nes/icon.svg"><link rel="apple-touch-icon" href="/nes/icon.png"><link rel="stylesheet" href="/nes/duo.css"></head>
+<body class="p1">
+<main id="home">
+  <h1>Retro Duo</h1><p class="lead">One game, two phones, the same live screen.</p>
+  <section id="start"><h2>Start a game</h2><p>Your phone runs the game. Open your game file (.nes or .zip); it stays on this phone.</p>
+    <button class="big" id="resume" hidden></button>
+    <button class="big" id="open">Open a game file</button><input type="file" id="file" hidden></section>
+  <section><h2>Join a friend</h2><p>Type the 5-letter code from the other phone.</p>
+    <form id="join"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code"><button class="big two">Join</button></form></section>
+  <p id="msg" role="status"></p>
+  <p class="foot">Games are not included. <a href="/nes/about.html">About and licenses</a></p>
+</main>
+<main id="play" hidden>
+  <div id="top"><button id="menuBtn">Menu</button><button id="friend"></button></div>
+  <div id="tv"><canvas id="screen" width="256" height="240"></canvas><div id="over" hidden></div></div>
+  <div id="pad">
+    <div id="dpad" aria-label="Direction pad"><svg viewBox="0 0 150 150"><path class="b" d="M54 8h42a8 8 0 0 1 8 8v30h30a8 8 0 0 1 8 8v42a8 8 0 0 1-8 8h-30v30a8 8 0 0 1-8 8H54a8 8 0 0 1-8-8v-30H16a8 8 0 0 1-8-8V54a8 8 0 0 1 8-8h30V16a8 8 0 0 1 8-8z"/><path data-d="up" d="M75 18l15 20H60z"/><path data-d="down" d="M75 132l15-20H60z"/><path data-d="left" d="M18 75l20-15v30z"/><path data-d="right" d="M132 75l-20-15v30z"/></svg></div>
+    <div id="mid"><button data-b="sel">Select</button><button data-b="start">Start</button></div>
+    <div id="ab"><button data-b="b">B</button><button data-b="a">A</button></div>
+  </div>
+</main>
+<dialog id="menu"></dialog>
+<script src="/nes/fflate.js"></script><script src="/nes/codec.js"></script><script src="/nes/core/core.js"></script><script src="/nes/duo.js"></script>
+</body></html>
