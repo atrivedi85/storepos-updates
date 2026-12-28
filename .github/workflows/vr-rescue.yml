@@ -1,0 +1,33 @@
+name: vr-rescue
+on:
+  push: {branches: [vr-rescue]}
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Godot, headset plugin, people
+        run: |
+          set -e
+          V=4.8-stable; P=5.2.1-stable; C="curl -fsSL --retry 5 --retry-all-errors"
+          $C -o g.zip https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_linux.x86_64.zip && unzip -q g.zip && sudo mv Godot_v${V}_linux.x86_64 /usr/local/bin/godot
+          $C -o t.tpz https://github.com/godotengine/godot/releases/download/$V/Godot_v${V}_export_templates.tpz && unzip -q t.tpz && mkdir -p ~/.local/share/godot/export_templates && mv templates ~/.local/share/godot/export_templates/4.8.stable
+          $C -o v.zip https://github.com/GodotVR/godot_openxr_vendors/releases/download/$P/godotopenxrvendorsaddon.zip && mkdir v && unzip -q v.zip -d v && mkdir -p vr-rescue/game/addons && cp -r $(find v -type d -name godotopenxrvendors | head -1) vr-rescue/game/addons/
+          pip install -q pillow; python3 vr-rescue/prepare.py; cp vr-rescue/game_export.cfg vr-rescue/game/export_presets.cfg
+          keytool -genkeypair -keystore ~/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot; printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/debug.keystore" > ~/.config/godot/editor_settings-4.8.tres
+          (yes || true) | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+      - name: Build the app
+        run: |
+          mkdir -p vr-rescue/out && cd vr-rescue/game
+          godot --headless --import 2>&1 | grep -iE "error" | head -20 || true
+          godot --headless -s extract.gd 2>&1 | grep ">>" || true
+          godot --headless --import >/dev/null 2>&1 || true
+          godot --headless --install-android-build-template --export-debug Quest ../out/Rescue.apk 2>&1 | tail -60
+          ls -la ../out; $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump badging ../out/Rescue.apk | head -30
+          $(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump xmltree --file AndroidManifest.xml ../out/Rescue.apk | grep -iE "oculus|openxr|horizon|category" | head -20
+      - uses: actions/upload-artifact@v4
+        with: {name: Rescue, path: vr-rescue/out/Rescue.apk, retention-days: 7}

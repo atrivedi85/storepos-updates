@@ -1,0 +1,9 @@
+.godot/
+people/
+anim/
+parts/
+addons/
+android/
+export_presets.cfg
+*.import
+*.uid
