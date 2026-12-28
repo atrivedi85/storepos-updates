@@ -1,6 +1,6 @@
 extends Node
 # A robot player for tests: walks the bank, aims at robbers it can see, reloads. BOT=1 plays, BOT=idle stands still in the lobby, BOT=bad shoots a hostage.
-var g; var pl:Player; var i:=0; var react:=0.0; var tgt=null; var T:=0.0; var shots:=0; var last:=""; var pic:=1.0; var done:=false; var start:=0.0
+var g; var pl:Player; var i:=0; var react:=0.0; var tgt=null; var T:=0.0; var shots:=0; var last:=""; var pic:=3.0; var done:=false; var start:=0.0
 const WAY=[Vector3(0,0,7),Vector3(0,0,4.9),Vector3(-3.4,0,3.4),Vector3(-3.4,0,-1.7),Vector3(-6.8,0,-1.7),Vector3(-8.3,0,-2.6),Vector3(-8.3,0,-4.4),Vector3(-4.65,0,-4.4),Vector3(-4.65,0,-8.2),Vector3(-4.65,0,-9.9),Vector3(-4.65,0,-8.2),Vector3(-4.65,0,-4.4),Vector3(5.2,0,-4.4),Vector3(5.2,0,-10.0)]
 func _ready(): g=get_parent(); pl=g.pl; pl.bot=true; RenderingServer.render_loop_enabled=false; Engine.max_fps=0; print(">> bot ",OS.get_environment("BOT"))
 func shot(n:String)->void: shots+=1; RenderingServer.render_loop_enabled=true; for k in 3: await get_tree().process_frame
@@ -34,7 +34,7 @@ func _process(dt:float)->void:
 	if see:
 		react+=dt; look(see[1]); pl.walk=Vector2.ZERO
 		if react>.55 and pl.cool<-.15: pl.pull()
-		if pic>0 and react>.55: pic-=1; snap("fight")
+		if pic>0 and react>.4 and pl.head().z<4.9: pic-=1; react-=.6; snap("fight%d"%int(pic))
 	else: react=0; look(w+Vector3(0,1.5,0) if d.length()>.5 else h-pl.cam.global_basis.z); pl.walk=Vector2(0,1)
 	if pl.ammo==0:
 		pl.eject(); pl.load_mag()

@@ -7,7 +7,7 @@ func _init():
 	L=XRController3D.new(); L.tracker="left_hand"; L.pose="aim"; add_child(L); R=XRController3D.new(); R.tracker="right_hand"; R.pose="aim"; add_child(R); L.position=Vector3(-.2,1.2,-.35); R.position=Vector3(.14,1.35,-.45)
 	gun=Gun.new(); R.add_child(gun); gun.position=Vector3(0,.025,.045)
 	handmat=ShaderMaterial.new(); handmat.shader=Person.shader(false); handmat.set_shader_parameter("tex",load("res://people/Police_Male_02/body_color.png")); handmat.set_shader_parameter("nm",load("res://people/Police_Male_02/body_normal.png"))
-	cuffmat=ShaderMaterial.new(); cuffmat.shader=Person.shader(false); cuffmat.set_shader_parameter("tex",load("res://tex/carpet.png")); cuffmat.set_shader_parameter("nm",Person.flat()); cuffmat.set_shader_parameter("tint",Vector3(.5,.5,.5))
+	cuffmat=ShaderMaterial.new(); cuffmat.shader=Person.shader(false); cuffmat.set_shader_parameter("tex",load("res://tex/carpet.png")); cuffmat.set_shader_parameter("nm",Person.flat()); cuffmat.set_shader_parameter("tint",Vector3(.28,.22,.14))
 	hr=_hand("R"); gun.add_child(hr); hr.transform=Transform3D(_hb(Vector3(0,-.25,-1),Vector3.UP),Vector3(0,-.050,.100)); hl=_hand("L"); L.add_child(hl); hl.transform=Transform3D(_hb(Vector3(.35,-.2,-1),Vector3(.2,1,0)),Vector3(0,-.02,.07))
 	held=Gun.new(); held.slide.visible=false; held.get_child(2).visible=false
 	L.add_child(held); held.position=Vector3(.03,.05,-.01); held.visible=false
@@ -15,7 +15,7 @@ func _init():
 	var q:=MeshInstance3D.new(); var m:=QuadMesh.new(); m.size=Vector2(1.2,1.2); q.mesh=m; q.position=Vector3(0,0,-.22); vig=ShaderMaterial.new(); var s:=Shader.new(); s.code="shader_type spatial; render_mode unshaded,depth_test_disabled,depth_draw_never; uniform float a; uniform float dark; void fragment(){ float r=length(UV-0.5)*2.0; ALBEDO=mix(vec3(0.45,0.0,0.0),vec3(0.0),dark); ALPHA=clamp(a*smoothstep(0.25,0.95,r)+dark,0.0,1.0); }"; vig.shader=s; vig.render_priority=50; q.material_override=vig; cam.add_child(q)
 	L.button_pressed.connect(func(n): if n in ["ax_button","by_button"]: eject()); R.button_pressed.connect(func(n): if n in ["ax_button","by_button"]: eject() elif n=="primary_click": low_on=not low_on)
 func _hb(f:Vector3,u:Vector3)->Basis: f=f.normalized(); u=(u-f*u.dot(f)).normalized(); return Basis(f,u,f.cross(u))
-func _hand(s:String)->MeshInstance3D: var m:=MeshInstance3D.new(); m.mesh=load("res://parts/hand_%s.res"%s); m.material_override=handmat; var c:=MeshInstance3D.new(); var k:=CylinderMesh.new(); k.top_radius=.037; k.bottom_radius=.043; k.height=.13; c.mesh=k; c.rotation.z=-PI/2; c.position=Vector3(-.125,0,0); c.material_override=cuffmat; m.add_child(c); return m
+func _hand(s:String)->MeshInstance3D: var m:=MeshInstance3D.new(); m.mesh=load("res://parts/hand_%s.res"%s); m.material_override=handmat; var c:=MeshInstance3D.new(); var k:=CylinderMesh.new(); k.top_radius=.034; k.bottom_radius=.040; k.height=.09; c.mesh=k; c.rotation.z=-PI/2; c.position=Vector3(-.105,0,0); c.material_override=cuffmat; m.add_child(c); return m
 func eject()->void:
 	if gun.mag_in and game.state=="play": gun.mag_in=false; ammo=mini(ammo,1); Sfx.play(game,"mag",gun.global_position,-6); game.drop_mag(gun.to_global(Vector3(0,-.1,.06)))
 func head()->Vector3: return cam.global_position

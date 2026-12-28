@@ -1,6 +1,6 @@
 extends Node3D
 # The bank mission: robbers, hostages, shooting, winning and losing.
-var world:World; var pl:Player; var state:="menu"; var bad:=[]; var good:=[]; var t:=0.0; var endt:=0.0; var board:Node3D; var text:Label3D; var head:Label3D; var marks:=[]; var fx:=[]; var saved:=0
+var world:World; var pl:Player; var state:="menu"; var bad:=[]; var good:=[]; var t:=0.0; var endt:=0.0; var board:Node3D; var text:Label3D; var head:Label3D; var marks:=[]; var fx:=[]; var saved:=0; var lined:=0
 const ROB=[["Business_Male_02",Color(.62,.07,.06),Vector3(-2.2,0,-1.9),15,[Vector3(-4.2,0,-.9),Vector3(-6.6,0,-2.2)]],["Business_Male_03",Color(.80,.79,.74),Vector3(5.9,0,1.9),-100,[Vector3(5.9,0,.0),Vector3(6.6,0,3.6)]],
 ["Business_Male_04",Color(.08,.20,.55),Vector3(1.0,0,-4.6),10,[Vector3(-3.4,0,-4.4),Vector3(3.6,0,-4.4)]],["Business_Male_02",Color(.80,.62,.10),Vector3(-4.4,0,-7.7),20,[Vector3(-1.0,0,-7.6),Vector3(-4.6,0,-5.0)]],
 ["Business_Male_03",Color(.10,.38,.16),Vector3(4.2,0,-10.9),0,[Vector3(7.9,0,-10.6),Vector3(4.2,0,-12.6)]],["Business_Male_04",Color(.62,.07,.06),Vector3(-3.4,0,-12.4),-50,[Vector3(-3.0,0,-10.4)]]]
@@ -21,7 +21,7 @@ func _ready():
 	Sfx.make(); RenderingServer.set_default_clear_color(Color(.62,.72,.82)); world=World.new(); add_child(world); pl=Player.new(); pl.game=self; pl.world=world; add_child(pl); pl.cam.make_current()
 	var xi:=XRServer.find_interface("OpenXR")
 	if xi and (xi.is_initialized() or (not OS.has_environment("BOT") and OS.has_feature("mobile") and xi.initialize())):
-		get_viewport().use_xr=true; pl.xr=true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.physics_ticks_per_second=72; xi.pose_recentered.connect(func(): XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT,true))
+		get_viewport().use_xr=true; pl.xr=true; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.physics_ticks_per_second=72; xi.pose_recentered.connect(func(): if state=="menu": lined=0)
 	board=Node3D.new(); add_child(board); var q:=MeshInstance3D.new(); var m:=BoxMesh.new(); m.size=Vector3(2.3,1.45,.05); q.mesh=m; var sm:=StandardMaterial3D.new(); sm.shading_mode=0; sm.albedo_color=Color(.05,.08,.13); q.material_override=sm; board.add_child(q)
 	head=Label3D.new(); text=Label3D.new()
 	for l in [[head,.0030,Color(1,.80,.42),.47],[text,.00125,Color(.92,.95,1),-.12]]: l[0].pixel_size=l[1]; l[0].font_size=64; l[0].outline_size=0; l[0].modulate=l[2]; l[0].position=Vector3(0,l[3],.03); l[0].double_sided=false; board.add_child(l[0])
@@ -36,7 +36,11 @@ func reset()->void:
 	for r in ROB:
 		var x:=Rob.new(); x.p=Person.new(); add_child(x.p); x.p.position=r[2]; x.home=r[2]; x.face=deg_to_rad(r[3]); x.p.rotation.y=x.face; x.spots=r[4]; x.p.setup(world,r[0],["m_idle_neutral_01","m_run_neutral_01","m_walk_neutral_01","m_idle_look_around_01"]); x.p.wear_mask(r[1]); x.p.hold(Gun.new()); bad.append(x)
 	for h in HOS: var p:=Person.new(); add_child(p); p.position=h[1]; p.rotation.y=deg_to_rad(h[2]); var g:="f_" if h[0].contains("Female") else "m_"; p.setup(world,h[0],[g+"crouch_idle",g+"idle_nervous_01",g+"run_neutral_01"]); good.append({p=p,path=[],wait=0.0,out=false})
-	var c:=Vector3(0,0,9.4); pl.global_position=Vector3.ZERO; pl.rotation.y=0; pl.global_position+=Vector3(c.x-pl.head().x,0,c.z-pl.head().z); pl.ammo=15; pl.health=5; pl.fired=0; pl.hits=0; pl.gun.mag_in=true; pl.gun.locked=false; pl.low_on=false
+	align(); pl.ammo=15; pl.health=5; pl.fired=0; pl.hits=0; pl.gun.mag_in=true; pl.gun.locked=false; pl.low_on=false
+# put the player on the pavement facing the door, whichever way he really stands in his room
+func align()->void:
+	pl.rotation.y=0; var f:=-pl.cam.global_basis.z; pl.rotation.y=-atan2(-f.x,-f.z) if Vector2(f.x,f.z).length()>.2 else 0.0
+	pl.global_position=Vector3(0,pl.position.y,0); pl.global_position+=Vector3(-pl.head().x,0,9.4-pl.head().z)
 func alive()->int: return bad.filter(func(r): return not r.p.dead).size()
 func safe()->int: return good.size()+saved
 func trigger()->void:
@@ -96,6 +100,7 @@ func alarm(at:Vector3,dist:float)->void:
 func sees(r:Rob)->bool: var a:=r.p.bone("Head").origin+Vector3(0,.08,0); return a.distance_to(pl.head())<19 and (ray(a,pl.head()).is_empty() or ray(a,pl.head()-Vector3(0,.3,0)).is_empty())
 func _physics_process(dt:float)->void:
 	if endt>0: endt-=dt
+	if pl.xr and state=="menu" and lined<90 and pl.cam.position.length()>.2: lined+=1; if lined in [20,89]: align()
 	if state=="play":
 		t+=dt
 		for r in bad:
