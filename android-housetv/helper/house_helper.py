@@ -93,6 +93,14 @@ def warm(im, fl):
     p = a[int(fl[1] * h):max(int(fl[1] * h) + 1, int(np.ceil(fl[3] * h))), int(fl[0] * w):max(int(fl[0] * w) + 1, int(np.ceil(fl[2] * w)))].reshape(-1, 3); s = p.sum(1) + 1
     return float((((p[:, 0] - p[:, 2]) / s > .05) & (p[:, 0] >= p[:, 1]) & (p[:, 1] >= p[:, 2])).mean()) if len(p) else None
 
+def night(im, fl, rf):
+    """The same question on a black-and-white night picture: how much of the spot is about as bright as the bare floor (0 to 1)."""
+    w, h = im.size; a = np.asarray(im.convert('L')).astype(np.float32)
+    cut = lambda z: a[int(z[1] * h):max(int(z[1] * h) + 1, int(np.ceil(z[3] * h))), int(z[0] * w):max(int(z[0] * w) + 1, int(np.ceil(z[2] * w)))]
+    m = float(np.median(cut(rf)))
+    if m < 12: return None
+    q = cut(fl) / m; return float(((q > .45) & (q < 1.35)).mean())
+
 def inz(b, z):
     x, y = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
     return z[0] <= x <= z[2] and z[1] <= y <= z[3]
@@ -155,7 +163,7 @@ class House:
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
         self.was, self.woke, self.todo, self.of, self.ofat = {}, '', [], {}, None
         self.hot, self.trk, self.miss, self.still, self.fk, self.cpu = {}, {}, {}, {}, 0, [time.time(), time.process_time(), 0]
-        self.good = {}; self.fur = {}
+        self.good = {}; self.fur = {}; self.listat = None; self.list = {}
         try: self.fur = json.load(open(STILLS))
         except Exception: pass
         self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
@@ -199,13 +207,20 @@ class House:
         try: im = Image.open(io.BytesIO(ha('/api/camera_proxy/' + cam + '?width=960&height=540', raw=True))).convert('RGB')
         except Exception as e: return self.say('no picture from ' + cam.split('.')[-1] + ': ' + type(e).__name__)
         if np.asarray(im.resize((64, 36))).mean() < 16: return       # too dark to tell: keep what was last seen
-        boxes = self.furniture(cam, find(self.sess, im)); what = []; self.good[cam] = time.time()
+        boxes = self.furniture(cam, find(self.sess, im)); what = []
+        for c in {tuple(s['crop']) for s in spots if s.get('crop')}:   # a closer look at one part of the picture: finds far or dark cars
+            w, h = im.size
+            for b in find(self.sess, im.crop((int(c[0] * w), int(c[1] * h), int(c[2] * w), int(c[3] * h)))):
+                if not b[5]: boxes.append([b[0], c[0] + b[1] * (c[2] - c[0]), c[1] + b[2] * (c[3] - c[1]), c[0] + b[3] * (c[2] - c[0]), c[1] + b[4] * (c[3] - c[1]), 0]); self.good[cam] = time.time()
         for s in spots:
             c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); lo, hi = s.get('lo', .35), s.get('hi', .6)
             f = None if not s.get('floor') else warm(im, s['floor']) if s.get('warm') else bare(im, s['floor'], s['ref'])
+            dark = f is None and s.get('floor') and s.get('warm')
+            if dark: f, lo, hi = night(im, s['floor'], s['ref']), .3, .7
             hit = any(not b[5] and inz(b, s['zone']) and (s.get('floor') or (b[0] >= .5 and (b[3] - b[1]) * (b[4] - b[2]) >= .008)) for b in boxes)
             if f is not None:                                         # the floor decides; in between, the car finder, else no change
-                if f < lo: hit = True
+                if dark and hit: pass                                 # at night a car that is plainly seen counts
+                elif f < lo: hit = True
                 elif f > hi: hit = False
                 elif not hit: hit = c['on']
             elif s.get('floor') and not hit: hit = c['on']            # a night picture: the floor says nothing, so no change
@@ -259,6 +274,7 @@ class House:
             json.dump(self.setup, open(os.path.join(D, 'setup.json'), 'w')); log('got the list of cameras and parking spots from the app')
         if not self.setup:
             self.say('waiting: open the My House app once, so it can tell me which cameras to watch'); return 3
+        self.house()
         cams = list(dict.fromkeys(c['camera'] for c in self.setup.get('spots', []) + self.setup.get('people', [])))
         if not cams: return 10
         a = state(ASK); want = a['state'] if a else ''
@@ -276,6 +292,17 @@ class House:
         if rush or due: log(why + ': ' + (', '.join(seen) or 'nothing seen'))
         self.tell(); self.say('watching ' + str(len(cams)) + ' cameras')
         return 0 if rush else ROUND / len(cams)
+
+    def house(self):
+        """The parking spots and rooms in the house's own list (pack/config.json) go before what an app sent: an app may still have an old house."""
+        p = os.path.join(PACK, 'config.json')
+        try: at = os.path.getmtime(p)
+        except OSError: return
+        if at != self.listat:
+            try: c = json.load(open(p)); self.list = {k: c[k] for k in ('spots', 'people') if c.get(k)}
+            except Exception: return                                 # still being copied in: next time
+            self.listat = at; self.sure.clear()
+        self.setup.update(self.list)
 
     def follow(self):
         """Look again at the cameras that have a person in the picture, so the figure in the house walks with them."""
