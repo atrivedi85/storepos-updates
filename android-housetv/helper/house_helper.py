@@ -22,6 +22,10 @@ FOLLOW = CFG.get('follow', True) is not False; FOLLOW_MAX = int(CFG.get('follow_
 # The Mac is only kept busy when a camera itself reports a person or a car: then that one camera is looked at (now, and twice more
 # while things settle). Besides that there is only a slow round, every camera once in ROUND seconds, in case a report was missed.
 ROUND = float(CFG.get('round', 300))
+# A coat, a statue or a big toy can look like a person to the finder, all day long. Real people move, at least a little: a shape that
+# sits in exactly the same place for STILL seconds is furniture and is left out, until it has been gone for a while.
+STILL = float(CFG.get('still', 1200)); STILLS = os.path.join(D, 'still.json')
+FRESH = max(600, 2.5 * ROUND)   # people from a camera that gave no usable picture for this long are forgotten
 SZ = 640; VEH = (2, 5, 7)   # car, bus, truck; class 0 is a person
 
 def log(*a):
@@ -151,16 +155,51 @@ class House:
         self.at, self.cars, self.own, self.sure, self.asked, self.setup, self.hash, self.k, self.said = {}, {}, {}, set(), '', None, None, 0, ''
         self.was, self.woke, self.todo, self.of, self.ofat = {}, '', [], {}, None
         self.hot, self.trk, self.miss, self.still, self.fk, self.cpu = {}, {}, {}, {}, 0, [time.time(), time.process_time(), 0]
+        self.good = {}; self.fur = {}
+        try: self.fur = json.load(open(STILLS))
+        except Exception: pass
         self.pack = Pack(); self.born = os.path.getmtime(os.path.abspath(__file__))
         try: self.setup = json.load(open(os.path.join(D, 'setup.json'))); self.hash = self.setup.get('hash')
         except Exception: pass
+
+    def furniture(self, cam, boxes):
+        """Takes out the shapes that have not moved at all for a long time. Every shape seen is remembered with when it was first there."""
+        now = time.time(); L = self.fur.setdefault(cam, []); out = []; n0 = sum(f['fix'] for f in L)
+        for b in boxes:
+            if not b[5] or b[0] < .3: out.append(b); continue
+            f = max(L, key=lambda f: iou(f['b'], b), default=None)
+            if f and iou(f['b'], b) >= (.6 if f['fix'] else .8):
+                f['last'] = now; f['n'] += 1
+                if not f['fix'] and now - f['first'] >= STILL and f['n'] >= 4: f['fix'] = True
+                if f['fix']: continue
+            elif b[0] >= .45: L.append({'b': b[:], 'first': now, 'last': now, 'n': 1, 'fix': False})
+            out.append(b)
+        self.fur[cam] = [f for f in L if now - f['last'] < (3 * 86400 if f['fix'] else 2.5 * ROUND)][-40:]
+        n = sum(f['fix'] for f in self.fur[cam])
+        if n != n0:
+            log('%s: %d shape(s) there never move, left out from now on' % (cam.split('.')[-1], n))
+            json.dump({c: [f for f in l if f['fix']] for c, l in self.fur.items()}, open(STILLS, 'w'), default=float)
+        return out
+
+    def show(self):
+        """For finding out what the helper sees: put a camera's name in show.txt, and its picture and boxes land in the folder 'show'."""
+        p = os.path.join(D, 'show.txt')
+        try: cams = [c for c in open(p).read().split() if c.startswith('camera.') and all(x.isalnum() or x in '._' for x in c)]
+        except OSError: return
+        os.remove(p); o = os.path.join(D, 'show'); os.makedirs(o, exist_ok=True); info = {}
+        for c in cams[:4]:
+            try:
+                d = ha('/api/camera_proxy/' + c + '?width=960&height=540', raw=True); open(os.path.join(o, c + '.jpg'), 'wb').write(d); info[c] = find(self.sess, Image.open(io.BytesIO(d)).convert('RGB'))
+            except Exception as e: info[c] = type(e).__name__
+        info['reports'] = {i: [(state(i) or {}).get(k) for k in ('state', 'last_changed')] for i in (self.setup or {}).get('wake', [])}
+        v = state(VIEW); info['view'] = v and v['attributes']; json.dump(info, open(os.path.join(o, 'show.json'), 'w'), indent=1, default=float)
 
     def one(self, cam):
         spots = [s for s in self.setup.get('spots', []) if s['camera'] == cam]; people = [p for p in self.setup.get('people', []) if p['camera'] == cam]
         try: im = Image.open(io.BytesIO(ha('/api/camera_proxy/' + cam + '?width=960&height=540', raw=True))).convert('RGB')
         except Exception as e: return self.say('no picture from ' + cam.split('.')[-1] + ': ' + type(e).__name__)
         if np.asarray(im.resize((64, 36))).mean() < 16: return       # too dark to tell: keep what was last seen
-        boxes = find(self.sess, im); what = []
+        boxes = self.furniture(cam, find(self.sess, im)); what = []; self.good[cam] = time.time()
         for s in spots:
             c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); lo, hi = s.get('lo', .35), s.get('hi', .6)
             f = None if not s.get('floor') else warm(im, s['floor']) if s.get('warm') else bare(im, s['floor'], s['ref'])
@@ -206,6 +245,8 @@ class House:
         if t != self.said: self.said = t; log(t)
 
     def tell(self):
+        for c in list(self.own):
+            if time.time() - self.good.get(c, 0) > FRESH and (self.own[c] or self.at.get(c)): self.own[c] = {}; self.at[c] = []; self.trk[c] = []
         now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         ha('/api/states/' + VIEW, {'state': now, 'attributes': {'friendly_name': 'My House helper', 'v': 1, 'asked': self.asked,
             'cars': {k: bool(v['on']) for k, v in self.cars.items()}, 'own': self.own, 'at': [a for l in self.at.values() for a in l]}})
@@ -287,6 +328,8 @@ class House:
             if os.path.getmtime(os.path.abspath(__file__)) != self.born: log('a new helper file is here: starting again'); sys.exit(0)   # launchd starts it again
             try: self.pack.sync()
             except Exception as e: self.say('house: could not put it into Home Assistant: ' + type(e).__name__ + ' ' + str(e)[:160])
+            try: self.show()
+            except Exception as e: self.say('show: ' + type(e).__name__)
             try: rest = self.step()
             except Exception as e: self.say('trouble: ' + type(e).__name__ + ' ' + str(e)[:120]); rest = 8
             end = time.time() + rest
