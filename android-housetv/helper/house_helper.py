@@ -207,11 +207,11 @@ class House:
         try: im = Image.open(io.BytesIO(ha('/api/camera_proxy/' + cam + '?width=960&height=540', raw=True))).convert('RGB')
         except Exception as e: return self.say('no picture from ' + cam.split('.')[-1] + ': ' + type(e).__name__)
         if np.asarray(im.resize((64, 36))).mean() < 16: return       # too dark to tell: keep what was last seen
-        boxes = self.furniture(cam, find(self.sess, im)); what = []
+        boxes = self.furniture(cam, find(self.sess, im)); what = []; self.good[cam] = time.time()
         for c in {tuple(s['crop']) for s in spots if s.get('crop')}:   # a closer look at one part of the picture: finds far or dark cars
             w, h = im.size
             for b in find(self.sess, im.crop((int(c[0] * w), int(c[1] * h), int(c[2] * w), int(c[3] * h)))):
-                if not b[5]: boxes.append([b[0], c[0] + b[1] * (c[2] - c[0]), c[1] + b[2] * (c[3] - c[1]), c[0] + b[3] * (c[2] - c[0]), c[1] + b[4] * (c[3] - c[1]), 0]); self.good[cam] = time.time()
+                if not b[5]: boxes.append([b[0], c[0] + b[1] * (c[2] - c[0]), c[1] + b[2] * (c[3] - c[1]), c[0] + b[3] * (c[2] - c[0]), c[1] + b[4] * (c[3] - c[1]), 0])
         for s in spots:
             c = self.cars.setdefault(s['id'], {'on': False, 'n': 0}); lo, hi = s.get('lo', .35), s.get('hi', .6)
             f = None if not s.get('floor') else warm(im, s['floor']) if s.get('warm') else bare(im, s['floor'], s['ref'])
