@@ -1,0 +1,1 @@
+screensaver: com.trivedipos.housetv/com.trivedipos.housetv.HouseDream

@@ -1,0 +1,10 @@
+      1 12-29 03:58:42.559  6278  6278 I HouseTv : cars: drive=car found 1
+      1 12-29 03:58:45.913  6278  6278 I HouseTv : cars:  found 0
+      1 12-29 03:58:49.322  6278  6278 I HouseTv : cars: drive=car found 1
+      1 12-29 03:58:59.869  6278  6278 I HouseTv : cars:  found 0
+      1 12-29 03:59:10.071  6278  6278 I HouseTv : cars: drive=car found 1
+      1 12-29 03:59:26.574  6487  6487 I HouseTv : cars: drive=car found 1
+      1 12-29 03:59:29.934  6487  6487 I HouseTv : cars:  found 0
+      1 12-29 03:59:33.043  6487  6487 I HouseTv : cars: drive=car found 1
+      1 12-29 04:00:09.605  6487  6487 I HouseTv : cars: drive=car found 1
+      1 12-29 04:00:12.900  6487  6487 I HouseTv : cars:  found 0

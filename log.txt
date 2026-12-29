@@ -1,0 +1,150 @@
+12-29 03:58:27.537  6311  6357 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:58:27.538  6311  6357 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:58:29.228  6311  6357 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:58:29.229  6311  6357 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:58:41.270  6376  6376 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:58:41.284  6376  6376 I AndroidRuntime: Using default boot image
+12-29 03:58:41.284  6376  6376 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:58:41.375  6376  6376 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:58:41.388  6376  6376 D AndroidRuntime: Shutting down VM
+12-29 03:58:42.559  6278  6278 I HouseTv : cars: drive=car found 1
+12-29 03:58:45.121  6396  6396 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:58:45.122  6396  6396 I AndroidRuntime: Using default boot image
+12-29 03:58:45.122  6396  6396 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:58:45.178  6396  6396 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:58:45.195  6396  6396 D AndroidRuntime: Shutting down VM
+12-29 03:58:45.913  6278  6278 I HouseTv : cars:  found 0
+12-29 03:58:46.799   495  2249 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{86f8e41 u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}, surfaceController Surface(name=com.trivedipos.housetv/com.trivedipos.housetv.MainActivity)/@0x9512e22
+12-29 03:58:46.817   495  1126 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{86f8e41 u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}, surfaceController Surface(name=com.trivedipos.housetv/com.trivedipos.housetv.MainActivity)/@0x9512e22
+12-29 03:58:46.919   495   531 I WindowManager: Screen frozen for +233ms due to Window{86f8e41 u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-29 03:58:49.322  6278  6278 I HouseTv : cars: drive=car found 1
+12-29 03:58:59.095  6425  6425 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:58:59.103  6425  6425 I AndroidRuntime: Using default boot image
+12-29 03:58:59.104  6425  6425 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:58:59.166  6425  6425 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:58:59.579  6425  6425 D AndroidRuntime: Shutting down VM
+12-29 03:58:59.869  6278  6278 I HouseTv : cars:  found 0
+12-29 03:59:06.259  6444  6444 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:06.260  6444  6444 I AndroidRuntime: Using default boot image
+12-29 03:59:06.260  6444  6444 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:06.312  6444  6444 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:06.316  6444  6444 D AndroidRuntime: Shutting down VM
+12-29 03:59:10.071  6278  6278 I HouseTv : cars: drive=car found 1
+12-29 03:59:10.948   495  1840 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=0: from pid 6463
+12-29 03:59:10.948   495  1840 I ActivityManager: Killing 6278:com.trivedipos.housetv/u0a167 (adj 0): stop com.trivedipos.housetv due to from pid 6463
+12-29 03:59:10.950   495  1840 W ActivityTaskManager: Force removing ActivityRecord{2c64133 u0 com.trivedipos.housetv/.MainActivity t13 f}}: app died, no saved state
+12-29 03:59:10.959   495  1840 I ActivityManager: Killing 6311:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a167i1 (adj 0): isolated not needed
+12-29 03:59:11.759   495  1126 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.trivedipos.housetv/.MainActivity} from uid 2000
+12-29 03:59:11.866   495   994 I ActivityManager: Start proc 6487:com.trivedipos.housetv/u0a167 for pre-top-activity {com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-29 03:59:12.660   495   537 I ActivityManager: Start proc 6519:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i2 for  {com.trivedipos.housetv/org.chromium.content.app.SandboxedProcessService0:0}
+12-29 03:59:12.722  6487  6487 I TetheringManager: registerTetheringEventCallback:com.trivedipos.housetv
+12-29 03:59:12.840  6487  6532 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+12-29 03:59:13.083   495   530 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{12b06df u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}, surfaceController Surface(name=com.trivedipos.housetv/com.trivedipos.housetv.MainActivity)/@0x981c824
+12-29 03:59:13.790   495   535 D ArtManagerInternalImpl: /data/misc/iorapd/com.trivedipos.housetv/56/com.trivedipos.housetv.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-29 03:59:13.791   495   535 I ActivityTaskManager: Displayed com.trivedipos.housetv/.MainActivity: +2s30ms
+12-29 03:59:13.812   495   531 I WindowManager: Screen frozen for +2s581ms due to Window{12b06df u0 com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-29 03:59:14.524  6487  6487 I HouseTv : house: loaded ce820c62877cee67
+12-29 03:59:15.434  6519  6565 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:59:15.434  6519  6565 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:59:16.659  6519  6565 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:59:16.660  6519  6565 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 03:59:26.574  6487  6487 I HouseTv : cars: drive=car found 1
+12-29 03:59:27.861  6580  6580 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:27.869  6580  6580 I AndroidRuntime: Using default boot image
+12-29 03:59:27.869  6580  6580 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:27.925  6580  6580 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:27.934  6580  6580 D AndroidRuntime: Shutting down VM
+12-29 03:59:29.934  6487  6487 I HouseTv : cars:  found 0
+12-29 03:59:31.407  6593  6593 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:31.409  6593  6593 I AndroidRuntime: Using default boot image
+12-29 03:59:31.409  6593  6593 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:31.503  6593  6593 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:31.512  6593  6593 D AndroidRuntime: Shutting down VM
+12-29 03:59:32.977  6605  6605 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:32.979  6605  6605 I AndroidRuntime: Using default boot image
+12-29 03:59:32.979  6605  6605 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:33.041  6605  6605 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:33.043  6487  6487 I HouseTv : cars: drive=car found 1
+12-29 03:59:33.047  6605  6605 D AndroidRuntime: Shutting down VM
+12-29 03:59:34.588  6618  6618 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:34.590  6618  6618 I AndroidRuntime: Using default boot image
+12-29 03:59:34.590  6618  6618 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:34.663  6618  6618 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:34.666  6618  6618 D AndroidRuntime: Shutting down VM
+12-29 03:59:36.121  6634  6634 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:36.122  6634  6634 I AndroidRuntime: Using default boot image
+12-29 03:59:36.122  6634  6634 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:36.176  6634  6634 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:36.179  6634  6634 D AndroidRuntime: Shutting down VM
+12-29 03:59:37.634  6647  6647 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:37.635  6647  6647 I AndroidRuntime: Using default boot image
+12-29 03:59:37.635  6647  6647 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:37.683  6647  6647 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:37.686  6647  6647 D AndroidRuntime: Shutting down VM
+12-29 03:59:39.143  6660  6660 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:39.144  6660  6660 I AndroidRuntime: Using default boot image
+12-29 03:59:39.144  6660  6660 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:39.220  6660  6660 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:39.223  6660  6660 D AndroidRuntime: Shutting down VM
+12-29 03:59:40.676  6673  6673 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:40.677  6673  6673 I AndroidRuntime: Using default boot image
+12-29 03:59:40.677  6673  6673 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:40.731  6673  6673 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:40.734  6673  6673 D AndroidRuntime: Shutting down VM
+12-29 03:59:40.772  6487  6487 I HouseTv : house: none
+12-29 03:59:50.592  6697  6697 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:50.594  6697  6697 I AndroidRuntime: Using default boot image
+12-29 03:59:50.594  6697  6697 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:50.648  6697  6697 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:50.658  1382  1382 I AndroidIME: AbstractIme.onActivate():84 LatinIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Text : Learning = Enable : Suggestion = Hide : AutoCorrection = Enable : Microphone = Show : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-29 03:59:50.662  1382  1382 I ConversationToQueryExtension: ConversationToQueryExtension.isEnabledForHostApp():252 Conv2Query not enabled due to current app [com.trivedipos.housetv] not in whitelist
+12-29 03:59:50.672  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:50.736  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:50.825  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:50.856  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:51.015  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:51.140  6697  6697 D AndroidRuntime: Shutting down VM
+12-29 03:59:51.611  6711  6711 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:51.612  6711  6711 I AndroidRuntime: Using default boot image
+12-29 03:59:51.612  6711  6711 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:51.660  6711  6711 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:51.663  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:51.663  6711  6711 D AndroidRuntime: Shutting down VM
+12-29 03:59:51.668  1382  1382 I AndroidIME: AbstractIme.onActivate():84 PasswordIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-29 03:59:51.684  1382  1382 I AndroidIME: AbstractIme.onActivate():84 PasswordIme.onActivate() : EditorInfo = Package = com.trivedipos.housetv : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Disable : AutoStartVoiceInput = Disable, IncognitoMode = false
+12-29 03:59:51.685  1382  1382 I ConversationToQueryExtension: ConversationToQueryExtension.isEnabledForHostApp():252 Conv2Query not enabled due to current app [com.trivedipos.housetv] not in whitelist
+12-29 03:59:53.143  6724  6724 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:53.144  6724  6724 I AndroidRuntime: Using default boot image
+12-29 03:59:53.144  6724  6724 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:53.192  6724  6724 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:53.196  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:53.201  6519  6554 I chatty  : uid=99002(u0_i9002) com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 identical 1 line
+12-29 03:59:53.203  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:53.207  6724  6724 D AndroidRuntime: Shutting down VM
+12-29 03:59:53.209  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:53.221  6519  6554 W chromium: [WARNING:autofill_agent.cc(789)] Autofill suggestions are disabled because the document isn't a secure context.
+12-29 03:59:53.656  6737  6737 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 03:59:53.657  6737  6737 I AndroidRuntime: Using default boot image
+12-29 03:59:53.657  6737  6737 I AndroidRuntime: Leaving lock profiling enabled
+12-29 03:59:53.703  6737  6737 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-29 03:59:53.711  6737  6737 D AndroidRuntime: Shutting down VM
+12-29 03:59:55.122  6487  6487 I HouseTv : house: loaded ce820c62877cee67
+12-29 04:00:09.605  6487  6487 I HouseTv : cars: drive=car found 1
+12-29 04:00:12.900  6487  6487 I HouseTv : cars:  found 0
+12-29 04:00:15.831   495  1840 I ActivityManager: Force stopping com.trivedipos.housetv appid=10167 user=0: from pid 6773
+12-29 04:00:15.831   495  1840 I ActivityManager: Killing 6487:com.trivedipos.housetv/u0a167 (adj 0): stop com.trivedipos.housetv due to from pid 6773
+12-29 04:00:15.837   495  1840 W ActivityTaskManager: Force removing ActivityRecord{294f5e4 u0 com.trivedipos.housetv/.MainActivity t14 f}}: app died, no saved state
+12-29 04:00:15.849   495  1840 I ActivityManager: Killing 6519:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0a167i2 (adj 0): isolated not needed
+12-29 04:00:15.917   495  1008 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.trivedipos.housetv/.MainActivity} from uid 2000
+12-29 04:00:15.940   495   537 I ActivityManager: Start proc 6783:com.trivedipos.housetv/u0a167 for pre-top-activity {com.trivedipos.housetv/com.trivedipos.housetv.MainActivity}
+12-29 04:00:16.378  6783  6783 I TetheringManager: registerTetheringEventCallback:com.trivedipos.housetv
+12-29 04:00:16.379   495   537 I ActivityManager: Start proc 6828:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i3 for  {com.trivedipos.housetv/org.chromium.content.app.SandboxedProcessService0:0}
+12-29 04:00:16.385  6783  6834 W chromium: [WARNING:dns_config_service_posix.cc(341)] Failed to read DnsConfig.
+12-29 04:00:16.772   495   535 D ArtManagerInternalImpl: /data/misc/iorapd/com.trivedipos.housetv/56/com.trivedipos.housetv.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-29 04:00:16.773   495   535 I ActivityTaskManager: Displayed com.trivedipos.housetv/.MainActivity: +816ms
+12-29 04:00:16.873  6783  6783 I HouseTv : house: loaded ce820c62877cee67
+12-29 04:00:16.909  6828  6870 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 04:00:16.909  6828  6870 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 04:00:18.315  6828  6870 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 04:00:18.316  6828  6870 E chromium: [ERROR:tile_manager.cc(793)] WARNING: tile memory limits exceeded, some content may not draw
+12-29 04:00:18.841  6783  6783 I HouseTv : house: none
