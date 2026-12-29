@@ -191,6 +191,8 @@ function workCard(head, code) {   // a page or a file being written (not plain c
   return '<div class="fcard working"><div class="fhead"><b>' + esc(file ? 'Building your page' : 'Writing your file') + '</b><span class="wait"><i></i><i></i><i></i></span></div><p class="hint">' + (name ? esc(name) + ' · ' : '') + (file ? 'Writing code… ' : '') + 'about ' + linesWord(n) + ' so far</p>' + BAR + '</div>';
 }
 function withCode(card, code) { return code ? card.replace(/<\/div>$/, () => codeDetails(code) + '</div>') : card; }
+// The coding model sometimes wraps the page it wrote in its own tool words ("<tool_call> <function=webpage name.html"): turned back into the ```webpage block it was told to write.
+const tidyPage = s => s.includes('<function=webpage') || /<\/(?:webpage|function|tool_call)>/.test(s) ? s.replace(/\s*(?:<tool_call>\s*)?<function=webpage[ \t]+([^\n>`]{1,80}?)>?[ \t]*\n+```(?:html|webpage[^\n]*)?[ \t]*\n/g, '\n\n```webpage $1\n').replace(/(\n```)(?:\s*<\/(?:webpage|parameter|function|tool_call)>)+/g, '$1') : s;
 function md(text, live) {
   const out = [], parts = String(text).split(/```/);
   parts.forEach((part, i) => {
@@ -803,7 +805,7 @@ async function send(text) {
     for (;;) {
       await new Promise(res => setTimeout(res, 450));
       let p; try { p = await api('GET', 'part?id=' + r.id + '&from=' + from); miss = 0; } catch (e) { if (e.status === 404 || ++miss > 6) throw e; continue; }
-      if (p.text) { a.content += p.text; from = p.next; }
+      if (p.text) { a.content = tidyPage(a.content + p.text); from = p.next; }
       a.thinking = p.thinking && !a.content; a.status = p.status || '';
       if (p.error) a.error = p.error;
       if (p.make) make = p.make;
@@ -1191,8 +1193,21 @@ const FILES = new Map(), PDFS = {};   // block text -> card data; attached PDFs 
 const fname2 = (n, ext) => (String(n || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'TrivediAI').replace(/\.(pdf|docx?|xlsx|csv|html?)$/i, '') + ext;
 const isPage = c => c.length > 300 && /^\s*(<!doctype\s+html|<html[\s>])/i.test(c) && /<\/html>\s*$/i.test(c);   // a complete web page (not a snippet)
 const PAGE_CSS = 'html,body{margin:0;height:100%;background:#1f1e1d}iframe{border:0;width:100%;height:100%;background:#fff}';
-function pageShell(html, name) {   // the page sits in a sandboxed frame (no access to this site, its sign-in or its data), whether it opens in a tab or in the desktop app's browser pane
-  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(name || 'Preview') + '</title><style>' + PAGE_CSS + '</style><iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="' + esc(html) + '" title="' + esc(name || 'Preview') + '"></iframe>';
+/* Dec 28 2026: inside that frame the browser refuses localStorage (reading it throws) and swallows alert(). A small app or game the AI wrote then stopped at its
+   first line that remembers something. So a page shown here gets a stand-in, and a message shows on the page. With "Open preview" what the app remembers is kept
+   on this phone or computer (key tai_app_<chat>|<file name>), handed over by the shell around it: the page itself still cannot read anything of this site.
+   Only the page on the screen gets this; Download .html is the page exactly as written, where the real ones work. */
+const APP_KEEP = 200000;   // at most this many letters are kept for one app
+const inJs = v => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+const pageAid = saved => '<script>(function(S){function mem(m,keep){function say(){if(keep)try{parent.postMessage({taiApp:JSON.stringify(m)},"*")}catch(e){}}return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[String(k)]=String(v);say()},removeItem:function(k){delete m[String(k)];say()},clear:function(){m={};say()},key:function(i){var a=Object.keys(m);return i<a.length?a[i]:null},get length(){return Object.keys(m).length}}}' +
+  '[["localStorage",S||{},true],["sessionStorage",{},false]].forEach(function(x){try{window[x[0]].getItem("x")}catch(e){try{Object.defineProperty(window,x[0],{configurable:true,value:mem(x[1],x[2])})}catch(e2){}}});' +
+  'window.alert=function(t){var d=document.createElement("div");d.setAttribute("role","alert");d.textContent=String(t);d.style.cssText="position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:2147483647;max-width:86%;background:#222;color:#fff;padding:12px 18px;border-radius:10px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:pre-wrap";(document.body||document.documentElement).appendChild(d);setTimeout(function(){d.remove()},3500)}' +
+  '})(' + inJs(saved || {}) + ')<\/script>';
+function pageForView(html, saved) { const h = String(html), m = /<head(\s[^>]*)?>/i.exec(h) || /<html(\s[^>]*)?>/i.exec(h) || /^\s*<!doctype[^>]*>/i.exec(h), i = m ? m.index + m[0].length : 0; return h.slice(0, i) + pageAid(saved) + h.slice(i); }
+function appSaved(key) { try { const o = JSON.parse(localStorage.getItem(key) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+function pageShell(html, name, key) {   // the page sits in a sandboxed frame (no access to this site, its sign-in or its data), whether it opens in a tab or in the desktop app's browser pane
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(name || 'Preview') + '</title><style>' + PAGE_CSS + '</style><iframe sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc="' + esc(pageForView(html, key ? appSaved(key) : null)) + '" title="' + esc(name || 'Preview') + '"></iframe>' +
+    (key ? '<script>(function(K){var f=document.querySelector("iframe");addEventListener("message",function(e){var d=e.source===f.contentWindow&&e.data&&e.data.taiApp;if(typeof d==="string"&&d.length<=' + APP_KEEP + ')try{localStorage.setItem(K,d)}catch(x){}})})(' + inJs(key) + ')<\/script>' : '');
 }
 /* Dec 19 2026: live page. The latest web page of this chat is the "current page": inside the desktop app it opens by itself in the browser on the right,
    follow-up messages carry it to the AI ("make the header blue"), and the new version replaces it there. */
@@ -1226,7 +1241,7 @@ function fileCard(kind, name, body) {
       '<div class="acts"><button type="button" class="btn sun sm" data-fact="print" data-fk="' + id + '">Print / Save as PDF</button><button type="button" class="btn line sm" data-fact="word" data-fk="' + id + '">Download Word</button></div></div>';
   }
   if (kind === 'webpage') {
-    return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'website.html') + '</b><span>Web page</span></div><iframe class="fprev" sandbox="allow-scripts allow-forms" title="Preview of ' + esc(name || 'the web page') + '" srcdoc="' + esc(body) + '"></iframe>' +
+    return '<div class="fcard"><div class="fhead"><b>' + esc(name || 'website.html') + '</b><span>Web page</span></div><iframe class="fprev" sandbox="allow-scripts allow-forms" title="Preview of ' + esc(name || 'the web page') + '" srcdoc="' + esc(pageForView(body)) + '"></iframe>' +
       codeCard(f, { title: 'Website code', lang: 'HTML', ext: '.html', page: true, openLabel: 'Open preview' }, body) + '</div>';   // a ```webpage card keeps the name the AI tells people to press
   }
   if (kind === 'sheet') {
@@ -1283,7 +1298,7 @@ async function fileAct(act, id, btn) {
   if (act === 'dl') return save2(new Blob([f.body], { type: 'text/plain;charset=utf-8' }), f.name);   // code that is not a web page
   if (act === 'copy') return copyText(f.body).then(ok => { btn.textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); });
   if (act === 'open') {
-    const shell = pageShell(f.body, f.name), D = window.trivediDesktop;
+    const shell = pageShell(f.body, f.name, 'tai_app_' + ((cur && cur.id) || 'chat') + '|' + (f.name || 'page')), D = window.trivediDesktop;
     if (D && D.previewHtml) { D.previewHtml(f.body, f.name).then(ok => { if (!ok) alert('The preview could not be opened. Press Download .html and open the file instead.'); }).catch(() => alert('The preview could not be opened. Press Download .html and open the file instead.')); return; }   // inside the desktop app: the browser pane on the right
     const u = URL.createObjectURL(new Blob([shell], { type: 'text/html;charset=utf-8' })), w = window.open(u, '_blank'); if (!w) alert('Your browser blocked the new tab. Allow pop-ups for this site, or press Download .html.'); setTimeout(() => URL.revokeObjectURL(u), 120000); return;
   }

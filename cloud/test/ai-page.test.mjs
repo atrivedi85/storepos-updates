@@ -319,7 +319,7 @@ test('folded code: an HTML block gets Open website (the app shows it in its own 
     web.w.document.querySelector('[data-fact="open"]').click();
     assert.deepEqual(tabs, [['blob:page', '_blank']]);
     const shell = await new Promise(res => { const r = new web.w.FileReader(); r.onload = () => res(r.result); r.readAsText(blobs[0]); });
-    assert.match(shell, /<iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc=/);
+    assert.match(shell, /<iframe sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc=/);
     assert.deepEqual(web.errors, []);
   } finally { web.close(); }
 });
