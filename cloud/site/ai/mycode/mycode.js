@@ -11,6 +11,7 @@ const STAR = '<span class="star"><svg viewBox="0 0 24 24" aria-hidden="true"><pa
 const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
 const KEY = 'tai.mycode.', POLL_MS = 1000, POLL_MAX = 10 * 60 * 1000, MAX_FAILS = 6;
 let ST = null, list = [], open = null, busy = null, status = '', stopFlag = false, draft = '';
+let ghold = null, since = 0, tick = 0;   // the gauge's holder; when the AI started on this request; the once-a-second clock
 
 async function api(method, path, body) {
   let r;
@@ -47,7 +48,7 @@ async function loop(p, text) {
   let lastRun = null, fails = 0;
   for (let step = 1; step <= L.MAX_STEPS; step++) {
     if (stopFlag) throw { stopped: true };
-    status = 'Step ' + step + ': thinking'; drawWork();
+    status = 'Step ' + step + ': thinking'; drawWork(); if (step > 1 && window.TaiGauge) window.TaiGauge.refresh();
     const r = await api('POST', 'build/step', L.stepBody(d.task, d.history, p.name, d.files, d.state, lastRun));
     if (!r.id) throw new Error('The server did not accept the task.');
     const a = await poll(r.id);
@@ -71,11 +72,11 @@ async function send() {
   let p = open;
   if (!p) { p = { id: 'a' + Date.now().toString(36), name: t.split('\n')[0].slice(0, 40).trim() || 'My app', upd: Date.now() }; list.unshift(p); }
   else { list = [p].concat(list.filter(x => x !== p)); }
-  draft = ''; open = p; busy = p.id; stopFlag = false; status = 'Starting';
+  draft = ''; open = p; busy = p.id; stopFlag = false; status = 'Starting'; clock(true);
   say(p, 'you', t); p.upd = Date.now(); save(p); draw();
   try { await loop(p, t); }
   catch (e) { say(p, e && e.stopped ? 'ai' : 'error', e && e.stopped ? 'Stopped, as you asked.' : (e && e.message) || 'Something went wrong. Try again.'); }
-  finally { busy = null; status = ''; stopFlag = false; p.upd = Date.now(); save(p); draw(); }
+  finally { busy = null; status = ''; stopFlag = false; clock(false); p.upd = Date.now(); save(p); draw(); }
 }
 
 // ----- showing the app: a locked frame; what the app remembers is kept in this browser under its own key -----
@@ -106,6 +107,9 @@ function shell(title, sub, back) {
   app.innerHTML = '<div class="top">' + back + STAR + '<h1>' + esc(title) + '<small>' + esc(sub) + '</small></h1></div><main><div class="wrap" id="body"></div></main>' +
     '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><button class="send" id="send" type="button"></button></div>' +
     '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>';
+  // "Mac: Free / Busy" gauge, the same one the chat page has (owner, Dec 30 2026: on this page you could not tell if the AI was working or how busy it is).
+  // Its holder is made once and put back into the top bar after every redraw, so the gauge keeps its state and its timers.
+  if (window.TaiGauge) { if (!ghold) { ghold = document.createElement('div'); ghold.className = 'ghold'; window.TaiGauge.mount({ api, top: ghold }); } $('.top').appendChild(ghold); }
   const ta = $('#in'); ta.value = draft;
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
   ta.oninput = () => { draft = ta.value; grow(); drawSend(); };
@@ -113,7 +117,10 @@ function shell(title, sub, back) {
   $('#send').onclick = send; grow(); drawSend();
 }
 function drawSend() { const b = $('#send'); if (!b) return; const mine = busy && open && busy === open.id; b.innerHTML = mine ? STOP : UP; b.setAttribute('aria-label', mine ? 'Stop' : 'Send'); b.disabled = !mine && (!draft.trim() || !!busy); }
-function drawWork() { const w = $('#work'); if (w) w.lastChild.textContent = status || 'Working'; }
+const waited = () => { const s = Math.max(0, Math.round((Date.now() - since) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
+const workText = () => (status || 'Working') + (since ? ' · ' + waited() : '');
+function drawWork() { const w = $('#work'); if (w) w.lastChild.textContent = workText(); }
+function clock(on) { clearInterval(tick); tick = 0; since = on ? Date.now() : 0; if (on) tick = setInterval(drawWork, 1000); if (window.TaiGauge) window.TaiGauge.refresh(); }
 function drawList() {
   shell('My code', 'Build your own apps', '<a class="back" href="/ai/">&larr; TrivediAI</a>');
   let h = '';
@@ -133,7 +140,7 @@ function drawThread() {
   const p = open, d = load(p), body = $('#body'); if (!body) return;
   const cls = { you: 'you', did: 'did', error: 'err', ask: 'ask' };
   let h = d.steps.map(s => '<div class="' + (cls[s.kind] || 'ai') + '">' + esc(s.text) + '</div>').join('');
-  if (busy === p.id) h += '<div class="work" id="work" role="status"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>' + esc(status || 'Working') + '</span></div>';
+  if (busy === p.id) h += '<div class="work" id="work" role="status"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>' + esc(workText()) + '</span></div>';
   else if (L.entry(d.files, d.state.preview)) h += '<div class="btns"><button class="btn sun" id="openApp" type="button">Open the app</button><button class="btn" id="dl" type="button">Download it</button></div><p class="hint">' + Object.keys(d.files).length + ' file' + (Object.keys(d.files).length === 1 ? '' : 's') + ' · Download gives you one .html file you can keep or send to someone.</p>';
   body.innerHTML = h;
   if ($('#openApp')) $('#openApp').onclick = () => view(p);
