@@ -4,6 +4,7 @@
 //   Store POS   (store_sales)                  the daily totals the store PC sends, for stores this person owns / manages / may see reports for
 //   Back Office (office_payouts)               cash paid out, expenses and cash on hand for the places this person may open
 // Ledger Desk is NOT connected: its books are locked in the browser with the person's password, so this server cannot read them.
+// (Dec 30 2026: the AI can ask the person's own open Ledger Desk tab one plain question, and the person presses Send first: ai-books.js. Still nothing here reads books.)
 //
 // How a question round-trips (same path as /api/tai/part for the other tools): the Mac's model asks for a tool -> the Mac's answer says "ask": {n, tool, args}
 // -> the page polls /api/tai/part -> THIS file runs the lookup with the person's own rights (never a public HTTP call with their cookie) -> the short text result
@@ -13,6 +14,7 @@
 // an ID, a phone number, an e-mail or a password (hotel-assist.js lookup blanks long digit runs and only sends the fields named there).
 import { appOn } from './accounts.js';
 import { boUser } from './office.js';
+import { BOOKS_TOOL, BOOKS_NA } from './ai-books.js';   // Dec 30 2026
 import { connected, connLookup, CONNECT_APPS, CONNECT_TOOLS } from './ai-connect.js';   // the person's own Gmail / calendar (read only)
 
 export const APP_NAMES = { hotel: 'Hotel Desk', pos: 'Store POS', office: 'Back Office' };
@@ -152,6 +154,7 @@ async function officeLookup(L, me, H, a) {
 
 // One lookup for the person who asked. `enabled` = the apps the page left switched on for this question (stored when the question was asked).
 export async function runLookup(L, me, H, enabled, tool, args, tz, draft, act) {
+  if (tool === BOOKS_TOOL) return fail(BOOKS_NA.closed);   // Dec 30 2026: only the person's page can answer for their books, never this server (and never a scheduled task)
   const app = TOOL_APP[tool] || CONNECT_TOOLS[tool];
   if (!app) return fail('That lookup does not exist.');
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};

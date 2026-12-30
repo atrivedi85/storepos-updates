@@ -415,3 +415,13 @@ Page `app/t1099.js` (menu: 1099 forms, under Taxes), rules `app/t1099-rules.js` 
   "Not at the bank yet" waits and is tried again when transactions come in.
 - `t.doc.items` = the lines on the receipt (Search looks in them). Filters: With receipt / No receipt. Edit shows the picture and "Add a receipt".
 - Tests: `ledger/test/receipts-e2e.mjs`, `ledger/test/scan-e2e.mjs`, `cloud/test/ledger-snap.test.mjs`.
+
+## Answering TrivediAI (Dec 30 2026, `app/taibooks.js`, `app/taibooks-rules.js`, branch `tai-ledger`, NOT live)
+
+The TrivediAI page (another tab of the same browser) can ask an unlocked Ledger Desk tab two things over a same-website BroadcastChannel (`tai-books`):
+"are books open, and what is the company called?" and "answer this plain money question". The answer is the same short one the Ledger Desk chat gives
+(`askbooks-rules.js`), sent as plain words: never a key, the books, a transaction id or an export. Only for the same signed-in person, only the fixed
+kinds of question, only for the company that is open. The first time, Ledger Desk asks once "Let TrivediAI ask questions about {company}?" (kept per
+person per company on the website as `tai`, apart from the AI computer's yes); it is turned off again in **Company & Backup > TrivediAI**.
+A locked tab never answers (the file is loaded only after unlocking). The rest is in `cloud/README.md`.
+Tests: `node --test ledger/test/taibooks.test.mjs`; with a browser `ledger/test/taibooks-e2e.mjs`.

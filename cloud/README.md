@@ -141,6 +141,7 @@ change, marked `rough`), cards, other, and cash paid out at the register (`payou
 Privacy: the site owner can link only a store he is an owner or manager of and has been let into, and it is read only while that is still true.
 A store place has the cash book only (no grocery drawer, no grocery safe). Tests in `test/office.test.mjs`; pictures: `test/office-store-shots.mjs`.
 
+<<<<<<< HEAD
 ## Recovery code step: the off switch (Ledger Desk, Dec 2026)
 
 The website keeps no copy of anyone's books key (`src/own-key.js`). People who have books are asked once to save a recovery code.
@@ -155,3 +156,23 @@ With it off:
 
 **Never `git revert` the recovery-code change on the live website** (the old server code takes key copies again).
 See `docs/privacy-keys-go-live.md`.
+=======
+## Ledger Desk in TrivediAI (Dec 30 2026, branch `tai-ledger`, NOT live)
+
+The website still never reads books. Two ways, both only while the person has their books unlocked in a Ledger Desk tab of the same browser and has
+switched "Ledger Desk" on under Plugins (off at first, kept in that browser):
+
+- **On this device only.** A plain money question about their own books is answered by the Ledger Desk tab and shown as a card in the chat. No figure
+  goes to the server or the AI computer. The saved chat holds the question and the line "Answered from Ledger Desk on this device. The numbers are not
+  saved in this chat."
+- **Approval card.** The AI's look-only tool `books_ask` is the one tool the PAGE answers: `/api/tai/part` hands the question to the page (`ask`), the
+  page asks the Ledger Desk tab, shows the exact text and posts it to `POST /api/tai/tool { id, n, ok, text | why }` only after "Send to the AI".
+  The server takes it only for that person's own waiting books question, once, cut to 3,000 letters, card-like numbers blanked; a "no" becomes one of
+  the fixed sentences in `ai-books.js`. Such a chat is marked like a mail chat (`tai_priv`), so a password / two-step reset erases it.
+
+Files: `cloud/src/ai-books.js` (rules + route), small hooks in `ai.js`, `ai-apps.js` (`runLookup` never answers for books), `ai-private.js`,
+`ai-consent.js` (flag `tai` in `/api/me/ai-use`); page `cloud/site/ai/books.js` (`window.TaiBooks`), hooks in `app.js` / `apps.js`;
+Ledger Desk side `ledger/app/taibooks.js` + `taibooks-rules.js`; the Mac program's marked blocks "LEDGER DESK IN TRIVEDIAI" in `home/agent/trivedi_home.py`.
+Never from a scheduled task (it has no page). Tests: `cloud/test/ai-books.test.mjs`, `ai-books-page.test.mjs` (real browser, two tabs),
+`ledger/test/taibooks.test.mjs`, `ledger/test/taibooks-e2e.mjs`, `home/agent/test_books.py`. Not tried in the phone apps (two web views).
+>>>>>>> origin/main
