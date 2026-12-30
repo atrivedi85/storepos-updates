@@ -304,6 +304,7 @@ function shell() {
       <p class="fine" id="fine">TrivediAI can be wrong. Check anything important. Your chats are saved in your account.</p></div></section></div>`;
   if (window.TaiApps) window.TaiApps.mount({ api, side: $('.side') });   // Your apps button + panel (apps.js)
   if (window.TaiMemory) window.TaiMemory.mount({ api, side: $('.side') });   // Memory button + panel (memory.js)
+  if (window.TaiBooks) window.TaiBooks.mount({ api, add: booksAdd, redraw: () => drawThread(true), askAi: t => { if (!busy) send(t, { noBooks: true }); } });   // Dec 30 2026: Ledger Desk answers from its own tab in this browser (books.js)
   if (window.TaiGauge) window.TaiGauge.mount({ api, top: $('.top') });   // "Mac: Busy" chip + panel (gauge.js)
   $('#new').onclick = () => { newChat(); drawer(false); };
   $('#newTop').onclick = () => newChat();
@@ -733,7 +734,7 @@ function bubble0(m) {
     return (was ? h.slice(0, was.index) : h.replace(/<\/div>$/, '')) + answerBar(m, was ? was[1] : '') + '</div>';
   }
   if (m.role === 'user') return '<div class="msg user">' + (m.src ? srcThumb(m.src) : '') + (m.imgs && m.imgs.length ? '<div class="uimgs">' + m.imgs.map(x => '<a href="' + esc(x.thumb) + '" target="_blank" rel="noopener" title="' + esc(x.name) + '"><img src="' + esc(x.thumb) + '" alt="' + esc(x.name) + '"></a>').join('') + '</div>' : '') + (m.docs && m.docs.length ? '<div class="docs">' + m.docs.map(d => '<span class="doc"><b>' + esc(d.kind) + '</b>' + esc(d.name) + '</span>').join('') + '</div>' : '') + (m.pics ? '<div class="docs"><span class="doc">+ ' + m.pics + ' more picture' + (m.pics > 1 ? 's' : '') + '</span></div>' : '') + '<div class="bub">' + (m.ask ? '<span class="tag">' + ({ video: 'Video', ad: 'Ad', code: 'Code', browser: 'Browser' }[m.ask] || 'Picture') + '</span>' : '') + esc(m.content) + '</div></div>';
-  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait live"><i></i><i></i><i></i>' + (m.status ? ' <em>' + esc(m.status) + '</em>' : m.thinking ? ' <em>Thinking</em>' : m.content ? '' : ' <em class="phonly">Working</em>') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiApps ? window.TaiApps.chips(m) : '') + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (!m.wait && (m.content || (m.error && cur && cur.msgs[cur.msgs.length - 1] === m)) ? answerBar(m, esc(m.meta || '')) : m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
+  return '<div class="msg ai"><div class="bub">' + (m.content ? md(m.content, m.wait) : '') + (m.wait ? '<span class="wait live"><i></i><i></i><i></i>' + (m.status ? ' <em>' + esc(m.status) + '</em>' : m.thinking ? ' <em>Thinking</em>' : m.content ? '' : ' <em class="phonly">Working</em>') + '</span>' : '') + (m.error ? '<p class="err">' + esc(m.error) + '</p>' : '') + '</div>' + (window.TaiBooks ? window.TaiBooks.under(m) : '') /* Dec 30 2026: Ledger Desk cards (books.js) */ + (window.TaiApps ? window.TaiApps.chips(m) : '') + (window.TaiMemory ? window.TaiMemory.chips(m) : '') + (!m.wait && (m.content || (m.error && cur && cur.msgs[cur.msgs.length - 1] === m)) ? answerBar(m, esc(m.meta || '')) : m.meta ? '<div class="meta">' + esc(m.meta) + '</div>' : '') + '</div>';
 }
 function drawThread(keep) {
   syncFolders();
@@ -763,7 +764,13 @@ function drawThread(keep) {
 function newChat() { if (busy) return; if (window.TaiLook) window.TaiLook.back(); cur = null; newProj = ''; pendId = ''; loadingId = ''; drawChats(); drawThread(); focusQ(); }
 function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop : I.up; s.classList.toggle('stop', !!b); s.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
 
-async function send(text) {
+// Dec 30 2026: a turn Ledger Desk answered on this device (books.js): the question and a line without numbers; nothing went to the AI
+function booksAdd(text, a) {
+  if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
+  cur.upd = Date.now(); cur.msgs.push({ role: 'user', content: text }, a);
+  $('#q').value = ''; $('#q').style.height = 'auto'; stick = true; save(); drawChats(); drawThread(); focusQ();
+}
+async function send(text, o) {
   text = String(text || '').trim();
   if (codeOn() && mode === 'code') return sendCode(text);
   if (deskAllowed() && mode === 'browser') return sendBrowser(text);
@@ -787,6 +794,8 @@ async function send(text) {
   if (!text && docs.length) text = docs.length > 1 ? 'Read these files.' : 'Read this file.';
   if (!text && pics.length) text = pics.length > 1 ? 'What is in these pictures?' : 'What is in this picture?';
   if (!text || busy) return;
+  if (window.TaiBooks && !(o && o.noBooks) && mode === 'chat' && !pics.length && !docs.length && await window.TaiBooks.local(text)) return;   // Dec 30 2026: a plain money question about the person's own books is answered by their open Ledger Desk tab, on this device (books.js)
+  if (busy) return;
   const D0 = window.trivediDesktop, desk = !!(D0 && D0.previewHtml);
   if (desk && cur && !pics.length && !docs.length && REOPEN.test(text) && currentPage()) {   // "open it in the browser" with a page already made: just show it again, no AI needed
     const pg = currentPage(); cur.msgs.push({ role: 'user', content: text });
@@ -819,6 +828,7 @@ async function send(text) {
       if (p.make) make = p.make;
       if (p.schedule) sch = p.schedule;   // the AI chose to schedule a task: the page keeps it (below)
       if (p.src) a.src = (a.src || []).concat([p.src]);   // the AI looked something up in one of the person's apps (Your apps): a small source chip under the answer
+      if (p.ask && window.TaiBooks) window.TaiBooks.asked(p.ask, { id: r.id, a });   // Dec 30 2026: the AI asks for numbers from Ledger Desk: the person sees the exact text and presses Send or Don't send (books.js)
       if (p.mem && p.mem.length) a.mem = (a.mem || []).concat(p.mem);   // the AI saved or forgot something (Memory): a small chip under the answer
       if (p.use && ((p.use.kind === 'browser' && deskAllowed()) || (p.use.kind === 'computer' && compOn()))) use = p.use;   // the AI took over the browser or the PC (Dec 19 2026): the same Browser / Computer task the buttons start (below)
       if (p.build && buildOn()) bld = p.build;   // the AI decided the message asks for a website: Code mode builds it (TrivediAI Desktop only)   // the AI decided the message asks for a picture or a video

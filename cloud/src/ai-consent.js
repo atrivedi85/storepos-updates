@@ -56,12 +56,15 @@ export async function aiConsentUser(L, req, url, me, H) {
     const file = String((post ? b.file : url.searchParams.get('file')) || ''), a = L.access(me, file, { allowNew: true });
     if (post) {   // { on } = the AI computer, { lookup } = the internet look-up; either or both
       if (b.lookup !== undefined) L.setUsettings(me, { aiweb: { ...(L.usettings(me).aiweb || {}), [file]: b.lookup === true } });
-      if (b.lookup === undefined || b.on !== undefined) L.setUsettings(me, { ai: { ...(L.usettings(me).ai || {}), [file]: b.on === true } });
+      // Dec 30 2026: "Let TrivediAI ask questions about this company" (ledger/app/taibooks.js). Its own yes; it never changes the two above.
+      if (b.tai !== undefined) L.setUsettings(me, { tai: { ...(L.usettings(me).tai || {}), [file]: b.tai === true } });
+      if ((b.lookup === undefined && b.tai === undefined) || b.on !== undefined) L.setUsettings(me, { ai: { ...(L.usettings(me).ai || {}), [file]: b.on === true } });
       if ((!mayUse(L, me, file) || !mayWeb(L, me, file)) && L.payee) L.payee.stopFor(me.username, file);
     }
     const use = (L.usettings(me).ai || {})[file], lookup = (L.usettings(me).aiweb || {})[file], t = train(L, file);
     const withSiteOwner = Object.keys((a.keys && a.keys.members) || {}).some(n => n !== a.owner && (L.findUser(n) || {}).admin);
-    return H.json(200, { use: use === undefined ? null : !!use, lookup: lookup === undefined ? null : !!lookup, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
+    const tai = (L.usettings(me).tai || {})[file];
+    return H.json(200, { use: use === undefined ? null : !!use, lookup: lookup === undefined ? null : !!lookup, tai: tai === undefined ? null : !!tai, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
   }
   if ((p === '/api/companies/ai-training' || p === '/api/companies/ai-forget') && req.method === 'POST') {
     const b = await H.jbody(2000), a = L.access(me, String(b.file || ''));
