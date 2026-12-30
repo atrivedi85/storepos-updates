@@ -167,8 +167,10 @@ async function pageApps() {
 // the test's tools, so "is the page's button there" alone does not say which app is in front.)
 const NATIVE_APPS = /^Apps\. Switch to Home|^More$|Account, settings and sign out/;
 async function switcher(item) {
-  let n = ui().find(x => says(x, NATIVE_APPS));
-  if (n) { await sleep(1600); n = ui().find(x => says(x, NATIVE_APPS)); }
+  // the app's row first: Ledger Desk's own page also has a button called "More"
+  const mine = () => { const l = ui(); return l.find(x => says(x, /^Apps\. Switch to Home/)) || l.find(x => says(x, NATIVE_APPS)); };
+  let n = mine();
+  if (n) { await sleep(1600); n = mine(); }
   if (n) { tapNode(n); await sleep(900); }
   else { const p = await pageApps(); if (p) await p.tap('.lktabs [data-lkapps]'); else await tap(NATIVE_APPS); }
   if (item) await tap(item);
