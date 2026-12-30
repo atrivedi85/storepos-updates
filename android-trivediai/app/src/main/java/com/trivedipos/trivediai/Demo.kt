@@ -121,7 +121,7 @@ object Demo {
             "writing" -> writing
             "chart" -> chart
             "apps", "apps2" -> appsChat
-            "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+            "home", "drawer", "plus", "projects", "settings" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
     }

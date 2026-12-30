@@ -59,9 +59,10 @@ import androidx.compose.foundation.Canvas
 
 /** The colors of trivedipos.com/ai in dark mode (cloud/site/ai/style.css, .dk). */
 object T {
-    val bg = Color(0xFF262624); val side = Color(0xFF1F1E1D); val panel = Color(0xFF30302E); val line = Color(0xFF3D3C39)
-    val ink = Color(0xFFF3F1EA); val mut = Color(0xFFA7A49B); val dim = Color(0xFF7D7A72); val go = Color(0xFF8FB0FF); val bad = Color(0xFFFF8A7A)
-    val sun = Color(0xFFFFC531); val night = Color(0xFF0B1437); val code = Color(0xFF1B1A19); val user = Color(0xFF393937); val ok = Color(0xFF7FD69A)
+    // Dec 30 2026 (new look): a cooler, darker set of the app's own, with the same gold star and navy
+    val bg = Color(0xFF17181C); val side = Color(0xFF1D1E23); val panel = Color(0xFF24262C); val line = Color(0xFF33353C)
+    val ink = Color(0xFFECEAE4); val mut = Color(0xFFA9A69E); val dim = Color(0xFF7C7A73); val go = Color(0xFF8FB0FF); val bad = Color(0xFFFF8A7A)
+    val sun = Color(0xFFF5B921); val night = Color(0xFF111A44); val code = Color(0xFF101114); val user = Color(0xFF2A2C33); val ok = Color(0xFF3ECF7A)
     val scheme: ColorScheme = darkColorScheme(primary = sun, onPrimary = night, background = bg, surface = panel, onSurface = ink, onBackground = ink, surfaceVariant = panel, onSurfaceVariant = mut, outline = line, secondary = go, error = bad)
 }
 

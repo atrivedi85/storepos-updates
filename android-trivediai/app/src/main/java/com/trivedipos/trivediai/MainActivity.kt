@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
         S.app = applicationContext
         Api.demo = BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)
         if (Api.demo) Demo.screen = intent.getStringExtra("screen") ?: "chat"
-        if (Api.demo && Demo.screen == "code") { startActivity(Intent(this, CodeActivity::class.java).putExtra("demo", true)); finish(); return }
+        if (Api.demo && Demo.screen.startsWith("code")) { startActivity(Intent(this, CodeActivity::class.java).putExtra("demo", true)); finish(); return }
         Voice.load(this); CodeShow.load(this); Jobs.channel(this)
         setContent { TaiTheme { Root() } }
         if (S.st == null || Api.demo) S.boot()
@@ -199,15 +200,24 @@ fun ChatScreen(tick: Int) {
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) Apps.load() }   // on start and each time the drawer opens: which apps this login has
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     if (Api.demo && Demo.screen == "drawer") LaunchedEffect(Unit) { drawer.open() }
-    ModalNavigationDrawer(drawerState = drawer, drawerContent = {
+    LaunchedEffect(Unit) { if (Api.demo && (Demo.screen == "projects" || Demo.screen == "settings")) Nav.tab = Demo.screen }
+    BackHandler(!drawer.isOpen && Nav.tab != "chat") { Nav.tab = "chat" }
+    ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = Nav.tab == "chat" || drawer.isOpen, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = T.side, modifier = Modifier.width(310.dp)) {
             Drawer(tick, close = { scope.launch { drawer.close() } }, editProj = { editProj = it }, panel = { panel = it })
         }
     }) {
         Column(Modifier.fillMaxSize().background(T.bg).systemBarsPadding().imePadding()) {
-            TopBar(tick, menu = { scope.launch { drawer.open() } }, kit = { showKit = true }, gauge = { panel = "gauge" })
-            Box(Modifier.weight(1f)) { Thread(tick) }
-            Composer(tick)
+            when (Nav.tab) {   // Dec 30 2026: four tabs at the bottom (Code opens its own screen)
+                "projects" -> Box(Modifier.weight(1f)) { ProjectsTab(tick) { editProj = it } }
+                "settings" -> Box(Modifier.weight(1f)) { SettingsTab(tick, panel = { panel = it }, kit = { showKit = true }) }
+                else -> {
+                    TopBar(tick, menu = { scope.launch { drawer.open() } }, kit = { showKit = true })
+                    Box(Modifier.weight(1f)) { Thread(tick) }
+                    Composer(tick) { panel = "gauge" }
+                }
+            }
+            BottomTabs(Nav.tab) { Nav.go(ctx, it) }
         }
     }
     editProj?.let { p -> ProjectDialog(p) { editProj = null } }
@@ -217,70 +227,43 @@ fun ChatScreen(tick: Int) {
 
 @Composable
 fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit, panel: (String) -> Unit) {
-    val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
     var delChat by remember { mutableStateOf<Chat?>(null) }
-    val shut = remember { mutableStateMapOf<String, Boolean>() }
     Column(Modifier.fillMaxHeight().systemBarsPadding()) {
         Row(Modifier.padding(start = 18.dp, top = 16.dp, bottom = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Star(30.dp); Spacer(Modifier.width(10.dp)); Text("TrivediAI", color = T.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(T.panel).clickable { S.newChat(); close() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Edit, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("New chat", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(T.panel).clickable { S.newChat(); Nav.tab = "chat"; close() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Edit, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("New chat", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
-        BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = T.ink, fontSize = 15.sp), cursorBrush = SolidColor(T.sun),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).border(1.dp, T.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-            decorationBox = { inner -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Search, null, tint = T.dim, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Box { if (q.isEmpty()) Text("Search chats", color = T.dim, fontSize = 15.sp); inner() } } })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            val ql = q.trim().lowercase()
-            val match: (Chat) -> Boolean = { ql.isEmpty() || S.title(it).lowercase().contains(ql) }
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Projects", color = T.dim, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { editProj(Proj("", "", "")) }) { Icon(Icons.Filled.CreateNewFolder, "New project", tint = T.mut, modifier = Modifier.size(20.dp)) }
-            }
-            if (S.projects.isEmpty()) Text("Keep chats together, with notes the AI follows. Tap the folder to make one.", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            for (p in S.projects) {
-                val rows = S.chats.filter { it.proj == p.id && match(it) }
-                val closed = shut[p.id] ?: (rows.isEmpty() || ql.isEmpty() && rows.none { it === S.cur })
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { shut[p.id] = !closed }.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (closed) Icons.Filled.ChevronRight else Icons.Filled.ExpandMore, null, tint = T.dim, modifier = Modifier.size(18.dp))
-                    Icon(Icons.Outlined.Folder, null, tint = T.mut, modifier = Modifier.padding(start = 4.dp).size(19.dp))
-                    Text(p.name, color = T.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp, top = 12.dp, bottom = 12.dp))
-                    if (rows.isNotEmpty()) Text(rows.size.toString(), color = T.dim, fontSize = 12.sp)
-                    IconButton(onClick = { editProj(p) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Edit, "Edit ${p.name}", tint = T.dim, modifier = Modifier.size(17.dp)) }
-                    IconButton(onClick = { S.newChat(p.id); close() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, "New chat in ${p.name}", tint = T.dim, modifier = Modifier.size(19.dp)) }
-                }
-                if (!closed) rows.forEach { ChatRow(it, 30, close) { delChat = it } }
-            }
-            Text("Chats", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp))
-            val loose = S.chats.filter { (it.proj.isEmpty() || S.project(it.proj) == null) && match(it) }
-            if (loose.isEmpty()) Text(if (ql.isEmpty()) "Your chats show here. They are saved in your account, so they are on the website too." else "No chats match.", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            loose.forEach { ChatRow(it, 0, close) { delChat = it } }
-            Spacer(Modifier.height(12.dp))
+        BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = T.ink, fontSize = 16.sp), cursorBrush = SolidColor(T.sun),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+            decorationBox = { inner -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Search, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Box { if (q.isEmpty()) Text("Search chats", color = T.ink, fontSize = 16.sp); inner() } } })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { Nav.tab = "projects"; close() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Folder, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Projects", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (S.projects.isNotEmpty()) Text(S.projects.size.toString(), color = T.dim, fontSize = 13.sp)
         }
-        HorizontalDivider(color = T.line)
-        Row(Modifier.fillMaxWidth().clickable { close(); panel("sched") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Schedule, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Scheduled", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { close(); panel("sched") }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Schedule, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Scheduled", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
             val n = SchedLogic.active(Sched.tasks); if (n > 0) Text(n.toString(), color = T.dim, fontSize = 13.sp)
             if (Sched.unread.isNotEmpty()) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(T.sun))
         }
-        Row(Modifier.fillMaxWidth().clickable { close(); panel("mem") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Psychology, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Memory", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            val ql = q.trim().lowercase()
+            val rows = S.chats.filter { ql.isEmpty() || S.title(it).lowercase().contains(ql) }
+            Text(if (ql.isEmpty()) "Recent" else "Found", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 26.dp, top = 16.dp, bottom = 4.dp))
+            if (rows.isEmpty()) Text(if (ql.isEmpty()) "Your chats show here. They are saved in your account, so they are on the website too." else "No chats match.", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 26.dp, vertical = 4.dp))
+            rows.forEach { ChatRow(it, 6, close) { delChat = it } }
+            Spacer(Modifier.height(12.dp))
         }
-        if (Apps.list.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable { close(); panel("apps") }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Apps, null, tint = T.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Your apps", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        }
-        if (S.codeOn) Row(Modifier.fillMaxWidth().clickable { close(); ctx.startActivity(Intent(ctx, CodeActivity::class.java)) }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Code, null, tint = T.sun, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp))
-            Column { Text("TrivediAI Code", color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text("Change your projects (owner only)", color = T.dim, fontSize = 12.sp) }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(T.panel), contentAlignment = Alignment.Center) { Text((S.st?.s("name") ?: "?").take(1).uppercase(), color = T.ink, fontWeight = FontWeight.SemiBold) }
+        HorizontalDivider(color = T.line)
+        Row(Modifier.fillMaxWidth().clickable { Nav.tab = "settings"; close() }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(T.sun), contentAlignment = Alignment.Center) { Text((S.st?.s("name") ?: "?").take(1).uppercase(), color = T.night, fontWeight = FontWeight.Bold) }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(S.st?.s("name") ?: "", color = T.ink, fontSize = 14.sp, maxLines = 1)
+                Text(S.st?.s("name") ?: "", color = T.ink, fontSize = 15.sp, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).clip(CircleShape).background(if (S.online) T.ok else T.bad)); Text(if (S.online) "  Mac connected" else "  Mac not connected", color = T.dim, fontSize = 12.sp) }
             }
-            IconButton(onClick = { Api.signOut(); S.st = null; S.chats.clear(); S.projects.clear(); S.cur = null; S.needSignIn = true }) { Icon(Icons.AutoMirrored.Filled.Logout, "Sign out", tint = T.mut) }
+            Icon(Icons.Outlined.Settings, "Settings", tint = T.mut, modifier = Modifier.size(22.dp))
         }
     }
     delChat?.let { c ->
@@ -292,15 +275,14 @@ fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit, panel: (Strin
 
 @Composable fun ChatRow(c: Chat, indent: Int, close: () -> Unit, del: () -> Unit) {
     val on = c === S.cur
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (on) T.panel else Color.Transparent).clickable { S.openChat(c); close() }.padding(start = (12 + indent).dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).background(if (on) T.panel else Color.Transparent).clickable { S.openChat(c); Nav.tab = "chat"; close() }.padding(start = (12 + indent).dp), verticalAlignment = Alignment.CenterVertically) {
         Text(S.title(c), color = if (on) T.ink else T.mut, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 11.dp))
         IconButton(onClick = del, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.Delete, "Delete chat", tint = T.dim, modifier = Modifier.size(18.dp)) }
     }
 }
 
 @Composable
-fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit, gauge: () -> Unit) {
-    var more by remember { mutableStateOf(false) }
+fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit) {
     var models by remember { mutableStateOf(false) }
     var move by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf(false) }
@@ -308,11 +290,10 @@ fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit, gauge: () -> Unit) {
     val pj = S.project(c?.proj ?: S.newProj)
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = menu) { Icon(Icons.Filled.Menu, "Projects and chats", tint = T.ink) }
-        Column(Modifier.weight(1f).clickable { models = true }.padding(horizontal = 4.dp)) {
-            Text(if (c != null) S.title(c) else if (pj != null) pj.name else "TrivediAI", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text((if (pj != null && c != null) pj.name + " · " else "") + S.model.removeSuffix(":latest").ifEmpty { "No model" }, color = T.mut, fontSize = 12.sp, maxLines = 1)
-                Icon(Icons.Filled.ExpandMore, null, tint = T.mut, modifier = Modifier.size(16.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {   // the title in the middle: tap it for the model and what you can do with this chat
+            Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { models = true }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (c != null) S.title(c) else if (pj != null) pj.name else "TrivediAI", color = T.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Filled.ExpandMore, "Model and chat options", tint = T.mut, modifier = Modifier.size(18.dp))
             }
             DropdownMenu(models, { models = false }) {
                 Text("Model on your Mac", color = T.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -321,21 +302,15 @@ fun TopBar(tick: Int, menu: () -> Unit, kit: () -> Unit, gauge: () -> Unit) {
                         trailingIcon = { if (n == S.model) Icon(Icons.Filled.Check, null, tint = T.sun) })
                 }
                 if (S.models().isEmpty()) DropdownMenuItem(text = { Text("No model is installed on the Mac yet.", color = T.mut) }, onClick = { models = false })
-            }
-        }
-        GaugeChip(gauge)
-        IconButton(onClick = { S.newChat() }) { Icon(Icons.Outlined.AddComment, "New chat", tint = T.ink) }
-        Box {
-            IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More", tint = T.ink) }
-            DropdownMenu(more, { more = false }) {
                 if (c != null) {
-                    DropdownMenuItem(text = { Text("Move to project", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null, tint = T.mut) }, onClick = { more = false; move = true })
-                    DropdownMenuItem(text = { Text("Delete chat", color = T.bad) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = T.bad) }, enabled = S.busy == null, onClick = { more = false; del = true })
+                    HorizontalDivider(color = T.line)
+                    if (pj != null) Text("In project: " + pj.name, color = T.dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    DropdownMenuItem(text = { Text("Move to project", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null, tint = T.mut) }, onClick = { models = false; move = true })
+                    DropdownMenuItem(text = { Text("Delete chat", color = T.bad) }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = T.bad) }, enabled = S.busy == null, onClick = { models = false; del = true })
                 }
-                if (S.mediaOn) DropdownMenuItem(text = { Text("Brand kit (for ads)", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.Palette, null, tint = T.mut) }, onClick = { more = false; kit() })
-                DropdownMenuItem(text = { Text("Refresh", color = T.ink) }, leadingIcon = { Icon(Icons.Filled.Refresh, null, tint = T.mut) }, onClick = { more = false; S.refresh() })
             }
         }
+        IconButton(onClick = { S.newChat() }) { Icon(Icons.Outlined.Edit, "New chat", tint = T.ink) }
     }
     if (move && c != null) AlertDialog(onDismissRequest = { move = false }, containerColor = T.panel, title = { Text("Move to project", color = T.ink) }, text = {
         Column {
@@ -377,19 +352,25 @@ fun Thread(tick: Int) {
         st != null && st.has("ready") && !st.optBoolean("ready") -> "The AI program is not running on the Mac."
         S.models().isEmpty() -> "No AI model is installed on the Mac yet."; else -> "" }
     if (c == null || c.msgs.isNullOrEmpty()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             if (banner.isNotEmpty()) Banner(banner)
-            Spacer(Modifier.height(40.dp)); Star(52.dp); Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(24.dp)); Star(58.dp); Spacer(Modifier.height(20.dp))
             val hi = (st?.s("name") ?: "").substringBefore(' ')
-            Text(if (hi.isNotEmpty()) "Hi $hi, what can I help with?" else "What can I help with?", color = T.ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, lineHeight = 32.sp)
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val day = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+            Text(if (hi.isNotEmpty()) "$day, $hi" else day, color = T.ink, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, lineHeight = 33.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
-            Text(if (S.mediaOn) "Ask a question, add a photo to ask about it (a math problem, a letter, a bill), or make a picture, a video or an ad." else if (S.eyesOn()) "Ask a question, or add a photo with + and ask about it (a math problem, a letter, a bill)." else "Ask a question, paste something to fix, or try one of these.", color = T.mut, fontSize = 15.sp, lineHeight = 22.sp)
-            Spacer(Modifier.height(22.dp))
-            val list = (if (S.mediaOn) listOf("Make a picture" to "Make a picture of a cozy hotel lobby at night with warm lamps and a welcome sign.") else emptyList()) + ideas
-            list.forEach { (a, b) ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, T.line, RoundedCornerShape(14.dp)).clickable { S.input = b; S.guess() }.padding(14.dp)) {
-                    Text(a, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(b, color = T.mut, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+            Text("What can I help with?", color = T.mut, fontSize = 16.sp)
+            Spacer(Modifier.height(40.dp))
+            val chips = ArrayList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>>()   // four quick starts
+            if (S.mediaOn) chips.add(Triple("Make a picture", Icons.Outlined.Image) { S.input = "Make a picture of a cozy hotel lobby at night with warm lamps and a welcome sign."; S.bump() })
+            chips.add(Triple("Write a message", Icons.Outlined.Edit) { S.input = ideas[0].second; S.bump() })
+            if (S.docOn) chips.add(Triple("Make a document", Icons.Outlined.Description) { S.pickMode("doc") }) else chips.add(Triple("Make a PDF", Icons.Outlined.Description) { S.input = ideas[4].second; S.bump() })
+            if (S.eyesOn() || S.mediaOn) chips.add(Triple("Ask about a photo", Icons.Outlined.PhotoCamera) { Nav.plusOpen = true })
+            if (chips.size < 4) chips.add(Triple("Explain something", Icons.Outlined.Lightbulb) { S.input = ideas[1].second; S.bump() })
+            if (chips.size < 4) chips.add(Triple("Fix my writing", Icons.Outlined.Spellcheck) { S.input = ideas[2].second; S.bump() })
+            chips.take(4).chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { pair.forEach { (a, ic, go) -> IdeaChip(a, ic, go) } }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -438,8 +419,6 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
         return
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-        Star(26.dp)
-        Spacer(Modifier.height(8.dp))
         if (m.s("schedCard").isNotEmpty()) { SchedCard(m.s("schedCard")); return@Column }
         SchedLabel(m)
         val md = m.optJSONObject("media")
@@ -457,10 +436,8 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
                 IconButton(onClick = { FileSkills.shareText(ctx, m.s("content")) }, Modifier.size(38.dp)) { Icon(Icons.Outlined.Share, "Share", tint = T.dim, modifier = Modifier.size(18.dp)) }
             }
             if (last && S.busy == null) IconButton(onClick = { S.again(m) }, Modifier.size(38.dp)) { Icon(Icons.Filled.Refresh, "Ask again", tint = T.dim, modifier = Modifier.size(19.dp)) }
-            if (m.s("meta").isNotEmpty()) Text(m.s("meta"), color = T.dim, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
-        }
-        if (!m.optBoolean("wait") && m.s("content").isNotEmpty() && m.s("spd").isNotEmpty()) Row(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).background(T.panel).padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {   // how fast the AI wrote it (Dec 25 2026)
-            Icon(Icons.Filled.Bolt, null, tint = T.sun, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(m.s("spd"), color = T.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            val small = listOf(m.s("spd"), m.s("meta")).filter { it.isNotEmpty() }.joinToString(" \u00b7 ")   // how fast the AI wrote it, then the model
+            if (small.isNotEmpty()) Text(small, color = T.dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -475,9 +452,9 @@ fun Message(m: JSONObject, last: Boolean, tick: Int) {
 
 // ---------------- the message box ----------------
 @Composable
-fun Composer(tick: Int) {
+fun Composer(tick: Int, gauge: () -> Unit = {}) {
     val ctx = LocalContext.current
-    var plus by remember { mutableStateOf(false) }
+    var plus by remember { mutableStateOf(Api.demo && Demo.screen == "plus") }
     var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }   // kept if Android closes the app while the camera is open (Dec 19 2026)
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { if (it.isNotEmpty()) S.addUris(it) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) S.addUris(it) }
@@ -502,7 +479,7 @@ fun Composer(tick: Int) {
         Voice.stopAll(); Spell.beforeSend { S.send() }
     }
     Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
-        if (S.modesOn) Modes()
+        if (S.modesOn && (S.mode != "chat" || S.editsNow())) Modes()   // the choices of Ad / Document; Chat itself needs no row
         SpellRow()
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(T.panel).border(1.dp, T.line, RoundedCornerShape(24.dp)).padding(top = 6.dp)) {
             Attachments()
@@ -512,18 +489,8 @@ fun Composer(tick: Int) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp).focusRequester(focus),
                 decorationBox = { inner -> Box { if (S.input.isEmpty()) Text(placeholder(), color = T.dim, fontSize = 16.sp); inner() } })
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    IconButton(onClick = { plus = true }) { Icon(iconPlus, "Add a photo or a file", tint = T.ink) }
-                    DropdownMenu(plus, { plus = false }) {
-                        if (S.eyesOn() || S.mediaOn) DropdownMenuItem(text = { Text("Take a photo", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.PhotoCamera, null, tint = T.mut) }, onClick = { plus = false; takePhoto() })
-                        if (S.eyesOn() || S.mediaOn) DropdownMenuItem(text = { Text("Photos", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.Image, null, tint = T.mut) }, onClick = { plus = false; photos.launch(PickVisualMediaRequest(if (S.mediaOn && S.mode != "chat") ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-                        DropdownMenuItem(text = { Column { Text("Files", color = T.ink); Text("PDF, Word, Excel, PowerPoint, text", color = T.dim, fontSize = 12.sp) } }, leadingIcon = { Icon(Icons.Outlined.AttachFile, null, tint = T.mut) }, onClick = { plus = false; files.launch(arrayOf("*/*")) })
-                        if (S.mediaOn && S.mode == "ad") DropdownMenuItem(text = { Text("My voice recording", color = T.ink) }, leadingIcon = { Icon(Icons.Outlined.Mic, null, tint = T.mut) }, onClick = { plus = false; files.launch(arrayOf("audio/*", "video/*")) })
-                    }
-                }
+                Box(Modifier.padding(start = 4.dp).size(38.dp).clip(CircleShape).border(1.dp, T.line, CircleShape).clickable { plus = true }, contentAlignment = Alignment.Center) { Icon(iconPlus, "Add a photo or a file, and more", tint = T.ink, modifier = Modifier.size(22.dp)) }
                 Spacer(Modifier.weight(1f))
-                Text(when (Voice.lang) { "gu-IN" -> "ગુ"; "hi-IN" -> "हि"; else -> "EN" }, color = T.mut, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Voice.setLang(ctx, when (Voice.lang) { "en-US" -> "gu-IN"; "gu-IN" -> "hi-IN"; else -> "en-US" }) }.padding(horizontal = 8.dp, vertical = 8.dp))
                 IconButton(onClick = {
                     if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Voice.toggle(ctx, { S.input }, { S.input = it }, { S.say(it) }) else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                 }) { Icon(if (Voice.listening) Icons.Filled.MicOff else Icons.Outlined.Mic, if (Voice.listening) "Stop listening" else "Speak instead of typing", tint = if (Voice.listening) T.sun else T.ink) }
@@ -533,17 +500,10 @@ fun Composer(tick: Int) {
                 }
             }
         }
-        Text(fine(), color = T.dim, fontSize = 11.5.sp, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp))
-        SwitchRow("Fix spelling as I type", Spell.autoOn) { Spell.setAuto(it) }
-        SwitchRow("Show code in answers", CodeShow.on) { CodeShow.set(ctx, it) }
-    }
-}
-
-/** One small switch under the message box. */
-@Composable private fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { set(!on) }.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = T.mut, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Switch(on, set, modifier = Modifier.scale(0.7f).height(30.dp), colors = SwitchDefaults.colors(checkedTrackColor = T.sun, checkedThumbColor = T.night, uncheckedTrackColor = T.line, uncheckedThumbColor = T.mut, uncheckedBorderColor = T.line))
+        if (plus || Nav.plusOpen) PlusSheet(camera = { takePhoto() },
+            photos = { photos.launch(PickVisualMediaRequest(if (S.mediaOn && S.mode != "chat") ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            files = { files.launch(arrayOf("*/*")) }, recording = { files.launch(arrayOf("audio/*", "video/*")) }, gauge = gauge) { plus = false; Nav.plusOpen = false }
+        Text(fine(), color = T.dim, fontSize = 11.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp))
     }
 }
 
@@ -584,7 +544,7 @@ private fun fine(): String {
         S.mode == "ad" -> "The AI plans the scenes first; you check them before it is made."
         S.pics.isNotEmpty() -> "Your picture" + (if (S.pics.size > 1) "s are" else " is") + " read by the picture reader on the Mac (it can read handwriting, math problems and documents)."
         S.saveErr.isNotEmpty() -> S.saveErr
-        else -> "TrivediAI can be wrong. Check anything important. Your chats are saved in your account."
+        else -> "TrivediAI can be wrong. Check anything important."
     }
 }
 
