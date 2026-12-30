@@ -97,3 +97,19 @@ connected on trivedipos.com/studio ("Connect this PC?", `#pair=<fingerprint>&whi
 - Set-up: `home/agent/setup-pc.ps1` (PowerShell as administrator; asks before each download). Files in C:\TrivediHome; log
   C:\TrivediHome\data\helper-log.txt; starts at sign-in (Task Scheduler "TrivediAI PC helper"); sleep is turned off on mains power.
 - Update the helper on the PC: run the set-up again (it re-downloads the three .py files and restarts the task; keeps key and models).
+
+## Code mode's two extra locks (Dec 30 2026; on the Mac after the owner runs file 87)
+
+Owner said "do both" after two weak spots were found in his own Code mode (`code_agent.py`).
+
+- **Protected code.** The owner's master-switch code (CLAUDE.md "Protected code") is now locked in the AI's tools, not only written in a rule file the AI
+  cannot read: `PROTECTED_FILES` (two whole files), `PROTECTED_IN` + `PROTECTED_WORDS` (in four more files, every line that names one of the words).
+  `replace_text` and `write_file` refuse; `finish` and `make_live` check again (`protected_broken`) and stop the change. Lines inside those functions that
+  name none of the words are not covered: keep the word list in step with CLAUDE.md if the protected code grows.
+- **Changed code that runs on the Mac** (tests, before/after pictures) gets `safe_env` (no keys or sign-ins from the Mac's environment) and runs through
+  `boxed` in the Mac's own sandbox (`sandbox-exec`, rules in `box_profile`): it cannot read Trivedi Home's settings, other people's jobs, the keychains or
+  sign-in files, and can talk only to the Mac itself. If the sandbox stops the build or the pictures, that step runs once more without it (still with the
+  cut-down environment) and the log says so. `"sandbox": false` in the `code` settings turns it off.
+- Tests: `home/agent/test_code_guard.py` (10; the 3 sandbox ones only run on a Mac). Workflow `mac-agent-guard.yml` runs them on GitHub's Mac: passed.
+  Not tried: Chrome taking pictures inside the sandbox on the real Mac (that is what the fall-back is for).
+
