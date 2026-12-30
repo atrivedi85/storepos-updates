@@ -322,7 +322,7 @@ function scItem(it, last, lastCard) {
     + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
     + (it.q && it.q === SC.q && it.q.buttons.length ? `<div class="scbtns">${it.q.buttons.map((b, i) => `<button type="button" class="btn blue" data-sc="ans" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : '')
     + (it.consent && SC.photo && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="send">Yes, send it</button><button type="button" class="btn" data-sc="nosend">No</button></div>' : '')
-    + (it.ready && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="walkin">Walk-In</button><button type="button" class="btn blue" data-sc="newres">Create Reservation</button></div>' : '') + '</div>';
+    + (it.ready && last ? (typeof sgChatEnd === 'function' && sgChatEnd()) /* set-up guide (setupguide.js): a private hotel that is not live gets no early Walk-In button */ || '<div class="scbtns"><button type="button" class="btn blue" data-sc="walkin">Walk-In</button><button type="button" class="btn blue" data-sc="newres">Create Reservation</button></div>' : '') + '</div>';
 }
 const scProblems = p => (p || []).map(x => `<div class="ainote">${esc(x)}</div>`).join('');
 function scDraw() {

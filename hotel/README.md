@@ -1059,3 +1059,27 @@ Owner's report: guests got reservation e-mails from the shared account, which wa
 - Sign-in e-mails (invite, forgot password) and the master's own e-mails still come from the shared account (Hotels > E-mail settings).
 - Test: `hotel/test/ownmail.test.mjs` (5 groups, also run at the end of `api.test.mjs`). Not tried with a real Gmail account.
 
+
+## Set-up guide from 0 to 100% (Dec 30 2026, branch `hotel-setup-guide`, NOT live)
+
+Every new hotel (owner sign-up, free trial, or added by the master) gets a Home card "Set up your hotel" with a percent, and a guide page.
+
+- **One calculation:** `cloud/src/hotel-setupguide.js`, op `setupGuide` (`get`, `mark`, `hide`, `show`, `tz`). It asks the set-up chat's own `status()` for
+  rooms, prices, address and taxes, so the card and the chat cannot disagree. Screens: `hotel/app/setupguide.js` + `setupguide.css` (card on the computer
+  Home and the simple phone Home, the page as a white pop-up; opened again from Help and from Hotel Configuration).
+- **Seven steps, each 1/7:** hotel name, address and phone · time zone and check-in / check-out times ("looks right") · room types and rooms (the untouched
+  starter rooms do not count) · prices (sample prices count only after "Yes, these prices are right") · taxes (above 0, or "We charge no tax") ·
+  ways to pay ("looks right") · final check ("My hotel is ready"; a private hotel: "My hotel is ready, go live"). "More you can set up" never counts.
+- **Marks** (only what a person can say) are in the hotel's own data, kv `setupguide`; saved by people who may change Setup. Ticks are not written in the hotel's log.
+- **Private hotels:** `setupGuide` is in no allow list, so a support visit and setup help are refused (`docs/hotel-private-locks.md`). Keep it that way.
+- **Which hotels get the card:** a hotel made after this (kv `setupguide.born`, set in `firstConfig`) until 100% or "Hide this". A hotel made before: only if it
+  never had a reservation or a folio line, and is younger than 30 days or still has no real rooms. "Show the guide on Home" always brings it back.
+- **Time zone change** (step 2, owner only): the hotel checks it (`tzPlan`), the directory saves it (`/internal/hotelTz`, only from the hotel's object), then
+  `tzDone`. Refused with a guest checked in, an arrival due today, a held audit, Booking.com / Expedia connected; for a hotel that has had guests also before
+  the night audit has run, when the audit would run at once in the new zone, or when the new zone is still on the day before. A hotel that never did
+  business and is a day ahead of the new zone starts on that zone's day. It never posts money and never runs an audit.
+- **The end of the set-up chat** no longer offers Walk-In / Create Reservation in a private hotel that is not live (one marked line in `setupchat.js`):
+  the practice reservation, with its warning, is only in the guide's last step.
+- **`window.SetupAI`** (another branch): its four extra buttons are drawn only when `SetupAI.can.<x>` is true.
+- Tests: `hotel/test/setupguide.test.mjs` (14 groups, inside `api.test.mjs`), `cloud/test/hotel-setupguide.test.mjs` (real Worker),
+  `hotel/test/setupguide-ui.test.mjs` (real browser, computer and phone, 0% to 100%; `SHOTS=folder` saves pictures).

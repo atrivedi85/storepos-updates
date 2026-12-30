@@ -61,6 +61,7 @@ function hlpStart() {
   const here = hlpHere(HLP.keys || [], '').slice(0, 4), chip = t => `<button type="button" class="asx" data-as="topic" data-id="${esc(t.id)}">${esc(t.title)}</button>`;
   return `<div class="hlpstart">${here.length ? `<p class="hint">For the page you are on:</p><div class="asex">${here.map(chip).join('')}</div>` : ''}
     ${d.ask ? '<button type="button" class="btn blue hlpbig" data-as="pick">📷 Show me a picture of where you are stuck</button>' : ''}
+    ${typeof sgHelpBtn === 'function' ? sgHelpBtn() : ''}
     <button type="button" class="btn hlpbig" data-as="all">${HLP.all ? 'Hide the how-to list' : '📖 All how-to guides'}</button>
     ${HLP.all ? `<div class="asex">${d.topics.map(chip).join('')}</div>` : ''}</div>`;
 }

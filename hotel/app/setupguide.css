@@ -1,0 +1,55 @@
+/* Hotel Desk: the set-up guide from 0 to 100 percent (setupguide.js). Light card on Home, white pop-up page. */
+.sgcard{margin-bottom:14px;padding:14px 20px 8px;border:2px solid #007aff}
+.sghead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.sghead b{font-size:19px}
+.sgpct{font-size:22px;font-weight:800;color:#0b1424;font-variant-numeric:tabular-nums}
+.sgbar{height:12px;border-radius:8px;background:#e3e8f0;overflow:hidden;margin:8px 0 10px}.sgbar i{display:block;height:100%;background:#12a150;border-radius:8px;min-width:0;transition:width .3s}
+.sgdots{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px}
+.sgdot{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:#5b6b85}
+.sgdot i{font-style:normal;width:22px;height:22px;border-radius:50%;border:2px solid #c5d0e0;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none}
+.sgdot.done{color:#0b1424}.sgdot.done i{background:#12a150;border-color:#12a150;color:#fff}.sgdot.next i{border-color:#007aff;color:#007aff}.sgdot.next{color:#0b1424;font-weight:600}
+.sgnext{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e2e8f0;padding:10px 0}
+.sgnw{display:flex;flex-direction:column;min-width:0}.sgnw small{color:#5b6b85;font-size:13px}.sgnw b{font-size:17px}
+.btn.sgbig{min-height:46px;padding-left:18px;padding-right:18px;font-size:16px}
+.sgfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sglink{background:none;border:0;min-height:40px;padding:0 4px;text-decoration:underline;color:#5b6b85;cursor:pointer;font-size:14px}
+
+#modal .mbox.sgbox{width:min(720px,100%);max-width:720px}
+.sgtop{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}.sgtitle{font-size:22px;font-weight:800}
+.sgx{border:0;background:#eef1f6;border-radius:50%;width:40px;height:40px;font-size:17px;cursor:pointer;flex:none}
+.sgprog{margin-bottom:10px}.sgprow{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.sgprow .sgpct{font-size:30px}.sgof{color:#5b6b85;font-weight:600}
+.sgprog .sgbar{height:16px}
+.sgstep{border:1px solid #dde3ec;border-radius:12px;margin-bottom:8px;background:#fff;overflow:hidden}.sgstep.on{border-color:#007aff;box-shadow:0 0 0 1px #007aff}
+.sgsh,.sgmh{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 12px;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.sgtick{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:2px solid #c5d0e0;color:#5b6b85}
+.sgstep.done .sgtick,.sgm.done .sgtick{background:#12a150;border-color:#12a150;color:#fff}
+.sgst{flex:1;min-width:0;display:flex;flex-direction:column}.sgst b{font-size:16px}.sgst small{color:#5b6b85;font-size:13.5px;line-height:1.35;overflow-wrap:anywhere}
+.sgchip{flex:none;font-size:12.5px;font-weight:700;border-radius:20px;padding:3px 10px;background:#fff4d6;color:#7a5600}.sgstep.done .sgchip{background:#dff5e8;color:#0b6b35}
+.sgbody{padding:2px 14px 14px 52px;line-height:1.45}.sgwhy{margin:0 0 6px;color:#5b6b85}
+.sgnow{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#f2f4f8;overflow-wrap:anywhere}.sgnow.ok{background:#eaf7ef}
+.sgbtns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.sgselfs{display:flex;flex-wrap:wrap;gap:4px 18px}
+.sgself{display:inline-flex;align-items:center;min-height:40px;color:#007aff;font-size:14.5px}
+.sgwarn{background:#fff4d6;border:1px solid #e8c46a;color:#5c4200;border-radius:10px;padding:10px 12px;margin:0 0 10px;line-height:1.45}
+.sgtz{border-top:1px solid #e2e8f0;padding-top:10px;margin-bottom:6px}.sgtz label{display:block;font-weight:600;margin-bottom:4px}.sgtz select{min-height:44px!important;font-size:16px;margin:0 8px 8px 0;max-width:100%}
+.sgmiss{margin:0 0 10px;padding-left:20px;line-height:1.9}.sgmiss a{color:#007aff}
+.sgtry{border-top:1px solid #e2e8f0;margin-top:8px;padding-top:10px}.sgtry p{margin:4px 0 10px}
+.sgready{text-align:center;background:#eaf7ef;border:1px solid #9bd3b0;border-radius:14px;padding:18px 14px 10px;margin-bottom:12px}.sgready b{font-size:24px;display:block}.sgready p{margin:6px 0 12px}.sgparty{font-size:38px;line-height:1}
+.sgready .sgbtns{justify-content:center}
+.sgmore{border:1px solid #dde3ec;border-radius:12px;margin-top:14px;background:#fafbfd}
+.sgmh{flex-direction:column;align-items:flex-start;gap:2px;justify-content:center}.sgmh b{font-size:17px}.sgmh b::before{content:"\25B8  "}.sgmore.on .sgmh b::before{content:"\25BE  "}.sgmh small{color:#5b6b85;font-size:13.5px}
+.sgm{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid #e2e8f0}
+.sgmb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:46%}.sgmb .btn{min-height:40px}
+.sgend{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px}.sgend .btn{min-height:44px;min-width:90px}
+.sgback{position:fixed;left:14px;bottom:14px;z-index:40;min-height:46px;padding:0 16px;border:0;border-radius:24px;background:#0b1424;color:#fff;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#sgBox .btn,#sgBox .btn.sm,.sgcard .btn{min-height:40px!important}#sgBox .btn.sgbig,.sgcard .btn.sgbig{min-height:46px!important}
+@media (max-width:700px){
+  #sgBox .btn,#sgBox .btn.sm,#sgBox .btn.sgbig,.sgcard .btn{min-height:48px!important}
+  .sgcard{padding:12px 12px 6px}.sghead b{font-size:17px}.sgdot span{display:none}.sgdots{gap:6px}
+  .sgnext{flex-direction:column;align-items:stretch}.sgnext .btn{width:100%}
+  #modal .mbox.sgbox{min-height:100vh;max-width:100%}
+  .sgbody{padding:2px 12px 12px}.sgbtns .btn{flex:1 1 100%}.btn.sgbig{min-height:48px}
+  .sgchip{display:none}.sgm{flex-wrap:wrap}.sgmb{max-width:100%;flex:1 1 100%;justify-content:flex-start;padding-left:40px}.sgmb .btn{min-height:44px}
+  .sgtz select,.sgtz .btn{width:100%;margin-right:0}.sgself{min-height:44px}.sglink{min-height:44px}
+  .sgx{width:44px;height:44px}
+  .sgend .btn{flex:1 1 100%}.sgback{left:8px;bottom:76px}
+}

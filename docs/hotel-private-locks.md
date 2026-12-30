@@ -47,6 +47,7 @@ An action that carries an e-mail address not already on that record or in the ho
 | Takes data away, or brings data in | restorePreview restoreRun importHeaders importPreview importRun importUndo activityCsv pcSend pcClear |
 | Lasts after the visit (devices, links, connections, notifications) | chatPushKey chatPushSub chatPushOff callPeople callStart callPoll callAnswer callSignal callEnd alertsGet alertsSave alertsTest kioskStart kioskSet cardTermSave cardPairNew cardUnpair cardStart cardResult cardLookup cardCancel cardDismiss chSave chClear chSync feedSave feedDelete feedSync icalNew |
 | The owner's own choices | aiConsent channexConsent mailOwnSave mailOwnTest mailOwnClear |
+| The hotel's own set-up guide: percent, steps, "looks right" marks, hide / show, changing the time zone (Dec 30 2026; also refused for setup help) | setupGuide |
 | Anything unknown | refused |
 
 The master's DELETE switch and Master key are unchanged; private hotels start with the switch off.
