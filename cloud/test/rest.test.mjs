@@ -271,7 +271,8 @@ test('deleting a login removes its restaurants; other people must be removed fir
 test('a login that moves to its e-mail keeps its restaurants and its PC', async () => {
   const kay = await person('kay', { ...ON, email: 'kay@example.com' }), P = (await kay.post('/api/rest/place', { name: 'Kay Noodles' })).data.id, { pc, token } = await connect(kay, P);
   await person('lou@example.com', OFF); await kay.post('/api/rest/member', { place: P, email: 'lou@example.com', role: 'manager' });
-  const r = await kay.post('/api/me/rename', { email: 'kay@example.com', auth: await V.authFor('kay', PW), newAuth: await V.authFor('kay@example.com', PW) }); assert.equal(r.status, 200, JSON.stringify(r.data));
+  const dek = await V.unlockWithPassword(L.findUser('kay').vault, PW), nr = await V.newRecovery(dek);
+  const r = await kay.post('/api/me/rename', { email: 'kay@example.com', auth: await V.authFor('kay', PW), newAuth: await V.authFor('kay@example.com', PW), recAuth: await V.recAuthFor('kay@example.com', nr.recovery), vaultRec: nr.rec }); assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal((await pc.post('heartbeat', {}, token)).data.status, 'active'); assert.deepEqual((await kay.get('/api/rest/members?place=' + P)).data.members.map(m => [m.user, m.role]), [['kay@example.com', 'owner'], ['lou@example.com', 'manager']]);
   assert.equal(q("SELECT added_by FROM rest_members WHERE user='lou@example.com'")[0].added_by, 'kay@example.com');
 });

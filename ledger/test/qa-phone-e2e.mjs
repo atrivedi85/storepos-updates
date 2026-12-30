@@ -13,7 +13,7 @@ let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('P
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
 for (const [u, name, admin] of [['tester@example.com', 'Test Owner', true], ['pat@example.com', 'Pat Sample', false]]) {
-  const nv = await V.newVault(PW), user = { username: u, email: u, name, admin, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
+  const nv = await V.newVault(PW), user = { username: u, email: u, name, admin, created: new Date().toISOString(), vault: nv.vault };
   ledger.setPw(user, await V.authFor(u, PW)); ledger.setRec(user, await V.recAuthFor(u, nv.recovery)); ledger.saveUser(user);
 }
 const browser = await chromium.launch({ args: ['--no-sandbox'] });

@@ -1,7 +1,7 @@
 // Build the website (bash cloud/build-public.sh) and PdfStudio first. Run with Chrome, playwright-core and ws, and Electron for the last part:
 //   node --import ./cloud/test/hooks.mjs ledger/test/pdfstudio-recovery-e2e.mjs [screenshot-folder] [--web-only]
 import assert from 'node:assert/strict';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -47,20 +47,15 @@ try {
   await import('../app/vault.js');
   const vault = globalThis.LDVault, raw = async k => Buffer.from(await crypto.subtle.exportKey('raw', k)).toString('base64');
   browser = await chromium.launch({ args: ['--no-sandbox'] });
-  // 'old': the website still holds this person's old key copy (no recovery code saved yet). 'code': they saved a code, so the copy is gone.
-  for (const [android, kind] of [[false, 'old'], [true, 'old'], [false, 'code'], [true, 'code']]) {
-    const oldPassword = 'old ' + randomUUID(), newPassword = 'new ' + randomUUID(), username = kind + (android ? '-phone@example.com' : '-computer@example.com');
+  for (const android of [false, true]) {
+    const oldPassword = 'old ' + randomUUID(), newPassword = 'new ' + randomUUID(), username = android ? 'phone@example.com' : 'computer@example.com';
     const keys = await vault.newVault(oldPassword), user = { username, email: username, name: 'Recovery fixture', admin: false, created: new Date().toISOString(), vault: keys.vault };
     ledger.setPw(user, await vault.authFor(username, oldPassword)); ledger.setRec(user, await vault.recAuthFor(username, keys.recovery)); ledger.saveUser(user);
     const books = JSON.stringify({ company: 'Fixture company', accounts: [], txns: [] }), locked = await vault.sealBooks(keys.dek, books);
-    if (kind === 'code') { user.noCopy = { at: new Date().toISOString() }; ledger.saveUser(user); }
-    else {   // the copy as the website made it before the change
-      const c = ledger.cfg(); c.escrowKey = c.escrowKey || randomBytes(32).toString('hex'); ledger.setCfg(c);
-      const iv = randomBytes(12), k = await crypto.subtle.importKey('raw', Buffer.from(c.escrowKey, 'hex'), 'AES-GCM', false, ['encrypt']);
-      user.escrow = { iv: iv.toString('base64'), ct: Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, Buffer.from(await raw(keys.dek), 'base64'))).toString('base64') }; ledger.saveUser(user);
-    }
-    // these people have books on the website
-    ledger.sql.exec('INSERT INTO companies(file, owner, keys) VALUES(?,?,?)', 'c-' + randomBytes(8).toString('hex') + '.json', username, JSON.stringify({ owner: username, members: { [username]: { key: null, role: 'owner' } } }));
+    // the person has opened the site once with the old password (that is when the website gets the key copy it needs for a reset)
+    const before = await fetch(h.url + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', origin: h.url }, body: JSON.stringify({ username, auth: await vault.authFor(username, oldPassword) }) });
+    assert.equal(before.status, 200); const cookie = before.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    assert.equal((await fetch(h.url + '/api/me/escrow', { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', origin: h.url, cookie }, body: JSON.stringify({ dek: await raw(keys.dek) }) })).status, 200);
     const context = await browser.newContext(android ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 840 } });
     try {
       if (android) await context.addInitScript(() => { window.PdfAndroid = { getToken: () => '' }; });
@@ -89,14 +84,6 @@ try {
       await page.getByRole('alert').getByText('The two passwords are not the same.').waitFor();
       assert.equal(ledger.checkPw(ledger.findUser(username), await vault.authFor(username, oldPassword)), true, 'nothing changed yet');
       await page.locator('#rPw2').fill(newPassword); await save.click();
-      if (kind === 'code') {   // the new password alone does not open the books: the recovery code does
-        await page.getByRole('heading', { name: 'Unlock your books' }).waitFor();
-        if (process.argv[2]) await page.screenshot({ path: path.join(process.argv[2], 'reset-3-code-' + (android ? 'phone' : 'pc') + '.png') });
-        assert.equal(ledger.findUser(username).needRecovery, true);
-        await page.locator('#rCode').fill('AAAAA-AAAAA-AAAAA-AAAAA-AAAAA'); await page.getByRole('button', { name: 'Unlock my books' }).click();
-        await page.getByRole('alert').getByText(/recovery code isn.t right/).waitFor();
-        await page.locator('#rCode').fill(keys.recovery); await page.getByRole('button', { name: 'Unlock my books' }).click();
-      }
       await page.waitForURL(h.url + pdfLogin);
       const after = ledger.findUser(username);
       assert.equal(ledger.checkPw(after, await vault.authFor(username, newPassword)), true);
@@ -104,7 +91,7 @@ try {
       assert.equal(await vault.openBooks(await vault.unlockWithPassword(after.vault, newPassword), locked), books);
       await page.goto(h.url + link[1]);
       await page.getByText(/expired or was already used/).waitFor();
-      console.log('PASS ' + (kind === 'code' ? 'recovery code saved, ' : 'old key copy, ') + (android ? 'phone' : 'computer') + ': reset link by e-mail, new password works, old one does not, the same books open, the link works once');
+      console.log('PASS ' + (android ? 'phone' : 'computer') + ': reset link by e-mail, new password works, old one does not, the same books open, the link works once');
     } finally {
       await context.close();
     }

@@ -141,22 +141,6 @@ change, marked `rough`), cards, other, and cash paid out at the register (`payou
 Privacy: the site owner can link only a store he is an owner or manager of and has been let into, and it is read only while that is still true.
 A store place has the cash book only (no grocery drawer, no grocery safe). Tests in `test/office.test.mjs`; pictures: `test/office-store-shots.mjs`.
 
-<<<<<<< HEAD
-## Recovery code step: the off switch (Ledger Desk, Dec 2026)
-
-The website keeps no copy of anyone's books key (`src/own-key.js`). People who have books are asked once to save a recovery code.
-`BOOKS_CODE_STEP` in `wrangler.toml` (`[vars]`) controls the asking. It is `"on"`; no value also means on.
-
-To stop asking (for example if the step goes wrong for people): change it to `"off"` and push to `main` (the publish takes about a minute).
-With it off:
-- nobody who has not saved a code is asked for one; they sign in as they did before;
-- codes already saved keep working, and their copies stay erased;
-- no copy of anybody's key is taken back, ever (`/api/me/escrow` answers 410 whatever this says);
-- people with no old copy and no saved code (new accounts) cannot get their books back after a forgotten password, so do not leave it off.
-
-**Never `git revert` the recovery-code change on the live website** (the old server code takes key copies again).
-See `docs/privacy-keys-go-live.md`.
-=======
 ## Ledger Desk in TrivediAI (Dec 30 2026, branch `tai-ledger`, NOT live)
 
 The website still never reads books. Two ways, both only while the person has their books unlocked in a Ledger Desk tab of the same browser and has
@@ -175,4 +159,3 @@ Files: `cloud/src/ai-books.js` (rules + route), small hooks in `ai.js`, `ai-apps
 Ledger Desk side `ledger/app/taibooks.js` + `taibooks-rules.js`; the Mac program's marked blocks "LEDGER DESK IN TRIVEDIAI" in `home/agent/trivedi_home.py`.
 Never from a scheduled task (it has no page). Tests: `cloud/test/ai-books.test.mjs`, `ai-books-page.test.mjs` (real browser, two tabs),
 `ledger/test/taibooks.test.mjs`, `ledger/test/taibooks-e2e.mjs`, `home/agent/test_books.py`. Not tried in the phone apps (two web views).
->>>>>>> origin/main
