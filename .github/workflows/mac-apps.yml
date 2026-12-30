@@ -1,12 +1,13 @@
 name: Mac apps (test builds)
 # PdfStudio and TrivediAI for Mac (Dec 29 2026). Builds and tests on GitHub's Mac and keeps the installers as run files only.
-# It publishes NOTHING. These test builds are not signed by Apple, so a Mac asks before opening them (README of each program).
+# Nothing goes on the website or the Download page. The installer is put on the pre-release "mac-test-builds" (owner's test copy, like
+# trivediai-desktop-test) and the pictures on the branch mac-shots. These test builds are not signed by Apple, so a Mac asks before opening them (README of each program).
 on:
   workflow_dispatch:
   push:
     branches: [mac-apps]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -66,3 +67,24 @@ jobs:
         with:
           name: ${{ matrix.app }}-pictures
           path: ${{ matrix.dir }}/shots
+      - name: Test copy for the owner (pre-release mac-test-builds, not the public download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create mac-test-builds --repo "$GITHUB_REPOSITORY" --prerelease --title "Mac test builds (owner only)" --notes "Test builds of PdfStudio and TrivediAI for Mac, for the owner to try. Not signed by Apple yet. Not the public download." || true
+          cp release/*.dmg "$RUNNER_TEMP/${{ matrix.app }}-Mac-test.dmg"
+          gh release upload mac-test-builds --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP/${{ matrix.app }}-Mac-test.dmg" --clobber
+      - name: Put the pictures on branch mac-shots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          U="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}"; S="$RUNNER_TEMP/s"; P="$PWD/shots"
+          git clone -q --depth 1 -b mac-shots "$U" "$S" 2>/dev/null || { mkdir -p "$S"; git -C "$S" init -q; git -C "$S" checkout -q -b mac-shots; git -C "$S" remote add origin "$U"; }
+          cd "$S"; git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            git pull -q --rebase origin mac-shots 2>/dev/null || true
+            mkdir -p "${{ matrix.app }}"; cp "$P"/* "${{ matrix.app }}/" 2>/dev/null || true
+            git add -A; git commit -qm "Mac pictures: ${{ matrix.app }}" || true
+            git push -q origin mac-shots && break; sleep 5
+          done
