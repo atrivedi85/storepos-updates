@@ -9,7 +9,7 @@ Safety, by design:
   it pushed to main, where GitHub runs its own safety tests before publishing.
 - Every change is labelled: author "TrivediAI Mac", commit message starting "Mac AI:", and a HANDOFF.md log line.
 """
-import json, os, re, shutil, subprocess, time, urllib.request
+import json, os, re, shutil, subprocess, sys, time, urllib.request
 
 PROJECTS = {
     'website': {'home': '/', 'name': 'Website pages (home, account, download)', 'edit': ['cloud/site/'], 'look': ['cloud/site/index.html', 'cloud/site/site.css', 'cloud/site/account.html'], 'tests': ['cloud']},
@@ -45,6 +45,89 @@ def base_branch(main):
     r = subprocess.run(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], cwd=main, capture_output=True, text=True)
     return (r.stdout.strip() or 'origin/main').split('/', 1)[1]
 BLOCK = re.compile(r'(^|/)(\.git|\.github|node_modules|keys)(/|$)|\.(pem|key|keystore|jks|p8|p12)$|(^|/)\.env|secret|(^|/)(CLAUDE|AGENTS)\.md$', re.I)
+# The owner's master switches (CLAUDE.md "Protected code", owner's rule of Dec 20 2026): no AI changes this code. Enforced here since Dec 30 2026
+# (the AI may not read CLAUDE.md, so it could not know the rule). Two whole files, and in four more files every line that names one of the words.
+PROTECTED_FILES = ('hotel/app/paylist.js', 'hotel/test/delete.test.mjs')
+PROTECTED_IN = ('cloud/src/hotel-dir.js', 'cloud/src/hotel-core.js', 'cloud/src/hotel-rulesrun.js', 'hotel/app/app.js')
+PROTECTED_WORDS = ('payDelete', 'mkSet', 'mkOk', '/master/key', 'master/hotelSave', 'masterGate', 'masterFlags', 'deleteStay', 'mh_paydel', 'payDeleteOn', 'mKeyBox', 'askMasterKey', 'mHotelSave')
+PROTECTED_MSG = ("That is the owner's protected code (the Delete button on Payments by Type, its switch and the Master key). No AI may change it. "
+                 "Leave it exactly as it is. If his request cannot be done without it, stop and say so in the summary.")
+
+
+def protected_lines(text):
+    """The lines of a file that belong to the protected code, in order."""
+    return [l for l in str(text or '').split('\n') if any(w in l for w in PROTECTED_WORDS)]
+
+
+def protected_broken(wt, base):
+    """After the work: the names of protected files that differ from `base` (a commit). Empty list = nothing protected was touched."""
+    bad = []
+    for r in PROTECTED_FILES + PROTECTED_IN:
+        full = os.path.join(wt, r)
+        old = subprocess.run(['git', 'show', base + ':' + r], cwd=wt, capture_output=True, text=True)
+        if old.returncode != 0:          # not in this project's repository: nothing to compare
+            continue
+        new = ''
+        if os.path.isfile(full):
+            with open(full, encoding='utf-8', errors='replace') as fh:
+                new = fh.read()
+        if (new != old.stdout) if r in PROTECTED_FILES else (protected_lines(new) != protected_lines(old.stdout)):
+            bad.append(r)
+    return bad
+
+
+def safe_env(c, node=''):
+    """Dec 30 2026: the tests and the pictures RUN the changed code on this Mac. Give it only what it needs to run: nothing else from the Mac's
+    own settings (keys, tokens, sign-ins that programs keep in their environment) reaches it."""
+    keep = ('HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'PLAYWRIGHT_BROWSERS_PATH')
+    env = {k: os.environ[k] for k in keep if os.environ.get(k)}
+    paths = ([os.path.dirname(node)] if node else []) + ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
+    env['PATH'] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
+    env['NODE_PATH'] = c['npm']
+    env['GIT_TERMINAL_PROMPT'] = '0'
+    env['GIT_CONFIG_NOSYSTEM'] = '1'
+    env['GIT_CONFIG_GLOBAL'] = os.devnull          # no saved GitHub sign-in helper for anything the changed code starts
+    return env
+
+
+def box_profile(c, allow=()):
+    """The rules for the Mac's own sandbox (sandbox-exec): the changed code may not read Trivedi Home's settings and other people's jobs, the
+    Mac's keychains or sign-in files, and may talk only to this Mac itself (the test website runs here), not to the internet."""
+    home = os.path.expanduser('~')
+    q = lambda p: '"' + os.path.realpath(p).replace('\\', '\\\\').replace('"', '\\"') + '"'
+    deny_dirs = [c.get('dataDir') or os.path.join(home, 'TrivediHome', 'data'), os.path.join(home, 'Library', 'Keychains'), os.path.join(home, '.ssh'), os.path.join(home, '.aws'),
+                 os.path.join(home, '.config', 'gh'), os.path.join(home, '.gnupg'), os.path.join(home, 'Library', 'Application Support', 'Google', 'Chrome'), os.path.join(home, 'Library', 'Cookies')]
+    deny_files = [os.path.join(home, 'TrivediHome', 'config.json'), os.path.join(home, '.git-credentials'), os.path.join(home, '.netrc'), os.path.join(home, '.npmrc')]
+    lines = ['(version 1)', '(allow default)',
+             '(deny file-read* file-write* ' + ' '.join('(subpath %s)' % q(d) for d in deny_dirs) + ' ' + ' '.join('(literal %s)' % q(f) for f in deny_files) + ')']
+    if allow:
+        lines.append('(allow file-read* file-write* ' + ' '.join('(subpath %s)' % q(a) for a in allow) + ')')     # this job's own picture folder
+    lines += ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))', '(allow network-inbound (local ip "localhost:*"))']
+    return '\n'.join(lines)
+
+
+def boxed(cmd, c, allow=()):
+    """cmd, run inside the Mac's sandbox when this Mac has it and it works here; otherwise cmd as it is. ("sandbox": false in the code settings turns it off.)"""
+    sb = '/usr/bin/sandbox-exec'
+    if sys.platform != 'darwin' or c.get('sandbox') is False or not os.path.isfile(sb):
+        return list(cmd)
+    prof = box_profile(c, allow)
+    try:
+        if subprocess.run([sb, '-p', prof, '/usr/bin/true'], capture_output=True, timeout=20).returncode != 0:
+            return list(cmd)
+    except Exception:
+        return list(cmd)
+    return [sb, '-p', prof] + list(cmd)
+
+
+def run_quiet(cmd, **kw):
+    """subprocess.run that gives a failed result when the command takes too long (a program can hang inside the sandbox)."""
+    try:
+        return subprocess.run(cmd, **kw)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, '', 'It took too long.')
+
+
 SKIP_DIRS = {'.git', 'node_modules', 'public', '.gradle', 'build', 'dist', 'Pods', 'DerivedData'}
 BIG = 400_000                                    # files bigger than this are read in parts only
 
@@ -54,6 +137,7 @@ def cfg_of(CFG):
     root = os.path.expanduser(c.get('dir') or '~/TrivediHome/code')
     c.setdefault('repo', 'https://github.com/atrivedi85/storepos-updates.git')
     c.update(dir=root, main=os.path.join(root, 'repo'), work=os.path.join(root, 'work'), npm=c.get('npm') or os.path.join(root, 'npm-tools', 'node_modules'))
+    c.setdefault('dataDir', os.path.expanduser(CFG.get('dataDir') or '~/TrivediHome/data'))   # other people's jobs live here: the sandbox keeps the changed code out of it
     c.setdefault('model', 'qwen3-coder-next')
     c.setdefault('maxSteps', 70)
     c.setdefault('maxMinutes', 30)
@@ -179,9 +263,13 @@ class Tools:
 
     def replace_text(self, path, old, new):
         full, r = self.path(path, write=True)
+        if r in PROTECTED_FILES:
+            raise ValueError(PROTECTED_MSG)
         with open(full, encoding='utf-8') as fh:
             s = fh.read()
         old, new = str(old or ''), str(new if new is not None else '')
+        if r in PROTECTED_IN and old and (any(w in old for w in PROTECTED_WORDS) or protected_lines(s.replace(old, new, 1)) != protected_lines(s)):
+            raise ValueError(PROTECTED_MSG + ' (Your text included or added a protected line: pick a smaller piece of text that does not.)')
         if not old:
             raise ValueError('old must not be empty.')
         n = s.count(old)
@@ -195,6 +283,8 @@ class Tools:
 
     def write_file(self, path, content):
         full, r = self.path(path, write=True)
+        if r in PROTECTED_FILES or r in PROTECTED_IN:
+            raise ValueError(PROTECTED_MSG + (' This file holds some of it, so it cannot be rewritten whole: change other parts of it with replace_text.' if r in PROTECTED_IN else ''))
         if os.path.isfile(full) and os.path.getsize(full) > 4000 and len(str(content or '')) < os.path.getsize(full) * 0.5:
             raise ValueError('That would throw away most of ' + r + '. Use replace_text to change part of an existing file.')
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -245,12 +335,12 @@ def run_tests(root, p, c):
         return None, 'This project has no automatic tests here.'
     if not node:
         return None, 'Tests skipped: Node is not installed on this Mac. GitHub runs them before anything is published.'
-    env = {**os.environ, 'NODE_PATH': c['npm']}
+    env = safe_env(c, node)
     out, ok = [], True
     for t in p['tests']:
         cmd = [node, '--no-warnings', 'hotel/test/api.test.mjs', root] if t == 'hotel' else [node, '--import', './cloud/test/hooks.mjs', '--test'] + sorted('cloud/test/' + f for f in os.listdir(os.path.join(root, 'cloud/test')) if f.endswith('.test.mjs'))
         try:
-            r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=1200, env=env)
+            r = subprocess.run(boxed(cmd, c), cwd=root, capture_output=True, text=True, timeout=1200, env=env)
             text = (r.stdout + r.stderr)
             good = r.returncode == 0
         except subprocess.TimeoutExpired:
@@ -276,6 +366,7 @@ How to work:
 3. Change files with replace_text (copy the old text exactly as it is in the file, without the line numbers).
 4. If you change a .js or .css file under cloud/site/, also raise its ?v= number where an .html page loads it, so browsers get the new copy.
 5. Never put passwords, keys, card numbers or customer data in any file.
+   Never change the owner's protected code: the Delete button on Hotel Desk's Payments by Type, its switch (payDelete) and the Master key. The tools refuse it.
 6. Then call run_tests (if the project has tests). If a test fails because of your change, fix it; never delete or weaken a test.
 7. Finish with done(summary): 2-4 short sentences in plain words: what changed and where he will see it. If you could not do it, say why.
 Do not ask questions: he is not watching. If something is unclear, take the most sensible reading and say so in the summary."""
@@ -459,7 +550,7 @@ def take_pictures(j, wt, c, out, logf):
     git(['worktree', 'remove', '--force', before], wt, check=False)
     shutil.rmtree(before, ignore_errors=True)
     git(['worktree', 'add', '-q', '--detach', before, git(['merge-base', base, 'HEAD'], wt).strip()], wt)
-    env = {**os.environ, 'NODE_PATH': c['npm'], 'PATH': os.path.dirname(node) + os.pathsep + os.environ.get('PATH', '')}
+    env = safe_env(c, node)
     chrome = find_chrome(c)
     if chrome:
         env['CHROME'] = chrome
@@ -470,11 +561,19 @@ def take_pictures(j, wt, c, out, logf):
                 shutil.copy(os.path.join(wt, 'cloud/test/preview.mjs'), os.path.join(root, 'cloud/test/preview.mjs'))
             dst = os.path.join(out, side)
             shutil.rmtree(dst, ignore_errors=True)
-            b = subprocess.run(['bash', 'cloud/build-public.sh'], cwd=root, env=env, capture_output=True, text=True, timeout=300)
+            box = boxed(['x'], c) != ['x']          # is the sandbox in use on this Mac?
+            b = run_quiet(boxed(['bash', 'cloud/build-public.sh'], c, (out,)), cwd=root, env=env, capture_output=True, text=True, timeout=300 if not box else 120)
+            if b.returncode != 0 and box:           # the sandbox itself may be what stopped it: once more without it (still with the cut-down settings)
+                logf.write(('build (%s) failed inside the sandbox, trying without it: %s\n' % (side, (b.stdout + b.stderr)[-600:])).encode())
+                b = subprocess.run(['bash', 'cloud/build-public.sh'], cwd=root, env=env, capture_output=True, text=True, timeout=300)
             if b.returncode != 0:
                 logf.write(('build (%s) failed: %s\n' % (side, (b.stdout + b.stderr)[-1500:])).encode())
                 continue
-            r = subprocess.run([node, '--no-warnings', '--import', './cloud/test/hooks.mjs', 'cloud/test/preview.mjs', dst] + urls, cwd=root, env=env, capture_output=True, text=True, timeout=300)
+            pcmd = [node, '--no-warnings', '--import', './cloud/test/hooks.mjs', 'cloud/test/preview.mjs', dst] + urls
+            r = run_quiet(boxed(pcmd, c, (out,)), cwd=root, env=env, capture_output=True, text=True, timeout=300 if not box else 150)
+            if box and not any(os.path.isfile(os.path.join(dst, str(i + 1) + '.png')) for i in range(len(urls))):   # Chrome may refuse to start inside the sandbox on some Macs
+                logf.write(('pictures (%s) did not work inside the sandbox, trying without it: %s\n' % (side, (r.stdout + r.stderr)[-600:])).encode())
+                r = subprocess.run(pcmd, cwd=root, env=env, capture_output=True, text=True, timeout=300)
             logf.write(('pictures (%s): %s\n' % (side, (r.stdout + r.stderr)[-1500:])).encode())
             line = next((l for l in reversed(r.stdout.strip().split('\n')) if l.startswith('{')), '{}')
             for i, pg in enumerate((json.loads(line).get('pages') or [])[:len(views)]):
@@ -516,6 +615,9 @@ def finish(j, wt, summary, logf):
     git(['reset', '-q', '--', '*.png'], wt, check=False)
     if not git(['diff', '--cached', '--name-only'], wt).strip():
         return [], '', False
+    bad = protected_broken(wt, git(['merge-base', 'origin/' + base_branch(wt), 'HEAD'], wt).strip())
+    if bad:                       # the tools already refuse this; a second lock in case anything got past them
+        raise RuntimeError("Stopped: the change touched the owner's protected code (" + ', '.join(bad) + '). It was not kept. Ask again without that part.')
     msg = 'Mac AI: ' + j['ask'].split('\n')[0][:72] + '\n\n' + (summary or '') + '\n\nAsked by the owner in TrivediAI Code mode; made by the AI on the Mac (' + j.get('model', '') + ').'
     git(['-c', 'user.name=TrivediAI Mac', '-c', 'user.email=mac-ai@trivedipos.com', 'commit', '-q', '-m', msg], wt)
     base = 'origin/' + base_branch(wt)
@@ -535,6 +637,9 @@ def make_live(j, c):
     if r.returncode != 0:
         subprocess.run(['git', 'rebase', '--abort'], cwd=wt, capture_output=True)
         raise RuntimeError('Someone changed the same lines since. Ask for the change again so it is made on the newest code.')
+    bad = protected_broken(wt, 'origin/' + base)
+    if bad:
+        raise RuntimeError("Not made live: this change touches the owner's protected code (" + ', '.join(bad) + ').')
     hp = os.path.join(wt, 'HANDOFF.md')
     if os.path.isfile(hp):
         with open(hp, encoding='utf-8') as fh:

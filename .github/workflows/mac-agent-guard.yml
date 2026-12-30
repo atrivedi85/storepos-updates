@@ -1,0 +1,16 @@
+name: Mac agent - Code mode locks (tests on a Mac)
+# Runs home/agent/test_code_guard.py on GitHub's Mac, because the sandbox part only exists on a Mac. Publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['home/agent/code_agent.py', 'home/agent/test_code_guard.py', '.github/workflows/mac-agent-guard.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 home/agent/test_code_guard.py
+      - run: python3 home/agent/test_code_tools.py && python3 home/agent/test_build_check.py
