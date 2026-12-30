@@ -193,7 +193,7 @@ async function trivedi(viewport) {
       if (kind === 'gmail') { await page.locator('.cform [name=user]').fill('me@example.com'); }
       if (kind === 'imap') { await page.locator('.cform [name=host]').fill('imap.example.com'); await page.locator('.cform [name=user]').fill('me@example.com'); }
       await input.fill('abcd efgh ijkl mnop'); await page.locator('.cform [name=' + box + '] + [data-pw-eye-btn]').click();
-      sent = null; await input.press('Enter'); await page.locator('.ccard[data-card=' + kind + '] .err').waitFor();
+      sent = null; await input.press('Enter'); await page.locator('.pg-form[data-card=' + kind + '] .err').waitFor();
       assert.equal(sent[box], 'abcd efgh ijkl mnop', 'the page sends what was typed');
       assert.equal(await input.getAttribute('type'), 'password');
       await page.locator('[data-cact=cancel]').click(); await page.locator('#appsClose').click();

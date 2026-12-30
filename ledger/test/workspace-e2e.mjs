@@ -253,7 +253,7 @@ try {
   await heading('Store POS').waitFor();
   const backoffice = page.getByRole('link', { name: 'Open back office' });
   await backoffice.waitFor();
-  assert.equal(await backoffice.getAttribute('href'), '/pos/?store=store_ok');
+  assert.equal(await backoffice.getAttribute('href'), '/backoffice/?store=store_ok');
   assert.equal(await backoffice.count(), 1);
   await page.getByText('Waiting for store access', { exact: true }).waitFor();
 
