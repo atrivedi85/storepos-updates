@@ -1232,3 +1232,37 @@ html.mob body.asking #toasts { bottom: auto; top: 64px; }
   html:not(.mob) #acctBtn .nm { max-width: 90px; }
 }
 @media (min-width: 821px) and (max-width: 1180px) { html:not(.mob) .brand span, html:not(.mob) #topbar .group:is([data-label="File"], [data-label="View"]) .tb span { display: none; } }   /* small windows: pictures only in row 1 (the names show when the mouse is on them) */
+
+/* ===== Dec 30, 2026 (owner: "make PdfStudio better"): the computer screen. The white bars, the bold names and a colour per group stay (owner's request). =====
+   Idea: paper on a clean desk. The desk is light, the page is the brightest thing on it, and the opening screen is itself a sheet of paper. */
+@media (min-width: 821px) {
+  html:not(.mob) { --stage: #dde1ea; --desk-line: #cbd1dd; --desk-ink: #1c2233; --desk-soft: #566079; }
+  html:not(.mob) #stage { background: var(--stage); }
+  html:not(.mob) .page { box-shadow: 0 0 0 1px #1c22330f, 0 1px 2px #1c22331f, 0 10px 28px #1c223326; }
+  html:not(.mob) .docinner { gap: 20px; }
+  /* the tools: one row, with Ask AI at its end */
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) .tb svg { width: 19px; height: 19px; }
+  html:not(.mob) #topbar .tb.active, html:not(.mob) #topbar .tb.tool.active { border-radius: 8px; }
+  html:not(.mob) #topbar .tb:disabled { opacity: .42; }
+  html:not(.mob) #toolbar .group[data-label="AI"] { margin-left: auto; border-left: 0; padding-right: 0; }
+  html:not(.mob) #topbar #toolbar [data-action="askAi"] { flex-direction: row; gap: 6px; padding: 7px 12px; border-radius: 9px; }
+  /* the pages on the left lie on the same desk */
+  html:not(.mob) #sidebar { background: #eceff5; border-right: 1px solid var(--desk-line); } html:not(.mob) .side-head { border-bottom: 0; background: none; padding: 10px 14px 4px; color: var(--desk-ink); }
+  html:not(.mob) .thumb { border: 0; padding: 8px 6px 6px; border-radius: 10px; } html:not(.mob) .thumb canvas { box-shadow: 0 0 0 1px #1c223314, 0 2px 6px #1c22332e; border-radius: 2px; }
+  html:not(.mob) .thumb.current { background: #6d28d914; } html:not(.mob) .thumb.current canvas { box-shadow: 0 0 0 2px #6d28d9; } html:not(.mob) .thumb .tnum { color: var(--desk-soft); font-size: 12px; } html:not(.mob) .thumb.current .tnum { color: #5b21b6; font-weight: 700; }
+  /* opening screen: a sheet of paper you can drop a file on */
+  html:not(.mob) #app:has(#welcome:not(.hidden)) #sidebar { display: none; }
+  html:not(.mob) #welcome { background: var(--stage); padding: 34px 24px; align-items: flex-start; }
+  html:not(.mob) .welcome-card { position: relative; margin: auto; width: min(640px, 100%); max-width: none; padding: 46px 54px 40px; text-align: left; background: #fff; color: var(--desk-ink); border-radius: 3px; clip-path: polygon(0 0, calc(100% - 54px) 0, 100% 54px, 100% 100%, 0 100%); }
+  html:not(.mob) .welcome-card::after { content: ""; position: absolute; top: 0; right: 0; width: 54px; height: 54px; background: linear-gradient(45deg, #c3cad9 0 50%, transparent 50%); }
+  html:not(.mob) .welcome-card > svg { width: 46px; height: 46px; } html:not(.mob) .welcome-card h1 { font-size: 34px; letter-spacing: -.02em; margin-top: 12px; color: var(--desk-ink); }
+  html:not(.mob) .welcome-card p { color: var(--desk-soft); font-size: 15px; margin: 6px 0 0; }
+  html:not(.mob) .welcome-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 24px 0 0; }
+  html:not(.mob) .welcome-actions .btn { white-space: normal; min-height: 52px; font-size: 14px; font-weight: 600; border-radius: 8px; background: #fff; color: var(--desk-ink); border: 1px solid #c3cad9; justify-content: center; } html:not(.mob) .welcome-actions .btn:hover { border-color: #6d28d9; color: #5b21b6; background: #faf8ff; }
+  html:not(.mob) .welcome-actions .btn.primary { grid-column: 1 / -1; min-height: 84px; font-size: 19px; background: #6d28d9; border: 0; color: #fff; } html:not(.mob) .welcome-actions .btn.primary:hover { background: #5b21b6; color: #fff; }
+  html:not(.mob) .welcome-card .hint { font-size: 13.5px; margin-top: 12px; } html:not(.mob) .welcome-card h3 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--desk-ink); margin: 28px 0 4px; padding-top: 18px; border-top: 1px solid #e3e7ef; }
+}
+@media (min-width: 1240px) and (max-width: 1620px) {   /* ordinary laptops: every tool on one row */
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) .tb { padding: 3px 3px; min-width: 36px; } html:not(.mob) #toolbar .group { padding: 0 4px; }
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"]) .tb span { font-size: 11px; letter-spacing: -.15px; }
+}
