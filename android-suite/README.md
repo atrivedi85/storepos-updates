@@ -27,10 +27,13 @@ For the owner and his staff, one-handed on a phone. Calm and quiet: the page you
 **No frame** (what changed on Dec 21, after the owner tried it on his phone: "it doesn't really look that polished")
 - No app bar over the three apps: each page's own header leads, and the status bar takes its colour. Before, there were two headers.
 - Never two bottom bars. On a phone, inside an app, the app shows only a slim 40dp **Apps** row (tap or swipe up: Home, Ledger Desk, PdfStudio, TrivediAI, Account and settings). Wider than 760dp (tablets), where no page has a bottom bar, the app keeps its tabs: Home, the apps, More.
+- **TrivediAI's own tabs (1.0.1, Dec 30 2026).** The website's TrivediAI page has its own four bottom tabs on a phone. While they show, the app shows **no** Apps row there and tells the page the app covers 0 of its bottom; the way to the other apps is a fifth button, **Apps** (nine dots and the word, set apart by a line), at the end of the page's own tabs. Ledger Desk, PdfStudio, a tablet-size window, the app's own "offline" screen and an older website keep the Apps row exactly as before. Rules: `SuiteLogic.pageHasApps` / `appsRowShown`; page side `cloud/site/ai/look.js` and `cloud/site/ai/mycode/mycode.js`.
 - Home is three equal rows (before: one giant and two small), a live Mac line on TrivediAI, shortcuts ("Scan a receipt" appears once the website's Ledger Desk has scanning: `/books/scan.js`), and the account button at the top right.
 - Sign-in: no floating box and no app bar; the app mark, "Trivedi" and the fields sit on the app's background, with the privacy link at the bottom.
 
 **Telling the pages** they are inside the app, three ways: `?inapp=1` on every address the app opens, `TrivediApp/<version>` in the web view's name, and `window.trivediApp = {platform:'android', version}` before the page's scripts run.
+
+**Two calls for TrivediAI's page only** (added by `assets/shim.js`, pages of https://trivedipos.com, top frame): `window.trivediApp.showApps()` opens the Apps list (it takes nothing from the page) and `window.trivediApp.pageTabs(true / false)` says the page's own tabs, with their Apps button, are showing or not. The page shows its Apps button only when both calls exist, so an older app keeps its row and never gets a dead button; the app hides its row only after the page said its tabs show, so an older website keeps the row too. The app asks each newly loaded page again (`window.__trivediTabs`), so a page without tabs always gets the row back.
 
 **A page that knows the app** says so (`class="inapp"` on `<html>`, `window.trivediAI.inApp`, or the sign-in card's `.tv-mark`). Then the app's layout changes are not applied to it, the Apps row lies over the bottom of the page, and both `--app-bottom-inset` and `--host-bottom-inset` are set to the row's height (0 otherwise). A page that does not say so gets the changes below, and the row sits under it.
 
@@ -75,6 +78,8 @@ status `e2e-screenshots`). The test phone's web view is old, so `site.mjs` adds 
 ## Test, build, publish
 
 - `sh android-suite/test/run-logic-test.sh` and `node android-suite/test/shim.test.mjs`
+- A new version: raise `version.txt` (the name people see). The build number is made by the workflow, always higher than the last one: 1 + the workflow's run number.
+- **Google Play** has this app as the update of the TrivediAI listing (`com.trivedipos.trivediai`). That bundle is NOT built here: it is `Trivedi-play.aab` on the prerelease `trivedi-play-test`, made only by the job `play` in the workflow file on branch `suite-as-trivediai` (`gradle -PasTrivediAI`, build number 100000 + run number, version name set in that branch's `app/build.gradle`). To send a change to Play, bring it onto that branch first.
 - Workflow `.github/workflows/android-suite.yml` builds APK and AAB on every branch and takes test-phone screenshots. Only main publishes (release `trivedi-suite-android-latest`). Same signing secrets as the other apps.
 - Screenshots of a branch run are also stored as loose git objects; their tree id is in the commit status `screenshots` (`gh api repos/OWNER/REPO/git/trees/ID`).
 - Icons: `python3 gen_icons.py` (launcher and Play icon). The vector mark (splash, themed icon) is in `res/drawable`.

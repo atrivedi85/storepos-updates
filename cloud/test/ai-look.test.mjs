@@ -25,6 +25,7 @@ async function openPage(opts = {}) {
   w.addEventListener('error', e => errors.push('window error: ' + e.message));
   if (!w.HTMLDialogElement.prototype.showModal) { w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; }
   if (opts.phone !== false) w.matchMedia = q => ({ matches: /max-width:\s*(600|860)px/.test(q), addEventListener() {}, removeEventListener() {} });
+  if (opts.app) w.trivediApp = opts.app(w);   // what the all-in-one app sets before the page's scripts run
   for (const f of ['look.js', 'app.js']) w.eval(read(f));
   assert.ok(await until(() => w.document.querySelector('#q') && w.document.querySelector('#lktabs')), 'the chat page with its tabs did not appear');
   return { w, d: w.document, errors, close: () => w.close() };
@@ -97,4 +98,55 @@ test('look: a login without My code has no Code tab; on a computer the tabs neve
 test('look: /ai/?tab=projects (the tabs on the My code page) opens on that page', async () => {
   const p = await openPage({ search: '?tab=projects' });
   try { assert.equal(p.w.TaiLook.tab(), 'projects'); assert.equal(p.d.querySelector('#lkProj').hidden, false); } finally { p.close(); }
+});
+
+// ----- inside the all-in-one "Trivedi" app: "Apps" at the end of the tabs, only when the app has the two calls (Dec 30 2026) -----
+const newApp = calls => () => ({ platform: 'android', version: '1.0.1', showApps: (...a) => calls.push(['apps', a.length]), pageTabs: on => calls.push(['tabs', on]) });
+
+test('look: inside the app with the bridge -> Apps button shows and calls it, and the app is told the tabs are showing', async () => {
+  const calls = [], p = await openPage({ search: '?inapp=1', app: newApp(calls) }); const { d, w } = p;
+  try {
+    assert.ok(d.documentElement.classList.contains('inapp') && d.documentElement.classList.contains('ph'));
+    const kids = [...d.querySelector('#lktabs').children];
+    assert.deepEqual(kids.map(b => b.dataset.lktab || 'APPS'), ['chat', 'projects', 'code', 'settings', 'APPS'], 'Apps is the fifth and last button');
+    const b = kids[4]; assert.ok(b.matches('button.lkapps[data-lkapps]')); assert.equal(b.textContent, 'Apps'); assert.match(b.getAttribute('aria-label'), /^Apps/); assert.equal(b.querySelectorAll('svg circle').length, 9, 'nine dots');
+    assert.ok(d.querySelector('#lktabs').classList.contains('hasapps'));
+    assert.deepEqual(calls, [['tabs', true]], 'the app is told once that the tabs are showing');
+    b.click(); assert.deepEqual(calls[1], ['apps', 0], 'pressing it asks the app for its list, with nothing passed along');
+    b.querySelector('svg').dispatchEvent(new w.MouseEvent('click', { bubbles: true })); assert.equal(calls.filter(c => c[0] === 'apps').length, 2, 'a press on the dots counts too');
+    assert.equal(w.TaiLook.tab(), 'chat', 'Apps is not a tab: the page stays where it was');
+    d.querySelector('[data-lktab=projects]').click(); assert.equal(w.TaiLook.tab(), 'projects'); assert.equal(b.classList.contains('on'), false);
+    w.TaiLook.refresh(); assert.equal(calls.filter(c => c[0] === 'tabs').length, 1, 'not told again while nothing changed');
+    d.documentElement.classList.remove('ph'); w.TaiLook.refresh(); assert.deepEqual(calls.at(-1), ['tabs', false], 'a wider window: the tabs are gone and the app is told, so it shows its own row again');
+    d.documentElement.classList.add('ph'); w.TaiLook.refresh(); assert.deepEqual(calls.at(-1), ['tabs', true]);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('look: inside the app without the bridge (an older app) -> no button, nothing is told, the four tabs as before', async () => {
+  for (const app of [() => ({ platform: 'android', version: '1.0.0' }), () => ({ platform: 'ios', version: '1.0.0', showApps() { throw new Error('half a bridge must not be used'); } }), null]) {
+    const p = await openPage({ search: '?inapp=1', ...(app ? { app } : {}) }); const { d } = p;
+    try {
+      assert.ok(d.documentElement.classList.contains('inapp'));
+      assert.equal(d.querySelector('[data-lkapps]'), null); assert.equal(d.querySelector('#lktabs').classList.contains('hasapps'), false);
+      assert.deepEqual([...d.querySelector('#lktabs').children].map(b => b.dataset.lktab), ['chat', 'projects', 'code', 'settings']);
+      assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+});
+
+test('look: in a browser -> no button', async () => {
+  const p = await openPage(); const { d } = p;
+  try {
+    assert.equal(d.documentElement.classList.contains('inapp'), false);
+    assert.equal(d.querySelector('[data-lkapps]'), null); assert.equal(d.querySelectorAll('#lktabs button').length, 4);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('look: the Apps button has its own look in look.css and the tabs make room for it', () => {
+  const css = read('look.css');
+  assert.match(css, /html\.ph \.dk \.lktabs\.hasapps button\[data-lktab\]\{[^}]*flex:1 1 0[^}]*min-width:44px/);
+  assert.match(css, /html\.ph \.dk \.lktabs button\.lkapps\{[^}]*width:56px/); assert.match(css, /button\.lkapps::before\{/);
+  assert.match(css, /var\(--app-bottom-inset,0px\)/, 'the tabs still follow what the app says it covers (0 when it shows no row)');
 });

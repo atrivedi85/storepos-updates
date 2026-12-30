@@ -45,6 +45,7 @@ def copyDemoCss = tasks.register('copyDemoCss', Copy) {
     from('../../ledger/app/style.css') { rename { 'ledger.css' } }
     from('../../cloud/site/ai/style.css') { rename { 'ai.css' } }
     from('../../pdfstudio/src/renderer/styles.css') { rename { 'pdf.css' } }
+    from('../../cloud/site/ai/look.css') { rename { 'aitabs.css' } }   // the real tab bar, with its "Apps" button
 }
 android.sourceSets.debug.assets.srcDir demoCss
 preBuild.dependsOn copyDemoCss

@@ -28,6 +28,9 @@ for s in home homeai grey ledger pdf ai menu signin; do start $s 8; shot $s; don
 start saved 6; shot saved
 # the redesigned web pages (not live yet) inside the app, and the Apps list
 for s in next-ledger next-ai next-pdf next-apps; do start $s 9; shot $s; done
+# TrivediAI's own tabs end in "Apps": no row of the app under them, and the button opens the app's list
+start aitabs 9; shot aitabs
+start aitabs-apps 9; shot aitabs-apps
 start switch 9; shot switched
 start quickask 9; shot quick-ask; adb shell input keyevent 4; sleep 1
 start quickscan 9; shot quick-scan
@@ -49,6 +52,7 @@ adb shell wm size 1080x2400; adb shell wm density 480; sleep 4
 for s in home grey ledger pdf ai; do start $s 8; shot small-$s; done
 start signin 14; shot small-signin
 for s in next-ledger next-ai next-pdf next-apps; do start $s 9; shot small-$s; done
+start aitabs 9; shot small-aitabs
 adb shell settings put system font_scale 1.3; sleep 3
 for s in home grey ledger pdf ai; do start $s 8; shot bigtext-$s; done
 start next-apps 9; shot bigtext-next-apps
@@ -68,4 +72,8 @@ for w in "shared file suite shared.csv 12" "shared text please check this" "open
 grep -q ShareToAi out/entries.txt && grep -q OpenInPdf out/entries.txt || { echo "MISSING share entries"; exit 1; }
 # a redesigned page must be told how much the Apps row covers, and have it
 grep -q "inset told 40 page has \"40px\"" out/all-log.txt || { echo "MISSING: the redesigned page was not given the bottom inset"; exit 1; }
+# TrivediAI's own tabs: the app's row goes, the page is told 0, its tabs sit at the very bottom, and its "Apps" button reaches the app
+grep -q "page tabs true, Apps row gone" out/all-log.txt || { echo "MISSING: the Apps row did not go away under TrivediAI's own tabs"; exit 1; }
+grep -q "SELFTEST tabs inset 0px gap 0 apps fits true" out/all-log.txt || { grep "SELFTEST tabs" out/all-log.txt; echo "MISSING: TrivediAI's own tabs are not at the bottom, or Apps does not fit"; exit 1; }
+grep -q "SELFTEST apps pressed" out/all-log.txt && grep -q "message apps" out/all-log.txt || { echo "MISSING: the page's Apps button did not reach the app"; exit 1; }
 echo "self-test passed"

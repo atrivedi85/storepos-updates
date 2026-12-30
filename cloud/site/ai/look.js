@@ -50,6 +50,19 @@ const tabFromUrl = search => { const m = /[?&]tab=(projects|settings)(&|$)/.exec
 // ----- the page parts -----
 let C = null, tab = 'chat';
 const phone = () => document.documentElement.classList.contains('ph');
+// ----- inside the all-in-one "Trivedi" app (Dec 30 2026) -----
+// The app laid its own slim "Apps" row over the bottom of the page, under these tabs: two bars. A newer app gives the page two calls:
+// window.trivediApp.showApps() opens the app's list of apps, and window.trivediApp.pageTabs(true / false) tells the app these tabs are showing
+// (it then shows no row of its own and sets --app-bottom-inset to 0). Only when the page is inside the app AND both calls are there does the
+// "Apps" button show at the end of the tabs. An older app has neither call: no button here, nothing is told, and it keeps its own row.
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">' + [5, 12, 19].map(y => [5, 12, 19].map(x => '<circle cx="' + x + '" cy="' + y + '" r="1.9"/>').join('')).join('') + '</svg>';
+const appBridge = () => { const a = window.trivediApp; return document.documentElement.classList.contains('inapp') && a && typeof a.showApps === 'function' && typeof a.pageTabs === 'function' ? a : null; };
+let toldTabs = null;
+function tellApp() {
+  const a = appBridge(); if (!a) return;
+  const on = phone() && !!$('#lktabs .lkapps'); if (on === toldTabs) return;
+  toldTabs = on; try { a.pageTabs(on); } catch (e) { toldTabs = null; }
+}
 const row = (attr, icon, name, line, end) => '<button type="button" class="lkrow" ' + attr + '><i aria-hidden="true">' + icon + '</i><span><b>' + esc(name) + '</b>' + (line ? '<small>' + esc(line) + '</small>' : '') + '</span>' + (end || '') + '</button>';
 const sw = (id, icon, name) => { const el = $('#' + id); return el ? '<label class="lkrow lksw"><i aria-hidden="true">' + icon + '</i><span><b>' + esc(name) + '</b></span><input type="checkbox" role="switch" data-lksw="' + id + '"' + (el.checked ? ' checked' : '') + '><em aria-hidden="true"></em></label>' : ''; };
 const langRow = () => { const ml = $('#micLang'); return ml && !ml.hidden ? '<label class="lkrow lksel"><i aria-hidden="true">' + IC.globe + '</i><span><b>Voice language</b><small>' + esc(LANGS[ml.value] || 'English') + '</small></span><select data-lklang aria-label="Voice language">' + Object.keys(LANGS).map(k => '<option value="' + k + '"' + (k === ml.value ? ' selected' : '') + '>' + LANGS[k] + '</option>').join('') + '</select></label>' : ''; };
@@ -95,7 +108,7 @@ function go(t) {   // true when the page moved to that tab (only on a phone)
   return true;
 }
 const back = () => (tab !== 'chat' && phone() ? go('chat') : false);   // for the app's Back button
-function refresh() { if (!C) return; if (!phone() && tab !== 'chat') { tab = 'chat'; drawTabs(); } drawProjects(); drawSettings(); drawSide(); }
+function refresh() { if (!C) return; if (!phone() && tab !== 'chat') { tab = 'chat'; drawTabs(); } drawProjects(); drawSettings(); drawSide(); tellApp(); }
 function drawSide() {   // the menu's Projects row shows how many there are
   const b = $('#lkSideProj b'); if (b) { const n = (C.state().projects || []).length; b.textContent = n ? String(n) : ''; }
   const m = $('#lkSideMac'); if (m) m.textContent = macLine();
@@ -141,8 +154,12 @@ function mount(ctx) {
   main.insertAdjacentHTML('beforeend',
     '<section class="lkpage" id="lkProj" aria-labelledby="lkProjT" hidden><header><h2 id="lkProjT">Projects</h2><button type="button" class="lkib" data-lknewproj aria-label="New project">' + IC.newfolder + '</button></header><div id="lkProjBody"></div></section>' +
     '<section class="lkpage" id="lkSet" aria-labelledby="lkSetT" hidden><header><h2 id="lkSetT">Settings</h2></header><div id="lkSetBody"></div></section>' +
-    '<nav class="lktabs" id="lktabs" aria-label="TrivediAI">' + TABS.filter(t => t[0] !== 'code' || ((ctx.state().ST || {}).build || {}).allowed).map(t => '<button type="button" data-lktab="' + t[0] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + t[2] + '</button>').join('') + '</nav>');
-  $('#lktabs').addEventListener('click', e => { const b = e.target.closest('[data-lktab]'); if (b) go(b.dataset.lktab); });
+    '<nav class="lktabs' + (appBridge() ? ' hasapps' : '') + '" id="lktabs" aria-label="TrivediAI">' + TABS.filter(t => t[0] !== 'code' || ((ctx.state().ST || {}).build || {}).allowed).map(t => '<button type="button" data-lktab="' + t[0] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + t[2] + '</button>').join('') +
+    (appBridge() ? '<button type="button" class="lkapps" data-lkapps aria-label="Apps: go to another app" title="Apps">' + DOTS + '<span>Apps</span></button>' : '') + '</nav>');
+  $('#lktabs').addEventListener('click', e => {
+    if (e.target.closest('[data-lkapps]')) { const a = appBridge(); if (a) { try { a.showApps(); } catch (x) { /* the app is closing */ } } return; }
+    const b = e.target.closest('[data-lktab]'); if (b) go(b.dataset.lktab); });
+  if (appBridge() && window.MutationObserver) new MutationObserver(tellApp).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });   // "ph" comes and goes with the window's size
   for (const id of ['#lkProj', '#lkSet']) { $(id).addEventListener('click', pageClick); $(id).addEventListener('change', pageChange); }
   const tl = $('#tlist'); if (tl) { tl.addEventListener('click', toolsClick); tl.addEventListener('change', pageChange); }
   // the menu: Projects and My code rows under Scheduled, and the Mac line under the name
