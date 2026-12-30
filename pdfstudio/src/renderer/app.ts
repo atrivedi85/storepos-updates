@@ -970,7 +970,7 @@ function showAccount(st: AuthSt) {
   const name = st.username || 'Account';
   app.mobile.setUser(st.username || null);
   btn.classList.remove('hidden');
-  btn.title = `Account: ${name}`;
+  btn.title = `Account: ${name}`; btn.classList.remove('trial');
   btn.innerHTML = `<span class="av"></span><span class="nm"></span>`;
   btn.querySelector('.av')!.textContent = name.charAt(0).toUpperCase();
   btn.querySelector('.nm')!.textContent = name;
@@ -1000,7 +1000,7 @@ function showTrial(st: AuthSt) {
   app.mobile.setTrial({ daysLeft: st.daysLeft || 0, signIn: () => trialSignIn(), join: () => openSiteApp('/signin?signup=1&next=%2Fpdfstudio%2Fapp%2F') });
   const btn = $('#acctBtn') as HTMLButtonElement;
   btn.classList.remove('hidden');
-  btn.title = left;
+  btn.title = left; btn.classList.add('trial');
   btn.innerHTML = `<span class="av">★</span><span class="nm"></span>`;
   btn.querySelector('.nm')!.textContent = 'Free trial';
   btn.onclick = () => {

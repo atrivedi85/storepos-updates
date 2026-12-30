@@ -3,6 +3,13 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 29, 2026 - top bar in two rows (Claude). PdfStudio web LIVE; Windows program not yet (needs a version raise)
+
+- Owner: the top took too much room and was empty on the right. Now row 1 = file buttons, then zoom, find, comments, Invite, account on the right; row 2 = all tools; row 3 = open files and the tool's options side by side. Layout only, last block of `src/renderer/styles.css`; `#bars` in `index.html` holds the open files and options. Phones (`html.mob`) are unchanged.
+- Every tool still shows with its name (owner's rule of Dec 10). Four tools got pictures: Edit images, AI scan tools, Recognize text, Paste image. On the web the second account button is hidden (kept for the free trial).
+- Up to 1420 wide, Comments and Invite show pictures only and the top - and + hide (same buttons bottom right). At 1200 and narrower the tools take two lines.
+- Tests passed: toolbar-edittext, panels, tabs, friends-zoom, date-stamp, crop, snip, organize, ask-ai, mobile, print-shrink-rotate. Not tried in the real Windows program.
+
 ## December 23, 2026 - Ask AI (Claude helper). NOT live: branch `pdfstudio-ask-ai`
 
 - New "Ask AI" panel: questions with page numbers, and changes after one Yes with one-step Undo. How it works, rights and limits: README, "Ask AI".

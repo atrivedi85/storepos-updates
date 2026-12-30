@@ -1192,3 +1192,43 @@ html.mob #askPanel { position: fixed; z-index: 90; left: 0; right: 0; bottom: 0;
 html.mob .ak-off { min-height: 40px; }
 html.mob .ak-page { min-height: 44px; }
 html.mob body.asking #toasts { bottom: auto; top: 64px; }
+
+/* ---- Dec 29, 2026 (owner: "it takes up a lot of space on the top and the right is empty"): the top of the PC and web editor.
+   Row 1: app, file buttons, undo; zoom, find, comments, Invite and the account on the right. Row 2: every tool with its name, over the whole width.
+   Row 3: the open files on the left, the options of the tool in use on the right. Every tool is still visible with its name (Dec 10, Milan). Phones: unchanged. ---- */
+#bars { display: contents; }
+@media (min-width: 821px) {
+  html:not(.mob) #topbar { flex-wrap: wrap; gap: 0 2px; padding: 3px 10px 2px; }
+  html:not(.mob) #toolbar { display: contents; }   /* its groups sit straight in the top bar, so they can use both rows from edge to edge */
+  html:not(.mob) #topbar > *, html:not(.mob) #toolbar > * { order: 1; }
+  html:not(.mob) #toolbar .group[data-label="View"] { order: 2; margin-left: auto; border-left: 0; }
+  html:not(.mob) #inviteBtn { order: 3; } html:not(.mob) #acctBtn { order: 4; } html:not(.mob) #acctSlot { order: 5; margin-left: 6px !important; }
+  html:not(.mob) #toolbar .spacer { order: 6; flex: 0 0 100%; height: 0; border-top: 1px solid #e6e9ee; margin: 3px 0 2px; }   /* ends row 1 */
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) { order: 7; }
+  html:not(.mob) #toolbar .group[data-label="Annotate"] { border-left: 0; padding-left: 0; }
+  /* row 1: the name next to its picture, so the row is low */
+  html:not(.mob) #topbar .group:is([data-label="File"], [data-label="History"], [data-label="View"]) .tb, html:not(.mob) #topbar .tb.invite { flex-direction: row; gap: 5px; min-width: 0; min-height: 34px; padding: 5px 8px; }
+  html:not(.mob) #topbar .group[data-label="File"] .tb svg, html:not(.mob) #topbar .group[data-label="View"] .tb svg, html:not(.mob) #topbar .tb.invite svg { width: 18px; height: 18px; }
+  html:not(.mob) #topbar .tb.icon-only { padding: 6px; }
+  html:not(.mob) .brand { padding: 0 8px 0 2px; } html:not(.mob) .brand svg { width: 24px; height: 24px; }
+  /* one account button is enough on the website; a free trial keeps its own */
+  html:not(.mob) #topbar:has(#acctSlot[data-account-bar]) #acctBtn:not(.trial) { display: none; }
+  /* row 2 */
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) .tb { padding: 3px 5px; gap: 1px; }
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) .tb span { white-space: nowrap; }
+  /* row 3 */
+  html:not(.mob) #bars { display: flex; flex-wrap: wrap; align-items: stretch; background: #f7f8fa; border-bottom: 1px solid var(--line, #d6dae1); }
+  html:not(.mob) #tabbar { flex: 0 1 auto; max-width: 62%; min-height: 34px; border-bottom: 0; padding: 4px 6px 0 8px; }
+  html:not(.mob) #optionsbar { flex: 1 1 380px; min-width: 0; min-height: 34px; padding: 2px 12px; gap: 12px; border-bottom: 0; background: transparent; }
+  html:not(.mob) #optionsbar .opt-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+}
+@media (min-width: 821px) and (max-width: 1420px) {   /* smaller windows: tighter names, so the tools stay on one row for longer */
+  html:not(.mob) #topbar .tb span { font-size: 11px; letter-spacing: -.1px; }
+  html:not(.mob) #toolbar .group { padding: 0 3px; }
+  html:not(.mob) #toolbar .group:is([data-label="Annotate"], [data-label="Edit"], [data-label="Pages"], [data-label="AI"]) .tb { padding: 3px; min-width: 38px; }
+}
+@media (min-width: 821px) and (max-width: 1420px) {   /* row 1 stays one row: the words Comments and Invite, and the - and + that are also at the bottom right of the page */
+  html:not(.mob) #topbar .tb[data-action="comments"] span, html:not(.mob) #topbar .tb.invite span, html:not(.mob) #toolbar .group[data-label="View"] :is([data-action="zoomOut"], [data-action="zoomIn"]) { display: none; }
+  html:not(.mob) #acctBtn .nm { max-width: 90px; }
+}
+@media (min-width: 821px) and (max-width: 1180px) { html:not(.mob) .brand span, html:not(.mob) #topbar .group:is([data-label="File"], [data-label="View"]) .tb span { display: none; } }   /* small windows: pictures only in row 1 (the names show when the mouse is on them) */

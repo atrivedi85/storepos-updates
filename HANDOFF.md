@@ -156,6 +156,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-29, Claude: PdfStudio top bar in two rows, bigger page (web LIVE).** Details at the top of `pdfstudio/HANDOFF.md`. Left: the Windows program gets it with the next version raise.
 - **2026-12-29, Claude: Ledger Desk receipts file themselves + "Snap receipt" without unlocking (`/books/snap`). LIVE.** Last section of `ledger/README.md`. Left: try with a real receipt and the real AI computer; a button on the Trivedi app's own Home screen needs a new app version.
 
 - **2026-12-28, Claude: My House counts cars right again (helper and house pack on the Mac, branch `house-tv`).** Third garage spot added (picture and 3D), parking spots can be judged on night pictures, and the two courtyard spots now need a car that is really seen (hanging lights were taken for cars). No app update needed.
