@@ -1,0 +1,158 @@
+/* My code (trivedipos.com/ai/mycode, Dec 30 2026). Owner: "make sure everybody gets that code option so they can do their own coding".
+   Every login with TrivediAI builds their OWN small web page apps here. It is the web twin of the Android app's My code (MyCode.kt) and uses the
+   same helper as the Windows program: POST /api/tai/build/step, GET /api/tai/build/read. The server gives ONE next step; this page applies it to the
+   project, which is kept in this browser only (localStorage). Nothing is run anywhere. The finished app is shown in a locked frame that cannot
+   reach this site, its sign-in or its data. This is NOT the owner's Code mode (/ai/code, /api/tai/code...), which stays for the site owner only. */
+(function () {
+'use strict';
+const L = window.MyCodeLogic, $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const STAR = '<span class="star"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></span>';
+const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
+const KEY = 'tai.mycode.', POLL_MS = 1000, POLL_MAX = 10 * 60 * 1000, MAX_FAILS = 6;
+let ST = null, list = [], open = null, busy = null, status = '', stopFlag = false, draft = '';
+
+async function api(method, path, body) {
+  let r;
+  try { r = await fetch('/api/tai/' + path, { method, credentials: 'same-origin', headers: body !== undefined ? { 'x-ld': '1', 'content-type': 'application/json' } : { 'x-ld': '1' }, body: body !== undefined ? JSON.stringify(body) : undefined }); }
+  catch (e) { const x = new Error('No connection to TrivediAI. Check the internet and try again.'); x.offline = true; throw x; }
+  let j = null; try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok || (j && j.error)) { const x = new Error((j && j.error) || 'TrivediAI answered with an error. Try again.'); x.status = r.status; throw x; }
+  return j || {};
+}
+// ----- the projects, kept in this browser -----
+const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(KEY + k)); return v == null ? d : v; } catch (e) { return d; } };
+function put(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+const saveIndex = () => put('index', list.map(p => ({ id: p.id, name: p.name, upd: p.upd })));
+function load(p) { if (!p.d) p.d = get('p.' + p.id, null) || { steps: [], history: [], files: {}, state: { reads: [], preview: null }, task: '', asking: false }; return p.d; }
+function save(p) { p.d.steps = p.d.steps.slice(-200); if (!put('p.' + p.id, p.d)) say(p, 'error', 'This browser has no room left for your apps. Delete an app you no longer need, then ask again.'); saveIndex(); }
+const say = (p, kind, text) => { load(p).steps.push({ kind, text }); if (open === p) drawThread(); };
+
+// ----- the loop: one step at a time -----
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function poll(id) {
+  const t0 = Date.now(); let bad = 0;
+  while (Date.now() - t0 < POLL_MAX) {
+    if (stopFlag) throw { stopped: true };
+    try { const r = await api('GET', 'build/read?id=' + encodeURIComponent(id)); bad = 0; if (r.done) { if (!r.action) throw new Error('The AI sent an answer this page could not read.'); return r.action; } }
+    catch (e) { if (!e.offline) throw e; if (++bad >= 4) throw new Error('Lost the connection to TrivediAI. Check the internet and try again.'); }
+    await sleep(POLL_MS);
+  }
+  throw new Error('The AI took too long to answer (over 10 minutes).');
+}
+async function loop(p, text) {
+  const d = load(p);
+  if (d.asking && d.history.length && d.task) d.history[d.history.length - 1].result = ('The person answered: ' + text).slice(0, 300); else d.task = text.slice(0, 4000);
+  d.asking = false;
+  let lastRun = null, fails = 0;
+  for (let step = 1; step <= L.MAX_STEPS; step++) {
+    if (stopFlag) throw { stopped: true };
+    status = 'Step ' + step + ': thinking'; drawWork();
+    const r = await api('POST', 'build/step', L.stepBody(d.task, d.history, p.name, d.files, d.state, lastRun));
+    if (!r.id) throw new Error('The server did not accept the task.');
+    const a = await poll(r.id);
+    if (stopFlag) throw { stopped: true };
+    const out = L.apply(d.files, d.state, a);
+    if (a.do === 'run') lastRun = { cmd: String(a.cmd || '').slice(0, 400), exit: 1, out: L.NO_RUN };
+    d.history.push(L.note(a, a.do === 'done' ? 'Finished. The request was: ' + d.task : out.reply)); d.history = d.history.slice(-30);
+    if (a.do === 'ask_user') d.asking = true;
+    p.upd = Date.now();
+    if (!out.failed) { fails = 0; say(p, out.kind, out.text); } else fails++;
+    save(p);
+    if (out.end) return;
+    if (fails >= MAX_FAILS) throw new Error('The AI could not get this right after several tries. Ask again in different words.');
+  }
+  throw new Error('I stopped after ' + L.MAX_STEPS + ' steps without finishing. You can ask me to carry on.');
+}
+async function send() {
+  const t = draft.trim();
+  if (busy) { if (open && busy === open.id) { stopFlag = true; status = 'Stopping'; drawWork(); } return; }
+  if (!t) return;
+  let p = open;
+  if (!p) { p = { id: 'a' + Date.now().toString(36), name: t.split('\n')[0].slice(0, 40).trim() || 'My app', upd: Date.now() }; list.unshift(p); }
+  else { list = [p].concat(list.filter(x => x !== p)); }
+  draft = ''; open = p; busy = p.id; stopFlag = false; status = 'Starting';
+  say(p, 'you', t); p.upd = Date.now(); save(p); draw();
+  try { await loop(p, t); }
+  catch (e) { say(p, e && e.stopped ? 'ai' : 'error', e && e.stopped ? 'Stopped, as you asked.' : (e && e.message) || 'Something went wrong. Try again.'); }
+  finally { busy = null; status = ''; stopFlag = false; p.upd = Date.now(); save(p); draw(); }
+}
+
+// ----- showing the app: a locked frame; what the app remembers is kept in this browser under its own key -----
+const inJs = v => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+const aid = saved => '<script>(function(S){function mem(m,keep){function tell(){if(keep)try{parent.postMessage({myCode:JSON.stringify(m)},"*")}catch(e){}}return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[String(k)]=String(v);tell()},removeItem:function(k){delete m[String(k)];tell()},clear:function(){m={};tell()},key:function(i){var a=Object.keys(m);return i<a.length?a[i]:null},get length(){return Object.keys(m).length}}}' +
+  '[["localStorage",S||{},true],["sessionStorage",{},false]].forEach(function(x){try{window[x[0]].getItem("x")}catch(e){try{Object.defineProperty(window,x[0],{configurable:true,value:mem(x[1],x[2])})}catch(e2){}}})})(' + inJs(saved || {}) + ')<\/script>';
+function forView(html, saved) { const m = /<head(\s[^>]*)?>/i.exec(html) || /<html(\s[^>]*)?>/i.exec(html) || /^\s*<!doctype[^>]*>/i.exec(html), i = m ? m.index + m[0].length : 0; return html.slice(0, i) + aid(saved) + html.slice(i); }
+function whole(p) { const d = load(p); return L.inline(d.files, L.entry(d.files, d.state.preview)); }
+function view(p) {
+  const html = whole(p); if (html == null) return;
+  const v = document.createElement('div'); v.className = 'view'; v.id = 'view'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', p.name);
+  v.innerHTML = '<div class="top"><button class="back" id="vclose" type="button">Close</button><h1>' + esc(p.name) + '</h1></div>';
+  const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals'); f.title = p.name; f.srcdoc = forView(html, get('data.' + p.id, {}));
+  v.appendChild(f); document.body.appendChild(v);
+  const keep = e => { const s = e.source === f.contentWindow && e.data && e.data.myCode; if (typeof s === 'string' && s.length <= 200000) { try { put('data.' + p.id, JSON.parse(s)); } catch (x) { /* not ours */ } } };
+  const close = () => { removeEventListener('message', keep); removeEventListener('keydown', key); v.remove(); const b = $('#openApp'); if (b) b.focus(); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  addEventListener('message', keep); addEventListener('keydown', key); $('#vclose').onclick = close; $('#vclose').focus();
+}
+function download(p) {
+  const html = whole(p); if (html == null) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = (p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'my app') + '.html';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// ----- the page -----
+function shell(title, sub, back) {
+  app.innerHTML = '<div class="top">' + back + STAR + '<h1>' + esc(title) + '<small>' + esc(sub) + '</small></h1></div><main><div class="wrap" id="body"></div></main>' +
+    '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><button class="send" id="send" type="button"></button></div>' +
+    '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>';
+  const ta = $('#in'); ta.value = draft;
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
+  ta.oninput = () => { draft = ta.value; grow(); drawSend(); };
+  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  $('#send').onclick = send; grow(); drawSend();
+}
+function drawSend() { const b = $('#send'); if (!b) return; const mine = busy && open && busy === open.id; b.innerHTML = mine ? STOP : UP; b.setAttribute('aria-label', mine ? 'Stop' : 'Send'); b.disabled = !mine && (!draft.trim() || !!busy); }
+function drawWork() { const w = $('#work'); if (w) w.lastChild.textContent = status || 'Working'; }
+function drawList() {
+  shell('My code', 'Build your own apps', '<a class="back" href="/ai/">&larr; TrivediAI</a>');
+  let h = '';
+  if (ST.admin && ST.code) h += '<a class="card" href="/ai/code/">' + STAR + '<span><b>My real projects</b><small>Change the website and your apps (owner only)</small></span></a>';
+  h += '<div class="lab">My code</div>';
+  if (!list.length) h += '<p class="empty">Nothing yet. Say below what you want to build, for example: a tic tac toe game for two players, or a tip calculator. The AI writes the app here, and you can open it right away.</p>';
+  h += list.map((p, i) => '<div style="display:flex;align-items:center"><button class="row" type="button" data-open="' + i + '"><span class="let">' + esc((p.name.trim()[0] || 'A').toUpperCase()) + '</span><span class="nm"><b>' + esc(p.name) + '</b><small>' + (busy === p.id ? 'The AI is working on it' : 'Open') + '</small></span></button>' +
+    (busy === p.id ? '' : '<button class="del" type="button" data-del="' + i + '" aria-label="Delete ' + esc(p.name) + '">✕</button>') + '</div>').join('');
+  $('#body').innerHTML = h;
+  $('#body').onclick = e => {
+    const o = e.target.closest('[data-open]'), x = e.target.closest('[data-del]');
+    if (o) { open = list[+o.dataset.open]; draw(); }
+    else if (x) { const p = list[+x.dataset.del]; if (confirm('Delete "' + p.name + '" and its files from this browser?')) { list = list.filter(q => q !== p); try { localStorage.removeItem(KEY + 'p.' + p.id); localStorage.removeItem(KEY + 'data.' + p.id); } catch (e2) { /* gone */ } saveIndex(); draw(); } }
+  };
+}
+function drawThread() {
+  const p = open, d = load(p), body = $('#body'); if (!body) return;
+  const cls = { you: 'you', did: 'did', error: 'err', ask: 'ask' };
+  let h = d.steps.map(s => '<div class="' + (cls[s.kind] || 'ai') + '">' + esc(s.text) + '</div>').join('');
+  if (busy === p.id) h += '<div class="work" id="work" role="status"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>' + esc(status || 'Working') + '</span></div>';
+  else if (L.entry(d.files, d.state.preview)) h += '<div class="btns"><button class="btn sun" id="openApp" type="button">Open the app</button><button class="btn" id="dl" type="button">Download it</button></div><p class="hint">' + Object.keys(d.files).length + ' file' + (Object.keys(d.files).length === 1 ? '' : 's') + ' · Download gives you one .html file you can keep or send to someone.</p>';
+  body.innerHTML = h;
+  if ($('#openApp')) $('#openApp').onclick = () => view(p);
+  if ($('#dl')) $('#dl').onclick = () => download(p);
+  const m = $('main'); m.scrollTop = m.scrollHeight;
+}
+function draw() {
+  if (open) { shell(open.name, 'Your own app', '<button class="back" id="back" type="button">&larr; My code</button>'); $('#back').onclick = () => { open = null; draw(); }; drawThread(); }
+  else drawList();
+}
+function stop(msg, link) { app.innerHTML = '<div class="top"><a class="back" href="/ai/">&larr; TrivediAI</a>' + STAR + '<h1>My code</h1></div><main><div class="wrap"><p class="empty">' + esc(msg) + '</p>' + (link || '') + '</div></main>'; }
+
+(async function boot() {
+  try { ST = await api('GET', 'status'); }
+  catch (e) { if (e.status === 401) { location.href = '/signin?next=' + encodeURIComponent('/ai/mycode/'); return; } stop(e.message || 'TrivediAI could not be reached. Try again.'); return; }
+  if (!ST.can) return stop('TrivediAI is not turned on for your login. Ask the owner to turn it on.');
+  if (!(ST.build && ST.build.allowed)) return stop('Coding is not turned on for your login. Ask the owner to turn on TrivediAI for you.');
+  list = get('index', []).filter(p => p && p.id && p.name);
+  addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+  draw();
+})();
+})();
