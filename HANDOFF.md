@@ -156,6 +156,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-29, Claude: Mac versions of PdfStudio and TrivediAI, TEST builds only (branch `mac-apps`, NOT on main, NOT on the Download page).** Workflow `mac-apps.yml` builds and tests both on GitHub's Mac, puts the installers on the pre-release `mac-test-builds` and pictures on branch `mac-shots`. PdfStudio: Mac menu, PDFs opened from Finder (`open-file`), test `pdfstudio/scripts/t-mac-app.cjs`. TrivediAI: Cmd keys, Computer mode on a Mac through `native/mac-input.swift` + `lib/macinput.js` (asks for Accessibility and Screen Recording). Left: sign with Apple (Developer ID + notarize) so a Mac opens them without a warning and they can update themselves; Computer mode on a Mac not tried with the real AI; PdfStudio printing on a Mac not tried; Download page.
 - **2026-12-29, Claude: PdfStudio top bar in two rows, bigger page (web LIVE).** Details at the top of `pdfstudio/HANDOFF.md`. Left: the Windows program gets it with the next version raise.
 - **2026-12-29, Claude: Ledger Desk receipts file themselves + "Snap receipt" without unlocking (`/books/snap`). LIVE.** Last section of `ledger/README.md`. Left: try with a real receipt and the real AI computer; a button on the Trivedi app's own Home screen needs a new app version.
 
