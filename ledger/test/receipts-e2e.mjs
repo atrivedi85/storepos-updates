@@ -20,7 +20,7 @@ let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('P
 
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), user = { username: 'tester@example.com', email: 'tester@example.com', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), user = { username: 'tester@example.com', email: 'tester@example.com', name: 'Test Bookkeeper', admin: true, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(user, await V.authFor('tester@example.com', PW)); ledger.setRec(user, await V.recAuthFor('tester@example.com', nv.recovery)); ledger.saveUser(user); }
 const AIKEY = crypto.randomBytes(32).toString('hex');
 { const C = ledger.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); ledger.setCfg(C); }

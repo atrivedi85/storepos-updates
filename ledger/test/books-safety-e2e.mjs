@@ -19,7 +19,7 @@ let s = SEED_N; const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647),
 const PW = 'correct horse battery';
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
-{ const nv = await V.newVault(PW), u = { username: 'kit@example.com', email: 'kit@example.com', name: 'Test Keeper', admin: true, created: new Date().toISOString(), vault: nv.vault };
+{ const nv = await V.newVault(PW), u = { username: 'kit@example.com', email: 'kit@example.com', name: 'Test Keeper', admin: true, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(u, await V.authFor(u.username, PW)); ledger.setRec(u, await V.recAuthFor(u.username, nv.recovery)); ledger.saveUser(u); }
 const AIKEY = crypto.randomBytes(32).toString('hex');
 { const C = ledger.cfg(); C.aiKeyHash = crypto.createHash('sha256').update(AIKEY).digest('hex'); ledger.setCfg(C); }

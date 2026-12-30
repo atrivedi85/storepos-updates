@@ -16,6 +16,9 @@ crons = ["*/15 * * * *"]
 [vars]
 CHANNEX_BASE = "https://app.channex.io/api/v1"
 PC_PICTURES = "off"   # TrivediAI: new pictures on the Mac, not the PC, until PC pictures are fixed (Dec 18 2026)
+# Ledger Desk: ask people to save a recovery code (the website keeps no copy of their books key). "off" = stop asking; nothing saved is lost
+# and no copy is taken back. See cloud/README.md "Recovery code step: the off switch".
+BOOKS_CODE_STEP = "on"
 
 [[durable_objects.bindings]]
 name = "HUB"

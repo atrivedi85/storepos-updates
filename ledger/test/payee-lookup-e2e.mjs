@@ -29,7 +29,7 @@ const NOT_SENT = /4321|7777|2026-|\d{2}\/\d{2}|Business Checking|Sample Card|Map
 async function setup(width, height, extra = {}, macOpts = {}) {
   const h = await start(); await fetch(h.url + '/api/setup-needed');
   const ledger = h.inst('ledger|main');
-  const user = async (username, name, more) => { const nv = await V.newVault(PW), u = { username, email: username, name, created: new Date().toISOString(), vault: nv.vault, ...more };
+  const user = async (username, name, more) => { const nv = await V.newVault(PW), u = { username, email: username, name, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() }, ...more };
     ledger.setPw(u, await V.authFor(username, PW)); ledger.setRec(u, await V.recAuthFor(username, nv.recovery)); ledger.saveUser(u); };
   await user('pat@example.com', 'Zed Sampleperson', { admin: true });
   await user('viewer@example.com', 'Vi Looker', { apps: { books: true } });

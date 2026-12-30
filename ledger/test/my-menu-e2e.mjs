@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
 for (const [username, name, admin] of [['pat@example.com', 'Test Baker', true], ['sam@example.com', 'Sam Sample', false]]) {
-  const nv = await V.newVault(PW), u = { username, email: username, name, admin, apps: { books: true }, created: new Date().toISOString(), vault: nv.vault };
+  const nv = await V.newVault(PW), u = { username, email: username, name, admin, apps: { books: true }, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } };
   ledger.setPw(u, await V.authFor(username, PW)); ledger.setRec(u, await V.recAuthFor(username, nv.recovery)); ledger.saveUser(u);
 }
 const browser = await chromium.launch({ args: ['--no-sandbox'] });

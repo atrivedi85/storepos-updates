@@ -20,12 +20,13 @@
       '<div class="card"><h2>Profile</h2><dl class="kv"><dt>Name</dt><dd>' + esc(me.name) + '</dd><dt>User name</dt><dd>' + esc(me.username) + '</dd><dt>Email</dt><dd>' + (me.email ? esc(me.email) : '<span style="color:var(--muted);font-weight:500">Not set. Turning on two-step sign-in by email saves it.</span>') + '</dd><dt>Account type</dt><dd>' + (me.admin ? 'Site owner' : me.posOnly ? 'Store back office' : 'Standard') + '</dd></dl></div>' +
       '<div class="card"><h2>Change password</h2><p>The same password is used for the Store POS back office, Ledger Desk and PdfStudio. Your other devices are signed out when you change it.</p>' +
       '<label class="lbl" for="pOld">Current password</label><input class="f" id="pOld" type="password" autocomplete="current-password">' +
-      '<label class="lbl" for="pNew">New password (at least 10 characters)</label><input class="f" id="pNew" type="password" autocomplete="new-password">' +
+      '<label class="lbl" for="pNew">New password (at least 10 characters; a few unrelated words is best)</label><input class="f" id="pNew" type="password" autocomplete="new-password">' +
       '<label class="lbl" for="pNew2">New password again</label><input class="f" id="pNew2" type="password" autocomplete="new-password">' +
       msg('pw') + '<div class="row" style="margin-top:14px"><button class="btn pri sm" id="pSave">Save new password</button></div></div>' +
       '<div class="card"><h2>Two-step sign-in</h2>' + tfaBox(tfaOn) + '</div>' +
       '</div><div>' +
       '<div class="card" id="myApps"><h2>My apps and access</h2>' + accessBox() + '</div>' +
+      booksCard() +
       '<div class="card" id="activity"><h2>Sign-in activity</h2><p>Password changes and resets on your account, newest first.</p>' + activityBox() + '</div>' +
       '<div class="card"><h2>Signed-in devices</h2><p>Everywhere you are signed in right now. If you see one you don\'t know, sign it out and change your password.</p>' + devicesBox() + msg('dev') + '</div>' +
       '</div></div>';
@@ -97,6 +98,12 @@
     if (!h) h = none('Nothing is turned on for this account yet. Ask the site owner.');
     return h;
   }
+  // who can open this person's books: the one sentence from /books/keys.js, chosen by what the server reports
+  function booksCard() {
+    if (!me.apps || !me.apps.books || !window.LDKeys) return '';
+    return '<div class="card" id="whoOpens"><h2>Who can open your books</h2><p>' + esc(window.LDKeys.about(me.booksPrivacy, me.booksPrivacyUntil)) + '</p>' +
+      (me.ownKey ? '' : '<div class="row"><a class="btn pri sm" href="/books/">Open Ledger Desk to save your recovery code</a></div>') + '</div>';
+  }
   function activityBox() {
     if (!activity.length) return '<p class="apnone">Nothing has been reset or changed.</p>';
     return '<table class="t">' + activity.map(function (a) { return '<tr><td><div style="font-size:13px;opacity:.7">' + esc(new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div>' + esc(a.what) + '</td></tr>'; }).join('') + '</table>';
@@ -110,7 +117,7 @@
     on('pSave', async function () {
       var o = $('pOld').value, n = $('pNew').value, n2 = $('pNew2').value; note.pw = ''; note.pw_ok = false;
       if (n !== n2) note.pw = 'The two new passwords are not the same.';
-      else if (V.passwordProblem(n)) note.pw = V.passwordProblem(n);
+      else if (V.newPasswordProblem(n, me.username)) note.pw = V.newPasswordProblem(n, me.username);
       else {
         $('pSave').disabled = true; $('pSave').textContent = 'Saving…';
         try {

@@ -9,7 +9,7 @@ globalThis.window = globalThis; await import('../app/vault.js'); const V = globa
 const OUT = process.argv[2] || ''; if (OUT) fs.mkdirSync(OUT, { recursive: true });
 const PW = 'correct horse battery'; let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (c) passes++; else fails++; };
 const h = await start(); await fetch(h.url + '/api/setup-needed'); const ledger = h.inst('ledger|main'), mail = 'pat@example.com';
-{ const nv = await V.newVault(PW), u = { username: mail, email: mail, name: 'Pat Owner', admin: true, apps: { books: true }, created: new Date().toISOString(), vault: nv.vault }; ledger.setPw(u, await V.authFor(mail, PW)); ledger.setRec(u, await V.recAuthFor(mail, nv.recovery)); ledger.saveUser(u); }
+{ const nv = await V.newVault(PW), u = { username: mail, email: mail, name: 'Pat Owner', admin: true, apps: { books: true }, created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() } }; ledger.setPw(u, await V.authFor(mail, PW)); ledger.setRec(u, await V.recAuthFor(mail, nv.recovery)); ledger.saveUser(u); }
 const browser = await chromium.launch({ args: ['--no-sandbox'] }), errors = [];
 const ready = p => p.waitForFunction(() => window.ledgerDesk && window.ledgerDesk.ready && window.ledger1099 && document.querySelector('#main').children.length);
 async function open(vp) { const c = await browser.newContext({ viewport: vp, colorScheme: 'dark', acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); await p.goto(h.url + '/books/login?next=/books/'); await p.locator('#user').fill(mail); await p.locator('#pw').fill(PW); await p.locator('#go').click(); await ready(p); return p; }

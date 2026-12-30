@@ -91,7 +91,7 @@ const h = await start(); await fetch(h.url + '/api/setup-needed');
 const ledger = h.inst('ledger|main');
 h.env.MAIL_SECRET = 'stand-in sealing secret, tests only';
 async function makeUser(username, more = {}) {
-  const nv = await V.newVault(PW), user = { username, email: username.includes('@') ? username : '', name: 'Test Person', created: new Date().toISOString(), vault: nv.vault, ...more };
+  const nv = await V.newVault(PW), user = { username, email: username.includes('@') ? username : '', name: 'Test Person', created: new Date().toISOString(), vault: nv.vault, noCopy: { at: new Date().toISOString() }, ...more };
   ledger.setPw(user, await V.authFor(username, PW)); ledger.setRec(user, await V.recAuthFor(username, nv.recovery)); ledger.saveUser(user); return { user, nv };
 }
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -133,9 +133,9 @@ async function trivedi(viewport) {
   await who('wPw'); await page.locator('#pOld').waitFor();
   await checkBoxes(page, 'Ledger change password', 3);
   await page.locator('#pCancel').click();
-  await who('wRec'); await page.locator('#nrPw').waitFor();
+  await who('wRec'); await page.locator('#ldkHere [data-k=wrote]').check(); await page.locator('#ldkHere [data-k=next]').click(); await page.locator('#ldkHere [data-k=pw]').waitFor();
   await checkBoxes(page, 'Ledger new recovery code', 1);
-  await page.locator('#nrCancel').click();
+  await page.locator('#ldkHere [data-k=back]').click(); await page.locator('#ldkHere [data-k=cancel]').click();
   await page.evaluate(() => document.querySelector('#nav [data-view=users]').click());
   await page.locator('[data-act=mailSetup]').first().click(); await page.locator('#mPass').waitFor();
   await checkBoxes(page, 'Ledger e-mail setup', 1);

@@ -503,7 +503,7 @@ function readBody(req, limit) {
 }
 async function readJSONBody(req, limit) { const t = await readBody(req, limit || 2e6); try { return JSON.parse(t || '{}'); } catch (e) { throw httpErr(400, 'Bad request'); } }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
-const PUBLIC = new Set(['login.html', 'login.js', 'vault.js', 'style.css', 'icon.png']);
+const PUBLIC = new Set(['login.html', 'login.js', 'vault.js', 'keys.js', 'style.css', 'icon.png']);
 function serveStatic(res, rel) {
   const p = path.join(APP, rel);
   if (!p.startsWith(APP + path.sep) || !TYPES[path.extname(p)]) return send(res, 404, 'Not found');

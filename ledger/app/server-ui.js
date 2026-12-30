@@ -5,6 +5,7 @@
   if (!L || !SV) return;
   const { esc, toast, modal, closeModal, views, acts, afterRender } = L;
   const me = SV.me;
+  if (window.LDKeys) window.LDKeys.css();
   const $ = s => document.querySelector(s);
 
   SV.onConflict(() => setTimeout(() => toast('These books were changed somewhere else (another window or PC), so your last change was not saved. The newest copy is shown now. Please make your change again.'), 80));
@@ -15,7 +16,7 @@
   const who = document.createElement('div');
   who.className = 'who';
   who.innerHTML = `<div>Signed in as <b>${esc(me.name)}</b>${me.admin ? ' (owner)' : ''}</div>
-    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
+    <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web && !me.ownKey ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
   foot.appendChild(who);
   $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { localStorage.removeItem('ld-snap'); } catch (e) {} try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
   $('#wPw').onclick = () => pwModal(false);
@@ -57,6 +58,10 @@
     });
   }
   $('#wRec').onclick = () => {
+    if (me.web) {   // same step as the first time: the old code works until the new one is typed back
+      modal('<div id="ldkHere"></div>', card => { card.classList.add('ldk-dark'); const done = () => { card.classList.remove('ldk-dark'); closeModal(); }; window.LDKeys.step(card.querySelector('#ldkHere'), { username: me.username, vault: me.vault, dek: SV.dek, post: SV.post, replace: true, cancel: done }).then(done, () => card.classList.remove('ldk-dark')); });
+      return;
+    }
     modal(`<h2>Make a new recovery code</h2>
       <p class="muted small" style="margin-top:0">Lost your recovery code? As long as you know your password, you can make a new one. Your old code stops working.</p>
       <label class="field">Your password<input type="password" id="nrPw" autocomplete="current-password"></label><p class="small" id="nrErr" style="color:var(--neg)"></p>
@@ -92,7 +97,7 @@
       ${forced ? '<p class="muted small" style="margin-top:0">You signed in with a temporary password from the owner. Pick one only you know.</p>' : ''}
       <div class="grid" style="gap:12px">
         <label class="field">Current password<input type="password" id="pOld" autocomplete="current-password"></label>
-        <label class="field">New password (at least 10 characters)<input type="password" id="pNew" autocomplete="new-password"></label>
+        <label class="field">New password (at least 10 characters; a few unrelated words is best)<input type="password" id="pNew" autocomplete="new-password"></label>
         <label class="field">New password again<input type="password" id="pNew2" autocomplete="new-password"></label>
       </div><p class="small" id="pErr" style="color:var(--neg)"></p>
       <div class="actions"><button class="btn" id="pCancel">${forced ? 'Later' : 'Cancel'}</button><button class="btn primary" id="pSave">Save password</button></div>`, card => {
@@ -100,7 +105,7 @@
       card.querySelector('#pSave').onclick = async () => {
         const V = window.LDVault, o = card.querySelector('#pOld').value, n = card.querySelector('#pNew').value, er = card.querySelector('#pErr');
         if (n !== card.querySelector('#pNew2').value) { er.textContent = 'The two new passwords are not the same.'; return; }
-        const bad = V.passwordProblem(n); if (bad) { er.textContent = bad; return; }
+        const bad = V.newPasswordProblem(n, me.username); if (bad) { er.textContent = bad; return; }
         const b = card.querySelector('#pSave'); b.disabled = true; b.textContent = 'Saving…';
         try {
           await SV.post('/api/password', { old: await V.authFor(me.username, o), auth: await V.authFor(me.username, n), vaultPw: await V.passwordWrap(SV.dek, n) });
@@ -115,7 +120,7 @@
   function moveModal() {
     const V = window.LDVault;
     modal(`<h2>Sign in with your email</h2>
-      <p class="muted small" style="margin-top:0">Trivedi POS now uses your email as your sign-in name for every app. Your books, companies, stores and files stay exactly as they are. You'll get a <b>new recovery code</b> to save.</p><p class="muted small">Store POS tablets, the store PC's account link and the online back office may ask you to sign in or link again, this time with your email.</p>
+      <p class="muted small" style="margin-top:0">Trivedi POS now uses your email as your sign-in name for every app. Your books, companies, stores and files stay exactly as they are. Afterwards you save a <b>new recovery code</b>. The one you have now keeps working until you do.</p><p class="muted small">Store POS tablets, the store PC's account link and the online back office may ask you to sign in or link again, this time with your email.</p>
       <div class="grid" style="gap:12px">
         <label class="field">Your email<input type="email" id="mvEmail" autocomplete="email" value="${esc(me.email || '')}"></label>
         <label class="field" id="mvCodeRow" hidden>6-digit code we emailed you<input type="text" id="mvCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
@@ -135,8 +140,8 @@
         if (!pw) return er('Type your password.');
         btn.disabled = true; btn.textContent = 'Moving…';
         try {
-          const nr = await V.newRecovery(SV.dek);
-          await SV.post('/api/me/rename', { email, code: q('#mvCode').value, auth: await V.authFor(me.username, pw), newAuth: await V.authFor(email, pw), recAuth: await V.recAuthFor(email, nr.recovery), vaultRec: nr.rec });
+          // the saved recovery code keeps working until a new one is saved (the step comes after the reload, keys.js)
+          await SV.post('/api/me/rename', { email, code: q('#mvCode').value, auth: await V.authFor(me.username, pw), newAuth: await V.authFor(email, pw) });
           await V.keepKey(email, SV.dek);
           modal(`<h2>Done: you now sign in with ${esc(email)}</h2>
             <p class="small" style="margin-top:0">Use this e-mail and the same password from now on, for every Trivedi app.</p>
@@ -161,9 +166,9 @@
   }
 
   // ----- owner: Logins screen -----
-  const US = { list: null, err: '', inv: null, pick: {} };
+  const US = { list: null, err: '', inv: null, pick: {}, waiting: 0, others: 0 };
   async function loadUsers() {
-    try { US.list = (await SV.api('/api/admin/users')).users; US.inv = await SV.api('/api/admin/invites'); US.err = ''; } catch (e) { US.err = e.message; }
+    try { const d = await SV.api('/api/admin/users'); US.list = d.users; US.waiting = d.waitingForCode || 0; US.others = d.otherCopies || 0; US.inv = await SV.api('/api/admin/invites'); US.err = ''; } catch (e) { US.err = e.message; }
     US.at = Date.now();
     if (L.view === 'users' && !document.querySelector('#main input:focus')) L.render();
   }
@@ -180,8 +185,10 @@
     const inv = US.inv || { invites: [] }, base = baseUrl();
     return `<div class="page-head"><div><h1>Logins</h1><p class="sub">Anyone can sign up at the sign-in page with their email. You approve or deny each sign-up and choose which apps they can use. Each person sees their own companies and the ones shared with them. The same list is also on <a href="/account#people">trivedipos.com/account</a> (People and logins), without unlocking your books.</p></div>
       <button class="btn primary" data-act="uInvite">Invite someone</button></div>
-      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. So that a forgotten password can be reset by email, the website also keeps a locked copy of each key. Ledger Desk has no screen for opening another person's books, but whoever runs this website is technically able to get into them.</div>
+      <div class="notice" style="background:var(--accent-soft)">🔒 Everyone's books are locked with their own key, made from their password in their own browser. ${me.web ? 'The website takes no copies of those keys. Someone who has not saved a recovery code yet still has an old copy on the website, and until they save one, whoever runs the website is technically able to open their books.' : ''}</div>
       ${US.err ? '<div class="notice">' + esc(US.err) + '</div>' : ''}
+      ${SV.me.web && US.waiting ? '<div class="notice ldk-dk" id="codeCount"><b>' + US.waiting + (US.waiting === 1 ? ' person has' : ' people have') + ' not saved a recovery code yet.</b> Until they do, the website still keeps the old copy of their key.</div>' : ''}
+      ${SV.me.web && US.others ? '<div class="notice ldk-dk" id="otherCopies">' + (US.others === 1 ? '1 person without books also still has an old copy' : US.others + ' people without books also still have an old copy') + ' of their key on the website. They are not asked for a code, so it stays. It can open the keys of stores they belong to.</div>' : ''}
       ${(US.list || []).some(u => u.pending) ? `<div class="panel" style="padding:0;margin-bottom:16px;border:2px solid var(--accent)"><div style="padding:16px 16px 4px"><h2 style="margin:0">Waiting for your approval</h2><p class="small muted" style="margin:4px 0 0">Tick the apps this person may use, then Approve. They get an email when you approve them.</p></div>
         <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Apps</th><th></th></tr></thead><tbody>
         ${US.list.filter(u => u.pending).map(u => `<tr data-user="${esc(u.username)}"><td>${esc(u.name)}</td><td class="small">${esc(u.email)}<div class="small ${u.emailVerified ? '' : 'muted'}">${u.emailVerified ? '✓ email confirmed' : 'email not confirmed yet'}</div></td><td class="small">${esc(fmtDay(u.created))}</td>
@@ -208,7 +215,7 @@
         <div class="grid" style="gap:12px;max-width:640px">
           <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s2fa"${inv.require2fa ? ' checked' : ''}> Require two-step sign-in for everyone (a 6-digit code by email or an authenticator app after the password). Recommended.</label>
           <div><button class="btn" data-act="uSaveSet">Save settings</button></div></div>
-        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked on the Trivedi POS server. The server also keeps what is needed to unlock them after a password reset, so whoever runs the website is technically able to read them.</p></div>`;
+        <p class="small muted" style="margin:12px 0 0">"Turn off" stops a login from signing in but keeps their books. "Delete" removes a login for good; it only works for someone who owns no books or store. Books are stored locked. For someone who has saved a recovery code, the server holds nothing that unlocks them.</p></div>`;
   };
   acts.mailOff = async () => {
     if (!(await L.confirmBox('Stop sending invite emails?', 'Ledger Desk forgets the email account and app password. You can still make invite links and send them yourself.', 'Turn off', true))) return;
@@ -296,7 +303,7 @@
           const until = new Date(r.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
           const coNames = mine.filter(x => files.includes(x.file)).map(x => x.plainName || x.name);
           const msg = (name ? 'Hi ' + name.split(' ')[0] + ',\n\n' : 'Hi,\n\n') +
-            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Other people who use Ledger Desk cannot see your companies unless you share them. The books are saved locked. The person who runs this website keeps a locked copy of your key (so a forgotten password can be reset by email), so is technically able to open them.\n\n') +
+            (coNames.length ? 'I\'m sharing my books in Ledger Desk with you (' + (role === 'view' ? 'view only' : 'you can work on them') + '): ' + coNames.join(', ') + '.\n\n' : 'I\'m inviting you to use Ledger Desk for your bookkeeping. Other people who use Ledger Desk cannot see your companies unless you share them. The books are saved locked. The website keeps no copy of your key: you save a recovery code, and if you forget your password and lose that code, nobody can recover the books.\n\n') +
             'Create your Ledger Desk account here (the link works once, until ' + until + '):\n' + link + '\n\n' +
             (coNames.length ? 'The companies show up in the company list at the top left once you\'re signed in. ' : '') +
             'After that, sign in any time at ' + base + ' (bookmark it).\n';
@@ -394,6 +401,74 @@
     loadUsers();
   };
 
+  // ----- Company & Backup: books set aside after "I lost my recovery code", opened again with the old code or old password -----
+  if (me.setAside) {
+    const base = views.settings;
+    views.settings = () => base() + `<div class="panel ldk-dk" id="setAsidePanel" style="margin-top:16px"><h2>Set-aside books</h2>
+      <p class="muted small" style="margin-top:0">You started over once without your recovery code. ${me.setAside === 1 ? 'One company is' : me.setAside + ' companies are'} still here, locked. If you have found your old recovery code, or remember your old password, you can open ${me.setAside === 1 ? 'it' : 'them'} again.</p>
+      <button class="btn primary" data-act="saOpen">Open set-aside books</button></div>`;
+  }
+  acts.saOpen = () => {
+    modal(`<h2 class="ldk-dk">Open set-aside books</h2>
+      <label class="field" for="saCode">Old recovery code (or your old password)</label>
+      <div class="ldk-secret"><input type="password" id="saCode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" type="button" id="saShow" aria-pressed="false" aria-label="Show the old code or password">Show</button></div>
+      <label class="field">Your password now<input type="password" id="saPw" autocomplete="current-password"></label>
+      <p class="small" id="saErr" role="alert" style="color:var(--neg)"></p>
+      <div class="actions"><button class="btn" id="saCancel">Cancel</button><button class="btn primary" id="saGo">Open my old books</button></div>`, card => {
+      card.querySelector('#saCancel').onclick = closeModal;
+      card.querySelector('#saShow').onclick = e => {
+        const i = card.querySelector('#saCode'), show = i.type === 'password'; i.type = show ? 'text' : 'password';
+        e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', show); e.target.setAttribute('aria-label', (show ? 'Hide' : 'Show') + ' the old code or password');
+      };
+      card.querySelector('#saGo').onclick = async () => {
+        const V = window.LDVault, typed = card.querySelector('#saCode').value.trim(), pw = card.querySelector('#saPw').value, b = card.querySelector('#saGo');
+        const err = m => { card.querySelector('#saErr').textContent = m; b.disabled = false; b.textContent = 'Open my old books'; };
+        if (!typed || !pw) return err('Type both.');
+        b.disabled = true; b.textContent = 'Opening…';
+        try {
+          try { await V.unlockWithPassword(me.vault, pw); } catch (e) { return err('Your password now is not right.'); }
+          const auth = await V.authFor(me.username, pw);
+          let opened = 0;
+          for (const set of (await SV.api('/api/setaside')).sets) {
+            let old = null;
+            try { old = await V.unlockWithRecovery({ rec: set.rec }, typed); } catch (e) { /* not the code of this set */ }
+            if (!old && set.pw) try { old = await V.unlockWithPassword({ pw: set.pw }, typed); } catch (e) { /* nor the password */ }
+            if (!old) continue;
+            const priv = await V.openPrivate(old, set.priv), files = [];
+            for (const c of set.companies) { if (!c.key) continue; try { files.push({ file: c.file, key: await V.lockCompanyKeyFor(SV.me.pub, await V.unlockCompanyKey(priv, c.key)) }); } catch (e) { /* left set aside */ } }
+            if (files.length) opened += (await SV.post('/api/setaside/restore', { auth, stamp: set.stamp, files })).restored;
+          }
+          if (!opened) return err('That does not open the set-aside books. Check it and try again.');
+          await SV.flushed(); location.reload();
+        } catch (e) { err(e.message); }
+      };
+    });
+  };
+
+  // ----- someone you share with started over: they get the company back only if you say yes -----
+  const darkBox = () => { const h = $('#modalCard h2'); if (h) h.classList.add('ldk-dk'); };   // dark in a light theme too (keys.js)
+  const asked = new Set();
+  async function askApprovals() {
+    if (!SV.share.approvals || !$('#modal').hidden) return;
+    const list = await SV.share.approvals(), first = list.find(x => !asked.has(x.username));
+    if (!first) return;
+    asked.add(first.username);
+    const mine = list.filter(x => x.username === first.username), names = mine.map(x => (SV.companies().find(c => c.file === x.file) || {}).plainName || 'a company');
+    const answer = L.confirmBox(first.name + ' reset their password. Give them access again?', first.name + ' (' + first.username + ') reset their password without their recovery code and started with a new key. They had access to: ' + names.join(', ') + '. Say yes only if you have checked it was really them, for example by phoning them: someone who got into their e-mail could have done this.', 'Give access again');
+    darkBox();
+    if (!(await answer)) return;
+    try { for (const x of mine) await SV.share.add(x.file, x.username, x.role, true); toast(first.name + ' can open ' + names.join(', ') + ' again.'); SH.file = null; SH.all = null; if (L.view === 'share') L.render(); }
+    catch (e) { toast(e.message); }
+  }
+  if (me.web) { setTimeout(askApprovals, 2500); setInterval(askApprovals, 30000); }
+  acts.shApprove = async b => {
+    const username = b.closest('tr').dataset.user, m = SH.members.find(x => x.username === username);
+    const answer = L.confirmBox('Give ' + m.name + ' access again?', 'Only if you have checked it was really them who reset the password.', 'Give access again');
+    darkBox();
+    if (!(await answer)) return;
+    try { await SV.share.add(SV.current().file, username, m.role, true); toast(m.name + ' can open ' + L.S.company + ' again.'); SH.file = null; SH.all = null; L.render(); } catch (e) { toast(e.message); }
+  };
+
   // ----- Company & Backup: bring companies over from the desktop app -----
   const baseSettings = views.settings;
   views.settings = () => baseSettings() + `<div class="panel" style="margin-top:16px"><h2>Bring companies from the desktop app</h2>
@@ -487,13 +562,13 @@
         <button class="btn danger" data-act="shLeave">Leave this company</button></div>`;
     } else {
       top = `<div class="panel"><h2>Who can open ${esc(L.S.company)}</h2>
-      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key. (The website also keeps a locked copy of each person's key, for password resets.)</p>
+      <p class="muted small" style="margin-top:0">Share with a partner or accountant. They work in the same books from their own login and see only the companies you share. The company stays locked: your browser hands them its key. ${me.web ? esc(window.LDKeys.about(me.booksPrivacy, me.booksPrivacyUntil)) : ''}</p>
       ${SH.err ? '<div class="notice">' + esc(SH.err) + '</div>' : ''}
       ${SH.members && SH.members.length ? `<div class="table-wrap"><table><thead><tr><th>Person</th><th>Access</th><th>Since</th><th></th></tr></thead><tbody>
-        ${SH.members.map(m => `<tr data-user="${esc(m.username)}"><td>${esc(m.name)} <span class="muted small">(${esc(m.username)})</span>${m.pending ? ' <span class="chip">waiting for them to sign up</span>' : ''}${m.disabled ? ' <span class="chip">login turned off</span>' : ''}</td>
+        ${SH.members.map(m => `<tr data-user="${esc(m.username)}"><td>${esc(m.name)} <span class="muted small">(${esc(m.username)})</span>${m.again ? ' <span class="chip">reset their password: waiting for your OK</span>' : m.pending ? ' <span class="chip">waiting for them to sign up</span>' : ''}${m.disabled ? ' <span class="chip">login turned off</span>' : ''}</td>
           <td><select data-sh-role aria-label="Access"><option value="edit"${m.role === 'edit' ? ' selected' : ''}>Can edit</option><option value="view"${m.role === 'view' ? ' selected' : ''}>View only</option></select></td>
           <td class="small">${m.added ? esc(new Date(m.added).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : ''}</td>
-          <td style="text-align:right"><button class="btn sm danger" data-act="shRemove">Remove access</button></td></tr>`).join('')}
+          <td style="text-align:right">${m.again ? '<button class="btn sm primary" data-act="shApprove">Give access again</button> ' : ''}<button class="btn sm danger" data-act="shRemove">Remove access</button></td></tr>`).join('')}
         </tbody></table></div>` : SH.members ? (SH.err ? '' : '<p class="small muted">You have not shared this company with anyone.</p>') : '<p class="small muted"><span class="spin"></span>Loading…</p>'}
       <h3 style="font-size:13px;margin:16px 0 6px">Share with someone who already has a login</h3>
       <div class="form-row">
@@ -507,7 +582,7 @@
       <p class="small muted" style="margin:14px 0 0"><b>Remove access</b> works right away and gives the company a new key, so their old key stops working. Anything they already saw or exported, they keep.</p></div>`;
     }
     return `<div class="page-head"><div><h1>Sharing</h1><p class="sub">Work on the same books with partners and accountants. Pick a company at the top left to change who can open it.</p></div></div>
-      ${waiting.length ? '<div class="notice">' + esc(Array.from(new Set(waiting)).join(', ')) + ' is sharing ' + (waiting.length === 1 ? 'a company' : waiting.length + ' companies') + ' with you. ' + (waiting.length === 1 ? 'It appears' : 'They appear') + ' here after they next open Ledger Desk.</div>' : ''}
+      ${waiting.length ? '<div class="notice">' + esc(Array.from(new Set(waiting)).join(', ')) + ' is sharing ' + (waiting.length === 1 ? 'a company' : waiting.length + ' companies') + ' with you. ' + (waiting.length === 1 ? 'It appears' : 'They appear') + ' here after they next open Ledger Desk (if you started over, they have to say yes first).</div>' : ''}
       ${top}
       ${mine.length ? `<div class="panel" style="margin-top:16px;padding:0"><div style="padding:16px 16px 4px"><h2 style="margin:0">Your companies</h2></div><div class="table-wrap"><table><thead><tr><th>Company</th><th>Shared with</th><th></th></tr></thead><tbody>
         ${mine.map(x => `<tr data-file="${esc(x.file)}"><td>${esc(x.plainName || x.name)}${x.file === c.file ? ' <span class="chip cc">open</span>' : ''}</td><td>${SH.all && SH.all[x.file] ? people(SH.all[x.file]) : '<span class="spin"></span>'}</td><td style="text-align:right">${x.file === c.file ? '' : '<button class="btn sm" data-act="shOpen">Open to share</button>'}</td></tr>`).join('')}
