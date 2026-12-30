@@ -29,15 +29,16 @@
     if (!r.ok) { const e = new Error(d.error || 'The website answered ' + r.status); e.status = r.status; throw e; }
     return d;
   }
+  const mineToo = x => !!info && (x.user === info.user || (!!x.pub && x.pub === info.pub));   // the same person after their sign-in name was changed
   let flushing = null;
   const flush = () => flushing || (flushing = (async () => {   // resolves with the ids that went out
     const gone = [];
     for (const x of await outbox()) {
-      if (!info || x.user !== info.user) continue;
+      if (!mineToo(x)) continue;
       try { await call('/api/snap?file=' + encodeURIComponent(x.file), { id: x.id, key: x.key, iv: x.iv, ct: x.ct }); await run('readwrite', s => s.delete(x.id)); gone.push(x.id); }
       catch (e) { if (!e.status || e.status === 401 || e.status >= 500 || e.status === 429) break; note = e.message; break; }
     }
-    kept = (await outbox()).filter(x => info && x.user === info.user).length;
+    kept = (await outbox()).filter(mineToo).length;
     return gone;
   })().finally(() => { flushing = null; }));
 
@@ -62,7 +63,7 @@
       const pub = await crypto.subtle.importKey('spki', unb64(info.pub), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
       const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
       const text = new TextEncoder().encode(JSON.stringify({ v: 1, file, at: Date.now(), pages }));   // the company is locked in too, so it cannot be moved to another one
-      const row = { id: hex(12), user: info.user, file, at: Date.now(), key: b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, raw)), iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text)) };
+      const row = { id: hex(12), user: info.user, pub: info.pub, file, at: Date.now(), key: b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, raw)), iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text)) };
       await run('readwrite', s => s.put(row));
       const gone = await flush();
       try { localStorage.setItem(LAST, file); } catch (e) { /* asked again */ }

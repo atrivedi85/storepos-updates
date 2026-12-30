@@ -28,3 +28,4 @@ test('access taken away: no longer listed or opened; a limit; cleaned up with th
   for (let i = 1; i < SNAP_MAX; i++) await go('ann', '/api/snap?file=c-1', box()); assert.equal((await go('ann', '/api/snap?file=c-1', box())).s, 409);
   await go('bob', '/api/snap?file=c-1', box()); dropSnapsOfUser(L, 'ann'); assert.equal(L.rows('SELECT 1 FROM ld_snaps').length, 1); dropSnapsOfCompany(L, 'c-1'); assert.equal(L.rows("SELECT 1 FROM blobs WHERE substr(name,1,5)='snap:'").length, 0);
 });
+test('a changed sign-in name keeps its waiting photos', async () => { const { NAME_COLUMNS } = await import('../src/account-names.js'); assert.ok(NAME_COLUMNS.some(c => c[0] === 'ld_snaps' && c[1] === 'user')); });
