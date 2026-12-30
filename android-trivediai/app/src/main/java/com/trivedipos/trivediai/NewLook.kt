@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.sp
 object Nav {
     var tab by mutableStateOf("chat")        // chat, projects, settings (Code is its own screen: CodeActivity)
     var plusOpen by mutableStateOf(false)    // a quick start on the home screen can open the + sheet
-    fun go(ctx: Context, id: String) { if (id == "code") ctx.startActivity(Intent(ctx, CodeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) else tab = id }
+    /** Every member with TrivediAI may build their own apps (My code). The owner's real projects stay behind S.codeOn. */
+    val buildOn get() = S.st?.optJSONObject("build")?.optBoolean("allowed") == true
+    fun go(ctx: Context, id: String) { if (id == "code") ctx.startActivity(Intent(ctx, if (buildOn || !S.codeOn) MyCodeActivity::class.java else CodeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) else tab = id }
 }
 
 /** The four tabs at the bottom. Hidden while the keyboard is open, so the message box keeps its room. */
@@ -53,7 +55,7 @@ object Nav {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
         TabBtn("chat", "Chat", Icons.Outlined.ChatBubbleOutline, cur, pick)
         TabBtn("projects", "Projects", Icons.Outlined.Folder, cur, pick)
-        if (S.codeOn || Api.demo) TabBtn("code", "Code", Icons.Filled.Code, cur, pick)
+        if (S.codeOn || Nav.buildOn || Api.demo) TabBtn("code", "Code", Icons.Filled.Code, cur, pick)
         TabBtn("settings", "Settings", Icons.Outlined.Settings, cur, pick)
     }
 }

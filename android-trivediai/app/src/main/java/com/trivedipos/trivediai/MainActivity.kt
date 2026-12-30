@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         S.app = applicationContext
         Api.demo = BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)
         if (Api.demo) Demo.screen = intent.getStringExtra("screen") ?: "chat"
+        if (Api.demo && Demo.screen.startsWith("mycode")) { startActivity(Intent(this, MyCodeActivity::class.java).putExtra("demo", true)); finish(); return }
         if (Api.demo && Demo.screen.startsWith("code")) { startActivity(Intent(this, CodeActivity::class.java).putExtra("demo", true)); finish(); return }
         Voice.load(this); CodeShow.load(this); Jobs.channel(this)
         setContent { TaiTheme { Root() } }

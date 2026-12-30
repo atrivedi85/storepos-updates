@@ -180,6 +180,12 @@ private fun CodeHome() {
     val scope = rememberCoroutineScope()
     val code = S.st?.optJSONObject("code"); val ready = code?.optBoolean("ready") == true
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        val ctx = LocalContext.current
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(T.side).clickable { ctx.startActivity(android.content.Intent(ctx, MyCodeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); (ctx as? android.app.Activity)?.finish() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {   // Dec 30 2026: the owner's own small apps live with everybody's "My code"
+            Icon(Icons.Outlined.Widgets, null, tint = T.sun, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("My code", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text("Build your own small apps (everyone has this)", color = T.dim, fontSize = 12.5.sp) }
+            Icon(Icons.Filled.ChevronRight, null, tint = T.mut)
+        }
         Text("Where it runs", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(T.side).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.DesktopMac, null, tint = T.mut, modifier = Modifier.size(24.dp))
