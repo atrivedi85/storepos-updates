@@ -177,6 +177,20 @@ function refused(L, me, H, no, what) {   // the words themselves are never logge
 }
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
+// My code jobs (Dec 30 2026): the same file-name rule and the same caps as the page (cloud/site/ai/mycode/logic.js safeRel) and the Mac (mb_safe_rel).
+// cloud/test/ai-mycode-job.test.mjs checks that the three agree.
+const JOB_ENDINGS = ['html', 'htm', 'css', 'js', 'mjs', 'json', 'txt', 'md', 'svg', 'csv', 'xml', 'webmanifest'], JOB_FILE = 400000, JOB_PROJECT = 1500000, JOB_FILES = 200, JOB_STATES = ['working', 'waiting', 'asking', 'done', 'failed', 'stopped'];
+export function jobPath(p) {
+  if (typeof p !== 'string') return null;
+  const s = p.trim().replace(/\\/g, '/');
+  if (!s || s.length > 200 || /[\u0000-\u001f\u007f]/.test(s) || s.startsWith('/') || /^[a-zA-Z]:/.test(s)) return null;
+  const parts = s.split('/');
+  if (parts.length > 9) return null;
+  for (const x of parts) if (!x || x === '.' || x === '..' || x.startsWith('.') || /[<>:"|?*]/.test(x)) return null;
+  const m = /\.([a-z0-9]+)$/i.exec(parts[parts.length - 1]);
+  return m && JOB_ENDINGS.includes(m[1].toLowerCase()) ? parts.join('/') : null;
+}
+
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   if (p === '/api/tai/keys' || p.startsWith('/api/tai/keys/')) return keyRoutes(L, req, p, me, H);   // Dec 22 2026: Restaurant Desk AI keys (ai-keys.js)
@@ -279,6 +293,61 @@ export async function aiUser(L, req, p, me, H) {
       return H.json(200, o);
     }
     return H.json(404, { error: 'Not found' });
+    } catch (e) { return fail(H, e); }
+  }
+  // My code keeps building on the Mac (Dec 30 2026). Owner: his son builds on a phone and leaves the browser; the page drove every step, so nothing moved
+  // while it was closed. Here the page hands the whole small project to the Mac once ("job"), the Mac runs the steps by itself (trivedi_home.py, the
+  // "mybuild" block) and the page only asks what is new. Whose job it is: the Mac's id for a job is made HERE from the signed-in person's name and the
+  // page's own secret id, so no login (the owner's too) can even name another person's job, and the Mac checks the name again. Nothing is kept here.
+  // A Mac program older than this does not know the request: start then answers { available: false } and the page builds the old way, step by step.
+  if (p === '/api/tai/build/job' || p === '/api/tai/build/job/stop' || p === '/api/tai/build/job/have') {
+    if (!codeOk) return H.json(403, { error: 'Building apps is not turned on for your login. Ask the owner to turn it on.' });
+    try {
+      const ME = { who: me.username }, GONE = 'This build is no longer on the AI computer.';   // never the admin flag: the owner gets no extra right here
+      const macId = v => (/^[a-f0-9]{32}$/.test(String(v || '')) ? H.sha('mybuild|' + (me.aiName || me.username) + '|' + v).slice(0, 32) : '');
+      const oldMac = e => /^Unknown request/.test((e && e.message) || ''), gone = e => /no longer on the Mac/.test((e && e.message) || '');
+      const s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+      if (p === '/api/tai/build/job' && req.method === 'POST') {
+        const b = await H.jbody(6000000), id = macId(b.id), task = typeof b.task === 'string' ? b.task.trim() : '';
+        if (!id) return H.json(400, { error: 'The build has no id. Open the page again and try once more.' });
+        if (!task) return H.json(400, { error: 'Say what you want built.' });
+        if (task.length > 4000) return H.json(400, { error: 'The task is too long. Keep it under 4,000 letters.' });
+        if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
+        const pr = b.project;
+        if (!pr || typeof pr !== 'object' || Array.isArray(pr)) return H.json(400, { error: 'The project information is missing.' });
+        if (typeof pr.name !== 'string' || pr.name.length > 60) return H.json(400, { error: 'The project name must be text of 60 letters or less.' });
+        const files = pr.files, names = files && typeof files === 'object' && !Array.isArray(files) ? Object.keys(files) : null;
+        if (!names) return H.json(400, { error: 'The project files are missing.' });
+        if (names.length > JOB_FILES) return H.json(400, { error: 'This project has too many files (the most is ' + JOB_FILES + '). Delete some, then ask again.' });
+        if (names.some(k => jobPath(k) !== k)) return H.json(400, { error: 'A file name is not allowed. Use simple names like index.html, style.css or js/app.js (web page files only).' });
+        if (names.some(k => typeof files[k] !== 'string' || files[k].length > JOB_FILE)) return H.json(400, { error: 'A file in this project is too big (over 400,000 letters). Make it smaller, then ask again.' });
+        if (names.reduce((n, k) => n + files[k].length, 0) > JOB_PROJECT) return H.json(400, { error: 'This project is too big (over 1,500,000 letters). Make the files smaller, then ask again.' });
+        const st = b.state && typeof b.state === 'object' && !Array.isArray(b.state) ? b.state : {};
+        const out = { task, project: { name: pr.name, files: Object.fromEntries(names.map(k => [k, files[k]])) },
+          history: (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), say: s(h.say, 200), result: s(h.result, 300), ...(h.path ? { path: s(h.path, 300) } : {}), ...(h.cmd ? { cmd: s(h.cmd, 400) } : {}) })),
+          state: { reads: (Array.isArray(st.reads) ? st.reads : []).filter(x => typeof x === 'string' && jobPath(x) === x).slice(0, 40), preview: typeof st.preview === 'string' && jobPath(st.preview) === st.preview ? st.preview : null } };
+        try { await studioRpc(L, 'mybuild_start', { ...ME, id }, new TextEncoder().encode(JSON.stringify(out))); }
+        catch (e) { if (oldMac(e)) return H.json(200, { available: false }); throw e; }
+        return H.json(200, { id: String(b.id) });
+      }
+      if (p === '/api/tai/build/job' && req.method === 'GET') {
+        const q = new URL(req.url).searchParams, id = macId(q.get('id')), from = /^(\d{1,6})\.(\d{1,9})$/.exec(q.get('from') || '0.0');
+        if (!id || !from) return H.json(404, { error: GONE });
+        let r; try { r = (await studioRpc(L, 'mybuild_read', { ...ME, id, n: Number(from[1]), f: Number(from[2]) })).data; } catch (e) { if (gone(e) || oldMac(e)) return H.json(404, { error: GONE }); throw e; }
+        const fl = r.files && typeof r.files === 'object' && !Array.isArray(r.files) ? r.files : {}, st = r.st && typeof r.st === 'object' ? r.st : {}, int = v => (Number.isInteger(v) && v >= 0 ? v : 0);
+        return H.json(200, { state: JOB_STATES.includes(r.state) ? r.state : 'failed', step: int(r.step), status: s(r.status, 80), secs: int(r.secs),
+          steps: (Array.isArray(r.steps) ? r.steps : []).filter(x => x && typeof x === 'object').slice(0, 200).map(x => ({ kind: ['did', 'ai', 'ask', 'error'].includes(x.kind) ? x.kind : 'ai', text: s(x.text, 4000) })), n: int(r.n),
+          files: Object.fromEntries(Object.keys(fl).filter(k => jobPath(k) === k && typeof fl[k] === 'string').map(k => [k, fl[k]])), gone: (Array.isArray(r.gone) ? r.gone : []).filter(k => jobPath(k) === k), f: int(r.f), more: !!r.more,
+          history: (Array.isArray(r.history) ? r.history : []).filter(h => h && typeof h === 'object').slice(-30),
+          st: { reads: (Array.isArray(st.reads) ? st.reads : []).filter(x => jobPath(x) === x), preview: jobPath(st.preview) === st.preview ? st.preview : null } });
+      }
+      if ((p === '/api/tai/build/job/stop' || p === '/api/tai/build/job/have') && req.method === 'POST') {
+        const b = await H.jbody(), id = macId(b.id), have = p.endsWith('/have');
+        if (!id) return H.json(404, { error: GONE });
+        try { const r = (await studioRpc(L, have ? 'mybuild_done' : 'mybuild_stop', { ...ME, id })).data; return H.json(200, have ? { ok: !!r.ok } : { state: JOB_STATES.includes(r.state) ? r.state : 'stopped' }); }
+        catch (e) { if (gone(e) || oldMac(e)) return have ? H.json(200, { ok: true }) : H.json(404, { error: GONE }); throw e; }
+      }
+      return H.json(404, { error: 'Not found' });
     } catch (e) { return fail(H, e); }
   }
   // Files mode (Dec 19 2026): the TrivediAI Desktop app works with files and folders on the person's PC, only inside the folders they chose. The app sends the task,
