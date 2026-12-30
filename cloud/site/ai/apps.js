@@ -17,7 +17,7 @@ let conn = null, form = '', working = '', cmsg = {}, shown = {}, typed = {};   /
 const off = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch (e) { return []; } };
 const setOff = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* private mode: the switch lasts until the page closes */ } };
 const isOn = id => !off().includes(id);
-const personal = () => (conn ? [].concat(conn.gmail || conn.imap ? ['mail'] : [], conn.cal ? ['calendar'] : [], conn.github ? ['github'] : []).filter(isOn) : []);   // connected = switched on, until "Turn off" in its menu
+const personal = () => (conn ? [].concat(conn.gmail || conn.imap ? ['mail'] : [], conn.cal ? ['calendar'] : [], conn.github ? ['github'] : [], conn.gdrive ? ['drive'] : [], conn.sonos ? ['sonos'] : [], conn.spotify ? ['spotify'] : []).filter(isOn) : []);   // connected = switched on, until "Turn off" in its menu
 function wanted() { return list.filter(a => isOn(a.id)).map(a => a.id).concat(personal()); }   // the apps left switched on (the website still checks what this login really has)
 /* ---------- an e-mail draft TrivediAI wrote: the person sends it themselves ---------- */
 const edits = new Map();   // draft id -> what was typed into its card (the chat is redrawn often)
@@ -72,13 +72,21 @@ const ICON = {
   github: ['#d7d3ca', svg('<path d="M7 4v11M7 20a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM17 9a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM17 9c0 4-5 4-9.5 6.5"/>')],
   skill: ['#ffc531', svg('<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/>')],
 };
+// Dec 30 2026: Sonos, Spotify, Google Drive (the company's own sign-in page; server cloud/src/ai-oauth.js). Plain shapes, not the companies' logos.
+ICON.sonos = ['#e8e6df', svg('<rect x="7" y="3" width="10" height="18" rx="2"/><circle cx="12" cy="14.5" r="3"/><path d="M12 7.2h.01"/>')];
+ICON.spotify = ['#62d98a', svg('<circle cx="12" cy="12" r="9"/><path d="M8 9.8c2.8-.8 5.6-.5 8 .9M8.6 12.7c2.2-.6 4.4-.3 6.3.8M9.2 15.4c1.6-.4 3.1-.2 4.5.6"/>')];
+ICON.gdrive = ['#f0c14b', svg('<path d="M9 4h6l6 10.5-3 5H6l-3-5L9 4zM9 4l6 10.5M3 14.5h18M15 4L9 14.5"/>')];
 const ico = k => '<span class="pg-ico" style="color:' + ICON[k][0] + '">' + ICON[k][1] + '</span>';
 const CARDS = [
   { kind: 'gmail', app: 'mail', title: 'Gmail', what: 'Read your e-mail to tell you what needs an answer, and write drafts for you.', who: c => 'Connected as ' + c.user },
   { kind: 'cal', app: 'calendar', title: 'Calendar', what: 'Read your calendar to tell you what is on today, tomorrow or this week.', who: c => 'Connected: ' + c.name + ' (' + c.host + ')' },
   { kind: 'github', app: 'github', title: 'GitHub', what: 'See what changed in your projects, whether an update worked, and why one failed. Look only.', who: c => 'Connected as ' + c.user + ', look only' },
   { kind: 'imap', app: 'mail', title: 'Other e-mail', what: 'A company or other mailbox (IMAP).', who: c => 'Connected as ' + c.user },
+  { kind: 'gdrive', app: 'drive', oauth: true, title: 'Google Drive', what: 'Find your files and read your Docs, Sheets and Slides to answer you. Look only.', who: c => 'Connected: ' + (c.user || 'Google Drive') + ', look only', tested: 'Newest files' },
+  { kind: 'sonos', app: 'sonos', oauth: true, title: 'Sonos', what: 'See what is playing in each room. Play, pause, skip and change the volume when you ask.', who: c => 'Connected: ' + (c.name || 'Sonos'), tested: 'Your rooms' },
+  { kind: 'spotify', app: 'spotify', oauth: true, title: 'Spotify', what: 'See what is playing and your playlists. Play, pause, skip and change the volume when you ask.', who: c => 'Connected as ' + (c.name || 'Spotify'), tested: 'Right now' },
 ];
+const setUp = c => !c.oauth || !!(conn && conn.ready && conn.ready[c.kind]);   // Sonos / Spotify / Drive need the site owner's key first
 const OWN = { hotel: 'Hotel Desk', pos: 'Store POS', office: 'Back Office' };
 // ready-made skills: plain starting points a person can add and change
 const READY = [
@@ -121,9 +129,9 @@ function ownRow(a) {
 function connRow(card, add) {   // one connector: connected (menu) or not yet (Connect)
   const k = card.kind, c = conn[k], r = shown[k], why = trouble(c), on = isOn(card.app);
   if (form === k) return '<li class="pg-form" data-card="' + k + '"><div class="pfhead">' + ico(k) + '<div class="pg-txt"><h4>' + card.title + '</h4><p>' + card.what + '</p></div></div>' + (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') + formHtml(k) + '</li>';
-  const test = r ? '<div class="ctest" role="status"><b>' + (k === 'cal' ? 'Next events' : k === 'github' ? 'Your projects' : 'Newest subjects') + '</b>' + (r.length ? '<ul>' + r.map(x => '<li><span>' + esc(x.title) + '</span><small>' + esc([x.from, x.when].filter(Boolean).join(' \u00b7 ')) + '</small></li>').join('') + '</ul>' : '<p class="hint">Nothing to show yet.</p>') + '</div>' : '';
+  const test = r ? '<div class="ctest" role="status"><b>' + (card.tested || (k === 'cal' ? 'Next events' : k === 'github' ? 'Your projects' : 'Newest subjects')) + '</b>' + (r.length ? '<ul>' + r.map(x => '<li><span>' + esc(x.title) + '</span><small>' + esc([x.from, x.when].filter(Boolean).join(' \u00b7 ')) + '</small></li>').join('') + '</ul>' : '<p class="hint">Nothing to show yet.</p>') + '</div>' : '';
   const extra = (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') + test;
-  const btn = conn.can ? '<button type="button" class="btn line sm" data-cact="open" data-kind="' + k + '" aria-label="' + (c ? 'Connect ' + card.title + ' again' : 'Connect ' + (k === 'imap' ? 'other e-mail' : card.title)) + '">' + (c ? 'Connect again' : 'Connect') + '</button>' : '';
+  const btn = !conn.can ? '' : !setUp(card) ? '<span class="pg-tag" title="The site owner has to add a key for this first">Not set up yet</span>' : '<button type="button" class="btn line sm" data-cact="' + (card.oauth ? 'signin' : 'open') + '" data-kind="' + k + '" aria-label="' + (c ? 'Connect ' + card.title + ' again' : 'Connect ' + (k === 'imap' ? 'other e-mail' : card.title)) + '">' + (working === 'go:' + k ? 'Opening\u2026' : c ? 'Connect again' : 'Connect') + '</button>';
   const right = !c ? btn : (why ? btn : '') + menu(card.title, '<button type="button" data-cact="test" data-kind="' + k + '"' + (working ? ' disabled' : '') + '>' + (working === k ? 'Testing\u2026' : 'Test it') + '</button><button type="button" data-cact="onoff" data-kind="' + k + '">' + (on ? 'Turn off' : 'Turn on') + '</button><button type="button" class="bad" data-cact="remove" data-kind="' + k + '">Disconnect</button>');
   return row('data-card="' + k + '"', k, card.title, !c ? '' : why ? '<span class="pg-tag warn">Needs attention</span>' : on ? '' : offTag, !c || add ? esc(card.what) : esc(card.who(c)) + (why ? '<br><span class="pwhy">' + esc(why) + '</span>' : ''), right) + (extra ? '<li class="pg-extra">' + extra + '</li>' : '');
 }
@@ -132,6 +140,7 @@ const readyRow = (r, i) => row('data-ready="' + i + '"', 'skill', r.name, '', 'S
 const sect = (title, items) => (items.length ? '<h3 class="pg-sec">' + title + '</h3><ul class="pg-list">' + items.join('') + '</ul>' : '');
 const canConnect = () => !!(conn && (conn.can || CARDS.some(c => conn[c.kind])));
 const FACTS = '<details class="pfacts"><summary>What TrivediAI can and cannot do with your plugins</summary><p><b>TrivediAI can read your e-mail and save drafts. It cannot send or delete.</b> You press Send yourself. It cannot move or mark anything as read, open attachments, or add or change events.</p>' +
+  '<p><b>Google Drive: it only looks.</b> It can find your files and read a Doc, Sheet or Slides. It cannot change, share, move or delete anything.</p><p><b>Sonos and Spotify:</b> it can play, pause, skip and change the volume, only when you ask for that in your own message. It never does it because an e-mail, a file or a web page says so, and not from a scheduled task. The volume is never raised above 80 or by more than 30 at once.</p>' +
   '<p><b>On GitHub it only looks.</b> It cannot change, merge or delete anything. If GitHub is connected, the projects and files you ask about are read by our own AI computer to answer you.</p>' +
   '<p><b>Hotel Desk, Store POS and Back Office:</b> it only reads. It never changes anything, and it only sees what your login can already open. From these apps, passwords, card numbers and ID numbers are never shown to TrivediAI. These on / off switches are kept in this browser.</p>' +
   '<p>Only you can use your connections. Each password, address or key is locked on our server and never shown again. What is read to answer you goes only to our own AI computer, and the answer is saved in your chat. Disconnect erases the saved password or key. If your password or two-step sign-in is reset, your e-mail and calendar connections and the chats that used them are erased. The same goes for GitHub.</p></details>';
@@ -165,6 +174,12 @@ async function loadSkills() { try { const r = await call('GET', 'skills'); skill
 async function cact(act, kind) {
   if (act === 'cancel') { form = ''; typed = {}; cmsg = {}; return redraw(); }
   if (act === 'open') { form = kind; typed = {}; cmsg = {}; redraw(); const i = $('#appsdlg [data-form] input'); if (i && i.scrollIntoView) i.closest('.pg-form').scrollIntoView({ block: 'nearest' }); return; }
+  if (act === 'signin') {   // Sonos / Spotify / Google Drive: the browser goes to that company's own sign-in page and comes back to /ai/?plug=...
+    if (working) return; working = 'go:' + kind; cmsg = {}; redraw();
+    try { const r = await call('POST', 'connect/start', { kind }); if (!r.url || !/^https:\/\//.test(r.url)) throw new Error('That did not work. Try again.'); location.href = r.url; }
+    catch (e) { working = ''; cmsg[kind] = e.message; redraw(); }
+    return;
+  }
   if (act === 'onoff') { const id = CARDS.find(c => c.kind === kind).app, o = off().filter(x => x !== id); if (isOn(id)) o.push(id); setOff(o); return redraw(); }
   if (working) return;
   cmsg[kind] = ''; delete shown[kind];
@@ -225,7 +240,16 @@ function mount(o) {
   d.addEventListener('input', e => { if (e.target.id !== 'pfind') return; find = e.target.value.trim(); const p = d.querySelector('.pg-body'); p.innerHTML = listView(); });
   d.addEventListener('submit', e => { const f = e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.dataset.form) submit(f); else if (f.dataset.skillform) saveSkill(f); });
   d.addEventListener('change', e => { const id = e.target && e.target.dataset && e.target.dataset.app; if (!id) return; const o2 = off().filter(x => x !== id); if (!e.target.checked) o2.push(id); setOff(o2); redraw(); });
-  load(); loadConn();
+  load(); loadConn().then(() => {
+    let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    const plug = q.get('plug'); if (!plug) return;
+    const why = (q.get('plugerr') || '').slice(0, 300), card = CARDS.find(c => c.kind === plug);
+    try { q.delete('plug'); q.delete('plugerr'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); } catch (e) { /* stays in the address */ }
+    form = ''; typed = {}; cmsg = {}; shown = {}; find = ''; tab = 'connectors'; view = 'list'; sk = null;
+    if (why) { if (card) cmsg[plug] = why; else msg = why; }
+    draw(); if (!d.open) d.showModal(); loadSkills();
+    if (card && !why && conn && conn[plug]) cact('test', plug);   // show right away that it works: the rooms, what is playing, the newest files
+  });
 }
 window.TaiApps = { mount, chips, wanted, _list: () => list };
 })();
