@@ -269,10 +269,11 @@ async function iconE2E(h) {
     await step('tabs: the keyboard works (Ctrl+T new tab, Ctrl+Tab switch, Ctrl+W close)', async () => {
       const key = (k, mods) => inApp(`const wc=E.pane.webContents; wc.focus(); wc.sendInputEvent({type:'keyDown',keyCode:${JSON.stringify(k)},modifiers:${JSON.stringify(mods)}}); wc.sendInputEvent({type:'keyUp',keyCode:${JSON.stringify(k)},modifiers:${JSON.stringify(mods)}})`);
       const n0 = (await tabList()).list.length;
-      await key('T', ['control']); await sleep(600); let t = await tabList(); assert.equal(t.list.length, n0 + 1, 'Ctrl+T did not open a tab');
+      const mod = process.platform === 'darwin' ? 'meta' : 'control';   // Cmd on a Mac
+      await key('T', [mod]); await sleep(600); let t = await tabList(); assert.equal(t.list.length, n0 + 1, 'Ctrl+T did not open a tab');
       const second = t.active; await key('Tab', ['control']); await sleep(400); t = await tabList(); assert.notEqual(t.active, second, 'Ctrl+Tab did not switch');
       await key('Tab', ['control', 'shift']); await sleep(400); t = await tabList(); assert.equal(t.active, second, 'Ctrl+Shift+Tab did not go back');
-      await key('W', ['control']); await sleep(500); t = await tabList(); assert.equal(t.list.length, n0, 'Ctrl+W did not close the tab');
+      await key('W', [mod]); await sleep(500); t = await tabList(); assert.equal(t.list.length, n0, 'Ctrl+W did not close the tab');
       return 'ok';
     });
     // ---- 5b: Code mode previews open in their OWN tab (0.6.5) ----

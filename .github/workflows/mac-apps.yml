@@ -39,7 +39,10 @@ jobs:
           node test/e2e-electron.cjs
       - name: PdfStudio - build the editor
         if: matrix.app == 'PdfStudio'
-        run: npm run build
+        run: |
+          npm run build
+          npm i --no-save --no-audit --no-fund playwright-core
+          node scripts/t-mac-app.cjs shots
       - name: Build the Mac installer (not signed by Apple)
         run: npx electron-builder --mac --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
       - name: Open the finished program from its installer and take a picture
@@ -48,7 +51,7 @@ jobs:
           hdiutil attach release/*.dmg -nobrowse -mountpoint /tmp/dmg; ls /tmp/dmg
           cp -R "/tmp/dmg/${{ matrix.app }}.app" /tmp/; hdiutil detach /tmp/dmg
           codesign --verify --deep --strict "/tmp/${{ matrix.app }}.app"; lipo -info "/tmp/${{ matrix.app }}.app/Contents/MacOS/${{ matrix.app }}"
-          open "/tmp/${{ matrix.app }}.app"; sleep 25; screencapture -x shots/open.png || true
+          open "/tmp/${{ matrix.app }}.app"; sleep 30; screencapture -x shots/open.png || true
           pgrep -fl "/tmp/${{ matrix.app }}.app/Contents/MacOS/${{ matrix.app }}"
       - uses: actions/upload-artifact@v4
         if: always()

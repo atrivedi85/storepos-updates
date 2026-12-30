@@ -58,6 +58,7 @@
                               "artifactName":  "PdfStudio-Setup-${version}.${ext}"
                           },
                   "mac":  {
+                              "files":  ["!node_modules/@napi-rs/**"],
                               "target":  [
                                              { "target":  "dmg", "arch":  ["universal"] },
                                              { "target":  "zip", "arch":  ["universal"] }
