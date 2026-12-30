@@ -1,0 +1,96 @@
+/* TrivediAI on a phone: the layout of the new Android app (Dec 30 2026). Script: look.js. Loaded last.
+   Colours are the Android app's (android-trivediai Ui.kt): charcoal, warm white text, the gold star. Only html.ph (a phone-size window). */
+.lktabs,.lkpage,.lkside,.lkmac,.greet2,.phideas,.lktiles,.lkmore{display:none}
+html:not(.ph) .dk .lkside,html:not(.ph) .dk .lkmac{display:none}
+
+html.ph,html.inapp{--c-bg:#17181c;--c-side:#1d1e23;--c-panel:#24262c;--c-line:#2c2e35;--c-card:#1f2126;--c-edge:#33353c;--c-edge2:#44474f;--c-hover:#26282e;--c-chip:#2a2c33;--c-pop:#24262c;--c-deep:#101114;--c-code:#101114;--c-btn:#24262c;--c-row:#1f2126;--c-on:#2a2c33;--sun:#f5b921;background:#17181c}
+html.ph body,html.inapp body{background:#17181c}
+html.ph .dk,html.inapp .dk{--ink:#eceae4;--mut:#a9a69e;--dim:#7c7a73}
+
+/* ----- the four tabs ----- */
+html.ph .lktabs{display:flex;flex:none;justify-content:space-around;align-items:center;gap:4px;padding:4px max(14px,env(safe-area-inset-right)) calc(6px + max(env(safe-area-inset-bottom),var(--app-bottom-inset,0px))) max(14px,env(safe-area-inset-left));background:var(--c-bg)}
+html.ph .dk .lktabs button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;width:76px;height:44px;border-radius:22px;color:var(--mut);transition:background-color .15s,color .15s,scale .12s}
+html.ph .dk .lktabs button svg{width:24px;height:24px}
+html.ph .dk .lktabs button.on{background:var(--c-chip);color:var(--sun)}
+html.ph .dk .lktabs button:active{scale:.94}
+html.ph .dk .lktabs button:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+html.ph .dk .compose{padding-bottom:2px}
+html.ph.kb .lktabs{display:none}   /* the keyboard is up: the message box sits on it */
+html.ph.kb .dk .compose{padding-bottom:8px}
+
+/* ----- Projects and Settings pages ----- */
+html.ph .dk.lk-projects .main>:is(.top,.thread,.compose),html.ph .dk.lk-settings .main>:is(.top,.thread,.compose){display:none}
+html.ph .lkpage:not([hidden]){display:block;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(18px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 16px max(14px,env(safe-area-inset-left));color:var(--ink)}
+.lkpage header{display:flex;align-items:center;gap:8px;padding:6px 8px 14px}
+.lkpage h2{flex:1;margin:0;font:700 1.75rem/1.2 var(--font);letter-spacing:-.01em}
+.dk .lkib{all:unset;box-sizing:border-box;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--mut);flex:none}
+.dk .lkib svg{width:22px;height:22px}.dk .lkib:active{background:var(--c-hover)}.dk header .lkib{color:var(--ink)}
+.dk .lkib:focus-visible,.dk .lkrow:focus-visible,.dk .lkchat:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
+.lkcard{background:var(--c-card);border-radius:20px;padding:6px 6px 8px;margin-bottom:10px}
+.lkhead{display:flex;align-items:center;gap:12px;padding:6px 2px 6px 12px;min-height:56px}
+.lkhead>i{flex:none;color:var(--sun);display:grid}.lkhead>i svg{width:22px;height:22px}
+.lkhead>span,.lkrow>span{flex:1;min-width:0;display:grid;line-height:1.3}
+.lkhead b,.lkrow b{font-weight:600;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkhead small,.lkrow small,.lkme small{color:var(--mut);font-size:.8125rem}
+.dk .lkchat{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;min-height:44px;padding:11px 12px 11px 46px;border-radius:12px;color:var(--ink);font-size:.9375rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk .lkchat:active{background:var(--c-hover)}
+.lkempty,.lkfine{color:var(--mut);font-size:.875rem;line-height:1.5;padding:8px 10px;margin:0}
+.lkme{display:flex;align-items:center;gap:14px;background:var(--c-card);border-radius:20px;padding:14px 16px;margin-bottom:8px}
+.lkme>i{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:#111a44;font-style:normal;font-weight:700}
+.lkme>span{display:grid;min-width:0;line-height:1.35}.lkme b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lkdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#3ecf7a;margin-right:7px;vertical-align:middle;text-decoration:none}.lkdot.off{background:#7c7a73}
+.dk .lkrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:16px;width:100%;min-height:60px;padding:8px 10px;border-radius:14px;color:var(--ink);position:relative}
+.dk .lkrow:active{background:var(--c-hover)}
+.lkrow>i{flex:none;width:24px;height:24px;color:var(--mut);display:grid;place-items:center}.lkrow svg{width:22px;height:22px;flex:none}.lkrow>svg{color:var(--mut);width:18px;height:18px}
+.lkpage hr{border:0;border-top:1px solid var(--c-line);margin:8px 0}
+/* a switch: the real box is invisible over the whole row, the track is drawn beside it */
+.lksw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.lksw em{flex:none;width:46px;height:28px;border-radius:14px;background:var(--c-edge);position:relative;transition:background-color .15s}
+.lksw em::after{content:"";position:absolute;top:5px;left:5px;width:18px;height:18px;border-radius:50%;background:var(--mut);transition:translate .15s,background-color .15s}
+.lksw input:checked+em{background:var(--sun)}.lksw input:checked+em::after{translate:18px 0;background:#111a44}
+.lksw input:focus-visible+em{outline:2px solid var(--sun);outline-offset:2px}
+.lksel select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:1rem}
+
+/* ----- the first screen ----- */
+html.ph .dk .empty .mark{width:56px!important;height:56px!important;border-radius:16px!important;background:#111a44}
+html.ph .dk .empty .mark svg{width:30px;height:30px}
+html.ph .dk .empty h2.greet{font-size:1.625rem;font-weight:600;letter-spacing:-.01em;margin:20px 0 6px;text-align:center;text-wrap:balance}
+html.ph .dk .empty p.greet2{display:block;color:var(--mut);font-size:1rem;margin:0 0 30px}
+html.ph .dk .ideas:not(.phideas){display:none}
+html.ph .dk .phideas{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:100%}
+html.ph .dk .phideas button{white-space:nowrap}
+html.ph .dk .phideas button{display:flex;align-items:center;gap:8px;border-radius:999px;padding:0 14px 0 12px;min-height:44px;background:none;border:1px solid var(--c-edge);font-size:.8125rem;color:var(--ink)}
+html.ph .dk .phideas button svg{width:18px;height:18px;color:var(--sun);flex:none}
+html.ph .dk .phideas b{font-weight:500;color:var(--ink)}
+html.ph .dk .phideas button:nth-child(n+5){display:none}
+@media (max-height:560px){html.ph .dk .empty p.greet2{margin-bottom:14px}html.ph .dk .phideas button:nth-child(n+3){display:none}}
+
+/* ----- the top bar, the message box, the row under an answer ----- */
+html.ph .dk .mbtn>span small{display:none}   /* the model's name is in the + sheet and in the title's own window */
+html.ph .dk .mbtn{grid-auto-flow:column;gap:4px;align-items:center}
+html.ph .dk .box{background:var(--c-side);border-color:var(--c-edge)}
+html.ph .dk .send:not(.stop):not(.ready){background:var(--c-chip)}
+html.ph .dk .msg.user .bub{background:var(--c-chip)}
+html.ph .dk .ansacts .aspd{background:none;padding:0;font-weight:400;color:var(--dim);font-size:.75rem}
+html.ph .dk .ansacts .aspd svg{display:none}
+html.ph .dk .mw:last-child .amark{display:none}
+
+/* ----- the menu ----- */
+html.ph .dk .side .brand{display:flex!important;align-items:center;gap:12px;padding:8px 10px 14px;font:700 1.25rem var(--font)}
+html.ph .dk .side .brand .mark{width:30px;height:30px;border-radius:9px;background:#111a44}html.ph .dk .side .brand .mark svg{width:18px;height:18px}
+html.ph .dk .lkside{display:flex;text-decoration:none;color:inherit}
+html.ph .dk .side #new{background:var(--c-panel);border-radius:14px}
+html.ph .dk .side>.shead:has(#newProj),html.ph .dk .side>#projs{display:none}   /* projects have their own page now */
+html.ph .dk .side #memBtn,html.ph .dk .side #appsBtn{display:none}   /* in Settings */
+html.ph .dk .me>i{background:var(--sun);color:#111a44;width:36px;height:36px}
+html.ph .dk .me>span>small:first-of-type{display:none}
+html.ph .dk .me .lkmac{display:block}
+html.ph .dk .sfoot #stat{display:none}
+
+/* ----- the + sheet ----- */
+html.ph .lktiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+html.ph .dk .lktiles button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;justify-items:center;gap:8px;padding:16px 6px 12px;border-radius:16px;background:var(--c-chip);color:var(--ink);font-size:.875rem;font-weight:500}
+html.ph .dk .lktiles button svg{width:26px;height:26px}
+html.ph .dk .lktiles button:active{scale:.96}
+html.ph .lkmore{display:block;border-top:1px solid var(--c-line);margin-top:8px;padding-top:6px}
+html.ph .dk #tools h2{display:none}
