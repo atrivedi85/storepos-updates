@@ -46,8 +46,9 @@ function grab(el, k, m) {
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (fingers.delete(e.pointerId)) total(); });
 }
 grab($('dpad'), 'd'); grab($('ab'), 'ab'); for (const b of $('mid').children) grab(b, 'x', B[b.dataset.b]);
+addEventListener('touchstart', () => document.documentElement.classList.add('touch'), { passive: true, capture: true });   // a computer with a touch screen gets the buttons once it is touched
 $('play').addEventListener('contextmenu', e => e.preventDefault()); $('play').addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-const KEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyX: 'a', KeyZ: 'b', Enter: 'start', ShiftRight: 'sel', ShiftLeft: 'sel' };
+const KEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Space: 'a', KeyX: 'a', KeyK: 'a', KeyZ: 'b', KeyJ: 'b', Enter: 'start', ShiftRight: 'sel', ShiftLeft: 'sel' };
 for (const t of ['keydown', 'keyup']) addEventListener(t, e => { const k = B[KEY[e.code]]; if (!k || !S.role || $('menu').open) return; e.preventDefault(); wake(); if (t === 'keydown') { if (!e.repeat) { S.keys |= k; S.tapped |= k; } } else S.keys &= ~k; if (S.role === 'guest') sendPad(); });
 function readPads() { let m = 0; for (const g of navigator.getGamepads ? navigator.getGamepads() : []) { if (!g) continue; const b = i => g.buttons[i] && g.buttons[i].pressed, x = g.axes[0] || 0, y = g.axes[1] || 0; if (b(0) || b(1)) m |= B.a; if (b(2) || b(3)) m |= B.b; if (b(8)) m |= B.sel; if (b(9)) m |= B.start; if (b(12) || y < -.5) m |= B.up; if (b(13) || y > .5) m |= B.down; if (b(14) || x < -.5) m |= B.left; if (b(15) || x > .5) m |= B.right; } S.tapped |= m & ~S.pads; S.pads = m; }
 const letGo = () => { fingers.clear(); S.touch = S.keys = 0; lit(); };
