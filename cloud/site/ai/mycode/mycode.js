@@ -154,7 +154,7 @@ function download(p) {
 // ----- the page -----
 function shell(title, sub, back) {
   app.innerHTML = '<div class="top">' + back + STAR + '<h1>' + esc(title) + '<small>' + esc(sub) + '</small></h1></div><main><div class="wrap" id="body"></div></main>' +
-    '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><button class="send" id="send" type="button"></button></div>' +
+    '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><span class="micsec" id="micSec" role="status" hidden></span><button class="mic" id="mic" type="button" aria-label="Speak instead of typing" title="Speak instead of typing" hidden>' + MIC + '</button><button class="send" id="send" type="button"></button></div>' +
     '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>' + TABS;
   // "Mac: Free / Busy" gauge, the same one the chat page has (owner, Dec 30 2026: on this page you could not tell if the AI was working or how busy it is).
   // Its holder is made once and put back into the top bar after every redraw, so the gauge keeps its state and its timers.
@@ -163,7 +163,43 @@ function shell(title, sub, back) {
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
   ta.oninput = () => { draft = ta.value; grow(); drawSend(); };
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
-  $('#send').onclick = send; grow(); drawSend();
+  $('#send').onclick = send; $('#mic').onclick = mic; grow(); drawSend(); drawMic();
+}
+// ----- speak instead of typing (Dec 30 2026, owner: "there is no voice chat icon"), the same two ways as the chat page -----
+// 1. the browser's own speech recognition (Chrome, Edge, Safari, Android): words appear as you speak.  2. where that is missing (Firefox, some app
+// screens): record, and the owner's AI computer turns it into text (/speech.js + /api/tai/transcribe). Nothing is sent by itself: the words go into
+// the box and the person presses Send.
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/></svg>';
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, pcRec = null, pcOk = false, micNote = '';
+const micLang = () => { try { return localStorage.getItem('tai.micLang') || 'en-US'; } catch (e) { return 'en-US'; } };   // the language picked on the chat page
+const heard = t => { const ta = $('#in'); if (!ta) { draft = t; return; } ta.value = t; ta.dispatchEvent(new Event('input')); };
+function drawMic() {
+  const b = $('#mic'), s = $('#micSec'); if (!b) return;
+  const on = !!(rec || pcRec); b.hidden = !(SR || pcOk); b.classList.toggle('on', on); b.disabled = micNote === 'Working\u2026';
+  b.setAttribute('aria-label', on ? 'Stop listening' : 'Speak instead of typing'); if (s) { s.hidden = !micNote; s.textContent = micNote; }
+}
+function micSay(text) { if (open) { say(open, 'error', text); } else { micNote = text; drawMic(); setTimeout(() => { if (micNote === text) { micNote = ''; drawMic(); } }, 6000); } }
+async function mic() {
+  if (rec) { rec.stop(); return; }
+  if (pcRec) {
+    const r = pcRec; pcRec = null; micNote = 'Working\u2026'; drawMic();
+    try { const w = await r.stop(), t = (await window.PCSpeech.send('/api/tai/transcribe', w.b64, '', micLang().slice(0, 2))).trim(); micNote = ''; if (t) heard((draft ? draft.replace(/\s*$/, ' ') : '') + t); else micSay('Nothing was heard. Try again, closer to the microphone.'); }
+    catch (e) { micNote = ''; if (e.message !== 'cancelled') micSay(e.message); }
+    drawMic(); const ta = $('#in'); if (ta) ta.focus(); return;
+  }
+  if (SR) {
+    const base = draft ? draft.replace(/\s*$/, ' ') : ''; let done = '';
+    rec = new SR(); rec.lang = micLang(); rec.continuous = true; rec.interimResults = true;
+    rec.onresult = e => { let live = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) done += e.results[i][0].transcript; else live += e.results[i][0].transcript; } heard(base + done + live); };
+    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') micSay('Allow the microphone for trivedipos.com in your browser, then press the microphone again.'); else if (e.error !== 'no-speech' && e.error !== 'aborted') micSay('The microphone stopped: ' + e.error); };
+    rec.onend = () => { rec = null; drawMic(); const ta = $('#in'); if (ta) ta.focus(); };
+    try { rec.start(); } catch (e) { rec = null; micSay('The microphone could not start. Try again.'); }
+    return drawMic();
+  }
+  try { pcRec = await window.PCSpeech.record({ onTick: s => { micNote = '\u25cf ' + window.PCSpeech.clock(s); drawMic(); }, onAuto: () => micSay('That is the 3-minute limit. Press the microphone to turn it into text.') }); micNote = '\u25cf 0:00'; }
+  catch (e) { pcRec = null; micSay(e.message); }
+  drawMic();
 }
 function drawSend() { const b = $('#send'); if (!b) return; const mine = busy && open && busy === open.id; b.innerHTML = mine ? STOP : UP; b.setAttribute('aria-label', mine ? 'Stop' : 'Send'); b.disabled = !mine && (!draft.trim() || !!busy); }
 const waited = () => { const s = Math.max(0, Math.round((Date.now() - since) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
@@ -211,5 +247,6 @@ function stop(msg, link) { app.innerHTML = '<div class="top"><a class="back" hre
   addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
   draw();
   resume();
+  if (!SR && window.PCSpeech && navigator.mediaDevices && window.MediaRecorder) window.PCSpeech.available('/api/tai/transcribe').then(can => { pcOk = !!can; drawMic(); }).catch(() => {});
 })();
 })();
