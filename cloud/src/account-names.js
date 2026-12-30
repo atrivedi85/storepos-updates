@@ -14,6 +14,7 @@ export const NAME_COLUMNS = [
   ['math_scores', 'user'], ['math_kids', 'user'],
   ['tai_chat', 'user'], ['tai_proj', 'user'], ['tai_mem', 'user'], ['tai_memset', 'user', 'replace'], ['tai_skill', 'user'], ['tai_sched', 'user'], ['tai_report', 'user'],
   ['acct_activity', 'user'],   // Sign-in activity (branch privacy-fixes)
+  ['tai_oauth', 'user'],   // a connector sign-in that is under way (ai-oauth.js)
   ['tai_conn', 'user'], ['tai_priv', 'user'], ['tai_gone', 'user'], ['tai_jobdel', 'user'], ['tai_safety', 'user', 'replace'], ['tai_rdkey', 'user'],   // e-mail / calendar and safety (branch ai-combined)
   ['bo_member', 'user'], ['bo_entry', 'by'], ['bo_entry', 'voidBy'], ['bo_gdep', 'by'], ['bo_gdep', 'voidBy'],
   ['rest_places', 'owner'], ['rest_members', 'user'], ['rest_members', 'added_by'], ['rest_link', 'user'], ['rest_ask', 'user', 'replace'],   // Restaurant Desk (rest.js)
