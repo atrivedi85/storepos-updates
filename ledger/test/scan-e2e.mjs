@@ -192,10 +192,12 @@ try {
 
   // ---------- already there from the bank ----------
   answer = doc({ vendor: 'City Gas Service', number: '', total: 96.1, tax: 0, items: [], category: 'Utilities' });
-  await scan(); await form('from').selectOption('card1');
   const count = (await books()).txns.length;
-  await page.getByRole('button', { name: 'Save expense' }).tap();
-  await page.getByRole('button', { name: 'Add the photo to this one' }).tap(); await page.getByText('The photo is kept with it').waitFor();
+  await openScan(); { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Take a photo' }).tap()]); await c.setFiles(receipt); }
+  await page.getByRole('button', { name: 'Read it' }).tap();   // Dec 29 2026: a sure match is filed by itself, no form
+  await page.getByText('Matched to your bank charge').waitFor(); await page.getByText('The picture is attached').waitFor();
+  ok(await page.locator('[data-rc-cat]').isVisible(), 'a category it is not sure of is asked right there');
+  await page.getByRole('button', { name: /AI’s guess: Utilities/ }).tap(); await page.getByText('you picked it').waitFor();
   now = await books(); const gas = now.txns.find(x => x.id === 'g1');
   ok(now.txns.length === count && gas.att.length === 1 && now.accounts.find(a => a.id === gas.categoryId).name === 'Utilities', 'a charge already there from the bank gets the photo and category, not a second entry');
 

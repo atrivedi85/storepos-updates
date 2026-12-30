@@ -398,3 +398,14 @@ Page `app/t1099.js` (menu: 1099 forms, under Taxes), rules `app/t1099-rules.js` 
 - Stored in the books: `S.t99` (shape at the top of the rules file). **Tax numbers:** only in the locked books and in the CSV/worksheets the user makes; masked on screen; never in the history, the AI's text or a URL. Keep it so.
 - Why no upload file for the IRS's IRIS website: the 2026 layout was not published yet on Dec 25, 2026 (new boxes 1b to 1d), and IRIS needs an access code (TCC) that typically takes 45 business days.
 - Tests: `ledger/test/t1099.test.mjs`; browser: `bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/t1099-e2e.mjs [picture-folder]`.
+
+## Receipts file themselves, and "Snap receipt" (Dec 29 2026, `app/receipts.js`, `app/snap.*`, `cloud/src/ledger-snap.js`)
+- `decide()`: same amount, vendor named by the bank and -3 to +10 days, exactly one charge without a photo -> attached. No charge: entered as a new expense only when the category is sure
+  and the account is known (one account, or the vendor's last three charges all on it). Everything else is asked. Never by itself: two possible charges, another name at the bank, a bill, a locked month, the same receipt again.
+- Category order: Bank Rule, what this vendor was before, internet look-up (only if allowed for the company), the AI's guess (only with "sort by myself" on; marked `t.auto`), else asked.
+- "Snap receipt" (`/books/snap`): works while the books are locked. The photo is locked with a new AES key, that key with the person's own RSA public key; user name, public key and company names are in
+  localStorage `ld-snap` (written by `bridge.js` when the books open, removed on Sign out). No connection: kept locked in IndexedDB `ld-snap`. The server keeps `ld_snaps` + blob `snap:<id>`, seen only by the sender.
+- When the company opens, `run()` reads and files them; what was read is kept in `S.snapRead` (locked books) so it is read once. `t.snap` = the photo's id, so it is never filed twice; it is deleted from the server only after the books are saved.
+  "Not at the bank yet" waits and is tried again when transactions come in.
+- `t.doc.items` = the lines on the receipt (Search looks in them). Filters: With receipt / No receipt. Edit shows the picture and "Add a receipt".
+- Tests: `ledger/test/receipts-e2e.mjs`, `ledger/test/scan-e2e.mjs`, `cloud/test/ledger-snap.test.mjs`.

@@ -11,7 +11,7 @@
   const MAX_PAGES = 6, LONG_SIDE = 1600;
   const BILL = '__bill', CASH = '__cash';
 
-  const fresh = () => ({ snapId: '', dupTitle: '', step: 'start', pages: [], form: null, flags: {}, how: '', ai: '', note: '', progress: '', dup: null, saved: null, saving: false, error: '', token: 0, adding: false });
+  const fresh = () => ({ snapId: '', dupTitle: '', ask: '', step: 'start', pages: [], form: null, flags: {}, how: '', ai: '', note: '', progress: '', dup: null, saved: null, saving: false, error: '', token: 0, adding: false });
   const ST = viewState.scan = fresh();
   const reset = () => { const token = ST.token + 1; Object.assign(ST, fresh(), { token }); };
   const show = () => { if (L.view === 'scan') render(); };
@@ -314,7 +314,7 @@
     if (ST.error) { show(); return; }
     if (!anyway) {
       const dup = duplicates(f);
-      if (dup.length) { ST.dup = dup; ST.dupTitle = ''; show(); document.getElementById('scanDup')?.scrollIntoView({ block: 'center' }); return; }
+      if (dup.length) { ST.dup = dup; ST.dupTitle = ''; ST.ask = ''; show(); document.getElementById('scanDup')?.scrollIntoView({ block: 'center' }); return; }
     }
     ST.saving = true;
     const ref = f.from === BILL ? addBill(f) : addExpense(f);
@@ -330,11 +330,11 @@
   function attachTo(id) {
     const t = L.S.txns.find(x => x.id === id), f = ST.form;
     if (!t || !canEdit() || ST.step !== 'review') return;
-    const undo = RC() ? RC().before(t) : null;
+    const had = (t.att || []).length;
     t.doc = scanDoc(f);
     if (L.isUncat(t) && expense(f.category) && L.allowedCat(t, f.category)) { t.categoryId = f.category; t.why = 'From the scanned receipt'; }
     save();
-    finish({ txn: id }, { undo, what: 'attached', vendor: t.payee, total: -t.amount, category: (acc(t.categoryId) || {}).name });
+    finish({ txn: id }, { had, what: 'attached', vendor: t.payee, total: -t.amount, category: (acc(t.categoryId) || {}).name });
   }
 
   // ---------------- the screen ----------------
@@ -346,7 +346,7 @@
   views.scan = () => {
     if (!canEdit()) return head('Scan a bill or receipt', L.S.company) + '<div class="panel scan-box"><p>This company was shared with you to look at only, so nothing can be added.</p></div>';
     if (ST.step === 'start') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">
-      <p class="muted">Take a clear photo of the whole page. An AI computer run by the person who runs this website reads it, you check it, and then you save it.</p>
+      <p class="muted">Take a clear photo of the whole page. An AI computer run by the person who runs this website reads it. When it is sure, it finds the bank charge, picks the category and attaches the picture by itself. Otherwise it asks you.</p>
       <div class="scan-buttons"><button type="button" class="btn primary scan-big scan-cta" data-act="scanCamera">Take a photo</button>
       <button type="button" class="btn scan-big" data-act="scanChoose">Choose a photo or PDF</button></div>
       ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}</div>` + (RC() ? RC().panel() : '');
@@ -365,8 +365,13 @@
   function reviewCard() {
     const f = ST.form, cash = L.S.accounts.some(a => a.type === 'asset' && !a.archived && a.name.toLowerCase() === 'cash');
     const cats = L.catOptions(f.category, '', false, true);
+    const dupBox = ST.dup ? `<div class="scan-dup" id="scanDup" role="alert"><b>${esc(ST.dupTitle || 'This may already be in your books.')}</b>
+        ${ST.dup.map(d => `<div class="scan-dup-row"><div>${esc(d.title)}<div class="small muted">${usDate(d.date)} · ${money(d.amount)} · ${esc(d.why)}</div></div>${d.bank ? `<button type="button" class="btn primary" data-act="scanAttach" data-id="${d.txn}">Add the photo to this one</button>` : ''}</div>`).join('')}
+        <div class="scan-buttons"><button type="button" class="btn scan-big" data-act="scanAnyway">Save anyway</button><button type="button" class="btn scan-big" data-act="scanNotDup">Go back</button></div></div>` : '';   // a question about which charge it is comes first; a warning after Save sits next to the button
     return head('Check and save', 'Into ' + L.S.company) + `<div class="panel scan-box scan-review">
       ${thumbs(false)}
+      ${ST.ask ? dupBox : ''}
+      ${ST.ask && !ST.dup ? `<div class="scan-note" role="status"><b>${esc(ST.ask)}</b></div>` : ''}
       ${ST.note ? `<div class="scan-note" role="alert">${esc(ST.note)}<div><button type="button" class="btn" data-act="scanRead">Try the AI again</button></div></div>` : Object.keys(ST.flags).length ? '<p class="small muted">Compare these with the photo, especially the ones marked “Check this”.</p>' : '<p class="small muted">Compare these with the photo before you save.</p>'}
       <label class="${cls('vendor')}">Supplier<input type="text" data-scan="vendor" value="${esc(f.vendor)}" maxlength="100" autocomplete="off">${flag('vendor')}</label>
       <div class="scan-two">
@@ -384,9 +389,7 @@
       ${L.stores().length ? `<label class="field">Store<select data-scan="store">${L.storeOptions(f.store, 'The account’s store')}</select></label>` : ''}
       <label class="field">Description<input type="text" data-scan="note" value="${esc(f.note)}" maxlength="150"></label>
       ${f.items.length ? `<details class="scan-lines"><summary>${f.items.length} line${f.items.length === 1 ? '' : 's'} read</summary><ul>${f.items.map(i => `<li><span>${esc(i.description)}</span><span class="num">${money(i.amount)}</span></li>`).join('')}</ul></details>` : ''}
-      ${ST.dup ? `<div class="scan-dup" id="scanDup" role="alert"><b>${esc(ST.dupTitle || 'This may already be in your books.')}</b>
-        ${ST.dup.map(d => `<div class="scan-dup-row"><div>${esc(d.title)}<div class="small muted">${usDate(d.date)} · ${money(d.amount)} · ${esc(d.why)}</div></div>${d.bank ? `<button type="button" class="btn primary" data-act="scanAttach" data-id="${d.txn}">Add the photo to this one</button>` : ''}</div>`).join('')}
-        <div class="scan-buttons"><button type="button" class="btn scan-big" data-act="scanAnyway">Save anyway</button><button type="button" class="btn scan-big" data-act="scanNotDup">Go back</button></div></div>` : ''}
+      ${ST.ask ? '' : dupBox}
       ${ST.error ? `<p class="neg" role="alert">${esc(ST.error)}</p>` : ''}
       <div class="scan-buttons">${ST.dup ? '' : `<button type="button" class="btn primary scan-big" data-act="scanSave">${f.from === BILL ? 'Save bill' : 'Save expense'}</button>`}
       <button type="button" class="link scan-link" data-act="scanRestart">Throw this one away</button></div></div>`;

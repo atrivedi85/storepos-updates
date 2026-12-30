@@ -41,7 +41,7 @@
         <form id="ulF"><label class="field">Password<input type="password" id="ulPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
         <p class="small" id="ulErr" style="color:var(--neg);min-height:18px"></p>
         <div class="toolbar"><button class="btn primary" id="ulGo" type="submit">Unlock</button><button class="link" type="button" id="ulOut">Sign out</button></div></form></div>` +
-        '<div class="panel snap-go" style="max-width:420px;margin:0 auto"><b>Only have a receipt?</b><p class="muted small" style="margin:4px 0 10px">Take the picture and pick the company. No password needed.</p><a class="btn" href="/books/snap">📷 Snap a receipt</a></div>';
+        '<div class="panel snap-go" style="max-width:420px;margin:0 auto"><b>Only have a receipt?</b><p class="muted small" style="margin:4px 0 10px">Take the picture and pick the company. No password needed.</p><a class="btn" style="color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center" href="/books/snap">📷 Snap a receipt</a></div>';
       document.getElementById('ulPw').focus();
       document.getElementById('ulOut').onclick = async () => { try { localStorage.removeItem('ld-snap'); } catch (e) {} try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
       document.getElementById('ulF').onsubmit = async e => {

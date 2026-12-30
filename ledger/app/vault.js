@@ -105,5 +105,5 @@
   async function unlockOldKey(ck, box) { return subtle.importKey('raw', await open(ck, box), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']); }
   async function sealJson(ck, value) { return seal(ck, await pipe(te.encode(JSON.stringify(value)), new CompressionStream('gzip'))); }
   async function openJson(ck, box) { return JSON.parse(td.decode(await pipe(await open(ck, box), new DecompressionStream('gzip')))); }
-  root.LDVault = { lockOldKey, unlockOldKey, sealJson, openJson, newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
+  root.LDVault = { open, lockOldKey, unlockOldKey, sealJson, openJson, newPersonKeys, openPrivate, importPublic, newCompanyKey, lockCompanyKeyFor, unlockCompanyKey, authFor, recAuthFor, newRecovery, recoveryMail, newVault, unlockWithPassword, unlockWithRecovery, passwordWrap, keepKey, keptKey, forgetKeys, sealBooks, openBooks, openHeader, newCompanyFile, passwordProblem };
 })(window);

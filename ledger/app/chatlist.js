@@ -112,7 +112,7 @@
   views.register = () => {
     const html = baseReg(), o = L.viewState.register.only;
     if (!o) return html;
-    return `<div class="notice cl-only">Showing only the ${plural(o.ids.size, 'transaction')} from the chat${o.label ? ': ' + esc(o.label) : ''}. <button type="button" class="link" data-act="clUnfilter">Show all transactions</button></div>` + html;
+    return `<div class="notice cl-only">Showing only the ${plural(o.ids.size, 'transaction')} ${o.label === 'receipts just filed' ? 'filed from your receipts' : 'from the chat' + (o.label ? ': ' + esc(o.label) : '')}. <button type="button" class="link" data-act="clUnfilter">Show all transactions</button></div>` + html;
   };
   // opening Transactions from the menu shows everything again
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#nav [data-view="register"], #mobileNav [data-mobile-view="register"]')) L.viewState.register.only = null; }, true);

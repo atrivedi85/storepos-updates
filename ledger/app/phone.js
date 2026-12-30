@@ -113,6 +113,7 @@
     if (window.LedgerAutoBooks && window.LedgerAutoBooks.learn([t.id].concat(more.map(x => x.id)))) render();
   }
   function picker(t) {
+    const photo = t.att && t.att.length && window.ledgerPhotos;
     // money coming into a bank or card account is never income here
     const allowed = L.sortAccs(L.S.accounts.filter(a => !a.archived && !a.sys && L.allowedCat(t, a.id)));
     const order = t.amount < 0 ? ['expense', 'liability', 'asset', 'equity', 'income'] : ['income', 'expense', 'liability', 'asset', 'equity'];
@@ -131,7 +132,8 @@
       ${count ? `<label class="ph-switch"><input type="checkbox" id="phAlso"><span>Also the ${count} similar one${count === 1 ? '' : 's'}</span></label>` : ''}
       ${generic ? '' : `<label class="ph-switch"><input type="checkbox" id="phRule"><span>Always do this for “${esc(L.suggestMatch(t.payee))}” (Bank Rule)</span></label>`}
       <div id="phOptions">${groups('')}</div>
-      <button type="button" class="btn ph-wide" id="phEdit">Edit all details</button>`);
+      ${photo ? '<button type="button" class="btn ph-wide" id="phPhoto">📎 See the receipt</button>' : ''}<button type="button" class="btn ph-wide" id="phEdit">Edit all details${photo ? '' : t.amount < 0 ? ' or add a receipt' : ''}</button>`);
+    if (photo) sheet.querySelector('#phPhoto').onclick = () => { sheet.close(); window.ledgerPhotos.view(t.att); };
     sheet.querySelector('#phFind').oninput = e => { sheet.querySelector('#phOptions').innerHTML = groups(e.target.value); };
     sheet.querySelector('#phEdit').onclick = () => { sheet.close(); L.txnModal(t); };
     sheet.querySelector('#phOptions').onclick = e => {
