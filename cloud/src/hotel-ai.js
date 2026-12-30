@@ -61,7 +61,7 @@ export async function runAny(core, task, fetchFn, aiFn, chxDeps) {
   if (task.kind === 'aiRead') return run(core, task, aiFn);
   if (task.kind === 'cardSend') return CARD.runTask(core, task);
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
-  if (task.kind === 'setupChat') return SC.run(core, task, aiFn);   // "Set up my hotel by chat" (hotel-setupchat.js)
+  if (task.kind === 'setupChat') return SC.run(core, task, aiFn, fetchFn);   // "Set up my hotel by chat" (hotel-setupchat.js)
   if (task.kind === 'catchupRead') return CU.run(core, task, aiFn, failure);
   if (task.kind === 'helpPhoto') return GD.run(core, task, aiFn);   // Help from a picture (hotel-guide.js)
   if (task.kind === 'replySuggest') return RPLY.run(core, task, aiFn, failure);   // Guest Messages: Suggest reply (hotel-reply.js)

@@ -71,7 +71,7 @@ async function scNext(hello, quiet) {
   const ex = { rooms: ['101 to 110 king, 111 to 120 two queens', '104 king, 103 double'], prices: [names.length ? names.map((n, i) => n.toLowerCase() + ' is ' + (59 + i * 10) + '.99').slice(0, 2).join(', ') : st.examples.prices], address: [st.examples.address], taxes: [st.examples.taxes, 'no tax'], logins: [st.examples.logins] }[step];
   const q = SC.visit ? { rooms: 'Which room numbers does it have, and what kind of room is each one?', prices: 'What is the price a night for ' + list + '?', address: 'What is the hotel’s address and phone number?', taxes: 'What taxes does it charge on a room?' }[step]
     : { rooms: 'Which room numbers do you have, and what kind of room is each one?', prices: 'What do you charge a night for ' + list + '?', address: 'What is your hotel’s address and phone number? They go on receipts.', taxes: 'What taxes do you charge on a room?', logins: 'Do you want a login for someone who works with you? Say their name, job and e-mail.' }[step];
-  scSay(q, { ex, photo: step === 'rooms', note: step === 'rooms' ? 'You can also paste a list.' : '' });
+  scSay(q, { ex, photo: step === 'rooms', note: step === 'rooms' ? 'You can also paste a list.' : '', sa: SC.visit ? '' : 'step:' + step /* SET-UP AI HELPERS (setupai.js): its button for this question */ });
 }
 function scReady(st) {
   const kinds = st.types.map(t => t.n + ' ' + t.name).join(', '), skipped = SC_STEPS.filter(k => SC.skip[k] && !st.done[k]).map(k => ({ rooms: 'rooms', prices: 'prices', address: 'address and phone', taxes: 'taxes', logins: 'staff logins' })[k]);
@@ -319,6 +319,7 @@ function scItem(it, last, lastCard) {
     + (it.ex ? `<div class="scex">${it.ex.map(x => `<button type="button" data-sc="ex" data-t="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>` : '')
     + (it.photo ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="photo">📷 Send a photo of your room list</button></div>' : '')
     + (it.aiOff && last ? '<div class="scbtns"><button type="button" class="btn blue" data-pv="open">Open “Who can see my hotel”</button></div>' : '')
+    + (it.sa && typeof saItem === 'function' ? saItem(it, last) : '')   /* SET-UP AI HELPERS (setupai.js): price list / tax notice photo, website */
     + (it.note ? `<div class="hint">${esc(it.note)}</div>` : '') + scProblems(it.problems)
     + (it.q && it.q === SC.q && it.q.buttons.length ? `<div class="scbtns">${it.q.buttons.map((b, i) => `<button type="button" class="btn blue" data-sc="ans" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : '')
     + (it.consent && SC.photo && last ? '<div class="scbtns"><button type="button" class="btn blue" data-sc="send">Yes, send it</button><button type="button" class="btn" data-sc="nosend">No</button></div>' : '')
