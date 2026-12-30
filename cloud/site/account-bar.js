@@ -63,10 +63,9 @@
       wrap.innerHTML = '<a class="btn pri" id="si" href="/signin?next=' + encodeURIComponent(here + location.search) + '">Sign in</a>';
       return;
     }
-    var apps = [['Store POS back office', '/pos/', 'pos'], ['Ledger Desk', '/books/', 'books'], ['PdfStudio', '/pdfstudio/', 'pdfstudio'], ['Hotel Desk', '/hotel/', 'hotel']];
-    if (me.apps && me.apps.fly) apps.push(['FlyFast', '/flyfast/', 'fly']);
+    var apps = [['Store POS back office', '/backoffice/', 'pos'], ['Ledger Desk', '/books/', 'books'], ['PdfStudio', '/pdfstudio/', 'pdfstudio'], ['Hotel Desk', '/hotel/', 'hotel']];
     if (me.apps && (me.apps.ai || me.apps.aimedia)) apps.push(['TrivediAI', '/ai/', 'ai']);
-    var storeRows = stores === null ? '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">Loading…</div>' : stores.length ? stores.map(function (s) { return '<a href="/pos/?store=' + encodeURIComponent(s.storeId) + '">' + esc(s.name) + '<small>' + esc(ROLE[s.role] || s.role) + (s.pending ? ' · waiting' : '') + '</small></a>'; }).join('') : '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">No stores yet</div>';
+    var storeRows = stores === null ? '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">Loading…</div>' : stores.length ? stores.map(function (s) { return '<a href="/backoffice/?store=' + encodeURIComponent(s.storeId) + '">' + esc(s.name) + '<small>' + esc(ROLE[s.role] || s.role) + (s.pending ? ' · waiting' : '') + '</small></a>'; }).join('') : '<div class="t" style="text-transform:none;letter-spacing:0;font-weight:500">No stores yet</div>';
     wrap.innerHTML = '<button class="btn" id="b" aria-haspopup="true" aria-expanded="' + openMenu + '" aria-label="' + esc(initials(me) + ' ' + (me.name || me.username)) + ', account menu"><span class="av">' + esc(initials(me)) + '</span><span class="nm">' + esc(me.name || me.username) + '</span><span class="car" aria-hidden="true">▾</span></button>' +
       '<div class="m' + (openMenu ? ' o' : '') + '" role="menu"><div class="hd"><b>' + esc(me.name || me.username) + '</b><span>' + esc(me.email || me.username) + '</span></div>' +
       '<a href="/account" role="menuitem">My account</a>' + (me.admin ? '<a href="/account#people" role="menuitem">People and logins</a>' : '') + '<div class="t">My stores</div>' + storeRows +

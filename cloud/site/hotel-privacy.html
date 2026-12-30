@@ -28,11 +28,13 @@
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
-    <a href="/download"><b>Store POS</b><span>Download for Windows</span></a>
-    <a href="/pos/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/pos/"><b>Store POS</b><span>The register, with AI built in</span></a>
+    <a href="/backoffice/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/restaurant/"><b>Restaurant POS</b><span>Restaurant Desk, with AI built in</span></a>
     <a href="/books/"><b>Ledger Desk</b><span>Bookkeeping and accounts</span></a>
     <a href="/pdfstudio/"><b>PdfStudio</b><span>Edit and sign PDFs</span></a>
-    <a href="/hotel/"><b>Hotel Desk</b><span>Front desk for hotels</span></a>
+    <a href="/hotel-desk/"><b>Hotel Desk</b><span>Hotel front desk, with AI built in</span></a>
+    <a href="/hotel/"><b>Open Hotel Desk</b><span>Sign in to your hotel</span></a>
     <a class="all" href="/#products">See all products</a>
   </div></details><a href="/ai/">TrivediAI</a><a href="/download">Download</a><a href="/#contact">Contact</a></nav>
   <div id="acctSlot"></div>
@@ -73,6 +75,7 @@
 <p>Hotel Desk has two optional AI helpers: <b>AI Check-in</b> (reads an ID picture and a typed sentence such as "king for a week") and <b>Ask Hotel Desk</b> (turns a typed question into a look-up). When staff use them:</p>
 <ul>
 <li>The ID picture and the typed words are sent through our server to the <b>hotel owner's own AI computer</b>, which is operated by the owner of Hotel Desk, not to an outside AI company. For Ask Hotel Desk the AI only chooses a look-up from a fixed list; the answer is built by our server from the hotel's own data, and the answer is not sent to the AI.</li>
+<li><b>Help with a picture.</b> If staff choose to show Help a picture of the screen where they are stuck, the picture goes to the same AI computer, which only reads the words on it. The picture is not kept.</li>
 <li>Nothing is saved because of the AI alone. A person has to check the result and press a button. The ID picture is kept only if staff choose to keep it with the stay.</li>
 <li>The information is not sold, not used for advertising, and not shared for anyone else's own use. If the AI computer is off, the features say so and the desk checks in the usual way.</li>
 </ul>
@@ -93,6 +96,14 @@
 <li>Hotel staff only reach their own hotel's records, and what they can do depends on their role.</li>
 <li>We (Trivedi POS) can reach the stored data for support and running the service. We do not look at guest records otherwise.</li>
 </ul>
+<h3>Private hotels</h3>
+<p>A hotel marked "private" cannot be opened by us in Hotel Desk. Only the people the hotel adds can open it. There are two exceptions, and the hotel's owner controls both:</p>
+<ul>
+<li><b>Let support in.</b> For 1 hour or 24 hours. While it is on, support can see everything in the hotel. Every visit is listed for the owner.</li>
+<li><b>Setup help.</b> Until the hotel goes live, support can set up its rooms, room types, prices, taxes, address and phone, and nothing else. Support cannot see guests, reservations, payments, revenue or reports this way. For a new private hotel it is on, the owner is told before it counts and can turn it off then or any time. For a private hotel made earlier it is off until its owner says yes. The hotel goes live when the owner presses "My hotel is ready, go live", at the first reservation or check-in, or 60 days after it was made. After that only the owner can turn setup help on again, for 30 days; a room with a guest or a reservation cannot be changed, and support is told only that.</li>
+<li>For setup help, support may send a picture of the hotel's room list that the owner gave them to our AI computer to be read, also when the hotel has its own AI features off. The picture is not kept.</li>
+</ul>
+<p>These are locks in the program. We run the program, the website and the database, so they are a promise about how the software works, not protection from someone who changes the program.</p>
 
 <h2>8. How long information is kept</h2>
 <ul>

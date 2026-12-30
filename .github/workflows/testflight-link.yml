@@ -1,0 +1,67 @@
+# Turn on (or just look at) the TestFlight PUBLIC LINK of an external tester group, with the App Store Connect API key in the repo
+# secrets: anyone with the link can install the app through Apple's TestFlight app, without being invited by e-mail (up to 10,000 people).
+# Apple only allows it once a build in that group has passed Beta App Review. Made Dec 23, 2026 (owner: "a link where anybody can download").
+# Run by hand: Actions → "TestFlight public link" → Run workflow.
+name: TestFlight public link
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App Store Connect app id (Store POS 6844867417, Hotel Desk 6844540554, PhoneVault 6844867131)'
+        default: '6844540554'
+        required: true
+      group:
+        description: 'External tester group name'
+        default: 'Testers'
+        required: true
+      enable:
+        description: 'Turn the public link ON (off = only show the status)'
+        type: boolean
+        default: false
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Public link
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_RAW: ${{ secrets.ASC_KEY_P8 }}
+          KEY_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          APP: ${{ inputs.app }}
+          GROUP: ${{ inputs.group }}
+          ENABLE: ${{ inputs.enable }}
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, json, base64, jwt, requests
+          raw = os.environ.get('KEY_RAW') or ''
+          key = raw if 'BEGIN PRIVATE KEY' in raw else base64.b64decode(raw or os.environ['KEY_B64']).decode()
+          def tok():
+              now = int(time.time())
+              return jwt.encode({'iss': os.environ['ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid': os.environ['KEY_ID'], 'typ': 'JWT'})
+          A = 'https://api.appstoreconnect.apple.com/v1'
+          def call(m, path, body=None, ok=(200, 201, 204)):
+              r = requests.request(m, A + path, headers={'Authorization': 'Bearer ' + tok(), 'Content-Type': 'application/json'}, data=json.dumps(body) if body else None)
+              if r.status_code not in ok: raise SystemExit(f'{m} {path}: {r.status_code} {r.text[:800]}')
+              return r.json() if r.text else {}
+          app = os.environ['APP']
+          groups = call('GET', f'/apps/{app}/betaGroups?limit=50')['data']
+          for x in groups: print('group:', x['attributes']['name'], '| internal' if x['attributes'].get('isInternalGroup') else '| external', '| public link on' if x['attributes'].get('publicLinkEnabled') else '| public link off', x['attributes'].get('publicLink') or '')
+          g = next((x for x in groups if x['attributes']['name'] == os.environ['GROUP'] and not x['attributes'].get('isInternalGroup')), None)
+          if not g: raise SystemExit('No external group named ' + os.environ['GROUP'])
+          bs = call('GET', f"/betaGroups/{g['id']}/builds?limit=20&fields[builds]=version,processingState,uploadedDate,expired")['data']
+          print('builds in the group:', len(bs))
+          approved = []
+          for b in sorted(bs, key=lambda b: b['attributes'].get('uploadedDate') or '', reverse=True):
+              st = call('GET', f"/builds/{b['id']}/betaAppReviewSubmission", ok=(200, 404))
+              s = (st.get('data') or {}).get('attributes', {}).get('betaReviewState') if st else None
+              print(f"  build {b['attributes']['version']}: {b['attributes']['processingState']}, expired={b['attributes'].get('expired')}, beta review={s}")
+              if s == 'APPROVED' and not b['attributes'].get('expired'): approved.append(b['attributes']['version'])
+          if os.environ.get('ENABLE') == 'true':
+              if not approved: raise SystemExit('No build in this group has passed Beta App Review yet (or it expired), so Apple will not allow a public link. Send a build to Beta App Review first.')
+              r = call('PATCH', f"/betaGroups/{g['id']}", {'data': {'type': 'betaGroups', 'id': g['id'], 'attributes': {'publicLinkEnabled': True, 'publicLinkLimitEnabled': False}}})
+              a = r['data']['attributes']
+              print('PUBLIC LINK ON:', a.get('publicLink'))
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f: f.write(f"### TestFlight public link\n{a.get('publicLink')}\n\nBuilds that passed Beta App Review: {', '.join(approved)}\n")
+          PY

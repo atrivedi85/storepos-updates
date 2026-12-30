@@ -1,0 +1,19 @@
+/* The "Hotel website" tab (website.js). Light, like the rest of the OTA page (ota.css). */
+.webtab .wbh{margin:16px 0 6px;font-size:19px}
+.wbhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.wbhead .btn{min-height:44px;font-weight:700}
+.wbsw{border-left:6px solid #157a3f}.wbsw.off{border-left-color:#c4281c;background:#fffaf9}
+.wbtog{display:flex;align-items:center;gap:12px;background:none;border:0;padding:4px 0;min-height:48px;cursor:pointer;color:var(--ink);font-size:19px;font-weight:700;text-align:left}
+.wbtog i{flex:0 0 auto;width:58px;height:32px;border-radius:16px;background:#b9c0cc;position:relative}
+.wbtog i::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005}
+.wbtog[aria-checked=true] i{background:#157a3f}.wbtog[aria-checked=true] i::after{left:29px}
+.wbtog b{font-size:14px;color:#c4281c}.wbtog[aria-checked=true] b{color:#157a3f}
+.wboff{color:#8f1d1d;font-weight:600;margin:4px 0 8px}
+.wbrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.wbrow .segc button{min-height:44px}
+.webtab .otaprice #wb_kind{width:auto;max-width:100%;min-width:220px}.webtab .otaprice input{width:110px}
+.wbput h2{margin-top:0}.wbput label{display:block;font-weight:600;margin:10px 0 4px}
+.wbcopy{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}.wbcopy input,.wbcopy textarea{flex:1 1 260px;min-width:0;margin:0}
+.wbcopy textarea{font-family:monospace;font-size:12.5px;resize:vertical;word-break:break-all}.wbcopy .btn{min-height:44px;display:inline-flex;align-items:center}
+.wbprev{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}.wbdemo a{pointer-events:none}
+/* "What guests see": the switch, "When a guest books", the website price and the link are at the top of the tab, so they are not shown twice */
+.wbset label:has(>#w_en),.wbset label:has(>#w_mode),.wbset label:has(>#w_mk),.wbset .grid>div.c12:has(>a){display:none}
+@media (max-width:760px){.wbtog{font-size:17px}.wbhead .btn{width:100%}.webtab .otacards{grid-template-columns:1fr 1fr}.webtab .otaprice #wb_kind{flex:1 1 100%}}

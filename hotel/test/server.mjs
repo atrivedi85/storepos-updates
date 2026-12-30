@@ -7,6 +7,8 @@ const CXM = makeMock('ui-test-key'); site.chx.env = { CHANNEX_API_KEY: 'ui-test-
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 // A stand-in AI PC for AI Check-in (made-up ID fields, no real guest). The words OFFLINE in the instruction act as "the AI PC is off".
 site.ai = async (kind, b) => {
+  if (kind === 'list') { await new Promise(r => setTimeout(r, 1500)); return { text: ['ADDRESS: 100 Main Street, Exampleville, KY 40000', 'PHONE: 555 555 0100', '101 KING NS', '201 FAMILY RM', '202 QUEEN NS', '203 FAMILY RM', '204 KING NS', '205 KING SM', '206 2 QUEEN NS', '207 2 QUEEN NS', '208 KING NS', '209 2 QUEEN SM', '210 2 QUEEN NS'].join('\n') }; }   // a photo of a room list (made up)
+  if (kind === 'vision' && !b.hint) return { title: 'Rooms', summary: 'A table of rooms', review: '', fields: [{ label: 'button', value: 'Add Room' }, { label: 'button', value: 'Add Many Rooms' }, { label: 'column', value: 'Rent Last' }] };   // Help from a picture (no hint): a reading of the Rooms page
   if (kind === 'vision') return { title: 'Sample Driver License', summary: '', review: '', fields: [{ label: 'Last Name', value: 'SAMPLEFIELD' }, { label: 'First Name', value: 'ALEXA' }, { label: 'Address', value: '100 TEST STREET, EXAMPLEVILLE, KY 40000' }, { label: 'DOB', value: '01/02/1990' }, { label: 'DLN', value: 'T123-456-789' }, { label: 'Exp', value: '12/31/2029' }] };
   if (/A hotel employee asked/.test(b.question)) {   // Ask Hotel Desk: the stand-in picks a lookup from the words
     const today = (/TODAY: (\d{4}-\d{2}-\d{2})/.exec(b.context) || [])[1] || '';
@@ -55,7 +57,10 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname.startsWith('/hotel/api/')) {
     let t = ''; for await (const c of req) t += c;
-    const r = await site.handle({ method: req.method, path: u.pathname.replace('/hotel/api', ''), query: Object.fromEntries(u.searchParams), body: t ? JSON.parse(t) : null, cookie: req.headers.cookie || '', owner: process.env.OWNER === '1' });
+    // a stand-in for "signed in with a Trivedi account" (index.js asks Ledger Desk): a test sets the cookie test_sso to made-up JSON
+    const m = /(?:^|; )test_sso=([^;]+)/.exec(req.headers.cookie || ''), me = m ? JSON.parse(decodeURIComponent(m[1])) : null;
+    const who = me ? { sso: me.email, ssoProved: true, ssoId: me.email + '|1', canAddHotel: !!me.canAddHotel, ssoName: encodeURIComponent(me.name || '') } : {};
+    const r = await site.handle({ method: req.method, path: u.pathname.replace('/hotel/api', ''), query: Object.fromEntries(u.searchParams), body: t ? JSON.parse(t) : null, cookie: req.headers.cookie || '', owner: process.env.OWNER === '1', ...who });
     const h = { 'Content-Type': 'application/json' }; if (r.cookie) h['Set-Cookie'] = r.cookie; res.writeHead(r.status, h); return res.end(JSON.stringify(r.json));
   }
   let f = u.pathname.replace(/^\/hotel\/?/, '') || 'index.html'; f = path.join(repo, 'hotel/app', path.normalize(f));

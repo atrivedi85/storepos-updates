@@ -17,6 +17,8 @@
     b.style.minWidth = '44px'; b.addEventListener('click', toggle);
     const row = q.parentNode, send = row && row.querySelector('[data-act="aiAsk"]'); if (row) row.insertBefore(b, send || null);
   }
+  // for another box of the same kind (dobooks.js): can the AI PC turn voice into text now? Loads the recorder.
+  window.ledgerVoice = () => load().then(ok => (ok ? PCSpeech.available('/api/ai/transcribe/status') : false));
   const idle = () => { const b = $('#askMic'); if (b) { b.textContent = '🎤'; b.disabled = false; b.style.color = ''; } };
   async function toggle() {
     const b = $('#askMic'); if (!b) return;

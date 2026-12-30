@@ -1,8 +1,8 @@
 diff --git a/cloud/src/accounts.js b/cloud/src/accounts.js
-index 93815f1..fc7ed0b 100644
+index a584e816..0639146d 100644
 --- a/cloud/src/accounts.js
 +++ b/cloud/src/accounts.js
-@@ -88,7 +88,7 @@ export async function acctPublic(L, req, p, H, ip) {
+@@ -107,7 +107,7 @@ export async function acctPublic(L, req, p, H, ip) {
      const bad = H.pwProblem(b.auth); if (bad || !H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data' });
      let name = ''; try { name = decodeURIComponent(req.headers.get('x-tp-hotel-name') || ''); } catch (e) { /* none */ }
      const u = { username: email, email, name: H.clip(name, 80) || email, admin: false, created: new Date().toISOString(), emailVerified: true, fromHotel: true, apps: { ...DEFAULT_APPS, pdf: false, draft: false, hotel: true }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
@@ -11,15 +11,15 @@ index 93815f1..fc7ed0b 100644
      L.setPw(u, b.auth); L.setRec(u, b.recAuth); L.saveUser(u); L.log('Trivedi account made from a Hotel Desk login:', email);
      return j(200, { ok: true, made: true });
    }
-@@ -111,7 +111,6 @@ export async function acctPublic(L, req, p, H, ip) {
-     const bad = H.pwProblem(b.auth); if (bad) return j(400, { error: bad });
+@@ -131,7 +131,6 @@ export async function acctPublic(L, req, p, H, ip) {
      if (!H.validVault(b.vault) || H.pwProblem(b.recAuth)) return j(400, { error: 'Bad key data. Reload the page and try again.' });
      const u = { username, email, name, admin: false, created: new Date().toISOString(), pending: true, emailVerified: false, signup: true, apps: { ...DEFAULT_APPS }, vault: { pw: H.cleanWrap(b.vault.pw), rec: H.cleanWrap(b.vault.rec) } };
+     if (typeof b.wants === 'string' && Object.hasOwn(WANTS, b.wants)) u.wants = b.wants;
 -    const esc = await escrowSeal(L, H, b.dek); if (esc) u.escrow = esc;
      const fr = b.friend ? friendInvite(L, b.friend) : null, inviter = fr && L.findUser(fr.by);
      if (fr && fr.sentTo === email && inviter && !inviter.disabled) {
        // Invited by a friend from PdfStudio (Dec 8, owner's request for Milan): the link came to this email, so the email is
-@@ -282,11 +281,8 @@ export async function acctUser(L, req, p, me, H) {
+@@ -287,11 +286,8 @@ export async function acctUser(L, req, p, me, H) {
      L.log(from, 'now signs in as', email);
      return H.json(200, { ok: true, username: email });
    }
@@ -34,10 +34,10 @@ index 93815f1..fc7ed0b 100644
    if (p.startsWith('/api/pos/') && !appOn(me, 'pos')) return H.json(403, { error: 'The Store POS back office is turned off for this login. Ask the owner to turn it on.' });
    return null;
 diff --git a/cloud/src/ledger.js b/cloud/src/ledger.js
-index fef39e5..d7410f4 100644
+index 1d11d7c3..fd0a7810 100644
 --- a/cloud/src/ledger.js
 +++ b/cloud/src/ledger.js
-@@ -576,7 +576,11 @@ export class Ledger extends DurableObject {
+@@ -606,7 +606,11 @@ export class Ledger extends DurableObject {
        const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
        if (!validVault(b.vault) || pwProblem(b.recAuth)) return json(400, { error: 'Bad key data.' });
        // old books can't be opened any more: set them aside (renamed owner), not deleted
@@ -48,25 +48,26 @@ index fef39e5..d7410f4 100644
 +      if (me.vault) (me.setAside = me.setAside || []).push({ stamp: lockedAt, rec: me.vault.rec, pw: me.vault.pw || null, pub: me.pub || null, priv: me.priv || null });
 +      delete me.pub; delete me.priv; delete me.noCopy;
        this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-       delete me.mustChange; delete me.needRecovery; delete me.escrow; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+       delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); dropSnapsOfUser(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
        return json(200, { ok: true });
 diff --git a/ledger/app/login.html b/ledger/app/login.html
-index 26d5cee..409db25 100644
+index ab36a956..606b3f04 100644
 --- a/ledger/app/login.html
 +++ b/ledger/app/login.html
-@@ -64,6 +64,6 @@
-   <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email.</p>
+@@ -66,7 +66,7 @@
+   <p class="lock" id="lockNote" hidden>🔒 Your books are locked with a key made from your password, right here in your browser. The server stores only locked files, plus a locked copy of your key so a forgotten password can be reset by email. That means the person who runs this website is technically able to open them.</p>
  </form>
  <script src="/books/vault.js"></script>
--<script src="/books/login.js?v=20261221a"></script>
+-<script src="/books/login.js?v=20261224nf"></script>
 +<script src="/books/login.js?v=rollback1"></script>
+ <script src="/pweye.js?v=20261222p" defer></script>
  </body>
  </html>
 diff --git a/ledger/app/login.js b/ledger/app/login.js
-index f91837d..90c9e2c 100644
+index d340514c..4605e151 100644
 --- a/ledger/app/login.js
 +++ b/ledger/app/login.js
-@@ -174,8 +174,7 @@
+@@ -177,8 +177,7 @@
    // (People and logins); the books open again from the key copy the website keeps. So this now only shows what comes next.
    function showRecovery(rec, username, note, after, title) {
      $('f').onsubmit = e => e.preventDefault();

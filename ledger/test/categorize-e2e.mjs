@@ -53,7 +53,8 @@ ok(r.before.onUs === undefined, 'a payee that went to three categories is not re
 ok(r.before.vendor === 'Office Supplies', 'a payee with two categories is remembered: the newest one wins');
 ok(r.before.steady === 'Insurance', 'a payee with one category is remembered');
 ok(r.onUs.every(x => x[0] === 'Uncategorized Expense'), 'Auto-categorize leaves the "On-Us Check" lines uncategorized');
-ok(r.vendor[0] === 'Office Supplies' && /Same as before/.test(r.vendor[1]) && r.steady[0] === 'Insurance' && r.changed === 2, 'Auto-categorize still fills in the two real payees ("Same as before for this payee")');
+// The owner's rule since Dec 22 2026: a payee filed two ways is asked about, not guessed (dobooks-rules.js, loaded before app.js).
+ok(r.steady[0] === 'Insurance' && /Same as before|before/.test(r.steady[1]) && r.vendor[0] === 'Uncategorized Expense' && r.changed === 1, 'Auto-categorize fills in the payee that always went to one category, and leaves the one filed two ways to be asked about');
 
 // the same through an import: a new "On-Us Check" line stays uncategorized, a new "Steady Supplier" line is filled in
 const qbo = rows => `OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>99001234<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>` +
@@ -78,9 +79,9 @@ ok(R.length === 5 && R[0][0] === 'SAMPLE PAYROLL CO ABC5KY' && R[1][0] === 'SAMP
 ok(R[2][0] === 'On-Us Check' && R[3][0] === 'SAMPLE CARD SETTLEMENT' && R[3][2] === 'Bank Deposits (not income)' && R[4][0] === 'RETURN ITEM FEE SAMPLE PAYROLL CO', 'a check number stays as the bank wrote it; a deposit gets its source as the name and is still not income; a fee keeps its own name');
 ok(R[0][2] === 'Uncategorized Expense' && R[1][2] === 'Uncategorized Expense', 'nothing is guessed for the new name yet');
 const G = await page.evaluate(() => { const A = window.ledgerDeskApp; return A.similarGroups(A.S.txns.filter(t => /^M\d$/.test(t.fitid || '') && A.isUncat(t))).map(g => g.ts.map(t => t.payee).join('+')); });
-ok(G.includes('SAMPLE PAYROLL CO ABC5KY+SAMPLE PAYROLL CO ABC5KY') && G.length === 3, 'the two payroll lines are one group now; the check and the fee are on their own');
+ok(G.includes('SAMPLE PAYROLL CO ABC5KY+SAMPLE PAYROLL CO ABC5KY') && G.length === 2 && R[4][2] === 'Bank & Card Fees', 'the two payroll lines are one group now, the check is on its own, and a bank\'s return item fee is known as a bank fee');
 const mem = await page.evaluate(() => { const A = window.ledgerDeskApp, S = A.S, name = id => (A.acc(id) || {}).name; S.txns.find(t => t.fitid === 'M0').categoryId = S.accounts.find(a => a.name === 'Contractors').id; const n = A.smartCategorizeExisting(); const t = S.txns.find(x => x.fitid === 'M1'); return [n, name(t.categoryId), t.why || '', name(S.txns.find(x => x.fitid === 'M4').categoryId)]; });
-ok(mem[0] === 1 && mem[1] === 'Contractors' && /Same as before/.test(mem[2]) && mem[3] === 'Uncategorized Expense', 'one choice for the first payroll line is remembered for the second ("Same as before for this payee"); the fee is not touched');
+ok(mem[0] === 1 && mem[1] === 'Contractors' && /Same as before/.test(mem[2]) && mem[3] === 'Bank & Card Fees', 'one choice for the first payroll line is remembered for the second ("Same as before for this payee"); the fee is not touched');
 await drop(); card = await page.locator('.stmt').innerText();
 ok(/Nothing new to import/.test(card) || /5 transactions were imported or deleted before/.test(card), 'the same file again: every line is recognised (duplicates still go by the bank\'s own name)');
 await page.evaluate(() => { window.ledgerDeskApp.viewState.import.pending = null; });

@@ -1,5 +1,5 @@
 // What happens if the website is ever put back to how it was before the recovery-code step (made-up people).
-// "Before" is pinned to commit eaeea2c. See docs/privacy-keys-go-live.md.
+// "Before" is pinned to commit ab0bddd3. See docs/privacy-keys-go-live.md.
 // Run (from the repo root, full git history):
 //   bash cloud/build-public.sh && PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node --import ./cloud/test/hooks.mjs ledger/test/rollback-e2e.mjs
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ const require = createRequire('/opt/npm-tools/node_modules/');
 const { chromium } = require('playwright');
 globalThis.window = globalThis;
 await import('../../ledger/app/vault.js'); const V = globalThis.LDVault;
-const ROOT = fileURLToPath(new URL('../..', import.meta.url)), BEFORE = 'eaeea2c', PW = 'correct horse battery', NEW = 'a brand new password';
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)), BEFORE = 'ab0bddd3', PW = 'correct horse battery', NEW = 'a brand new password';
 let passed = 0; const ok = (c, m) => { assert.ok(c, m); passed++; console.log('PASS ' + m); };
 
 // two copies of the old website: as it was, and with docs/privacy-keys-rollback.patch

@@ -9,7 +9,7 @@ import { csvOut, zipStore } from './hotel-csv.js';
 const now = () => Date.now();
 function err(code, msg) { const e = new Error(msg); e.code = code; return e; }
 const money = c => c == null || c === '' ? '' : (Number(c) / 100).toFixed(2);
-export const SECRET_KV = ['cardsecrets', 'chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens', 'kiosksess'];
+export const SECRET_KV = ['cardsecrets', 'chsecrets', 'mail', 'pins', 'pinfail', 'icalTokens', 'kiosksess', 'ownmail'];
 const SKIP_KV = ['backupDays', 'lastNightly'];   // about the nightly copies themselves, which are not part of a backup
 // every table that holds the hotel's own records, in the order they are put back
 export const GF_BACKUP_MAX = 25e6;   // characters of guest photos (Staff Chat / folio pictures) in one download; past that the small preview stays and the full picture is left out

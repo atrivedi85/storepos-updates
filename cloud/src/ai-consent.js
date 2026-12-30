@@ -8,7 +8,10 @@ export function aiConsentInit(sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS doc_ai_train(file TEXT PRIMARY KEY, ok INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS doc_ai_forget(id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, company TEXT NOT NULL DEFAULT '')`);
 }
-const mayUse = (L, user, file) => (L.usettings(user).ai || {})[file] === true;
+export const mayUse = (L, user, file) => (L.usettings(user).ai || {})[file] === true;
+// The separate yes for typing payee names into an internet search (payee-lookup.js, Dec 22 2026). Off until that person says yes.
+export const mayWeb = (L, user, file) => (L.usettings(user).aiweb || {})[file] === true;
+export const WEB_OFF_TEXT = 'Internet look-up is off for this company. Turn it on in Company & Backup.';
 const train = (L, file) => L.one('SELECT ok, sent FROM doc_ai_train WHERE file=?', file) || { ok: 0, sent: 0 };
 
 // Asks the AI computer to drop what it learned. Kept in the list until it says it is done (it may be off).
@@ -51,10 +54,14 @@ export async function aiConsentUser(L, req, url, me, H) {
   if (p === '/api/me/ai-use') {
     const post = req.method === 'POST', b = post ? await H.jbody(2000) : {};
     const file = String((post ? b.file : url.searchParams.get('file')) || ''), a = L.access(me, file, { allowNew: true });
-    if (post) { const map = { ...(L.usettings(me).ai || {}), [file]: b.on === true }; L.setUsettings(me, { ai: map }); }
-    const use = (L.usettings(me).ai || {})[file], t = train(L, file);
+    if (post) {   // { on } = the AI computer, { lookup } = the internet look-up; either or both
+      if (b.lookup !== undefined) L.setUsettings(me, { aiweb: { ...(L.usettings(me).aiweb || {}), [file]: b.lookup === true } });
+      if (b.lookup === undefined || b.on !== undefined) L.setUsettings(me, { ai: { ...(L.usettings(me).ai || {}), [file]: b.on === true } });
+      if ((!mayUse(L, me, file) || !mayWeb(L, me, file)) && L.payee) L.payee.stopFor(me.username, file);
+    }
+    const use = (L.usettings(me).ai || {})[file], lookup = (L.usettings(me).aiweb || {})[file], t = train(L, file);
     const withSiteOwner = Object.keys((a.keys && a.keys.members) || {}).some(n => n !== a.owner && (L.findUser(n) || {}).admin);
-    return H.json(200, { use: use === undefined ? null : !!use, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
+    return H.json(200, { use: use === undefined ? null : !!use, lookup: lookup === undefined ? null : !!lookup, role: a.role, trainOk: !!t.ok, taught: !!t.sent, askTrain: a.role === 'owner' && !me.admin && (withSiteOwner || !!t.ok || !!t.sent) });
   }
   if ((p === '/api/companies/ai-training' || p === '/api/companies/ai-forget') && req.method === 'POST') {
     const b = await H.jbody(2000), a = L.access(me, String(b.file || ''));

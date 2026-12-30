@@ -31,6 +31,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -78,7 +79,7 @@ public class MainActivity extends Activity {
     static final String ORIGIN = "https://" + HOST + "/";
     static final String UPDATE_URL = "https://raw.githubusercontent.com/atrivedi85/storepos-updates/main/latest.json";
     static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    static final int REQ_RESTORE = 41, REQ_BT = 42;
+    static final int REQ_RESTORE = 41, REQ_BT = 42, REQ_MIC = 43;
 
     WebView web;
     SQLiteDatabase db;
@@ -113,7 +114,20 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.addJavascriptInterface(new Bridge(), "AndroidPOS");
-        web.setWebChromeClient(new WebChromeClient());
+        // the microphone (speaking to Ask Store POS): only for the app's own screen, sound only
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                ui.post(() -> {
+                    String[] want = req.getResources();
+                    if (!HOST.equals(req.getOrigin().getHost()) || want.length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(want[0])) { req.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { req.grant(want); return; }
+                    if (micAsk != null) micAsk.deny();
+                    micAsk = req;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                });
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
@@ -525,6 +539,16 @@ public class MainActivity extends Activity {
             if (all != null && all.length > 10) { java.util.Arrays.sort(all); for (int i = 0; i < all.length - 10; i++) all[i].delete(); }
             return new JSONObject().put("ok", true);
         } catch (Exception e) { try { return new JSONObject().put("ok", false).put("error", e.getMessage()); } catch (Exception x) { return new JSONObject(); } }
+    }
+
+    private PermissionRequest micAsk;
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(req, permissions, results);
+        if (req != REQ_MIC || micAsk == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) micAsk.grant(micAsk.getResources()); else micAsk.deny();
+        micAsk = null;
     }
 
     @Override

@@ -43,22 +43,25 @@
         <button class="tb tool" data-tool="date" title="Date: a text box with today's date"><i data-icon="calendar"></i><span>Date</span></button>
       </div>
       <div class="group" data-label="Edit">
-        <button class="tb" data-action="embeddedImage" title="Move, resize or remove an embedded image"><span>Edit images</span></button>
-        <button class="tb" data-action="scanAi" title="Clean up a page or extract information with the AI PC"><span>AI scan tools</span></button>
-        <button class="tb" data-action="ocr" title="Make English text on scans selectable"><span>Recognize text</span></button>
+        <button class="tb" data-action="embeddedImage" title="Move, resize or remove an embedded image"><i data-icon="editimg"></i><span>Edit images</span></button>
+        <button class="tb" data-action="scanAi" title="Clean up a page or extract information with the AI PC"><i data-icon="wand"></i><span>AI scan tools</span></button>
+        <button class="tb" data-action="ocr" title="Make English text on scans selectable"><i data-icon="ocr"></i><span>Recognize text</span></button>
         <button class="tb tool" data-tool="edittext" title="Edit existing text (E)"><i data-icon="edittext"></i><span>Edit text</span></button>
         <button class="tb" data-action="image" title="Insert image (I)"><i data-icon="image"></i><span>Image</span></button>
         <button class="tb tool" data-tool="erase" title="Erase an area, e.g. an old signature (X)"><i data-icon="eraser"></i><span>Erase</span></button>
         <button class="tb tool" data-tool="snip" title="Snip: drag a box over any part of a page and make it its own PDF"><i data-icon="snip"></i><span>Snip</span></button>
         <button class="tb tool" data-tool="field" title="Create form fields"><i data-icon="form"></i><span>Form</span></button>
         <button class="tb" data-action="sign" title="Signature and initials"><i data-icon="sign"></i><span>Sign</span></button>
-        <button class="tb" data-action="pasteImage" title="Paste image (Ctrl+V)"><span>Paste image</span></button>
+        <button class="tb" data-action="pasteImage" title="Paste image (Ctrl+V)"><i data-icon="pasteimg"></i><span>Paste image</span></button>
       </div>
       <div class="group" data-label="Pages">
         <button class="tb" data-action="pagesMenu" title="Page tools"><i data-icon="pages"></i><span>Pages</span></button>
         <button class="tb" data-action="organize" title="Organize pages: see every page as a card, drag to re-order, rotate, delete, copy"><i data-icon="pages"></i><span>Organize</span></button>
         <button class="tb" data-action="rotateMenu" title="Rotate pages (Ctrl+R right, Ctrl+Shift+R left)"><i data-icon="rotr"></i><span>Rotate</span></button>
         <button class="tb" data-action="shrink" title="Make the file smaller"><i data-icon="shrink"></i><span>Shrink</span></button>
+      </div>
+      <div class="group" data-label="AI">
+        <button class="tb" data-action="askAi" title="Ask AI about this PDF, or ask it to change something"><i data-icon="sparkle"></i><span>Ask AI</span></button>
       </div>
       <div class="spacer"></div>
       <div class="group" data-label="View">
@@ -82,8 +85,11 @@
     <button id="inviteBtn" class="tb invite hidden" title="Invite a friend to PdfStudio (they get an email from you)"><i data-icon="invite"></i><span>Invite</span></button>
     <button id="acctBtn" class="tb acct hidden" title="Account"></button>
   </header>
-  <div id="optionsbar"></div>
-  <div id="tabbar"></div>
+  <!-- PC: the open files and the options of the tool in use share one row (Dec 29, 2026) -->
+  <div id="bars">
+    <div id="tabbar"></div>
+    <div id="optionsbar"></div>
+  </div>
   <div id="main">
     <div id="sideBackdrop"></div>
     <aside id="sidebar">
@@ -125,6 +131,7 @@
       <div id="dropOverlay" class="hidden">Drop PDF to open</div>
     </section>
     <aside id="cpanel" class="hidden" aria-label="Comments and attachments"></aside>
+    <aside id="askPanel" class="hidden" aria-label="Ask AI"></aside>
   </div>
   <footer id="status">
     <span id="stDoc"></span><span id="stLic"></span><span id="stCloud"></span><span id="stProt"></span><span id="stVer"></span><button class="tb small" id="stUpdate" title="Check for updates" style="flex-direction:row;gap:4px;min-width:0;padding:2px 8px"><span id="stUpdateText" style="color:inherit">Check for updates</span></button><span class="spacer"></span>
@@ -156,11 +163,13 @@
       <button class="btn" id="lockTrialGo" type="button" style="width:100%">Try free for 7 days</button>
     </div>
     <p class="hint" id="lockJoin"><a id="lockSignup" href="https://trivedipos.com/signin?signup=1&amp;next=%2Fpdfstudio%2Fapp%2F" target="_blank" rel="noopener">Create an account</a></p>
-    <p class="hint"><a id="lockForgot" href="https://trivedipos.com/signin?recover=1&amp;next=%2Fpdfstudio%2Fapp%2F" target="_blank" rel="noopener">Forgot your password?</a> Reset your Trivedi password with your Ledger Desk recovery code, then sign in here with the new password.</p>
+    <p class="hint"><a id="lockForgot" href="https://trivedipos.com/signin?recover=1&amp;next=%2Fpdfstudio%2Fapp%2F" target="_blank" rel="noopener">Forgot your password?</a> We e-mail you a link to choose a new Trivedi password. Then sign in here with the new password.</p>
   </div>
 </div><div id="menu-root"></div>
 <div id="modal-root"></div>
 <div id="toasts"></div>
 <script type="module" src="app.js"></script>
+<script src="speech.js" defer></script>
+<script src="pweye.js" defer></script>
 </body>
 </html>

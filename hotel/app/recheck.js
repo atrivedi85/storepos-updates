@@ -40,6 +40,8 @@ async function recheckOpen(id) {
     if (after !== 0 && move) L.push('The <b>' + word(after) + '</b> moves to the new folio (one line on each folio).');
     else if (after < 0) L.push('The <b>' + usdc(after) + ' credit stays on the old folio</b>. The new folio starts at $0.00, so take a new deposit there.');
     else if (after > 0) L.push('<span class="rci-warn">The old folio still owes ' + usdc(after) + ': take the payment first, or choose "Move it to the new folio".</span>');
+    const dep = add(P.arrive, n);   // out of order on this room follows the guest (Dec 27 2026): it moves back to start on the new check-out date
+    for (const b of (P.blocks || []).filter(b => b.start < dep)) L.push('Room ' + esc(P.room) + ' is <b>out of order from ' + day(b.start) + '</b>' + (b.reason ? ' (' + esc(b.reason) + ')' : '') + '. That <b>moves back to start ' + day(dep) + '</b>' + (b.end < dep ? ' and becomes that one day, because the new stay runs past its end (' + day(b.end) + ').' : ', and still ends ' + day(b.end) + '.'));
     L.push('The guest is checked in on the new folio. The room is <b>not</b> marked dirty.');
     $m('#rciList').innerHTML = L.map(x => '<li>' + x + '</li>').join(''); $m('#rciGo').disabled = after > 0 && !move;
   };
@@ -51,7 +53,7 @@ async function recheckOpen(id) {
     try {
       const x = await op('recheck', { id, nights: $m('#rciN').value, damage: $m('#rciD') ? $m('#rciD').value : '', damageNote: $m('#rciDN') ? $m('#rciDN').value : '', move });
       close(); $('#modal').innerHTML = ''; ED = null; FO = null; await refresh();
-      toast('Checked out ' + x.oldConf + ' and re-checked in as ' + x.conf + '.'); openFolio(x.id);
+      toast('Checked out ' + x.oldConf + ' and re-checked in as ' + x.conf + '.' + (x.blockMoved ? ' Out of order now starts ' + day(x.blockMoved) + '.' : '')); openFolio(x.id);
     } catch (e) { $m('#rciErr').textContent = e.message; btn.disabled = false; }
   };
 }

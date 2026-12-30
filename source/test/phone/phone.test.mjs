@@ -8,9 +8,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0;
 const t = async (name, fn) => { await fn(); n++; console.log('ok  ' + name); };
 const askJs = () => '<script>' + fs.readFileSync(path.join(repo, 'source/app/askpos.js'), 'utf8').replace(/<\/script>/g, '<\\/script>') + '</script>';
 // the real page adds askpos.js with a script tag after boot; jsdom loads no files, so it is put in here
-async function open(fake, narrow = true, pre) {
+async function open(fake, narrow = true, pre, url = 'https://trivedipos.com/pos/') {
   let html = phoneHtml(repo, fake); const end = html.lastIndexOf('</body>'); html = html.slice(0, end) + askJs() + html.slice(end);
-  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://trivedipos.com/pos/', beforeParse(w) {
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url, beforeParse(w) {
     w.matchMedia = q => ({ matches: narrow && /max-width:\s*599px/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
     w.HTMLElement.prototype.scrollIntoView = function () {}; w.scrollTo = () => {}; if (pre) pre(w);
   } });
@@ -26,9 +26,24 @@ await t('the register program (not the web back office) never gets the phone lay
   const w = await open({ role: 'owner', web: false }, true); assert.ok(!/bo-phone/.test(cls(w)), cls(w)); assert.equal(w.document.querySelector('footer.phnav'), null); assert.equal(ev(w, 'PH()'), false); assert.equal(ev(w, 'WEB'), false);
   assert.equal(ev(w, 'S.screen'), 'register', 'it still starts on the register'); ev(w, "S.screen='home';render()"); assert.equal(w.document.querySelector('.ph'), null);
 });
-await t('a wide browser on the web back office keeps the normal wide screens', async () => {
+await t('a wide browser on trivedipos.com/pos is Store POS in a browser: it starts on the register and keeps the normal wide screens', async () => {
   const w = await open({ role: 'owner' }, false); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(ev(w, 'S.screen'), 'register'); assert.equal(w.document.querySelector('footer.phnav'), null); assert.ok(w.document.querySelector('footer .nav'));
+  assert.equal(ev(w, 'BO'), false); assert.ok([...w.document.querySelectorAll('footer .nav button')].some(b => /Register/.test(b.textContent)));
 });
+await t('trivedipos.com/backoffice on a computer is the same back office as on the phone (Today, Sales, Items, Reports, More), with the menu down the side; no selling screen and no way into one (owner, Dec 26 2026)', async () => {
+  const w = await open({ role: 'owner' }, false, null, 'https://trivedipos.com/backoffice/'); assert.equal(ev(w, 'BO'), true); assert.equal(ev(w, 'PH()'), true);
+  assert.ok(/bo-phone/.test(cls(w)) && /bo-wide/.test(cls(w)), cls(w)); assert.equal(ev(w, 'S.screen'), 'today', 'it opens on Today, with the numbers');
+  assert.ok(w.document.querySelector('footer.phnav')); assert.ok(w.document.querySelector('.ph'));
+  assert.deepEqual(tabs(w), ['Today', 'Sales', 'Items', 'Reports', 'More']); assert.equal(w.document.querySelector('.rmbtn'), null); assert.equal(w.document.title, 'Store POS Back Office');
+  ev(w, "S.screen='reports';render()"); await wait(600); assert.ok(/Net sales/.test(w.document.querySelector('.ph').textContent), 'Reports with the number tiles: ' + w.document.querySelector('.ph').textContent.slice(0, 200));
+  for (const scr of ['register', 'pay']) { ev(w, `S.screen='${scr}';render()`); assert.equal(ev(w, 'S.screen'), 'home', scr + ' cannot be reached'); await wait(30); assert.match(w.document.getElementById('toast').textContent, /open Store POS from the main website/); }
+  const more = w.document.querySelector('.ph').textContent; assert.ok(/Inventory tools/.test(more) && /Promos/.test(more) && /Accounting/.test(more) && /Settings/.test(more)); assert.ok(!/Use the full layout/.test(more), 'no way out to the POS screens');
+  ev(w, "onScan(S.products[0].sku)"); assert.equal(ev(w, 'S.cart.lines.length'), 0, 'a scanned barcode never starts a sale');
+  // a narrow screen at /backoffice is the phone layout too, without the side menu
+  const n = await open({ role: 'owner' }, true, null, 'https://trivedipos.com/backoffice/'); assert.ok(/bo-phone/.test(cls(n)) && !/bo-wide/.test(cls(n)));
+});
+
+
 await t('"Use the full layout" turns the phone layout off and it stays off after a reload', async () => {
   const w = await open({ role: 'owner' }); ev(w, "A.phMore({v:'full'})"); assert.ok(!/bo-phone/.test(cls(w))); assert.equal(w.localStorage.getItem('bo_layout'), 'full'); assert.equal(ev(w, 'PH()'), false);
 });

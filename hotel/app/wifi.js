@@ -59,10 +59,13 @@ document.addEventListener('click', e => {
 });
 // the line on the reservation (Guest Info): the code, or a button to make one
 const wifiOn = () => !!(S && S.config && S.config.wifiOn);
+// a code ends on the check-out day it was made for; after the stay is extended it is old until Hotel Desk makes a new one
+const wifiOld = r => { const w = r && r.wifi; return !!(w && r.status === 'inhouse' && w.until && w.until < ((S && S.config && S.config.bdate) || '')); };
+const wifiTill = r => { const u = r.wifi.until; return u && u < r.depart ? 'until ' + (+u.slice(5, 7)) + '/' + (+u.slice(8, 10)) : 'until check-out'; };
 function wifiLine(r) {
   if (!r || !r.id || !(wifiOn() || (r.wifi && r.wifi.code))) return '';
   const w = r.wifi && r.wifi.code && !r.wifi.removed ? r.wifi : null;
-  return `<div id="wifiLine" class="wifiline">📶 Wi-Fi code: ${w ? `<b class="wificode">${esc(w.code)}</b> <span class="hint">(${w.devices || ''} devices, until check-out)</span> ${r.status === 'inhouse' ? `<button type="button" class="btn sm" data-uf="again" data-id="${r.id}">New code</button>` : ''}` : r.status === 'inhouse' ? `<button type="button" class="btn sm blue" data-uf="code" data-id="${r.id}">Make Wi-Fi code</button>` : '<span class="hint">made at check-in</span>'}</div>`;
+  return `<div id="wifiLine" class="wifiline">📶 Wi-Fi code: ${w ? (wifiOld(r) ? `<s class="hint">${esc(w.code)}</s> <b style="color:#b42318">Expired</b> ` : `<b class="wificode">${esc(w.code)}</b> <span class="hint">(${w.devices || ''} devices, ${wifiTill(r)})</span> `) + (r.status === 'inhouse' ? `<button type="button" class="btn sm" data-uf="again" data-id="${r.id}">New code</button>` : '') : r.status === 'inhouse' ? `<button type="button" class="btn sm blue" data-uf="code" data-id="${r.id}">Make Wi-Fi code</button>` : '<span class="hint">made at check-in</span>'}</div>`;
 }
 // printed: one plain line for the registration card and the folio
-const wifiPrint = r => r && r.wifi && r.wifi.code && !r.wifi.removed ? `<div class="wifiprint" style="margin:8px 0;padding:6px 10px;border:1px dashed #888;font-size:12pt">Wi-Fi: connect to the guest Wi-Fi, then enter code <b style="font-size:14pt;letter-spacing:1px">${esc(r.wifi.code)}</b> (works until check-out).</div>` : '';
+const wifiPrint = r => r && r.wifi && r.wifi.code && !r.wifi.removed && !wifiOld(r) ? `<div class="wifiprint" style="margin:8px 0;padding:6px 10px;border:1px dashed #888;font-size:12pt">Wi-Fi: connect to the guest Wi-Fi, then enter code <b style="font-size:14pt;letter-spacing:1px">${esc(r.wifi.code)}</b> (works ${wifiTill(r)}).</div>` : '';

@@ -1,0 +1,65 @@
+/* My code (trivedipos.com/ai/mycode, Dec 30 2026). Dark, the owner's gold star and navy. */
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:#17181c;color:#eceae4;font:16px/1.5 "Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,textarea,input{font:inherit;color:inherit}
+.boot{padding:40px;color:#a9a69e}
+#app{height:100%;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2c2e35;flex:none}
+.top a.back,.top button.back{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid #33353c;border-radius:10px;padding:8px 12px;color:#eceae4;text-decoration:none;cursor:pointer;min-height:40px}
+.top h1{font-size:19px;margin:0;font-weight:650;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top h1 small{display:block;font-size:12px;font-weight:400;color:#a9a69e}
+.star{width:30px;height:30px;border-radius:9px;background:#111a44;display:grid;place-items:center;flex:none}.star svg{width:20px;fill:#f5b921}
+main{flex:1;overflow:auto;padding:14px}
+.wrap{max-width:820px;margin:0 auto}
+.lab{font-size:13px;color:#7c7a73;margin:16px 8px 6px}
+.card{display:flex;align-items:center;gap:12px;background:#1d1e23;border-radius:14px;padding:14px;color:inherit;text-decoration:none;margin-bottom:8px}
+.card small,.row small{display:block;color:#7c7a73;font-size:12.5px}
+.row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;width:100%;background:none;border:0;text-align:left;cursor:pointer}
+.row:hover,.row:focus-visible{background:#1d1e23}.row .nm{flex:1;min-width:0}.row .nm b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.let{width:42px;height:42px;border-radius:12px;background:#111a44;color:#f5b921;font-weight:700;font-size:19px;display:grid;place-items:center;flex:none}
+.del{background:none;border:0;color:#7c7a73;cursor:pointer;padding:10px;border-radius:10px;min-width:40px;min-height:40px}.del:hover{color:#ff8a7a;background:#24262c}
+.empty{color:#a9a69e;padding:8px;line-height:1.5}
+.you{margin:14px 0 8px auto;max-width:min(560px,88%);background:#2a2c33;border-radius:18px 18px 6px 18px;padding:10px 14px;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+.did{display:flex;gap:8px;align-items:center;color:#a9a69e;font-size:14px;margin:4px 0}.did:before{content:"✓";color:#3ecf7a;font-weight:700}
+.ai{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.err{color:#ff8a7a;margin:8px 0}.ask{border:1px solid #f5b921;border-radius:12px;padding:12px;margin:8px 0;white-space:pre-wrap}
+.work{color:#a9a69e;margin:12px 0;display:flex;gap:8px;align-items:center}.dot{width:7px;height:7px;border-radius:50%;background:#a9a69e;animation:p 1.2s infinite}.dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
+@keyframes p{0%,100%{opacity:.25}50%{opacity:1}}@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.btn{border:1px solid #33353c;background:none;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}.btn.sun{background:#f5b921;border-color:#f5b921;color:#111a44}
+.hint{color:#7c7a73;font-size:12.5px}
+.comp{flex:none;padding:8px 12px 10px}.comp .box{max-width:820px;margin:0 auto;background:#24262c;border:1px solid #33353c;border-radius:22px;padding:8px 8px 8px 16px;display:flex;align-items:flex-end;gap:8px}
+.comp textarea{flex:1;background:none;border:0;outline:0;resize:none;min-height:44px;max-height:160px;padding:10px 0;line-height:1.4}
+.comp textarea::placeholder{color:#7c7a73}
+.send{width:40px;height:40px;border-radius:50%;border:0;background:#f5b921;color:#111a44;cursor:pointer;display:grid;place-items:center;flex:none}.send:disabled{background:#33353c;color:#7c7a73;cursor:default}
+.send svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.comp p{max-width:820px;margin:6px auto 0;color:#7c7a73;font-size:11.5px;text-align:center}
+.view{position:fixed;inset:0;background:#17181c;display:flex;flex-direction:column;z-index:10}.view iframe{flex:1;border:0;background:#fff;width:100%}
+:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
+
+/* the "Mac: Free / Busy" gauge from the chat page (gauge.css), Dec 30 2026 */
+:root{--font:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--sun:#ffc531}
+.ghold{flex:none;display:flex;align-items:center}
+.top{padding-right:14px!important}
+.ghold .gchip{padding:4px 12px 4px 6px;gap:8px}
+.ghold .gfull{display:inline}.ghold .gword{display:none}
+@media(max-width:520px){.ghold .gfull{display:none}.ghold .gword{display:inline}}
+
+/* the four tabs of the chat page, on a phone only (Dec 30 2026) */
+.lktabs{display:none}
+@media(max-width:600px){
+  .lktabs{display:flex;flex:none;justify-content:space-around;align-items:center;gap:4px;padding:4px 14px calc(6px + max(env(safe-area-inset-bottom),var(--app-bottom-inset,0px)));background:#17181c}
+  .lktabs a{display:grid;place-items:center;width:76px;height:44px;border-radius:22px;color:#a9a69e;text-decoration:none}
+  .lktabs a svg{width:24px;height:24px}
+  .lktabs a.on{background:#2a2c33;color:#f5b921}
+  .lktabs a:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
+}
+
+/* the microphone in the message box (Dec 30 2026) */
+.mic{width:40px;height:40px;border-radius:50%;border:0;background:none;color:#a9a69e;cursor:pointer;display:grid;place-items:center;flex:none}
+.mic[hidden]{display:none}
+.mic svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mic:hover{color:#eceae4}.mic:focus-visible{outline:2px solid #f5b921;outline-offset:2px}.mic:disabled{opacity:.5;cursor:default}
+.mic.on{background:#e5484d;color:#fff;animation:micpulse 1.4s ease-in-out infinite}
+@keyframes micpulse{50%{box-shadow:0 0 0 6px rgba(229,72,77,.25)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.micsec{align-self:center;color:#a9a69e;font-size:.8125rem;white-space:nowrap;font-variant-numeric:tabular-nums}

@@ -1,7 +1,7 @@
 {
- "version": "1.28.4",
- "notes": "Phone back office: sales totals every 15 minutes, low-stock and big-refund alerts, and no-sale drawer opens are counted (also shown in Reports)",
- "url": "updates/StorePOS-Update-1.28.4.posupdate",
- "sha256": "0cbbc74386276e781eb116eb8336d4e83068337c0f86421176ae66540bdf452b",
+ "version": "1.32.0",
+ "notes": "Ask Store POS: a special on a whole category (for example any vape juice) now covers every item in it. The Ask box is a chat that stays, with a clear Done line, and shows how busy the AI is. The register shows a notice when a price or special is changed from another device.",
+ "url": "updates/StorePOS-Update-1.32.0.posupdate",
+ "sha256": "1236617779e99c61d9031279447dab54951b99eac552a5c7148b8e95ae6bc2b1",
  "cloudUrl": "https://trivedipos.com"
 }

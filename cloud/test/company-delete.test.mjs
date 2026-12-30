@@ -73,6 +73,6 @@ test('only the company owner can delete books and shared access', async t => {
   const ownCompanies = (await call(owner, 'GET', '/api/companies')).data;
   assert.deepEqual(ownCompanies.list.map(c => c.file), [keep.file]);
   assert.equal(ownCompanies.current, keep.file);
-  assert.deepEqual((await call(editor, 'GET', '/api/companies')).data, { list: [], current: null });
+  assert.deepEqual((await call(editor, 'GET', '/api/companies')).data, { list: [], current: null, hist: 1 });
   assert.equal((await call(owner, 'GET', '/api/books?file=' + keep.file)).data.text, keep.locked);
 });

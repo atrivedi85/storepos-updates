@@ -10,6 +10,8 @@
 .dk .compose{position:relative;min-width:0}
 .dk :is(button,summary,a,select,input):focus-visible{outline:2px solid var(--go)!important;outline-offset:2px}
 .mid,#newTop,.mchip,.greet,.day,.phonly,.amark,.adsum{display:none}
+/* Settings > Code mode, site owner only (Dec 25 2026) */
+.setgo{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;border:1px solid var(--c-edge,rgba(128,128,128,.4));border-radius:12px;color:inherit;text-decoration:none;cursor:pointer}.setgo>span{flex:1;display:grid;line-height:1.35}.setgo small{color:var(--mut);font-size:.8125rem}.setgo svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.setgo:hover{border-color:currentColor}.setgo:focus-visible{outline:3px solid #d99a1c;outline-offset:2px}
 .ownsw{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer}.ownsw>span{flex:1;display:grid;line-height:1.35}.ownsw small{color:var(--mut);font-size:.8125rem}.ownsw input{width:22px;height:22px;flex:none}
 .adset{border:0;margin:0;padding:0;min-width:0}.adset legend{font-weight:600;padding:0;margin-bottom:8px}.adset>div{display:flex;flex-wrap:wrap;gap:8px}
 .dk .adset button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:14px;border:1px solid var(--c-edge);color:var(--ink);font-size:.9375rem;line-height:1.3}
@@ -42,6 +44,7 @@
 .dk .abtn{all:unset;box-sizing:border-box;cursor:pointer;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;color:var(--mut)}
 .dk .abtn:hover{background:var(--c-hover);color:var(--ink)}.dk .abtn.on{color:var(--ink);background:var(--c-hover)}
 .dk .abtn svg{width:17px;height:17px}
+.aspd{display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 7px;border-radius:999px;background:var(--c-chip,rgba(128,128,128,.18));color:var(--ink);font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.aspd svg{width:15px;height:15px;fill:#e0a526;stroke:none;flex:none}
 .ainfo{font-size:.75rem;color:var(--dim);min-width:0;overflow-wrap:anywhere}
 .amenu{position:absolute;left:0;bottom:calc(100% + 4px);z-index:8;background:var(--c-pop);border:1px solid var(--c-edge2);border-radius:14px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.45);animation:pop .14s ease-out;white-space:nowrap}
 .amenu[hidden]{display:none}
@@ -108,7 +111,7 @@ html.ph .bub p{margin:0 0 14px}html.ph .bub ul,html.ph .bub ol{padding-left:20px
 html.ph .dk .bub h3{font-size:1.0625rem;margin:20px 0 8px}
 html.ph .dk .abtn{width:44px;height:44px}
 html.ph .dk .ansacts{margin:4px 0 -10px -12px;gap:0}
-html.ph .dk .ansacts .ainfo{display:none}
+html.ph .dk .ansacts .ainfo{display:none}html.ph .dk .ansacts .aspd{margin-left:8px}
 /* older answers keep only Copy and More; the newest one has the whole row and the star under it */
 html.ph .dk .mw:not(:last-child) .abtn.xtra{display:none}
 html.ph .dk .mw:last-child .amark{display:block;flex-basis:100%;padding:6px 0 0 12px}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'">
+<title>Restaurant Desk: terms and privacy · Trivedi POS</title>
+<meta name="description" content="Plain-words terms and privacy notes for the test version of Restaurant Desk, the restaurant POS from Trivedi POS.">
+<meta name="theme-color" content="#0b1526">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/site.css?v=20261222c">
+<link rel="stylesheet" href="/rest.css?v=20261223a">
+</head>
+<body class="acct">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
+  <nav class="nav" aria-label="Main"><a href="/restaurant/">Restaurant POS</a><a href="/restaurant/download">Download</a><a href="/account?tab=restaurant">My restaurants</a></nav>
+  <div id="acctSlot"></div>
+</div></header>
+<main class="page"><div class="wrap">
+  <!-- Test version notes, not reviewed by a lawyer yet. Every claim here must stay true: check it against cloud/src/rest.js and the PC program before changing either. -->
+  <div class="rtext">
+  <h1>Restaurant Desk: terms and privacy</h1>
+  <p class="sub" style="margin-bottom:10px">For the test version. Last changed December 23, 2026.</p>
+  <nav aria-label="On this page"><a href="#terms">Terms</a><a href="#privacy">Privacy</a><a href="#warranty">No warranty</a></nav>
+
+  <h2 id="terms">Terms</h2>
+  <ul>
+    <li>Restaurant Desk is a test version. It is free while we are testing. If that changes, we tell you before you pay anything.</li>
+    <li>Do not depend on it for a busy restaurant yet. Try it next to the way you work now, and make backups.</li>
+    <li>You need a Trivedi account that the owner of trivedipos.com has approved. Each further restaurant is approved too.</li>
+    <li>The owner can turn an account or a restaurant off. The PC then shows a notice and stops taking new orders after 72 hours. Open orders can still be finished and paid. Reports, backups and settings keep working and nothing is deleted.</li>
+    <li>It works without internet. After 30 days without reaching trivedipos.com it shows a reminder, and after 45 days it stops taking new orders until it is online again.</li>
+    <li>You are responsible for your own prices, taxes, receipts and staff logins.</li>
+  </ul>
+
+  <h2 id="privacy">Privacy</h2>
+  <p>Orders and sales are kept on the restaurant's own PC. These things go to trivedipos.com:</p>
+  <ul>
+    <li><b>Your account:</b> your name, e-mail address and sign-in.</li>
+    <li><b>Your restaurant:</b> its name, any note you write when you ask for it, and the people you let see it.</li>
+    <li><b>The PC:</b> its name, the version of Restaurant Desk, its time zone and when it was last online.</li>
+    <li><b>Daily totals for the back office:</b> sales, number of orders and guests, tax, tips, discounts, refunds, totals for each payment type, sales by hour, and the names and amounts of items and groups sold. They are kept for 400 days.</li>
+  </ul>
+  <p>Customers, staff names and card numbers are never part of these totals.</p>
+  <p>You and the people you add see the totals of your restaurant. The owner of trivedipos.com sees the restaurant's name, who it belongs to and when its PC was last online. The website does not show him your sales unless you add him.</p>
+  <p><b>The AI assistant</b> is optional. If you turn it on with TrivediAI, your question and the figures needed to answer it are sent through trivedipos.com to TrivediAI, which runs on the website owner's own computer.</p>
+  <p>To have your account and its online data deleted, see <a href="/delete-account">Delete account</a>.</p>
+
+  <h2 id="warranty">No warranty</h2>
+  <p>This test version comes as it is, without any warranty. It can have faults, and it can stop working. As far as the law allows, we are not responsible for lost sales, lost data or other loss from using it.</p>
+  <p>Restaurant Desk is built on FloCafe, open-source software under the MIT license.</p>
+  <p>Questions? Write to <a href="mailto:atrivedi2508@gmail.com?subject=Restaurant%20POS">atrivedi2508@gmail.com</a>.</p>
+  </div>
+</div></main>
+<footer class="foot" id="contact"><div class="wrap">
+  <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a></div>
+  <div><h4>Contact</h4><ul><li><a href="mailto:atrivedi2508@gmail.com?subject=Restaurant%20POS">atrivedi2508@gmail.com</a></li></ul></div>
+  <div><h4>Restaurant Desk</h4><ul><li><a href="/restaurant/">About Restaurant Desk</a></li><li><a href="/restaurant/terms">Terms and privacy</a></li></ul></div>
+  <div class="legal">&copy; <span id="y"></span> Indo American LLC. All rights reserved.</div>
+</div></footer>
+<script src="/restcommon.js?v=20261223a"></script>
+<script src="/account-bar.js" defer></script>
+</body>
+</html>

@@ -31,8 +31,11 @@ targets:
           SRC="$SRCROOT/../source/app"
           DST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/www"
           rm -rf "$DST"; mkdir -p "$DST/lib"
-          cp "$SRC/index.html" "$SRC/package.json" "$SRC/android-shim.js" "$SRC/web-shim.js" "$SRC/icon.png" "$DST/"
+          cp "$SRC/index.html" "$SRC/package.json" "$SRC/android-shim.js" "$SRC/web-shim.js" "$SRC/askpos.js" "$SRC/icon.png" "$DST/"
           cp "$SRC/lib/pdf.js" "$SRC/lib/pdf.worker.js" "$DST/lib/"
+          # the eye on password boxes: cloud/site/pweye.js is the source; the Xcode zip only carries source/app, which holds the same file
+          EYE="$SRCROOT/../cloud/site/pweye.js"; [ -f "$EYE" ] || EYE="$SRC/pweye.js"
+          cp "$EYE" "$DST/pweye.js"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.storeposapp.pos
@@ -72,3 +75,4 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSCameraUsageDescription: "Store POS uses the camera to scan barcodes and to take photos of invoices."
+        NSMicrophoneUsageDescription: "Store POS uses the microphone only when you tap the microphone button to say what you want the AI to do."

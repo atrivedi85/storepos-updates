@@ -93,3 +93,23 @@ test('the question says which chat it is; a chat the server erased (a reset) is 
   assert.ok(!d.querySelector('#col').textContent.includes('what is in my e-mail'));
   assert.equal(p.errors.length, 1, p.errors.join(' | ')); p.close();
 });
+
+test('the Plugins page: sections, tabs, search, "Needs attention", turn off, GitHub steps, and a skill from start to finish', async () => {
+  const p = await openPage({ text: 'ok', next: 2, done: true, stats: {} }), d = p.doc, dlg = () => d.querySelector('#appsdlg').textContent;
+  const f0 = p.w.fetch; let skills = [];
+  const conn = { can: true, gmail: { user: 'anna@example.com' }, imap: null, cal: { name: 'Work', host: 'calendar.example.com', bad: 'The calendar address was not accepted.' }, github: { user: 'anna', expires: Date.now() + 90 * 864e5 } };
+  const reply = o => Promise.resolve({ ok: true, status: 200, json: async () => o, text: async () => JSON.stringify(o) });
+  p.w.fetch = (url, o = {}) => { const u = String(url), b = o.body ? JSON.parse(o.body) : null;
+    if (u === '/api/tai/connect') return reply(conn); if (u === '/api/tai/skills') return reply({ skills });
+    if (u === '/api/tai/skills/save') { skills = [{ id: 'abc1234', name: b.name, say: b.say, body: b.body, on: true, slug: 'my-books' }]; return reply({ skills }); }
+    if (u === '/api/tai/skills/switch') { skills[0].on = b.on; return reply({ skills }); } if (u === '/api/tai/skills/delete') { skills = []; return reply({ skills }); } return f0(url, o); };
+  assert.ok(await until(() => !d.querySelector('#appsBtn').hidden)); assert.match(d.querySelector('#appsBtn').textContent, /Plugins/); d.querySelector('#appsBtn').click();
+  assert.ok(await until(() => d.querySelector('[data-card="github"]') && /Needs attention/.test(dlg()))); assert.match(d.querySelector('[data-card="cal"]').textContent, /was not accepted/); assert.match(d.querySelector('[data-card="github"]').textContent, /Connected as anna, look only/);
+  assert.deepEqual(p.w.TaiApps.wanted().sort(), ['calendar', 'github', 'mail']); d.querySelector('[data-cact="onoff"][data-kind="github"]').click(); assert.deepEqual(p.w.TaiApps.wanted().sort(), ['calendar', 'mail']); assert.match(d.querySelector('[data-card="github"]').textContent, /Off/); d.querySelector('[data-cact="onoff"][data-kind="github"]').click();
+  const q = d.querySelector('#pfind'); q.value = 'git'; q.dispatchEvent(new p.w.Event('input', { bubbles: true })); assert.ok(d.querySelector('[data-card="github"]') && !d.querySelector('[data-card="gmail"]')); assert.equal(d.querySelector('#pfind'), q, 'typing keeps the cursor in the box'); q.value = ''; q.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+  d.querySelector('[data-ptab="skills"]').click(); assert.ok(!d.querySelector('[data-card]')); d.querySelector('[data-pview="add"]').click(); d.querySelector('[data-ready="0"] button').click();
+  const F = d.querySelector('[data-skillform]'); F.querySelector('[name="name"]').value = '<b>My books</b>'; F.querySelector('button[type="submit"]').click();
+  assert.ok(await until(() => d.querySelector('[data-skill="abc1234"]'))); assert.equal(d.querySelector('[data-skill="abc1234"] h4').textContent, '<b>My books</b>', 'a name is text, never page code');
+  d.querySelector('[data-sact="switch"]').click(); assert.ok(await until(() => /Off/.test(d.querySelector('[data-skill="abc1234"]').textContent))); d.querySelector('[data-sact="delete"]').click(); assert.ok(await until(() => !d.querySelector('[data-skill="abc1234"]')));
+  assert.deepEqual(p.errors, []); p.close();
+});

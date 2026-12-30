@@ -50,7 +50,7 @@ export default {
       const rest = url.pathname.slice('/pdfstudio/s/'.length);
       let assetPath = null;
       if (/^[a-f0-9]{48}$/.test(rest)) assetPath = '/signer/';
-      else if (/^(signer\.js|signer\.css)$/.test(rest)) assetPath = '/signer/' + rest;
+      else if (/^(signer\.js|signer\.css|pweye\.js)$/.test(rest)) assetPath = '/signer/' + rest;
       else if (rest === 'styles.css') assetPath = '/styles.css';
       else if (rest === 'pdf.worker.min.mjs' || /^(cmaps|standard_fonts|wasm|iccs)\/[\w.+-]+$/.test(rest)) assetPath = '/' + rest;
       if (!assetPath) return new Response('Not found', { status: 404 });

@@ -8,6 +8,13 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
+- **Dec 29, LIVE: a hotel that is not private can send guest e-mails from its own Gmail** (Hotel Configuration > Hotel e-mail address). See the last section of `hotel/README.md`.
+- **Dec 28, LIVE: Walk-In no longer sticks when a page file did not load** (`drawFail` and the file retry in `hotel/app/app.js`). See the last section of `hotel/README.md`.
+- **Dec 27, LIVE: Check Out & Re-Check In moves an out of order that is in the way back to the new check-out date** (`cloud/src/hotel-recheck.js` step 5, `hotel/app/recheck.js`). See the last section of `hotel/README.md`. Open: the owner reports a plain Extend refusing in the same situation; not reproduced.
+- **Dec 24, NOT live, branch `hotel-web3`: the Online sales page** (rooms sold on OTA, hotel website, walk-in; own prices and stops; front desk warning). See the "Online sales page" section of `hotel/README.md`. NOT finished: the chat (`hotel-otachat.js`) is still being moved to three places.
+- **Dec 24, LIVE Dec 24 2026, branch `hotel-setup-help`: Setup help until a private hotel goes live.** The master can set up rooms and prices for a private hotel by chat or photo without opening it, while its owner allows it. See the last section of `hotel/README.md`. Do not widen what a setup visit can reach without the owner's OK: owners were promised the words on their screen.
+- **LIVE Dec 24: Set up the hotel by chat**, branch `hotel-setup-chat` (also holds `hotel-join`: the Help guide). See the last section of `hotel/README.md`. Not tried with a real microphone, the real AI computer or a real phone.
+
 - **Live (cache tag `?v=20261220z2`):**
   - Phone notifications: `cloud/src/hotel-alerts.js`, `hotel/app/alerts.js`, `notify.js`.
   - Works without internet: `offline.js`, `offcore.js`, `sw.js`. Housekeepers keep guest names in the offline copy; the owner chose this.
@@ -31,6 +38,8 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 - **Master's per-hotel switch (live Dec 20, all `?v=` tags now `20261220z2`):** the master's Hotels → Edit hotel window has the switch "Delete button in report and then payments by type (cash, Visa, MC, Amex...)". Only the master sees or changes it, and changing it asks for the master's **Master key** (made at the top of the master's Hotels page; stored hashed; no key or a wrong key changes nothing). New hotels start OFF, existing hotels stay ON; OFF hides the red DELETE button on Reports > Payments by Type and the server refuses `deleteStay` (nothing saved is deleted); ON works as before. **Protected code — do not change it or the Master key without the owner's OK (rule 8).**
 - **Voice to text on the AI PC (Dec 20, NOT live, branch `speech-ai`):** the 🎤 and a Voice note under reservation Notes; see `hotel/README.md` (last section) and `cloud/src/hotel-voice.js`. Cache tag `20261220z3`.
 - **Tests now:** `node --no-warnings hotel/test/api.test.mjs "$PWD"` must say ALL 522 PASSED (or more). The cloud tests are 196. Never weaken a test.
+
+- **Help / how-to guide and help from a picture (LIVE Dec 24):** see `hotel/README.md` "Help". Rooms steps are written for branch `hotel-new-setup`: check them when both are joined.
 
 ## 1. What Hotel Desk is
 

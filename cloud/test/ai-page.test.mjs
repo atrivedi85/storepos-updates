@@ -27,7 +27,7 @@ async function openPage(parts, opts = {}) {
   const reply = (obj, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => obj, text: async () => JSON.stringify(obj) });
   w.fetch = (url, o = {}) => {
     const u = String(url), method = o.method || 'GET', body = o.body ? JSON.parse(o.body) : null; calls.push({ method, url: u, body });
-    if (u.startsWith('/api/tai/status')) return reply({ can: true, name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: opts.noMedia ? null : true, mediaAllowed: !opts.noMedia, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
+    if (u.startsWith('/api/tai/status')) return reply({ can: true, ...(opts.admin ? { admin: true } : {}), name: 'tester', online: true, ready: true, models: [{ name: 'qwen:latest' }], media: opts.noMedia ? null : true, mediaAllowed: !opts.noMedia, ad: false, doc: false, ...(opts.helpers ? { desk: { allowed: opts.helpers.allowed !== false } } : {}), ...opts.status });
     if (u.startsWith('/api/tai/chats/save')) return reply({ ok: true });
     if (u.startsWith('/api/tai/chats')) return reply({ chats: [], projects: [] });
     if (u.startsWith('/api/tai/report')) return reply(...(opts.report ? opts.report(u, method, body) : [{ ok: true }]));
@@ -319,7 +319,7 @@ test('folded code: an HTML block gets Open website (the app shows it in its own 
     web.w.document.querySelector('[data-fact="open"]').click();
     assert.deepEqual(tabs, [['blob:page', '_blank']]);
     const shell = await new Promise(res => { const r = new web.w.FileReader(); r.onload = () => res(r.result); r.readAsText(blobs[0]); });
-    assert.match(shell, /<iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc=/);
+    assert.match(shell, /<iframe sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc=/);
     assert.deepEqual(web.errors, []);
   } finally { web.close(); }
 });
@@ -559,4 +559,58 @@ test('pictures switched off for this login: no picture or video ideas or buttons
     assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/media')), 'no picture job asked for');
     assert.deepEqual(p.errors, [], p.errors.join(' | '));
   } finally { p.close(); }
+});
+
+// Dec 22 2026 (owner: "videos cannot be read in Chat ... I want to be able to upload my video and make edit on that")
+const vidFile = (w, name = 'VID-20261212-WA0019.mp4') => new w.File([new Uint8Array(2048)], name, { type: 'video/mp4' });
+const addVideo = async (p, name) => { const w = p.w; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {}; const alerts = []; w.alert = m => alerts.push(m); const inp = w.document.querySelector('#file'); Object.defineProperty(inp, 'files', { configurable: true, value: [vidFile(w, name)] }); inp.dispatchEvent(new w.Event('change')); await sleep(60); return alerts; };
+test('his own video in Chat: it is attached (no "cannot be read" message), and the next message changes that video on the Mac', async () => {
+  const p = await openPage([{ text: '', next: 0, done: true }], { status: { videoEdit: true } });
+  try {
+    const alerts = await addVideo(p); assert.deepEqual(alerts, []); const d = p.w.document;
+    assert.match(d.querySelector('#att').textContent, /VID-20261212-WA0019\.mp4/); assert.equal(d.querySelector('#q').placeholder, 'Say what to change in your video'); assert.match(d.querySelector('#fine').textContent, /cut the first 5 seconds/);
+    p.w.fetch = (orig => (url, o = {}) => { if (String(url).startsWith('/api/tai/media/upload')) { p.calls.push({ method: 'POST', url: String(url), body: null }); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); } return orig(url, o); })(p.w.fetch);
+    await p.ask('cut the first 5 seconds and add the words Grand Opening');
+    assert.ok(await until(() => p.calls.some(c => c.url.startsWith('/api/tai/media/start'))), 'the video is sent and started');
+    const m = p.calls.find(c => c.url === '/api/tai/media' && c.method === 'POST').body;
+    assert.equal(m.mode, 'video'); assert.equal(m.editUp, true); assert.equal(m.source, true); assert.equal(m.change, 'cut the first 5 seconds and add the words Grand Opening'); assert.equal(m.from, '');
+    assert.ok(p.calls.some(c => /media\/upload\?job=j1&offset=0&total=2048&name=VID-20261212-WA0019\.mp4/.test(c.url)));
+    assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/ask')), 'no chat answer is asked for'); assert.equal(d.querySelector('#att').hidden, true);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+test('his own video: a Mac program that cannot change videos yet, or a login without pictures, gets a plain reason and nothing is sent', async () => {
+  let p = await openPage([{ text: '', next: 0, done: true }], {});
+  try { const a = await addVideo(p); assert.equal(a.length, 1); assert.match(a[0], /cannot open videos right now/); assert.equal(p.w.document.querySelector('#att').hidden, true); } finally { p.close(); }
+  p = await openPage([{ text: '', next: 0, done: true }], { noMedia: true });
+  try { const a = await addVideo(p); assert.match(a[0], /not turned on for your login/); assert.ok(!p.calls.some(c => c.url.startsWith('/api/tai/media'))); assert.deepEqual(p.errors, []); } finally { p.close(); }
+});
+test('his own video: a question is told apart from a change', () => {
+  const src = /const VCHANGE = [\s\S]*?\nconst vidQuestion = [^\n]*\n/.exec(appJs); assert.ok(src, 'the rule is in app.js');
+  const q = new Function(src[0] + 'return vidQuestion;')();
+  for (const t of ['', 'What is in this video?', 'who is that', 'How long is it?', 'describe it', 'is there a dog in it?']) assert.equal(q(t), true, t);
+  for (const t of ['cut the first 5 seconds', 'make it shorter', 'add music', 'can you make it faster?', 'put the words Sale at the top', 'How about you add music?', 'remove the sound', 'I want it tall for Instagram']) assert.equal(q(t), false, t);
+});
+
+test('AI page: Settings has Code mode for the site owner only, and it opens the separate Code page (owner, Dec 25 2026)', async () => {
+  for (const admin of [true, false]) {
+    const p = await openPage([{ text: 'x', next: 1, done: true }], { admin });
+    try {
+      p.w.document.querySelector('#setBtn').click();
+      const d = p.w.document.querySelector('#setdlg'), a = d.querySelector('#codeGo'); assert.ok(d.hasAttribute('open'), 'Settings opens');
+      if (!admin) { assert.equal(a, null, 'nobody else sees it'); assert.ok(!/Code mode/.test(d.textContent)); }
+      else { assert.equal(a.getAttribute('href'), '/ai/code/'); assert.match(a.textContent, /Code mode/); assert.ok(!p.w.document.querySelector('#modes [data-mode="code"]'), 'still not mixed into the chats'); }
+      assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+});
+
+test('AI page: the speed the Mac counted shows under the answer, and nothing shows when it did not count (owner, Dec 25 2026)', async () => {
+  for (const [stats, want] of [[{ words: 1312, perSec: 77.6 }, '78 tokens a second · 1,312 tokens'], [{ words: 1, perSec: 7.25 }, '7.3 tokens a second · 1 token'], [{}, null], [undefined, null], [{ words: 5, perSec: 0 }, null]]) {
+    const p = await openPage([{ text: 'Hello.', next: 6, done: true, stats }]);
+    try {
+      await p.ask('hi'); assert.ok(await until(() => p.w.document.querySelector('.ansacts')), 'the answer row'); const s = p.w.document.querySelector('.aspd');
+      if (want) assert.equal(s && s.textContent, want); else assert.equal(s, null); assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
 });

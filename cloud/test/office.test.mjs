@@ -142,3 +142,45 @@ test('Grocery bank deposits: its own safe that carries over, separate from the h
   await boss.ok('POST', '/api/bo/gdeposit/void', { id: g1.id, reason: 'wrong amount' });
   assert.equal((await boss.ok('GET', '/api/bo/gsafe?place=' + place + '&from=2026-12-01&to=2026-12-07')).safeNow, 500000, 'after removing the deposit the safe is back to $5,000');
 });
+
+test('Back Office for a Store POS store: sales and cash from the store PC, cash paid out at the register comes off by itself; only a store the owner is a member of; stops when he is taken off', async () => {
+  const boss = new B(h.url); await boss.signIn('boss'); await boss.call('GET', '/api/pos/stores');   // makes the Store POS tables
+  const crypto = await import('node:crypto'), DEV = 'ab'.repeat(32), now = Date.now();
+  L.sql.exec('INSERT INTO stores(id,name,owner,created,dev_hash,seen) VALUES(?,?,?,?,?,?)', 'st-mine', 'Sample Smoke Shop', 'boss', now, crypto.createHash('sha256').update(DEV).digest('hex'), now);
+  L.sql.exec('INSERT INTO stores(id,name,owner,created,seen) VALUES(?,?,?,?,?)', 'st-other', 'Somebody Else Store', 'stranger', now, now);
+  L.sql.exec("INSERT INTO store_members(store_id,user,role,wrapped,created) VALUES('st-mine','boss','owner',NULL,?)", now);
+  assert.deepEqual((await boss.ok('GET', '/api/bo/stores')).stores, [], 'still waiting for the store to let him in: not offered');
+  L.sql.exec("UPDATE store_members SET wrapped='w' WHERE store_id='st-mine' AND user='boss'");
+  L.sql.exec("INSERT INTO store_members(store_id,user,role,wrapped,created) VALUES('st-other','stranger','owner',NULL,?)", now);
+  L.sql.exec("INSERT INTO store_members(store_id,user,role,wrapped,created) VALUES('st-other','boss','cashier',NULL,?)", now);   // a cashier there, not enough
+  assert.deepEqual((await boss.ok('GET', '/api/bo/stores')).stores, [{ id: 'st-mine', name: 'Sample Smoke Shop' }]);
+  assert.equal((await boss.call('POST', '/api/bo/place', { name: 'Other', store: 'st-other', openDay: '2026-12-01', openCash: '0' })).status, 403, 'not a store he owns or manages');
+  assert.equal((await boss.call('POST', '/api/bo/place', { name: 'Both', store: 'st-mine', hotel: 'h1', openDay: '2026-12-01', openCash: '0' })).status, 400);
+  await boss.ok('POST', '/api/bo/place', { name: 'Smoke Shop', store: 'st-mine', openDay: '2026-12-20', openCash: '300.00' });
+  const pl = (await boss.ok('GET', '/api/bo/me')).places.find(p => p.name === 'Smoke Shop'); assert.equal(pl.kind, 'store'); assert.equal(pl.store, 'st-mine'); assert.equal(pl.storeBy, undefined);
+  // the store PC sends three days: an old register day (no cashIn), and two new ones
+  const day = (d, o) => ({ day: d, sales: 10, amount: 500, refunds: 1, refundAmt: 20, tax: 30, discount: 0, hours: [], cats: {}, top: [], ...o });
+  const sent = await fetch(h.url + '/api/pos/device/totals', { method: 'POST', headers: { 'x-ld': '1', 'content-type': 'application/json', 'x-pos-device': DEV }, body: JSON.stringify({ tz: 'America/Chicago', days: [
+    day('2026-12-20', { pay: { Cash: 210, Credit: 290 } }),
+    day('2026-12-21', { pay: { Cash: 205, Credit: 200, Debit: 50, 'EBT Food': 10, 'Gift Card': 15, Check: 20, 'Cash App': 5 }, cashIn: 180.5, payout: 40 }),
+    day('2026-12-22', { pay: { Credit: 500 }, cashIn: 0, payout: 0 })] }) });
+  assert.equal(sent.status, 200, JSON.stringify(await sent.json()));
+  await boss.ok('POST', '/api/bo/entry', { place: pl.id, day: '2026-12-21', kind: 'bank', amount: '100.00' });
+  const bk = await boss.ok('GET', '/api/bo/book?place=' + pl.id + '&from=2026-12-20&to=2026-12-22'), [d0, d1, d2] = bk.days;
+  assert.equal(bk.place.kind, 'store'); assert.ok(bk.storeSeen > 0); assert.equal(bk.hotelError, '');
+  assert.deepEqual([d0.cash, d0.rough, d0.card, d0.sales, d0.regout], [21000, true, 29000, 48000, 0], 'an older register: cash before change, marked');
+  assert.deepEqual([d1.cash, d1.rough, d1.card, d1.check, d1.other, d1.regout, d1.count], [18050, undefined, 26000, 2000, 2000, 4000, 10], 'cards = credit + debit + EBT; gift card and own types are "other"');
+  assert.equal(d0.left, 30000 + 21000); assert.equal(d1.left, 51000 + 18050 - 4000 - 10000, 'register payout and bank trip both come off'); assert.equal(d2.left, d1.left);
+  assert.equal(bk.closing, d2.left); assert.deepEqual([bk.totals.sales, bk.totals.regout, bk.totals.count], [144000, 4000, 30]);
+  // a later window starts from the right cash (the register payout before it is counted)
+  assert.equal((await boss.ok('GET', '/api/bo/book?place=' + pl.id + '&from=2026-12-22&to=2026-12-22')).opening, d1.left);
+  // a manager of this place sees the book but never the store id; someone else sees nothing
+  await boss.ok('POST', '/api/bo/member', { place: pl.id, user: 'other@example.com' });
+  const mg = new B(h.url); await mg.signIn('other@example.com'); const mp = (await mg.ok('GET', '/api/bo/me')).places; assert.equal(mp.length, 1); assert.equal(mp[0].store, undefined); assert.equal(mp[0].kind, 'store');
+  assert.equal((await mg.ok('GET', '/api/bo/book?place=' + pl.id + '&from=2026-12-20&to=2026-12-22')).closing, bk.closing); assert.equal((await mg.call('GET', '/api/bo/stores')).status, 403);
+  // a store has no grocery drawer
+  assert.match((await boss.ok('GET', '/api/bo/grocery?place=' + pl.id + '&from=2026-12-20&to=2026-12-22')).hotelError, /no grocery drawer/);
+  // the store's owner takes him off: the numbers stop, what was typed stays
+  L.sql.exec("DELETE FROM store_members WHERE store_id='st-mine' AND user='boss'");
+  const off = await boss.ok('GET', '/api/bo/book?place=' + pl.id + '&from=2026-12-20&to=2026-12-22'); assert.match(off.hotelError, /no longer shares/); assert.equal(off.totals.sales, 0); assert.equal(off.totals.cash, 0); assert.equal(off.totals.bank, 10000);
+});

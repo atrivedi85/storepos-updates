@@ -27,6 +27,7 @@ export const DOC_SHEETS: Record<'comment' | 'sign' | 'text' | 'more' | 'file', S
     it('date', 'Date', 'calendar'), it('search', 'Find words', 'search'),
   ] }],
   more: [
+    { label: 'AI', items: [it('askAi', 'Ask AI', 'sparkle')] },
     { label: 'Pictures', items: [
       it('image', 'Add image', 'image'), it('pasteImage', 'Paste image', 'photos'), it('embeddedImage', 'Edit images', 'edittext'),
       it('snip', 'Snip', 'snip'), it('scanAi', 'AI scan tools', 'camera'),

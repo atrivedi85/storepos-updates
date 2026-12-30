@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SERVER, currentStatus, currentToken, login, login2fa, login2faEmail, logout, onAuthChange, startRevalidating } from './auth';
 import { scanAiRequest, type ScanAiTask } from '../shared/scan-ai';
+import { askAiRequest, type AskBody } from '../shared/ask-ai';
 import { esignClient } from '../shared/esign';
 import * as cloud from './cloud';
 import { parseCloudPath } from '../shared/cloud';
@@ -126,6 +127,10 @@ gated('scan-ai', (_e, task?: ScanAiTask, image?: string) => {
     body: init?.body, signal: AbortSignal.timeout(120000),
   }), task, image);
 });
+gated('ask-ai', (_e, body?: AskBody) => askAiRequest((p, init) => net.fetch(`${SERVER}/api/${p}`, {
+  method: init?.method, headers: { ...init?.headers, authorization: `Bearer ${currentToken() || ''}` },
+  body: init?.body, signal: AbortSignal.timeout(125000),
+}), body));
 const pdfFilter = [{ name: 'PDF documents', extensions: ['pdf'] }];
 
 // "Send for signature" (server does the emailing; the app only talks to it)

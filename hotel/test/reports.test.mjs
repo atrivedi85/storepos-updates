@@ -309,9 +309,22 @@ await t('US Tax Report: taxable and exempt room revenue, tax by authority, and t
   assert.ok(JSON.stringify(tbl(x, 'Every exempt stay').rows).includes('Bravo, Bo'));
 });
 await t('Occupancy Tax Return Worksheet: gross, exempt, taxable, rate, tax due and collected, by month for the year', async () => {
-  const o = await rep('occtax', 'year=' + D.slice(0, 4)), T = o.blocks.filter(b => b.type === 'table'); assert.equal(T.length, 1); const city = T.find(b => /Occupancy Tax \(Louisville Metro\), 1%/.test(b.heading)); assert.ok(city);
-  const nov = rowOf(city, D.slice(0, 7)); assert.deepEqual(nov.slice(1), [50000, 8500, 41500, 1, 415, 415, 0].slice(0, 7)); assert.equal(city.rows.length, 12); assert.deepEqual(city.foot.slice(1, 4), [50000, 8500, 41500]);
-  const st1 = tbl(await rep('occtax', 'year=' + D.slice(0, 4) + '&tax=T1'), 'State Tax (State of Kentucky), 6.24%'); assert.deepEqual(rowOf(st1, D.slice(0, 7)).slice(1, 6), [50000, 8500, 41500, 6.24, Math.round(41500 * 6.24 / 100)]);
+  // Dec 30 2026: the test stays run over a few nights from today. On the last days of a month those nights cross into the next month (and at New Year
+  // into the next year), and this test then failed and stopped every publish. The worksheet is right to split them, so the figures are added up over the
+  // month lines the nights fall in. In the middle of a month that is one line and exactly the check it always was.
+  const span = [...new Set([D, D3()].map(d => d.slice(0, 7)))], years = [...new Set(span.map(m => m.slice(0, 4)))], add = (rows, i) => rows.reduce((n, r) => n + r[i], 0);
+  const sheets = async (q, find) => { const out = []; for (const y of years) { const o = await rep('occtax', 'year=' + y + q), T = o.blocks.filter(b => b.type === 'table'); if (!q) assert.equal(T.length, 1); const c = T.find(find); assert.ok(c); assert.equal(c.rows.length, 12); out.push(c); } return out; };
+  const check = (tabs, rate, due) => {
+    const rows = span.map(m => rowOf(tabs[years.indexOf(m.slice(0, 4))], m));
+    assert.deepEqual([1, 2, 3].map(i => add(rows, i)), [50000, 8500, 41500]);
+    for (const r of rows) { assert.equal(r[4], rate); assert.equal(r[5], Math.round(r[3] * rate / 100)); }
+    if (span.length === 1) assert.equal(rows[0][5], due); else assert.ok(Math.abs(add(rows, 5) - due) <= span.length - 1, 'tax due ' + add(rows, 5) + ' (each month is rounded by itself)');
+    assert.deepEqual([1, 2, 3].map(i => tabs.reduce((n, c) => n + c.foot[i], 0)), [50000, 8500, 41500]);   // nothing in any other month
+    return rows;
+  };
+  const cityRows = check(await sheets('', b => /Occupancy Tax \(Louisville Metro\), 1%/.test(b.heading)), 1, 415);
+  for (const r of cityRows) { assert.equal(r[6], r[5]); assert.equal(r[7], 0); }   // collected what was due, no difference
+  check(await sheets('&tax=T1', b => b.heading === 'State Tax (State of Kentucky), 6.24%'), 6.24, Math.round(41500 * 6.24 / 100));
 });
 
 /* ================= who may open what, and every report on the list ================= */

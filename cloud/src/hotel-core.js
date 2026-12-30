@@ -3,13 +3,14 @@
 // `sql` is the Durable Object's SQLite: sql.exec(query, ...params).toArray().
 // Card numbers are never stored: only the card type and the last 4 digits.
 // One of these runs per hotel. Logins live in hotel-dir.js (the directory); every request arrives with `me` already checked.
+import * as SEEN from './hotel-actseen.js';
 import * as nc from 'node:crypto';
 import * as SELL from './hotel-sell.js';
 import { touchAri, queueWanted } from './hotel-channels.js';
 import * as CX from './hotel-channex.js';
 import * as GM from './hotel-guestmsg.js';
 import * as RU from './hotel-rules.js';
-import { offer as ariOffer, ctxFor as ariCtx } from './hotel-ari.js';
+import { offer as ariOffer, ctxFor as ariCtx, PLACES, placesOf, sellKey, sellWords, placeOf, sellRank, mixedType, placeAvail } from './hotel-ari.js';
 import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
@@ -18,7 +19,11 @@ import { recheck as recheckIn } from './hotel-recheck.js';
 import * as BK from './hotel-backup.js';
 import * as IM from './hotel-import.js';
 import * as AI from './hotel-ai.js';
+import * as HP from './hotel-private.js';   // private hotels: what a support visit may not do
+import * as SC from './hotel-setupchat.js';
+import * as OC from './hotel-otachat.js';
 import * as VOICE from './hotel-voice.js';
+import * as GD from './hotel-guide.js';
 import * as AS from './hotel-assist.js';
 import * as LR from './hotel-learn.js';
 import * as RPLY from './hotel-reply.js';
@@ -189,7 +194,7 @@ export class HotelCore {
     this.clock = () => Date.now();   // tests may replace this to pretend it is another time
   }
   // The 15-minute timer's work for this hotel (see hotel-rulesrun.js). `ms` is a pretend time for tests.
-  cronTick(hotel, ms) { this.curOwner = false; CH.purge(this, ms); const r = RW.cronTick(this, hotel, ms); AL.tick(this, hotel, ms || this.clock(), r.mails); return r; }   // Staff Chat: everything older than 60 days is deleted
+  cronTick(hotel, ms) { this.curOwner = false; this.visitor = false; CH.purge(this, ms); const r = RW.cronTick(this, hotel, ms); AL.tick(this, hotel, ms || this.clock(), r.mails); return r; }   // Staff Chat: everything older than 60 days is deleted
   rows(q, ...p) { return this.sql.exec(q, ...p).toArray(); }
   one(q, ...p) { const r = this.rows(q, ...p); return r.length ? r[0] : null; }
   kv(k, d) { const r = this.one('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : d; }
@@ -328,7 +333,7 @@ export class HotelCore {
   dnrLegacy() { return this.rows('SELECT id, data FROM dnr ORDER BY id').map(r => ({ ...JSON.parse(r.data), oldId: r.id })); }
   dnrSet(v) { if (v && v.group) { this.dnrGroup = { hotelId: v.hotelId, hotelName: v.hotelName, hotels: v.hotels, list: v.list, at: Date.now() }; this.dnrNoGroup = 0; } else { this.dnrGroup = null; this.dnrNoGroup = Date.now(); } }
   dnrList() {
-    if (this.dnrGroup) return this.dnrGroup.list;
+    if (this.dnrGroup) return this.visitor ? this.dnrGroup.list.filter(e => e.hotelId === this.hotelId) : this.dnrGroup.list;   // a support visit to a private hotel sees this hotel's entries only
     return this.dnrLegacy().map(({ oldId, ...e }) => ({ category: 'Other', dob: '', note: '', ...e, id: oldId }));
   }
   // Is the shared list the one in use? (When the directory could not be asked yet and the hotel may have a group, nothing is added to the old list: that would be lost.)
@@ -354,6 +359,21 @@ export class HotelCore {
     const act = x => x && ['reserved', 'inhouse'].includes(x.status) && !x.dayUse;
     if (was && act(was) && (was.status !== r.status || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, was.type, was.arrive, was.depart);
     if (act(r) && (!was || !act(was) || was.arrive !== r.arrive || was.depart !== r.depart || was.type !== r.type)) touchAri(this, c, r.type, r.arrive, r.depart);
+    // OTA rooms: moving a guest to another room (or a booking turning into an online one) changes what the OTAs may sell, even with the same dates.
+    else if (act(r) && mixedType(c, r.type) && ((was.room || '') !== (r.room || '') || placeOf(was) !== placeOf(r))) touchAri(this, c, r.type, r.arrive, r.depart);
+  }
+  // A front desk guest going into a room that is not for walk-ins: the question the desk is asked first (null = nothing to ask). `other` = an empty room of the same type that walk-ins may have.
+  otaAsk(c, r, from, to) {
+    const rm = r.room && c.rooms.find(x => x.no === r.room); if (!rm || placesOf(rm).includes('walkin') || r.dayUse || placeOf(r) !== 'walkin' || !(from < to)) return null;
+    const tname = (c.types.find(t => t.code === rm.type) || {}).name || rm.type, inh = new Set(this.activeRes().filter(x => x.status === 'inhouse' && x.id !== r.id).map(x => x.room)), state = this.roomState(), dirty = no => ((state[no] || {}).cond === 'D' ? 1 : 0);
+    const other = c.rooms.filter(x => x.type === rm.type && placesOf(x).includes('walkin') && !(from <= c.bdate && inh.has(x.no)) && !this.roomProblem(c, x.no, from, to, r.id))
+      .sort((a, b) => (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || dirty(a.no) - dirty(b.no) || sellRank(a, 'walkin') - sellRank(b, 'walkin') || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }))[0];
+    const cx = ariCtx(this, c, from, to); const who = placesOf(rm).filter(p => { for (let d = from; d < to; d = addDays(d, 1)) if (placeAvail(this, c, cx, rm.type, d, p, r.id) > 0) return true; return false; });
+    const side = l => l.map(p => (p === 'ota' ? 'the OTAs' : 'your website')).join(' and ');
+    const when = from === c.bdate && to === addDays(c.bdate, 1) ? 'tonight' : 'for those nights';
+    const why = who.length ? 'It is for ' + side(placesOf(rm)) + '. If you rent it to a walk-in, ' + side(who) + ' will show one less ' + tname + ' ' + when + '.' : 'It is kept for ' + side(placesOf(rm)) + ', where ' + tname + ' is sold out ' + when + '.';
+    const offer = other ? 'Room ' + other.no + ' is empty and open to walk-ins.' : 'No other ' + tname + ' room is empty and open to walk-ins.';
+    return { room: rm.no, type: rm.type, other: other ? other.no : '', title: 'Room ' + rm.no + ' is not for walk-ins', why, offer, text: 'Room ' + rm.no + ' is not for walk-ins. ' + why + ' ' + offer };
   }
   // Out-of-order blocks follow the guest (owner, Dec 11 2026). When a guest's stay in the SAME room gets longer, an out-of-order block after
   // the stay moves back to start on the new check-out date (it is never removed: if the stay passes the block's end, the block becomes that one
@@ -451,6 +471,11 @@ export class HotelCore {
       if (rm.type !== r.type) r.type = rm.type;   // the room decides the type
     } else if (!a.oversell && this.availOfType(c, r.type, r.arrive > c.bdate ? r.arrive : c.bdate, r.dayUse ? addDays(r.arrive, 1) : r.depart, r.id, null, null, r.groupId) < 1) throw err(409, 'No ' + r.type + ' rooms are left for those dates. Pick another room type or dates.');
     if (r.status === 'inhouse' && !r.room) throw err(400, 'A checked-in guest needs a room.');
+    // OTA only room: ask when a front desk guest is newly put in it, or their stay in it gets more nights. `otaOk` = "Use it anyway".
+    if (r.room && !me.internal) {
+      const fresh = isNew || JSON.parse(before)[3] !== r.room || r.arrive < was.arrive || r.depart > was.depart;
+      if (a.otaOk) r.otaOkRoom = r.room; else if (fresh) { const w = this.otaAsk(c, r, r.status === 'inhouse' && c.bdate > r.arrive ? c.bdate : r.arrive, r.depart); if (w) throw RU.err(422, w.text, { otaRoom: w }); if (r.otaOkRoom !== r.room) delete r.otaOkRoom; }
+    }
     const wasWk = { wk: !!r.wk, sp: !!r.sp };   // was this stay priced with the weekly price / the short-stay price? (see RW.weeklyFix)
     // The rate: typed by hand (one rate for every night), or worked out night by night from the group, the company or the rates by date.
     if (r.dayUse) { r.wk = false; delete r.sp; delete r.cardNights; r.rateManual = true; r.rates = {}; r.rate = a.rate !== '' && a.rate != null ? cents(a.rate) : Math.round(this.rateFor(c, r.type, r.arrive) * (((c.selling || {}).dayUse || {}).pct || 50) / 100); }
@@ -506,6 +531,31 @@ export class HotelCore {
     this.putRes(r); this.log(me.username, 'cancel ' + r.conf); return fee;
   }
   roomState() { return this.kv('roomstate', {}); }
+  /* Setup > Rooms: a room number typed over (Dec 24 2026). `was` = the number the line had. Never for a room with a guest or a reservation:
+     their folio, key and housekeeping lines carry the number. Its condition, out of order dates and open work orders go along. */
+  renumberRooms(c, rows) {
+    const m = new Map(); for (const r of rows) { const no = clip(r.no, 8), was = clip(r.was, 8); if (was && no && was !== no && c.rooms.some(x => x.no === was)) m.set(was, no); }
+    if (m.size) for (const r of this.activeRes()) if (r.room && m.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so its number cannot be changed now.');
+    return m;
+  }
+  moveRoomNotes(m) {
+    const s = this.roomState(), out = {}, taken = new Set(m.values()); for (const [no, v] of Object.entries(s)) if (m.has(no) || !taken.has(no)) out[m.get(no) || no] = v; this.setKv('roomstate', out);   // a leftover of a room removed long ago never lands on the new number
+    for (const t of ['blocks', 'holds', 'hkdamage']) for (const x of this.rows('SELECT id, room FROM ' + t)) if (m.has(x.room)) this.sql.exec('UPDATE ' + t + ' SET room=? WHERE id=?', m.get(x.room), x.id);
+    for (const x of this.rows("SELECT id, room FROM work_orders WHERE done_at IS NULL")) if (m.has(x.room)) this.sql.exec('UPDATE work_orders SET room=? WHERE id=?', m.get(x.room), x.id);
+  }
+  /* Setup > Room Types: a type's code changed. Its rooms and special rates follow. Refused while anything else is written under the old code. */
+  renameTypes(c, before, codes) {
+    for (const [a, b] of Object.entries(codes).slice(0, 60)) {
+      const from = clip(a, 8).toUpperCase(), to = clip(b, 8).toUpperCase(); if (!from || !to || from === to || !before.types.some(t => t.code === from) || !c.types.some(t => t.code === to)) continue;
+      if (c.types.some(t => t.code === from) || before.types.some(t => t.code === to)) throw err(400, 'Two room types cannot swap codes in one go. Change one code to something new, click Save, then change the other.');
+      const used = this.activeRes().some(r => r.type === from) || ['ari', 'allot', 'holds'].some(t => this.one('SELECT 1 AS x FROM ' + t + ' WHERE type=? LIMIT 1', from)) || ['grps', 'feeds'].some(t => this.rows('SELECT data FROM ' + t).some(x => String(x.data).includes('"' + from + '"'))) || JSON.stringify(this.kv('channex', null) || '').includes('"' + from + '"');
+      if (used) throw err(409, 'The code ' + from + ' is already used by reservations, groups or online rates, so it cannot be changed. You can change the name of this room type instead.');
+      const o = before.types.find(t => t.code === from), t = c.types.find(x => x.code === to); if (o.mid && t.mid === undefined) t.mid = o.mid;
+      for (const r of c.rooms) if (r.type === from) r.type = to; for (const r of c.rateRules || []) if (r.type === from) r.type = to;
+      for (const p of Object.values(c.rules || {})) if (p && typeof p === 'object') for (const v of Object.values(p)) if (Array.isArray(v)) for (const x of v) if (x && x.type === from) x.type = to;
+      const X = (c.rules || {}).roomx; if (X && X[from]) { X[to] = X[from]; delete X[from]; }
+    }
+  }
   setCond(rooms, patch, noLog) { const s = this.roomState(), t = this.clock(), before = {}; for (const no of rooms) before[no] = (s[no] || {}).cond || 'C'; if (patch.cond === 'R') patch = { ...patch, cond: 'C' };   // 'Ready' retired: it is just Clean now
     if (patch.cond === 'D' && !noLog) { const bd = (this.kv('config', null) || {}).bdate || ''; for (const no of rooms) if (((s[no] || {}).cond || 'C') !== 'D') this.sql.exec("INSERT INTO hklog(at,bdate,room,from_c,to_c,user,kind) VALUES(?,?,?,?,?,?,'sys')", t, bd, no, (s[no] || {}).cond || 'C', 'D', 'system'); } if (patch.cond && !patch.stamp) patch = { ...patch, [{ C: 'cleanAt', D: 'dirtyAt' }[patch.cond]]: t, ...('stage' in patch ? {} : { stage: '', markAt: t }) }; for (const no of rooms) s[no] = { cond: 'C', ...(s[no] || {}), ...patch }; this.setKv('roomstate', s); AL.onCond(this, before, rooms, patch); }
   checkIn(r, me, c, a) {
@@ -519,6 +569,7 @@ export class HotelCore {
     const p = this.roomProblem(c, r.room, c.bdate, r.dayUse ? addDays(c.bdate, 1) : r.depart, r.id); if (p) throw err(409, p);
     const cond0 = (this.roomState()[r.room] || {}).cond || 'C'; const cond = cond0 === 'R' ? 'C' : cond0;
     if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + r.room + ' is dirty. Check in anyway?'); 
+    if (a.otaOk) r.otaOkRoom = r.room; else if (!me.internal && r.otaOkRoom !== r.room) { const w = this.otaAsk(c, r, c.bdate, r.depart); if (w) throw RU.err(422, w.text, { otaRoom: w }); }
     RW.checkInRules(this, c, me, a, r); if (cond === 'D') RW.caseNote(this, c, me, r.room);
     if (dnrSeen) r.history.push({ at: now(), by: me.username, what: 'Do Not Rent warning accepted' });
     r.status = 'inhouse'; delete r.aiReady; r.ciAt = now(); r.ciBy = me.username; r.history.push({ at: now(), by: me.username, what: 'Checked in to ' + r.room });
@@ -767,15 +818,16 @@ export class HotelCore {
     const todo = act.filter(r => r.status === 'reserved' && !r.room && r.arrive === date).sort((a, b) => a.id - b.id), prefer = {};
     for (const r of todo) {
       const free = rm => !taken.some(t => t.room === rm.no && t.arrive < r.depart && r.arrive < t.depart) && !blks.some(b => b.room === rm.no && b.start < r.depart && r.arrive <= b.end);
-      const want = r.connect && prefer[r.id] ? c.rooms.find(rm => rm.no === prefer[r.id] && free(rm)) : null;   // the partner of a connecting pair already placed
+      const at = placeOf(r), no2 = rm => (sellRank(rm, at) === 2 ? 1 : 0);   // a room not meant for this guest's place only when nothing else is free
+      const want = r.connect && prefer[r.id] ? c.rooms.find(rm => rm.no === prefer[r.id] && free(rm) && !no2(rm)) : null;   // the partner of a connecting pair already placed
       const cands = (want ? [want] : c.rooms.filter(rm => rm.type === r.type && free(rm)))
-          .sort((a, b) => ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || (RANK[(rs[a.no] || {}).cond || 'C'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
+          .sort((a, b) => no2(a) - no2(b) || ((r.connect && !want ? (b.connects ? 1 : 0) - (a.connects ? 1 : 0) : 0)) || ((a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0)) || sellRank(a, at) - sellRank(b, at) || (RANK[(rs[a.no] || {}).cond || 'C'] - RANK[(rs[b.no] || {}).cond || 'R']) || ((used[a.no] || 0) - (used[b.no] || 0)) || (lastOut[a.no] || '').localeCompare(lastOut[b.no] || '') || (a.no < b.no ? -1 : a.no > b.no ? 1 : 0));
       const name = (r.last + (r.first ? ', ' + r.first : '')), pick = cands[0];
       if (!pick) { plan.push({ id: r.id, name, type: r.type, room: null, reason: 'No ' + r.type + ' room is free for ' + r.arrive + ' to ' + r.depart + '.' }); continue; }
       const cd = ({ R: 'Clean', C: 'Clean', D: 'Dirty' })[(rs[pick.no] || {}).cond || 'C'], n = used[pick.no] || 0;
       taken.push({ room: pick.no, arrive: r.arrive, depart: r.depart }); used[pick.no] = n + 1;
       if (r.connect && pick.connects) { const mate = todo.find(x => x.id !== r.id && x.connect && !prefer[x.id] && x.last === r.last && x.arrive === r.arrive && !plan.some(y => y.id === x.id)); if (mate) prefer[mate.id] = pick.connects; }
-      plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') });
+      plan.push({ id: r.id, name, type: r.type, room: pick.no, reason: cd + ', ' + (n ? 'used ' + n + (n === 1 ? ' time' : ' times') : 'not used yet') + (no2(pick) ? ', ' + sellWords(pick) + ' room' : '') });
     }
     return plan;
   }
@@ -1035,8 +1087,8 @@ export class HotelCore {
     if (name === 'importUndo') return ok(IM.undo(this, c, a, who));
     throw err(400, 'Unknown action.');
   }
-  handle(req) { this.curOwner = false;
-    try { const res = this.route(req); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
+  handle(req) { this.curOwner = false; this.visitor = false;
+    try { const res = this.route(req); if (this.visitor && res.json) res.json = HP.scrub(res.json); try { const t = UF.afterReq(this, req, res); if (t) res.task = t; } catch (e) { /* Wi-Fi never stops a check-in */ } return res; }
     catch (e) { if (e.code) return { status: e.code, json: { error: e.message, ...(e.extra || {}) } }; return { status: 500, json: { error: 'Something went wrong on the server. ' + String(e && e.message || e).slice(0, 200) } }; }
   }
   permsOf(me) {
@@ -1044,10 +1096,7 @@ export class HotelCore {
     const d = permDefaults(me.role), o = this.kv('perms', {})[String(me.email || '').toLowerCase()] || {};
     return Object.fromEntries(PERM_KEYS.map(k => [k, k in o ? !!o[k] : d[k]]));
   }
-  route(req) {
-    const p = req.path, b = req.body || {}, POST = req.method === 'POST';
-    const me = req.me; if (!me || !me.role) throw err(401, 'Please sign in.');
-    me.username = clip(me.name || me.email, 60); me.can = this.permsOf(me);
+  firstConfig(req) {
     if (!this.kv('config', null)) {   // first visit: make the hotel from its starter setup
       const h = req.hotel || {}, c0 = starterConfig(h.template); c0.name = clip(h.name, 80) || 'My Hotel';
       const n0 = Math.min(300, Number(h.rooms0) || 0);   // a free trial says how many rooms it has: start with that many King rooms (101, 102 ... 30 to a floor) that the owner renames in Setup
@@ -1055,6 +1104,12 @@ export class HotelCore {
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
     }
+  }
+  route(req) {
+    const p = req.path, b = req.body || {}, POST = req.method === 'POST';
+    const me = req.me; if (!me || !me.role) throw err(401, 'Please sign in.');
+    me.username = clip(me.name || me.email, 60); me.can = this.permsOf(me);
+    this.firstConfig(req);
     if (req.hotel && req.hotel.id) { this.hotelId = req.hotel.id; this.hotelName = clip(req.hotel.name, 80) || this.hotelName || ''; }
     this.hotelTz = (req.hotel && req.hotel.tz) || this.hotelTz || 'America/New_York'; this.hotelSlug = (req.hotel && req.hotel.slug) || this.hotelSlug || ''; if (req.origin) this.origin = req.origin;
     // Features the master can switch per hotel (stored with the hotel in the directory, hotel-dir.js hotelSave): OFF only when set to false.
@@ -1068,7 +1123,10 @@ export class HotelCore {
     const isHk = HK_ROLES.includes(me.role), desk = () => { if (isHk) throw err(403, 'Housekeeping logins can only use the housekeeping screen.'); };
     const aud = () => { if (!me.can.audit) throw err(403, 'Only the owner, a manager or the night auditor can do that.'); };
     const stp = () => { if (!me.can.setup) throw err(403, 'Only the owner, a manager, or a login the owner allowed to change Setup, can do that.'); };
-    if (p === '/state') { noteSignin(this, me); AL.touch(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
+    this.visitor = HP.visiting(req); HP.gate(this, req);   // private hotel (hotel-private.js): refuses what a support visit, or the AI without the owner's OK, may not do
+    if (p === '/privacy/info') return HP.info(this, req);
+    if (p === '/voice/status' && HP.isPrivate(req) && !(req.hotel.aiOk && !me.master)) return { status: 200, json: { ok: true, can: false } };
+    if (p === '/state') { noteSignin(this, me); if (!this.visitor) AL.touch(this, me); const st0 = this.state(me); st0.tz = this.hotelTz || ''; try { const u = UF.cfgOf(this); if (st0.config) st0.config = { ...st0.config, wifiOn: !!(u.on && u.key) }; } catch (e) { /* no Wi-Fi */ } return { status: 200, json: { ...st0, notify: NF.counts(this, me), chat: CH.counts(this, me), gm: GM.counts(this, me), lastAudit: RP.lastAudited(this), repTop: this.repTop(c), reportCat: HK_ROLES.includes(me.role) ? [] : RP.metaFor(me) } }; }
     // Tape Chart history (Dec 4): past stays for the weeks the desk scrolls back to. Stays are never deleted after check-out; /state only
     // carries the last 3 days, so older ones come from here, slimmed to what a bar shows. At most 62 days at a time, up to 400 days back.
     if (p === '/tapehist') { desk(); const c = this.cfg(), isD = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''); let from = isD(req.query.from) ? req.query.from : addDays(c.bdate, -14), to = isD(req.query.to) ? req.query.to : c.bdate;
@@ -1115,6 +1173,11 @@ export class HotelCore {
     if (p === '/pcfile') { if (isHk && req.query.kind !== 'aiid') desk(); return PC.pcFileGet(this, req.query, me, this.cfg()); }   // housekeeping may only ask for an ID photo, and pcFileGet checks the hotel's setting
     if (p === '/ai/plan') { desk(); return AI.planGet(this, c, me, req.query); }   // AI Check-in: free rooms, rate and total for what is on the card (the card asks again whenever the desk changes something)
     if (p === '/assist/ask' && POST) { desk(); return AS.prepare(this, c, me, b, AI.limited); }   // Ask Hotel Desk: the website then asks the owner's AI PC to pick a read-only lookup (see hotel.js)
+    // Help (hotel-guide.js): the written guide for every login, private or not; a picture goes to the AI PC only with consent (and, in a private hotel, the AI allowed)
+    if (p === '/help/topics') return GD.topics(req, me);
+    if (p === '/help/ask' && POST) return GD.ask(this, c, me, b, req, AI.limited);
+    if (p === '/help/act' && POST) return GD.act(this, c, me, b, req, AI.limited);
+    if (p === '/help/photo' && POST) return GD.photoPrepare(this, me, b, req, PC.picture, AI.limited);
     if (p === '/repuse' && POST) { desk(); const id = String((b && b.id) || ''); if (/^[a-z0-9]{2,24}$/.test(id) && !AI.limited(this, 'repuse:' + me.username, 30, 60e3)) this.sql.exec('INSERT INTO repuse(day,id,n) VALUES(?,?,1) ON CONFLICT(day,id) DO UPDATE SET n=n+1', c.bdate, id); return { status: 200, json: { ok: true, repTop: this.repTop(c) } }; }   // a report was opened: count it (TOP 10 LIST)
     if (p === '/ux' && POST) return LR.recordUx(this, c, me, b, AI.limited);   // any login: counts of red messages, half-finished windows and screens opened (hotel-learn.js)
     if (p === '/voice/status') return VOICE.statusTask();   // any signed-in login: may the microphone button record for the AI PC? (hotel-voice.js; hotel.js asks the website)
@@ -1147,6 +1210,8 @@ export class HotelCore {
     if (SELL.isGet(p)) { desk(); return SELL.get(this, p, req, me, c, { boss, mgr }); }
     if (p !== '/op' || !POST) throw err(404, 'Not found.');
     const a = b.a || {}, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+    // a chat card (hotel-actmore.js) sends what it showed as "now": refuse when that is no longer true, so nobody's change is written over
+    if (a.chatSeen) { if (!this.visitor && !['hk', 'hks'].includes(me.role)) SEEN.check(this, c, a.chatSeen); delete a.chatSeen; }
     RW.moduleGate(c, b.op, a);
     RW.masterGate(this, b.op);   // features turned on / off for this hotel by the master (hotel-rulesrun.js masterGate). PROTECTED CODE (owner's rule, Dec 20 2026): do not bypass — see HANDOFF.md "Protected code".
     switch (b.op) {
@@ -1219,12 +1284,12 @@ export class HotelCore {
         if (b.op === 'remindDel') { if (!boss && x.by !== me.username) throw err(403, 'Only the person who wrote it, the owner or a manager can delete a reminder.'); r.reminders = r.reminders.filter(y => y !== x); r.history.push({ at: now(), by: me.username, what: 'Reminder deleted: ' + x.text }); }
         else { x.done = { by: me.username, at: now() }; r.history.push({ at: now(), by: me.username, what: 'Reminder done: ' + x.text }); }
         this.putRes(r); return ok({ reminders: r.reminders }); }
-      case 'resSave': { delete a._walk; const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf }); }
+      case 'resSave': { delete a._walk; const r = this.resSave(a, me, c); return ok({ id: r.id, conf: r.conf, room: r.room || '' }); }
       case 'walkIn': { a.id = 0; a.arrive = c.bdate; a.source = a.source || 'Walk-In'; if (!a.room) throw err(400, 'Pick a room for the walk-in.'); this.dnrCheck(a, a); const cond = (this.roomState()[a.room] || {}).cond || 'R'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + a.room + ' is dirty. Check in anyway?'); a._walk = true; const conf0 = c.nextConf, r = this.resSave(a, me, c);
-        try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done
-        return ok({ id: r.id, conf: r.conf }); }
+        try { this.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, otaOk: a.otaOk, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); } catch (e) { this.sql.exec('DELETE FROM res WHERE id=?', r.id); c.nextConf = conf0; this.setKv('config', c); throw e; }   // a question at check-in: nothing is left half done
+        return ok({ id: r.id, conf: r.conf, room: r.room }); }
       case 'aiCheckIn': return AI.commit(this, a, me, c);
-      case 'checkIn': { const r = this.getRes(a.id); if (a.room && a.room !== r.room) { this.resSave({ id: r.id, room: a.room }, me, c); Object.assign(r, this.getRes(r.id)); } this.checkIn(r, me, c, a); return ok(); }
+      case 'checkIn': { const r = this.getRes(a.id); if (a.room && a.room !== r.room) { this.resSave({ id: r.id, room: a.room, otaOk: a.otaOk }, me, c); Object.assign(r, this.getRes(r.id)); } this.checkIn(r, me, c, a); return ok({ room: r.room }); }
       case 'dnrAdd': {
         if (!this.dnrShared() && this.dnrWrapped && this.dnrNoGroup == null) throw err(503, 'The shared Do Not Rent list could not be reached. Try again in a moment.');
         const e = DNR.dnrClean(a, { name: me.username, email: me.email, hotelId: this.hotelId, hotelName: this.hotelName }, c.bdate, now()), lg = 'do not rent add ' + (e.last || e.guestId) + ' (' + e.category + ')';
@@ -1287,6 +1352,7 @@ export class HotelCore {
         if ('blocks' in a) g.blocks = num(a.blocks, false); if ('rates' in a) g.rates = num(a.rates, true);
         if (g.status !== 'cancelled') { const act = this.activeRes(), blks = this.blocks(), others = this.groups().filter(x => x.id !== g.id);   // a block cannot hold more rooms than the hotel has free
           for (const [type, n] of Object.entries(g.blocks || {})) { const rooms = c.rooms.filter(r => r.type === type).map(r => r.no); for (let d = g.arrive > c.bdate ? g.arrive : c.bdate; d < g.depart; d = addDays(d, 1)) { const mine = act.filter(r => r.groupId === g.id && r.type === type && r.arrive <= d && d < r.depart).length, sold = act.filter(r => r.groupId !== g.id && r.type === type && r.arrive <= d && d < r.depart).length, ooo = rooms.filter(no => blks.some(b => b.room === no && b.start <= d && d <= b.end)).length; if (Math.max(n, mine) + sold + ooo + this.groupHold(c, type, d, g.id, act, others) > rooms.length && !a.oversell) throw err(409, 'There are not ' + n + ' ' + type + ' rooms free on ' + d + '. Lower the block.'); } } }
+        if (queueWanted(this, c)) { const was = a.id ? this.group(a.id) : null; for (const x of [was, g]) if (x) for (const type of Object.keys(x.blocks || {})) if (mixedType(c, type) && x.depart > c.bdate) touchAri(this, c, type, x.arrive > c.bdate ? x.arrive : c.bdate, x.depart); }
         const { id, ...data } = g; if (a.id) this.sql.exec('UPDATE grps SET data=? WHERE id=?', JSON.stringify(data), a.id); else this.sql.exec('INSERT INTO grps(data) VALUES(?)', JSON.stringify(data));
         return ok({ id: a.id || this.one('SELECT MAX(id) n FROM grps').n });
       }
@@ -1407,6 +1473,19 @@ export class HotelCore {
       case 'auditMailPreview': { if (!['owner', 'manager', 'night'].includes(me.role) && !me.master) throw err(403, 'Not allowed.'); return ok({ html: NM.build(this, c, String(a.date || '')).html }); }
       case 'bdateCatchUp': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can move the business date.'); return ok(this.bdateCatchUp(me, c, a)); }
       case 'postMissedNights': { if (me.role !== 'owner' && !me.master) throw err(403, 'Only the owner can post missed nights.'); return ok(this.postMissedNights(me, c, a)); }
+      case 'roomSell': {   // where a room may be sold: { nos, places: ['ota','web','walkin'] } or one place with { nos, add } / { nos, remove }. `sell` = the older words.
+        stp(); const nos = (Array.isArray(a.nos) ? a.nos : [a.nos]).map(x => clip(x, 8)).filter(Boolean);
+        const OLD = { both: PLACES, ota: ['ota'], walkin: ['walkin'] }, one = a.add || a.remove, set = Array.isArray(a.places) ? a.places : OLD[a.sell];
+        if (one ? !PLACES.includes(one) : !set || set.some(p => !PLACES.includes(p))) throw err(400, 'Pick OTA, Hotel website or Walk-in.');
+        if (!nos.length) throw err(400, 'Pick at least one room.');
+        const missing = nos.find(no => !c.rooms.some(r => r.no === no)); if (missing) throw err(404, 'Room ' + missing + ' is not in this hotel.');
+        const next = new Map(c.rooms.filter(r => nos.includes(r.no)).map(r => [r.no, a.add ? [...placesOf(r), a.add] : a.remove ? placesOf(r).filter(p => p !== a.remove) : set]));
+        const none = [...next].find(([, l]) => !l.length); if (none) throw err(400, 'Room ' + none[0] + ' must stay open to at least one of OTA, Hotel website or Walk-in.');
+        const types = new Set(); let changed = 0;
+        for (const r of c.rooms) { if (!next.has(r.no)) continue; const key = sellKey(next.get(r.no)); if (key === sellKey(placesOf(r))) continue; const old = sellWords(r); if (key) r.sell = key; else delete r.sell; RU.setLog(this, me, 'Online sales', 'Room ' + r.no + ': where it is sold', old, sellWords(r)); types.add(r.type); changed++; }
+        if (changed) { this.setKv('config', c); this.log(me.username, 'where rooms are sold changed: ' + nos.join(', ')); if (queueWanted(this, c)) for (const t of types) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
+        return ok({ changed });
+      }
       case 'configSave': {
         stp(); const n = a.config || {}, before = JSON.parse(JSON.stringify(c));
         for (const [k, len] of [['name', 80], ['address', 200], ['phone', 40], ['checkoutTime', 10], ['checkinTime', 10], ['regText', 4000], ['gm', 60], ['city', 60], ['state', 30], ['zip', 15], ['resPhone', 40], ['fax', 40], ['taxId', 30]]) if (k in n) c[k] = clip(n[k], len);
@@ -1429,7 +1508,9 @@ export class HotelCore {
           });
         }
         if (Array.isArray(n.woReasons)) { const seen = new Set(); c.woReasons = n.woReasons.map(x => ({ name: clip(x.name, 40), active: x.active !== false })).filter(x => x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase())).slice(0, 60); }
-        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (old.connects || '') }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
+        if (n.typeCodes && Array.isArray(n.types)) this.renameTypes(c, before, n.typeCodes);
+        const moved = Array.isArray(n.rooms) ? this.renumberRooms(c, n.rooms) : new Map();   // old number -> new number
+        if (Array.isArray(n.rooms)) { const seen = new Set(); c.rooms = n.rooms.map(r => { const old = c.rooms.find(x => x.no === (moved.size && clip(r.was, 8)) || !(moved.size && r.was) && x.no === clip(r.no, 8)) || {}, fl = k => k in r ? !!r[k] : !!old[k]; return { no: clip(r.no, 8), type: clip(r.type, 8).toUpperCase(), floor: clip(r.floor, 4), nosmoke: fl('nosmoke'), accessible: fl('accessible'), rentLast: fl('rentLast'), sched: 'sched' in r ? clip(r.sched, 20) : (old.sched || ''), connects: 'connects' in r ? clip(r.connects, 8) : (moved.get(old.connects) || old.connects || ''), ...(sellKey(placesOf('sell' in r ? r : old)) ? { sell: sellKey(placesOf('sell' in r ? r : old)) } : {}) }; }).filter(r => r.no && !seen.has(r.no) && seen.add(r.no)); for (const r of c.rooms) if (!c.types.some(t => t.code === r.type)) throw err(400, 'Room ' + r.no + ' has an unknown room type (' + r.type + ').'); for (const r of this.activeRes()) if (r.room && !seen.has(r.room)) throw err(409, 'Room ' + r.room + ' has a guest or reservation, so it cannot be removed.');
           for (const r of c.rooms) if (r.connects) { const o = c.rooms.find(x => x.no === r.connects); if (!o || o.no === r.no) throw err(400, 'Room ' + r.no + ' connects to room ' + r.connects + ', which is not a different room in this hotel.'); if (!o.connects) o.connects = r.no; else if (o.connects !== r.no) throw err(400, 'Room ' + o.no + ' already connects to room ' + o.connects + ', so it cannot connect to room ' + r.no + ' too.'); } }
         for (const r of c.rooms) { if (!r.sched) r.sched = c.cleanSchedules[0].id; if (!c.cleanSchedules.some(x => x.id === r.sched)) { const o = oldSched.find(x => x.id === r.sched); const used = c.rooms.filter(x => x.sched === r.sched).map(x => x.no); throw err(400, o ? 'The cleaning schedule "' + o.name + '" is still used by room' + (used.length === 1 ? ' ' : 's ') + used.join(', ') + '. Change those rooms to another schedule first.' : 'Room ' + r.no + ' has an unknown cleaning schedule.'); } }
         if (Array.isArray(n.taxes)) { const js = c.rules.taxrules.jurisdictions.map(j => j.name), oldT = c.taxes || [];
@@ -1446,11 +1527,16 @@ export class HotelCore {
         if (c.rewards.enabled && !c.codes.some(k => k.code === 'RW')) c.codes.push({ code: 'RW', name: 'Rewards Redemption', type: 'GFTCRD', tax: [] });
         // Dec 8 2026 (Channex certification): rooms added to or taken from a room type change what can be sold on every date, so the booking sites must hear it
         { const cnt = cc => { const m = {}; for (const r of cc.rooms || []) m[r.type] = (m[r.type] || 0) + 1; return m; }, b0 = cnt(before), b1 = cnt(c); for (const t of new Set([...Object.keys(b0), ...Object.keys(b1)])) if (b0[t] !== b1[t] && c.types.some(x => x.code === t)) touchAri(this, c, t, c.bdate, addDays(c.bdate, 541)); }
+        { const who = cc => c.types.map(t => (cc.rooms || []).filter(r => r.type === t.code).map(r => r.no + (r.sell || '')).sort().join()), a0 = who(before), a1 = who(c); c.types.forEach((t, i) => { if (a0[i] !== a1[i] && (mixedType(c, t.code) || mixedType(before, t.code))) touchAri(this, c, t.code, c.bdate, addDays(c.bdate, 541)); }); }
+        if (moved.size) this.moveRoomNotes(moved);
         this.setKv('config', c); this.log(me.username, 'changed setup'); RU.logConfigDiff(this, me, before, c); SELL.afterConfig(this, c); return ok();
       }
     }
     const po = PC.pcOp(this, b.op, a, me, c); if (po) return po;
     if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
+    if (b.op === 'otaChat') return OC.op(this, a, req, c);   // "sell 105 online only" said in Ask Hotel Desk: the card's Yes, and Undo (hotel-otachat.js)
+    if (b.op === 'setupChat') return SC.op(this, a, req, c, { stp });   // "Set up my hotel by chat" (hotel-setupchat.js)
+    if (HP.isOp(b.op)) return HP.op(this, b.op, a, req);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }
     const so = SELL.op(this, b.op, a, me, c, { boss, mgr }); if (so) return so;

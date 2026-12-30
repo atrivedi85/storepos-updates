@@ -18,7 +18,7 @@
   who.innerHTML = `<div>Signed in as <b>${esc(me.name)}</b>${me.admin ? ' (owner)' : ''}</div>
     <div class="who-links"><button class="link" id="wPw">Change password</button><button class="link" id="wRec"${me.web && !me.ownKey ? ' hidden' : ''}>New recovery code</button><button class="link" id="w2fa">Two-step sign-in</button><button class="link" id="wOut">Sign out</button></div>`;
   foot.appendChild(who);
-  $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
+  $('#wOut').onclick = async () => { await SV.flushed(); window.LDVault.forgetKeys(); try { localStorage.removeItem('ld-snap'); } catch (e) {} try { await SV.post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
   $('#wPw').onclick = () => pwModal(false);
   // ----- two-step sign-in (code from email or an authenticator app after the password) -----
   $('#w2fa').onclick = () => tfaModal();
@@ -178,7 +178,7 @@
   const baseUrl = () => location.origin + '/books';
   const INV_LABEL = { waiting: 'Waiting', used: 'Used', expired: 'Expired', cancelled: 'Cancelled' };
 
-  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['fly', 'FlyFast'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']];
+  const APP_NAMES = [['books', 'Ledger Desk'], ['pos', 'Store POS back office'], ['pdf', 'PdfStudio'], ['draft', 'DraftStudio'], ['math', 'Kids Math'], ['hotel', 'Hotel Desk'], ['ai', 'TrivediAI'], ['aimedia', 'Pictures, video and ads']];
   const appBoxes = (u, act) => APP_NAMES.map(([k, n]) => `<label class="small" style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="check" data-app="${k}"${act ? ' data-act="' + act + '"' : ''} ${(US.pick[u.username] && k in US.pick[u.username] ? US.pick[u.username][k] : u.apps && u.apps[k]) ? 'checked' : ''}> ${n}</label>`).join('');
   views.users = () => {
     if (!US.busy && Date.now() - (US.at || 0) > 4000) { US.busy = true; US.at = Date.now(); loadUsers().finally(() => { US.busy = false; }); }

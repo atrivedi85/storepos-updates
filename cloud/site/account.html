@@ -11,13 +11,15 @@
 <link rel="icon" href="/icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/site.css?v=20261222c">
+<link rel="stylesheet" href="/rest.css?v=20261223a">
 </head>
 <body class="acct">
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
     <a href="/download"><b>Store POS</b><span>Download for Windows</span></a>
-    <a href="/pos/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/backoffice/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/restaurant/"><b>Restaurant POS</b><span>Tables, kitchen screen and tablets</span></a>
     <a href="/books/"><b>Ledger Desk</b><span>Bookkeeping and accounts</span></a>
     <a href="/pdfstudio/"><b>PdfStudio</b><span>Edit and sign PDFs</span></a>
     <a href="/hotel/"><b>Hotel Desk</b><span>Front desk for hotels</span></a>
@@ -27,11 +29,15 @@
 </div></header>
 <main class="page"><div class="wrap">
   <h1>My account</h1>
-  <p class="sub">One Trivedi account for Hotel Desk, Ledger Desk, the Store POS back office, PdfStudio, FlyFast and the other apps.</p>
+  <p class="sub">One Trivedi account for Hotel Desk, Ledger Desk, the Store POS back office, PdfStudio and the other apps.</p>
+  <div id="acctTabs"></div>
   <div id="ownerLinks"></div>
   <div id="people"></div>
   <div id="posCodes"></div>
   <div id="app"><p class="sub">Loading…</p></div>
+  <div id="restAdmin"></div>
+  <div id="restPlaces"></div>
+  <div id="rdKeys"></div>
 </div></main>
 <footer class="foot" id="contact"><div class="wrap">
   <div><a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a></div>
@@ -39,11 +45,16 @@
   <div><h4>Legal</h4><ul><li><a href="https://atrivedi85.github.io/storepos-updates/privacy-policy.html">Privacy policy (Store POS)</a></li><li><a href="/pdfstudio-privacy">Privacy (PdfStudio)</a></li><li><a href="/delete-account">Delete account</a></li></ul></div>
   <div class="legal">&copy; <span id="y"></span> Indo American LLC. All rights reserved.</div>
 </div></footer>
-<script src="/books/vault.js?v=20261222c"></script>
-<script src="/books/keys.js?v=20261222c"></script>
-<script src="/account.js?v=20261222c"></script>
-<script src="/poscodes.js?v=20261222c"></script>
-<script src="/people.js?v=20261222c"></script>
+<script src="/books/vault.js?v=20261230k"></script>
+<script src="/books/keys.js?v=20261230k"></script>
+<script src="/account.js?v=20261230k"></script>
+<script src="/poscodes.js?v=20261222b"></script>
+<script src="/people.js?v=20261230k"></script>
+<script src="/rdkeys.js?v=20261223a"></script>
+<script src="/restcommon.js?v=20261223a"></script>
+<script src="/restadmin.js?v=20261223a"></script>
+<script src="/restplaces.js?v=20261223b"></script>
+<script src="/pweye.js?v=20261222p" defer></script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

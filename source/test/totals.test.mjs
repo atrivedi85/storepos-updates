@@ -26,6 +26,17 @@ test('biggest refund and no-sale count are for that day only', () => {
   const empty = make().dayTotals(m.localDay(now)); assert.equal(empty.noSale, 0); assert.equal(empty.maxRefund, 0);
 });
 
+test('cash kept and cash paid out, for the Back Office cash book', () => {
+  const m = make(), now = Date.now(), old = now - 3 * 864e5, put = (id, status, total, o) => m.db.prepare('INSERT INTO orders VALUES(?,?,?,?,?)').run(id, now, status, total, JSON.stringify({ time: now, ...o }));
+  put('1', 'paid', 18, { payments: [{ type: 'Cash', amount: 20 }], change: 2 });                                  // $20 bill, $2 back
+  put('2', 'paid', 30, { payments: [{ type: 'Cash', amount: 10 }, { type: 'Credit', amount: 20 }] });           // split
+  put('3', 'refund', -5, { payments: [{ type: 'Cash', amount: -5 }] });                                          // cash refund
+  m.db.prepare('INSERT INTO kv VALUES(?,?)').run('payouts', JSON.stringify([{ id: 'a', time: now, amount: 15 }, { id: 'b', time: now, amount: 9, void: true }, { id: 'c', time: old, amount: 40 }]));
+  const t = m.dayTotals(m.localDay(now));
+  assert.equal(t.cashIn, 23); assert.equal(t.payout, 15); assert.equal(t.pay.Cash, 25);   // pay.Cash stays as it was (before change), so the phone back office does not move
+  const e = make().dayTotals(m.localDay(now)); assert.equal(e.cashIn, 0); assert.equal(e.payout, 0);
+});
+
 test('low stock: same rule as the Reports list, at most 20 names, no costs', () => {
   const m = make();
   for (let i = 0; i < 30; i++) m.product('L' + String(i).padStart(2, '0'), { stock: 2 - i * 0.01 });

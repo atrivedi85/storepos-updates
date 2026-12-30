@@ -411,3 +411,133 @@ button.payee { text-align: left; font: inherit; font-weight: 500; }
   table:has([data-act="selAll"]) td select.cat { width: 150px; min-width: 0; max-width: 150px; }
   table:has([data-act="selAll"]) td .chip { white-space: normal; }
 }
+
+/* credit card payments (cardpayui.js) */
+.cp-ask { margin: 10px 0; border-color: var(--warn) !important; }
+.cp-ask h2 { margin: 0 0 4px; font-size: 1.02rem; }
+.cp-ask p { margin: 0 0 10px; }
+.cp-btns, .cp-owner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cp-btns .btn { white-space: normal; text-align: left; }
+.cp-owner { flex-basis: 100%; }
+.cp-done { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.cp-acts { display: flex; gap: 8px; }
+.why.cp-why { white-space: normal; max-width: 320px; }
+.cp-note { display: block; margin-top: 4px; }
+.cp-warn { margin: 8px 0 0 !important; color: var(--warn); }
+.cp-goes input { width: auto; margin-right: 6px; }
+
+/* the transactions inside a question card */
+.tl { margin: 8px 0 12px; min-width: 0; font-size: .875rem; line-height: 1.35; text-align: left; }
+.tl-rows { border: 1px solid var(--line); border-radius: 8px; }
+.tl-all .tl-rows { max-height: min(300px, 38vh); overflow-y: auto; overscroll-behavior: contain; }
+.tl-line + .tl-line { border-top: 1px solid var(--line); }
+.tl-line.tl-more { display: none; }
+.tl-all .tl-line.tl-more { display: block; }
+.tl-row { display: flex; gap: 10px; align-items: center; padding: 6px 10px; margin: 0; font: inherit; color: var(--ink); text-transform: none; letter-spacing: 0; }
+label.tl-row { cursor: pointer; min-height: 44px; }
+.tl-row input { flex: none; width: 18px; height: 18px; margin: 0; }
+.tl-main { flex: 1; min-width: 0; }
+.tl-words { display: block; overflow-wrap: anywhere; }
+.tl-sub { display: block; color: var(--muted); font-size: .8125rem; }
+.tl-amt { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-btn, .tl summary { display: flex; align-items: center; min-height: 40px; padding: 0 2px; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.tl summary { display: list-item; line-height: 40px; }
+.tl-btn:focus-visible, .tl summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tl-count { margin: 0 !important; color: var(--muted); font-size: .8125rem; }
+
+/* Reconcile & lock, History & backups (Dec 25 2026) */
+.ln-mark { font-size: 11px; color: var(--muted); }
+.ln-mark.ok, .rec-ok { color: var(--accent); font-weight: 600; }
+.rec-lock.on { border-color: var(--accent); }
+.rec-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.rec-bar > div > span { display: block; font-size: 12px; color: var(--muted); }
+.rec-bar b { font: 600 15px/1.3 var(--f-num); font-variant-numeric: tabular-nums; }
+.rec-bar .rec-diff { margin-left: auto; padding: 4px 14px; border-radius: 6px; background: var(--warn-soft); }
+.rec-bar .rec-diff b { font-size: 19px; }
+.rec-bar[data-ok="1"] .rec-diff { background: var(--accent-soft); }
+.rec-bar[data-ok="1"] .rec-diff b { color: var(--accent); }
+.rec-tips ul, .lk-check { margin: 6px 0 0; padding-left: 18px; }
+.rec-lines tr.on { background: var(--accent-soft); }
+.rec-one { display: none; }
+.rec-group td { background: var(--panel-2); font-size: 13px; font-weight: 600; }
+.rec-group td .muted { font-weight: 400; }
+.lk-check { list-style: none; padding: 0; } .lk-check li { padding: 4px 0; } .lk-check .ok { color: var(--accent); } .lk-check .no { color: var(--neg); }
+.hi-tabs { display: inline-flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px; margin-bottom: 14px; }
+.hi-tabs button { border: 0; background: none; padding: 6px 18px; border-radius: 6px; cursor: pointer; color: var(--muted); font-weight: 600; }
+.hi-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.hi-day { margin: 0; padding: 9px 16px; background: var(--panel-2); font-size: 13px; }
+.hi-row { padding: 11px 16px; border-top: 1px solid var(--line); }
+.hi-top { display: flex; gap: 14px; align-items: flex-start; }
+.hi-time { width: 72px; flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.hi-what { flex: 1; min-width: 0; }
+.hi-lk { background: var(--warn-soft); color: var(--ink); }
+.hi-items { margin-top: 8px; } .hi-items td { vertical-align: top; }
+.hi-k { font-size: 12px; font-weight: 600; white-space: nowrap; } .hi-k[data-k="-"] { color: var(--neg); } .hi-k[data-k="+"] { color: var(--accent); }
+.rec-lines td.num.small, .hi-items td.num.small, .lk-list td.num.small { text-align: left; }
+.hi-items td:first-child { width: 76px; } .hi-items td:nth-child(2) { width: 104px; }
+.hi-f s { color: var(--muted); } .hi-more { margin: 6px 0 0; }
+@media (max-width: 760px) { .rec-bar { gap: 6px 16px; padding: 10px 12px; } .rec-bar .rec-diff { margin-left: 0; } .rec-lines td, .rec-lines th { padding-left: 6px; padding-right: 6px; } .hi-time { width: 62px; } .rec-lines td:nth-child(4), .rec-lines td:nth-child(5), .rec-lines th:nth-child(4), .rec-lines th:nth-child(5) { display: none; } .rec-lines .rec-one { display: table-cell; white-space: nowrap; } }
+
+/* 1099 forms (Dec 25 2026) */
+.t9-due { margin-bottom: 16px; }
+.t9 td { vertical-align: top; } .t9-act { text-align: right; white-space: nowrap; }
+.t9-form { white-space: nowrap; }
+.chip.t9-warn { background: var(--warn-soft); color: var(--ink); } .chip.t9-ok { background: var(--accent-soft); color: var(--accent); }
+.t9-more { border-top: 1px solid var(--line); padding: 10px 0; } .t9-more summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.t9-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .t9-3 { display: grid; grid-template-columns: 1fr 84px 110px; gap: 10px; }
+.t9-tin { display: flex; gap: 6px; } .t9-tin input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .t9-2 { grid-template-columns: 1fr; } .t9 thead { display: none; } .t9, .t9 tbody { display: block; } .t9 tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); } .t9 td { border: 0; padding: 2px 6px; } .t9 td:nth-child(3) { grid-column: 2; grid-row: 1; } .t9 td:nth-child(4) { text-align: right; } .t9-act { grid-column: 1 / -1; text-align: left; } }
+
+/* ===== Dec 30, 2026 (owner: "make Ledger Desk better"): calmer computer screens. Phones keep their own look (phone.css). =====
+   Idea: a ledger page. The menu is the green cover, the page is white, and a result gets the bookkeeper's double line under it. */
+@media (min-width: 821px) {
+  :root { --f-num: var(--f-ui); --workspace-bg: #f4f7f5; --workspace-edge: #dde5e0; --workspace-side: #12382c; --workspace-text: #dcebe4; --workspace-muted: #93b5a7; --workspace-selected: #1f5443; --look-ink: #10231c; --look-review: #8a5a00; }
+  :root .workspace { --workspace-text: #293e38; --workspace-muted: #55695f; --workspace-side: #f4f7f5; --workspace-selected: #dcefe9; }
+  .shell { grid-template-columns: 236px minmax(0, 1fr); }
+  /* the menu: every page fits without scrolling, plain words for the groups */
+  #ledgerSidebar { padding: 14px 10px; gap: 8px; border-right: 0; }
+  #ledgerSidebar .brand { padding: 2px 8px 8px; } #ledgerSidebar .brand-name { color: #fff; } #ledgerSidebar .mark { background: #fff; } #ledgerSidebar .mark span { background: #1d6b52; }
+  #ledgerSidebar #coPick { display: none; }                       /* the company is picked at the top of the page */
+  #ledgerSidebar .nav-group { gap: 0; margin: 0 0 7px; } #ledgerSidebar .nav-group > span { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; padding: 4px 10px 2px; }
+  #ledgerSidebar nav button { min-height: 28px; padding: 4px 10px; font-size: 13.5px; border-radius: 6px; }
+  #ledgerSidebar nav button:hover { background: #ffffff12; }
+  #ledgerSidebar nav button.on { background: #fff; color: #12382c; font-weight: 650; box-shadow: none; }
+  #ledgerSidebar .badge { background: #ffd479; color: #3a2700; } #ledgerSidebar .nav-sep { display: none; }
+  /* top bar and headings */
+  .workspace-top { border-bottom-color: var(--workspace-edge); min-height: 58px; }
+  .workspace main { padding: 24px clamp(16px, 2.6vw, 40px) 48px; }
+  .workspace h1 { font-size: 26px; letter-spacing: -.02em; } .workspace .page-head { margin-bottom: 16px; }
+  .workspace .panel { border-radius: 10px; }
+  .btn { border-radius: 7px; }
+  /* dashboard: income - expenses = what is left, as one line of a ledger */
+  .workspace .dashboard-summary { gap: 0; background: var(--panel); border: 1px solid var(--workspace-edge); border-radius: 10px; margin-bottom: 12px; padding: 20px 8px 24px; grid-template-columns: 1fr 1fr 1.25fr; }
+  .workspace .dashboard-summary .kpi, .workspace .dashboard-summary .kpi:nth-child(n) { position: relative; background: none; border: 0; border-radius: 0; padding: 0 22px; }
+  .workspace .dashboard-summary .kpi .lbl { font-size: 13.5px; }
+  .workspace .dashboard-summary .kpi .val { font-size: clamp(22px, 2.5vw, 34px); font-weight: 620; letter-spacing: -.02em; line-height: 1.25; width: fit-content; }
+  .workspace .dashboard-summary .kpi + .kpi::before { position: absolute; left: -9px; bottom: 5px; font-size: 26px; font-weight: 400; color: var(--muted); }
+  .workspace .dashboard-summary .kpi:nth-child(2)::before { content: "\2212"; } .workspace .dashboard-summary .kpi:nth-child(3)::before { content: "="; }
+  .workspace .dashboard-summary .kpi:nth-child(3) .val { border-bottom: 4px double currentColor; padding-bottom: 2px; }
+  .workspace .grid.kpis .kpi { display: flex; flex-direction: column; justify-content: flex-start; }
+  /* the smaller figures: one quiet row */
+  .workspace .grid.kpis { gap: 0; background: var(--panel); border: 1px solid var(--workspace-edge); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
+  .workspace .grid.kpis .kpi { border: 0; border-radius: 0; background: none; padding: 13px 22px; border-left: 1px solid var(--workspace-edge); } .workspace .grid.kpis .kpi:first-child { border-left: 0; }
+  .workspace .grid.kpis .kpi .val { font-size: 18px; } .workspace .grid.kpis .kpi-action:hover { background: var(--workspace-selected); }
+  .workspace .grid.kpis .kpi.attn { background: var(--warn-soft); } .workspace .grid.kpis .kpi.attn .small { color: var(--warn); font-weight: 600; }
+  /* transactions: easy to read down, the buttons come when the mouse or the keyboard is on the line */
+  .workspace th { text-transform: none; letter-spacing: 0; font-size: 12.5px; border-bottom-width: 1px; padding-block: 10px; }
+  .workspace td { padding-block: 5px; } .workspace tbody tr:nth-child(even) td { background: none; } .workspace tbody tr:hover td { background: var(--workspace-selected); }
+  .workspace td.num { font-size: 14px; } .workspace td.num.small { font-size: 13px; color: var(--muted); } .workspace .chip { background: none; padding: 0; font-size: 13px; border-radius: 0; } .workspace .chip.cc { background: none; color: var(--muted); }
+  .workspace td .chip[style*="warn"] { padding: 1px 8px; border-radius: 6px; }
+  .workspace td select.cat:not(.uncat) { border-color: transparent; background-color: transparent; } .workspace tr:hover td select.cat:not(.uncat), .workspace td select.cat:not(.uncat):focus { border-color: var(--workspace-edge); background-color: var(--panel); }
+  .workspace .hbar .track { height: 5px; }
+}
+@media (min-width: 821px) { .workspace .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); } }
+@media (min-width: 821px) and (pointer: coarse) { #ledgerSidebar nav button { min-height: 42px; } }   /* a finger needs more room than a mouse */
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+  #main tr[data-id] > td:last-child > .btn.sm { opacity: 0; } #main tr[data-id]:is(:hover, :focus-within) > td:last-child > .btn.sm { opacity: 1; }
+}
+@media (min-width: 821px) and (prefers-color-scheme: dark) {
+  :root { --workspace-bg: #0f1614; --workspace-edge: #2a3833; --workspace-side: #0b1f18; --workspace-selected: #1c4437; }
+  :root .workspace { --workspace-text: #e4efe9; --workspace-muted: #a1b5ac; --workspace-side: #17231f; --workspace-selected: #20382f; }
+  #ledgerSidebar nav button.on { background: #cfe9dd; }
+}

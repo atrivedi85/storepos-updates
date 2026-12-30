@@ -281,7 +281,7 @@
     if (!r.ok) { var er = new Error(d.error || 'The server said ' + r.status); er.status = r.status; throw er; }
     return d;
   }
-  var GATE_CSS = '#webGate{position:fixed;inset:0;z-index:99999;background:#0f1b2d;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;padding:16px;overflow:auto}#webGate .bx{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4)}#webGate h1{margin:0 0 4px;font-size:24px;color:#0f1b2d}#webGate p{color:#4b5568;font-size:14px;line-height:1.45;margin:8px 0}#webGate label{display:block;font-size:13px;font-weight:600;color:#334;margin:14px 0 4px}#webGate input{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1px solid #c8d0dc;border-radius:10px}#webGate #wbCode{letter-spacing:4px;text-transform:uppercase;text-align:center;font-weight:700}#webGate button,#webGate a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box;margin-top:18px;width:100%;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:10px;background:#1f9d55;color:#fff;cursor:pointer}#webGate button:disabled{opacity:.6;cursor:default}#webGate button.alt{background:#eef2f8;color:#14213d;font-size:15px;padding:11px}#webGate .err{color:#c62828;font-weight:600}#webGate .ok{color:#1f6fd1;font-weight:600}#webGate .lnk{background:none;border:0;color:#1f6fd1;font-size:14px;font-weight:600;width:auto;padding:4px 0;margin:10px 0 0;text-decoration:underline}#webGate .st{display:flex;align-items:center;gap:10px;border:1px solid #d6deea;border-radius:12px;padding:12px 14px;margin-top:10px}#webGate .st b{display:block;font-size:16px;color:#14213d}#webGate .st small{color:#5b6880}#webGate .st button{width:auto;margin:0 0 0 auto;font-size:15px;padding:9px 16px}';
+  var GATE_CSS = '#webGate{position:fixed;inset:0;z-index:99999;background:#0f1b2d;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;padding:16px;overflow:auto}#webGate .bx{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4)}#webGate h1{margin:0 0 4px;font-size:24px;color:#0f1b2d}#webGate p{color:#4b5568;font-size:14px;line-height:1.45;margin:8px 0}#webGate label{display:block;font-size:13px;font-weight:600;color:#334;margin:14px 0 4px}#webGate input{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1px solid #c8d0dc;border-radius:10px}#webGate #wbCode{letter-spacing:4px;text-transform:uppercase;text-align:center;font-weight:700}#webGate button:where(:not(.pw-eye)),#webGate a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box;margin-top:18px;width:100%;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:10px;background:#1f9d55;color:#fff;cursor:pointer}#webGate button:disabled{opacity:.6;cursor:default}#webGate button.alt{background:#eef2f8;color:#14213d;font-size:15px;padding:11px}#webGate .err{color:#c62828;font-weight:600}#webGate .ok{color:#1f6fd1;font-weight:600}#webGate .lnk{background:none;border:0;color:#1f6fd1;font-size:14px;font-weight:600;width:auto;padding:4px 0;margin:10px 0 0;text-decoration:underline}#webGate .st{display:flex;align-items:center;gap:10px;border:1px solid #d6deea;border-radius:12px;padding:12px 14px;margin-top:10px}#webGate .st b{display:block;font-size:16px;color:#14213d}#webGate .st small{color:#5b6880}#webGate .st button{width:auto;margin:0 0 0 auto;font-size:15px;padding:9px 16px}';
   function gatePanel(html) {
     if (!gate) { gate = document.createElement('div'); gate.id = 'webGate'; gate.innerHTML = '<style>' + GATE_CSS + '</style><div class="bx"></div>'; document.body.appendChild(gate); }
     gate.querySelector('.bx').innerHTML = html; return gate.querySelector('.bx');
@@ -294,7 +294,7 @@
     var me = null;
     try { me = await acctApi('GET', '/api/me'); if (me.needRecovery) me = null; } catch (e) { if (e.status !== 401) throw e; }
     if (!me) {   // not signed in: the shared Trivedi sign-in (same page as Ledger Desk), then back here
-      var next = '/pos/' + (wantStore ? '?store=' + encodeURIComponent(wantStore) : '');
+      var next = (location.pathname.indexOf('/backoffice') === 0 ? '/backoffice/' : '/pos/') + (wantStore ? '?store=' + encodeURIComponent(wantStore) : '');
       var box = gatePanel('<h1>Store POS — Back office</h1><p>Manage items, prices, stock, employees and reports from any browser.</p><p><b>Sign in with your Trivedi account</b> — the same one you use for Ledger Desk and PdfStudio.</p><a class="btn" id="wbSign" href="/books/login?next=' + encodeURIComponent(next) + '">Sign in</a><button class="lnk" id="wbCodeLink" type="button">Connect with a code instead</button>');
       await whenClicked(box, '#wbCodeLink'); return { code: true };
     }
@@ -358,16 +358,24 @@
     } catch (e) { }
   }
   setInterval(approvePending, 180000);
-  function saveLink(L) { return metaSet('link', L && L.acct ? Object.assign({}, L, { key: '' }) : L); }   // an account link never keeps the store key in browser storage
+  var GONE = false, TABS = null;   // GONE: this browser was disconnected (here or in another tab); nothing may write the link back
+  try { TABS = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('storepos-link') : null; if (TABS) TABS.onmessage = function (e) { if (e.data === 'unlinked' && !GONE) { GONE = true; LINK = null; try { if (CW.ws) CW.ws.close(); } catch (x) { } setTimeout(function () { location.reload(); }, 600); } }; } catch (e) { TABS = null; }
+  function saveLink(L) { if (GONE) return Promise.resolve(); return metaSet('link', L && L.acct ? Object.assign({}, L, { key: '' }) : L); }   // an account link never keeps the store key in browser storage
 
   /* ---------- start ---------- */
   var READY = (async function () {
     await idbOpen();
     var stored = (await idbGet('meta', 'link')) || null; CFG = (await idbGet('meta', 'cfg')) || {};
     var want = new URLSearchParams(location.search).get('store');
+    var recs = stored && !stored.acct && stored.ready && stored.token ? await idbAll('rec') : [];
+    /* A link with no copy of the store behind it (Dec 26 2026). Seen on the owner's laptop: two Store POS tabs were open, one was disconnected (which empties
+       this browser's copy) and the other tab, still running, wrote its link back. The page then started on an EMPTY store and showed the first-time
+       "Welcome to Store POS" set-up, and saving that would have gone to the real store. Such a link is thrown away: sign in or type the code again. */
+    if (recs.length === 0 && stored && !stored.acct) { if (stored.ready && stored.token) await idbTx(['outbox', 'meta'], function (t) { t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); }); stored = null; }
+    else if (stored && !stored.acct && stored.ready && stored.token && !recs.some(function (r) { return r.store === 'kv' && r.key === 'settings'; })) { await idbTx(['rec', 'outbox', 'meta'], function (t) { t.objectStore('rec').clear(); t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); }); stored = null; }
     if (stored && !stored.acct && stored.ready && stored.token) {   // linked the old way (with a Cloud code): unchanged
       LINK = stored;
-      (await idbAll('rec')).forEach(function (r) { if (MEM[r.store]) MEM[r.store].set(r.key, r.data); });
+      recs.forEach(function (r) { if (MEM[r.store]) MEM[r.store].set(r.key, r.data); });
       OUT = await idbAll('outbox');
       setTimeout(syncOnce, 800);
       return;
@@ -454,7 +462,8 @@
     acctRemove: function (username) { return acctApi('POST', '/api/pos/members/remove', { storeId: LINK.storeId, username: username }); },
     acctCancelInvite: function (id) { return acctApi('POST', '/api/pos/members/cancel-invite', { storeId: LINK.storeId, inviteId: id }); },
     unlink: async function () {
-      LINK = null; try { if (CW.ws) CW.ws.close(); } catch (e) { }
+      GONE = true; LINK = null; try { if (CW.ws) CW.ws.close(); } catch (e) { }
+      try { if (TABS) TABS.postMessage('unlinked'); } catch (e) { }   // other tabs of this browser stop too (they share the copy that is being emptied)
       await idbTx(['rec', 'outbox', 'meta'], function (t) { t.objectStore('rec').clear(); t.objectStore('outbox').clear(); t.objectStore('meta').delete('link'); });
       setTimeout(function () { location.reload(); }, 300); return { ok: true };
     }

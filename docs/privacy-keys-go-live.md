@@ -1,6 +1,6 @@
 # Recovery codes: going live (Ledger Desk)
 
-For the owner. Written Dec 22 2026. **Status: NOT live.** The work is on branch `privacy-keys`.
+For the owner. Written Dec 22 2026. **Status: NOT live.** The work is on branch `privacy-keys-dec30` (Dec 30 2026: the older `privacy-keys` brought up to that day's website; do not publish the older one).
 
 ## What changes for people
 
@@ -44,7 +44,7 @@ From then on: **a forgotten password plus a lost recovery code means the books a
 1. **Write down the exact date and time just before publishing:** ____________________ (with time zone).
    Cloudflare can put the database back to an earlier moment for about 30 days. That time is the last moment
    at which the old key copies still existed.
-2. Publish: merge `privacy-keys` into `main` and push. The website updates in about a minute, only if the tests pass.
+2. Publish: merge `privacy-keys-dec30` into `main` and push. The website updates in about a minute, only if the tests pass.
 
 ## After
 
@@ -78,7 +78,7 @@ If the old website ever has to come back (last resort, ask an AI to do it):
 
 1. First try the off switch above.
 2. Start from `main` as it was just before the go-live, then run `git apply docs/privacy-keys-rollback.patch`.
-   The patch was made and tested against commit `eaeea2c`. If `main` has moved on, it must be re-checked.
+   The patch was made and tested against commit `ab0bddd3`. If `main` has moved on, it must be re-checked.
 3. Test with `ledger/test/rollback-e2e.mjs` before publishing.
 
 With the patch: no key copy is ever taken (the old pages are told no), a new key shows its recovery code on screen,
@@ -129,7 +129,16 @@ Risks: a large company on a phone can be interrupted; helpers editing at the sam
 a person can only be re-keyed by its owner; store keys cannot be changed from the website at all; backup files
 must still restore. And it never protects what an old database copy already holds, only what is written afterwards.
 
+## Hotel Desk files (Dec 30: left exactly as they are, waiting for the owner)
+
+The owner does not want Hotel Desk changed without his yes, so this branch has no Hotel Desk file in it. It works without:
+- `hotel/app/app.js` still sends a key copy at sign-in and when it makes a new account. The website throws it away (never stored), but it does arrive.
+- `cloud/test/hotel-sso.test.mjs` line 43 expects that copy to be stored (`assert.ok(u.escrow)`). It fails on purpose here, so **publishing is stopped
+  by the safety check until the owner says yes to changing that one line.** The older branch `privacy-keys` has both changes ready.
+
 ## Small known leftovers
+
+- Receipt photos taken with "Snap receipt" and not yet filed are deleted when a person starts over after losing their code (they are locked with the old key).
 
 - After a sign-in name change, the old name is remembered (so the old code still works) until a new code is saved.
   Someone who types the new name on the sign-in page can learn the old one.
@@ -143,7 +152,7 @@ must still restore. And it never protects what an old database copy already hold
 - [ ] Customers asked to save a backup
 - [ ] A time picked when you can answer the phone
 - [ ] Date and time written down just before publishing
-- [ ] Published by merging `privacy-keys` into `main`
+- [ ] Published by merging `privacy-keys-dec30` into `main`
 - [ ] You signed in first and saved your own code
 - [ ] You know where the off switch is
 - [ ] Nobody reverts, ever

@@ -62,6 +62,33 @@ Hooks (`window.trivediAI`, event `trivediai-ready`): `newChat()`, `openHistory()
 10 new an hour per person, newest 500 kept, removed with the account. The owner reads them in TrivediAI > menu > Settings > Reported answers
 (`GET /api/tai/reports`, `POST /api/tai/reports/done`).
 
+## Ledger Desk "Look up payees" (Dec 22 2026, branch `payee-lookup-srv`)
+`src/payee-lookup.js` (the contract is written at its top): `GET/POST /api/ai/lookup-payees`, `POST /api/ai/lookup-payees/stop`.
+Needs the company's AI yes and a second yes, `lookup`, on `/api/me/ai-use` (off until given). Names are cleaned by
+`ledger/app/payeeclean.js` (shared with the browser; cases in `test/payee-clean-cases.json`), then searched by the Mac program
+(1.35.0, `payee_*` in `home/agent/trivedi_home.py`). Jobs are kept in memory only; the log gets counts, never names.
+Limits: 300 at once, 1,500 a day each, one running look-up each, 5 on the Mac. `test/payee-fake.mjs` is a pretend Mac
+(real program, pretend search and model) for tests and browser checks.
+
+## TrivediAI for Restaurant Desk (Dec 22 2026, branch `tai-restaurant-bridge`, not live yet)
+
+A doorway in the "OpenAI" chat format so the assistant inside Restaurant Desk (a Windows PC in each restaurant) can use TrivediAI.
+Full description, the contract and the owner's steps: `docs/trivediai-for-restaurant-desk.md`.
+- **Addresses:** `GET /api/tai/v1/models`, `POST /api/tai/v1/chat/completions` (tool calling; streaming or not). `src/ai-openai.js`.
+- **Sign-in is a key, not the website cookie:** `Authorization: Bearer rdk_...`. `ledger.js` sends everything under `/api/tai/v1/` straight to
+  `aiOpenAI()` (before the `x-ld` check, because the caller is a PC program) and nothing else ever reads a key, so a key opens only these
+  two addresses. `index.js` answers `OPTIONS` there with 405 and no CORS headers (no browser access).
+- **Keys:** `src/ai-keys.js`, table `tai_rdkey` (only the SHA-256 of a key; name, made, last used, on/off and counts). Routes for the signed-in
+  person, hooked into `ai.js`: `GET /api/tai/keys`, `POST /api/tai/keys/new`, `/switch`, `/delete`. Box "Restaurant Desk AI keys" on My account:
+  `site/rdkeys.js`. For logins with TrivediAI on and the site owner; the site owner sees and can switch off everybody's. A rename moves the
+  keys (`account-names.js`), deleting a login deletes them (`account-delete.js`).
+- **The Mac:** new requests `ai_raw_models`, `ai_raw_start`, `ai_raw_read`, `ai_raw_stop` (Trivedi Home 1.33.0). The model gets only the caller's
+  messages and tools; a tool call is handed back, never run; only tool-calling models, never an uncensored one; its own limit (`rawMax`, 2).
+  An older Mac program answers "Unknown request", which becomes a 503 that says to update Trivedi Home on the Mac.
+- **Nothing of a conversation is stored or logged.** Per key only: last used, questions, failed, tokens. Do not add request logging here.
+- **Limits** (`LIMITS` in `ai-openai.js`): 30 questions a minute per key, 120 seconds per answer, 1.5 MB per request, 64 tools.
+- Tests: `test/ai-openai.test.mjs` (real Mac program, pretend Ollama), `test/ai-keys-page.test.mjs`, `../home/agent/test_raw_chat.py`.
+
 ## TrivediAI e-mail and calendar (Dec 21 2026)
 
 Each person connects their own mailbox (IMAP, app password) and calendar (secret `.ics` address) under Your apps.
@@ -96,16 +123,23 @@ For store paperwork: "New accounts cannot create pictures or video unless the ac
 - iOS (`trivedi-suite-ios`): only `newChat()` / `focusComposer()` are called; `shareIn(text, files)` is not (words or files shared from
   another app do not reach the chat), nor `back()` (useful if it gets a swipe-back).
 
-## FlyFast (`/flyfast`, Dec 13 2026)
+## Restaurant Desk accounts (`/restaurant`, Dec 23 2026)
 
-Transport / parcel booking (LR) system for the owner, modeled on the ivcargo.in screens he uses (own name, colors, logo). Web only.
-- **Server:** `src/flyfast.js`, inside the Ledger object (same sign-in). Endpoints `/api/ff/*`; the page sends the company in the `x-ff-co` header.
-  Who can open it: app switch `fly` (owner: always), or being a member of a FlyFast company. Roles per company: owner, manager (all branches), clerk (one branch; the server forces their branch).
-- **Flow:** booking (Paid / To Pay / TBB / FOC) -> loading sheet + truck hire (LHPV) -> receive truck (missing LRs = SHORT) -> delivery -> TBB bill and payments.
-  Every rupee is a line in `ff_cash` (paid booking, To Pay collected, hire advance / balance, bill payments, hand-written expenses), so the cash book and dashboard are sums of it.
-  Days are Indian days (`dayIST`). LR numbers run per branch (`JND-1`), LS per branch (`LS-JND-1`), bills per company (`INV-1`).
-- **Screens:** `site/flyfast/` (`app.js`, one page, `#/screen`). Prints LR (2 copies), loading sheet, bill, cash book, reports. Keys: F7-F10 booking types, F2 find LR, Alt+S save.
-- **Test:** `test/flyfast.test.mjs`. **Still to build (v2):** vehicle and truck-owner masters, crossing agents, DDM, branch fund transfer, LR credit, rate master, expense heads master, manual LR, e-way bill.
+Which restaurants a Trivedi account has, the counter PC of each, and the daily totals that PC sends (numbers and item names only).
+
+- **Server:** `src/rest.js`, inside the Ledger object. Web endpoints `/api/rest/*`; the restaurant PC uses `/api/rest/device/*` with its own token in `x-rest-device` (no cookie). Tables `rest_*`.
+- **Switch:** `rest` ("Restaurant POS") on a login, off for everybody until the site owner turns it on in People and logins. The first restaurant is active at once, more wait for his OK.
+- **Connecting a PC:** the program shows a code for 15 minutes, the person approves it on `/restaurant/link` while signed in, the program gets its token once. Only hashes are kept.
+- **"Off" and "unlinked"** are only ever said as status `off` (200) and code `unlinked` (401). Anything else is trouble on our side, and the program must keep working.
+- **Downloads:** `/restaurant/dl/windows` (signed in and turned on), `/restaurant/dl/tablet` (anyone), `/restaurant/dl/info`; streamed from the releases `restaurant-windows-latest` and `restaurant-tablet-latest`.
+- **Test:** `test/rest.test.mjs`.
+
+## Back Office for a Store POS store (Dec 26 2026)
+`src/office-store.js` + a few lines in `src/office.js`, page `site/office/app.js`. A Back Office place can read a Store POS store instead of a hotel
+(`data.store`, `data.storeBy`). Money in comes from `pos_daily` (what the store PC sends): sales, cash kept (`cashIn`; older registers send only cash before
+change, marked `rough`), cards, other, and cash paid out at the register (`payout`), which comes off cash on hand by itself. Hotel places are unchanged.
+Privacy: the site owner can link only a store he is an owner or manager of and has been let into, and it is read only while that is still true.
+A store place has the cash book only (no grocery drawer, no grocery safe). Tests in `test/office.test.mjs`; pictures: `test/office-store-shots.mjs`.
 
 ## Recovery code step: the off switch (Ledger Desk, Dec 2026)
 

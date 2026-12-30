@@ -792,6 +792,48 @@ NOT built: the "Channel API" connect flow (the owner connects the sites in the C
 
 **Housekeeping screen (`hk.js`, `hk.css`, `cloud/src/hotel-hk.js`).** Roles already existed (`hk`, `hks`). Words: Dirty = cond D; Cleaning = cond D + `stage:'cleaning'`; Clean = cond C; Inspected = cond C + `stage:'inspected'` (only hks, desk, night, manager, owner / master). Room state also gets `markAt` / `markBy` (set by `setCond` on every condition change, which also clears `stage`). `/state` for `hk` / `hks` is unchanged from before this screen (owner's choice Dec 20: housekeepers need to know the guest details); the screen itself shows no money or names. Damage: table `hkdamage` (photo up to 1.4 MB JPEG / PNG / WebP + 90 KB thumb, note masked for card numbers, 30 per room, kept 120 days); ops `hkDamageAdd` (any login), `hkDamageList` / `hkDamageGet` (desk side), `hkDamageDelete` (owner, manager). Tests: `hotel/test/hk.test.mjs`, `offline-ui.test.mjs`; pictures: `hotel/test/hk-shots.mjs`.
 
+## Help (LIVE Dec 24 2026)
+"Help" in the Ask Hotel Desk box, for every login. Server: `cloud/src/hotel-help.js` (the hand-written guide and our own typo-forgiving matching), `cloud/src/hotel-guide.js` (the three routes), screen: `hotel/app/help.js`.
+- `GET /help/topics` the guide for this role. `POST /help/ask {q, mode, at}` answers from the guide; nothing goes to any AI. `mode: 'ask'` (the Ask box) only takes how-to / "I am stuck" questions; orders with a room number and questions about guests or numbers still go to `/assist/ask`.
+- Private hotel without AI: the guide works; anything that needs the AI shows a short explanation and a button to Setup > Who can see my hotel.
+- `POST /help/photo {image, consent: true, q, at}`: the browser shrinks the picture to JPEG, asks consent once per login (remembered in that browser), and the existing AI PC vision job reads it (no `hint`). Our code compares the words with the guide (`fromPicture`); the AI's words are never shown or followed, and the picture is not stored or logged (the log says only that a picture was sent). 10 a minute per person. Not for housekeeping logins.
+- The page, open window and red message are matched in the browser; the message text is never sent.
+- "Send this question to support" is NOT offered: the app has no way to send support a message today.
+- **Changing a screen or a button name? Change the steps in `hotel-help.js` too.** Every name in "quotes" is checked against the app by `hotel/test/help.test.mjs`.
+- **To check when joined with `hotel-new-setup`:** topics `rooms-add`, `rooms-many`, `rooms-number`, `rooms-type`, `rooms-remove`, `typecode` are written for that branch's Rooms page (rooms save at once, the number is typed over in the table, "Change Many Rooms", letters in room numbers, a room type's code can be changed). Then take "Change Many Rooms" off the exception list in the test.
+- Tests: `hotel/test/help.test.mjs` (inside api.test.mjs) and `hotel/test/help-ui.test.mjs`.
+
+## Private hotel, and "set up your own hotel" (Dec 22 2026, branch `hotel-private-server`, NOT live)
+
+**Private hotel.** The seller (the master login, who is also the site admin) cannot open it or see its guests or numbers
+unless the hotel's own owner lets support in (Setup > Who can see my hotel: 1 hour or 24 hours, Stop at any time, every visit listed).
+- A hotel is private when its master record says `private: true`. Missing means not private, so **existing hotels are unchanged**.
+  New hotels are private unless the master ticks "This is my own hotel" (an owner who already has a private hotel only gets private ones).
+- Every route and action, and what a support visit may do with it: `docs/hotel-private-locks.md`. The lists are in
+  `cloud/src/hotel-private.js`. **Anything new is refused during a support visit until you add it to an allow list.** A new
+  route or list outside the hotel's own object (directory, Ledger Desk, AI) must also leave private hotels out itself.
+- AI and Booking.com / Expedia stay off until the owner allows them. Guest e-mails and reports go only through the hotel's
+  own e-mail account. Timer, night audit, booking page, kiosk, turn off, bin and restore work as for any hotel.
+
+**Set up your own hotel.** When the site admin switches the Hotel Desk box from off to on for a Trivedi account that has
+proved its e-mail address, that person may set up ONE hotel: private, not a trial, DELETE switch off, blank template.
+- `/api/me` says `canAddHotel`. `POST /hotel/api/auth/sso` answers `{ setup: true, name, email }` when there is no Hotel Desk login yet.
+- `POST /hotel/api/auth/own { hotelName, rooms, tz }` makes the hotel and signs in. A second one is refused.
+- `whoami.hotel.setupCard` is true for that owner until `POST /account/setupHide`.
+
+Tests: `hotel/test/private.test.mjs` (run by `api.test.mjs`) and `cloud/test/hotel-private.test.mjs`. In `test/site.mjs` new
+hotels are NOT private unless a test asks (`makeSite(repo, { privateByDefault: true })`), so the older tests read as before.
+
+## Do everything in the chat (Dec 24 2026, branch `hotel-chatall`, NOT live)
+Ask Hotel Desk now also makes and changes reservations, walk-ins, several rooms or jobs at once, undo and reinstate, voids, print and e-mail,
+prices for days, group blocks, housekeeping, work orders, lost and found, Do Not Rent, rewards, companies, plain-word settings, and opens reports,
+shifts and the night audit. Follow-ups work ("no, 115 not 114", "same for 116", "undo"). The full list: `docs/hotel-chat-coverage.md`.
+- `cloud/src/hotel-actmore.js` reads the sentence with our own rules and keeps the talk; `hotel-actcards.js` builds the cards; `hotel-actwords.js` reads dates, money, names, rooms.
+  It returns null when a sentence is not one of its own, so the older orders (`hotel-act.js`) and questions work as before.
+- Nothing changes without the card's button, which runs the ordinary operation. `hotel/app/actmore.js` draws the cards (several go in order) and opens windows and reports.
+- AI only as a last step, never in a private hotel without consent: the owner's AI PC picks from a short list and copies words; every word is checked against the sentence.
+- Tests: `hotel/test/chatmore.test.mjs` (runs inside api.test.mjs).
+
 ## Test before pushing
 
 ```
@@ -890,3 +932,130 @@ A tablet at the front desk runs the Hotel Desk Android app in kiosk mode. The gu
 - **Restore** brings back status (on, or off if the kill switch was on), logins, access and Channex mapping, and writes a log line. **Erase now** needs the Master key (`mkOk`) and the typed name, then does the old full wipe (`eraseHotel`, then hotel.js wipes the hotel's data).
 - Automatic erase: the existing 15-minute timer (`hotelCron` in `cloud/src/index.js`) calls `/internal/binSweep`, which erases hotels with `deleted.at` 180 days or more ago (never earlier) and logs it. There is no separate daily alarm; the check is cheap.
 - The kill switch (**Turn off / Turn on**) is unchanged, but refuses a hotel that is in the bin.
+
+## Set it up by chat (LIVE Dec 24 2026)
+
+The owner or manager says or types what the hotel is ("101 to 110 king 60, 111 to 130 queen queen 70") and the chat does the Setup typing.
+
+- Screen: `hotel/app/setupchat.js`. Server: `cloud/src/hotel-setupchat.js` (op `setupChat`). Tests: `hotel/test/setupchat.test.mjs`
+  (single sentences, then whole talks that run the real screen code against the real server).
+- Every change is shown as a card. Nothing is saved before "Yes, do it". It saves with the Setup pages' own `configSave`, so roles,
+  checks and Change History are the same. "Undo" puts back the newest change, and refuses if a guest took one of those rooms since.
+- Our own code reads the words first, with no AI, so it works in a private hotel that has not allowed the AI.
+  The AI is asked only about what was not understood, and only when the hotel may use it.
+- A number is a price only with a price sign ($, "at", "for", "a night", cents, "king is 60", straight after a kind) or as a short
+  answer to the price question. A room number or "201 to 210" is never a price without such a sign.
+- "undo / go back / never mind", "next / skip", "done", "101 and 102 too", "same for 105" work. "How do I ..." is answered from the Help guide.
+- "Raise all prices by 5" changes each price by that much; it never sets the price to 5.
+- The weekly price field is per night. "250 a week" asks first; "the whole week" saves 250 / 7 (7 nights come to $249.97).
+- A part of a message with words it does not know changes nothing. A wrong card is worse than "I did not understand".
+- It never removes, renumbers or retypes a room that has a guest or a reservation.
+- When you change the reading rules, add the sentence or the whole talk that went wrong to the test first.
+
+### A photo of a room list: read on the AI PC, never on the Mac (branch `hotel-pcai`, NOT live)
+
+Owner, Dec 24: "make sure it all does in the RTX 5080 graphic card, not in the Mac". Every Hotel Desk AI job now runs on the AI PC.
+
+- The page asks how the PC can read now (`photo` with `way: 'check'`, no picture sent): `copy` (AI PC program 4), `strips` (program 3) or `off`.
+- **Program 4:** three overlapping pieces and the whole photo, each copied line by line (`/api/ai/copy-list`).
+- **Program 3 (until the owner updates the PC):** the photo is turned straight, its rows are found and it is cut between rows into strips of 8 rows, every row in two
+  strips (8 strips for 26 rooms, 16 for 60). Each goes to the ordinary picture job (`vision`, no hint); `linesFromFields` turns its label / value pairs into lines.
+- `fromList` compares the pieces. Strips: any two readings that differ are asked, and so is a room seen by one strip only (more than 8 of those: left out and listed).
+  Both ways: a number with an unreadable kind is asked, numbers missing between others and numbers seen twice are said.
+- One failed piece: its rows are in the next one, and the person is told to count. Two failed, or the PC off: nothing is read. Off says
+  "The AI PC is off. You can still type the rooms." Too many requests: the page waits 20 seconds and reads the same piece again.
+- Tests: `hotel/test/setupchat.test.mjs` (26 rooms, stand-in PC 3 and 4), `cloud/test/hotel-nomac.test.mjs` (real Worker, a stand-in Mac that must get nothing),
+  `cloud/test/ai-pc-list.test.mjs`. **Not tried on the real PC:** how well qwen2.5vl:7b reads a real photo, either way.
+
+## Setup help until the hotel goes live (branch `hotel-setup-help`, LIVE Dec 24 2026)
+
+A private hotel is "Being set up" or "Live". While it is being set up and its owner has setup help on, the master sees a
+**Set up rooms** button on the Hotels page. It opens the same set-up chat (photo, typing, Yes card, Undo) for that hotel without
+opening the hotel. The rules, the consent and what can still be learned: `docs/hotel-private-locks.md`, section 2a.
+
+- Server: `cloud/src/hotel-setupvisit.js` (the only way in, an allow list), `hotel-dir.js` (`helpOf`, `goLive`, `setupHelpSet`),
+  `hotel-setupchat.js` (what is different in a visit). Screens: `privacy.js` (the owner's switch and cards), `setupchat.js` (`SC.visit`).
+- "My hotel is ready, go live" is in Setup > Who can see my hotel, and on the "Finish setting up your hotel" card (only hotels
+  the owner made himself have that card).
+- Tests: `hotel/test/setuphelp.test.mjs` (runs with `api.test.mjs`) and `cloud/test/hotel-setuphelp.test.mjs` (real Worker).
+  **Adding a set-up chat action? It is refused in a setup visit until you add it to `ALLOW`.**
+
+## Online sales page: OTA, hotel website, walk-in (Dec 24 2026, branch `hotel-web3`, NOT live)
+
+Three separate places a room can be sold: **OTA** (the booking sites), **Hotel website** (the hotel's own), **Walk-in** (the front desk).
+Top menu **Online** (owner and manager; on the phone under Menu). Tabs: Rooms to sell, OTA (Prices, Rules), Hotel website, Bookings, Connections.
+
+- **Where a room is sold:** `room.sell` = `ota`, `web`, `walkin`, `ota+web`, `ota+walkin`, `web+walkin`, or nothing (all three). Op `roomSell {nos, places}` or `{nos, add}` / `{nos, remove}`; at least one stays on.
+- **The one count:** `placeAvail(..., place)` in `cloud/src/hotel-ari.js` (`onlineAvail` = the OTA one). Channels, Channex and calendar links use `ota`; the booking page and website requests use `web`.
+  A type whose rooms are all open everywhere gets exactly the old number. Waiting guests (no room yet) are seated only in rooms open to their place.
+- **The desk is asked** (HTTP 422 with `otaRoom`, window in `hotel/app/ota.js`) before a walk-in goes into a room that is not for walk-ins. `otaOk: true` = use it anyway.
+- **Prices:** OTA = walk-in plus percent or dollars (`otaPrice`, list `all` = booking sites only) or typed for a night (rate plan `@ota`).
+  Website = its own (`otaPrice` list `web`) or typed (`@web`). The front desk price never changes.
+- **Stop for tonight:** `otaStop {on, where: 'ota' | 'web' | 'all'}`, that business date only; typed rules are not touched.
+- **Hotel website tab:** `hotel/app/website.js` (on/off, price, stop, link and "Book now" button code, what guests see). Rules on the OTA tab apply to the OTAs only; the website tab has no separate rules screen.
+- Ask Hotel Desk (`hotel-otachat.js`) still speaks the older two-way words until its three-place update is joined.
+- Tests: `hotel/test/otarooms.test.mjs`, `hotel/test/website.test.mjs` (inside `api.test.mjs`).
+
+## Say what is sold online (branch `hotel-join`, NOT live)
+Three places, any mix: the booking sites (OTA), the hotel's own website, walk-in (front desk and phone). "Online" means OTA and website.
+In Ask Hotel Desk (typed or spoken): "sell room 109 to OTA only", "107 website only", "110 walk-in only", "take 110 off the OTA",
+"add 105 to our website", "all kings everywhere", "website price for kings 59 this weekend", "make our website 10 percent cheaper than
+expedia", "website same as walk-in", "minimum 2 nights on OTA for new years eve", "stop the website bookings", "we are full, close
+everything online", "which rooms are website only", "what does our website show tonight".
+
+- "OTA and walk-in" is just those two. With website booking switched on the card says "Not on your own website" and has a button
+  "Website too". With it switched off, the website part of the room is left as it was and the website is not mentioned.
+- "Block it for OTA" / "take it off the website" change only that place. Leaving no place: it asks who may rent the room.
+- "Both" means the two places named last; if there are none it asks (website off: OTA and walk-in). With website booking off,
+  "OTA and walk-in" puts the room everywhere again.
+- After every reading the place words and their sign (not, except, off, without ...) are checked against the result; if they do not fit,
+  it asks "which places?" instead of showing a card.
+- "Turn on / off website booking" is a card for the switch itself. A sentence with a date or a day never opens "Set it up by chat".
+- Our own rules read it (`cloud/src/hotel-otachat.js`), so it works without the AI and in a private hotel. Only a sentence that names OTA, website,
+  online, a booking site or walk-in only is taken; a price without such a word is a front desk price.
+- Always a card first. "Yes, do it" saves with the ordinary operations (`roomSell`, `ariBulk`, `otaStop`); "Undo" puts back what was there.
+- Follow-ups right after a card: "no, 110 not 109", "same for 111", "actually walk-in only", "undo".
+- Front desk logins cannot change anything; they can ask. When AI is allowed and the rules did not understand, the AI PC may only name one
+  of the fixed requests, which the code checks against the words typed.
+- The "Just say it" box (`hotel/app/otachat.js`) sits at the top of the "Online sales" page (top menu "Online").
+- An OTA price for named days is typed into the '@ota' rate, a website price into '@web' (what each shows). "Cheaper than expedia" is worked
+  out from the OTA price of each night. Without a day ("15 percent above walk-in",
+  "add $10 on OTA prices") it is the page's "walk-in price plus ..." setting (`otaPrice`). The walk-in price never changes.
+- Counting is the one in `hotel-ari.js`, so the card and answers match what the channels get.
+- Tests: `hotel/test/otachat.test.mjs` (also run by `api.test.mjs`).
+
+
+**Chat: desk work and OTA together** (`cloud/src/hotel-actboth.js`, test `hotel/test/chatboth.test.mjs`). Order of readers: a sentence
+with both kinds is cut into its jobs; else the OTA reader (`hotel-otachat.js`); else the desk (`hotel-actmore.js`), then the older
+orders. `otaWarn` (`hotel-actcards.js`) warns on a card that puts a front desk guest in an "OTA only" room; only the desk's answer to
+the question sends `otaOk`.
+
+## Check Out & Re-Check In pushes the out of order back (Dec 27 2026)
+Owner: a room that is out of order from the guest's check-out day stopped Check Out & Re-Check In ("Room 104 is out of order ..."), though a plain
+extension already moved the block (`slideBlocks`, Dec 11). Reason: the re-check-in makes a NEW reservation, and `roomProblem` only forgives a block for
+the guest's own reservation. Now `cloud/src/hotel-recheck.js` step 5: every out-of-order block on that room that starts today or later and is in the way
+of the new stay moves back to start on the new check-out date (never removed: past its end it becomes that one day). The preview returns `blocks`,
+the card (`hotel/app/recheck.js`) says what will move, the result returns `blockMoved`, the new stay's history and the Changes notifications get a line.
+A block that started before today is still refused. All or nothing: on any error the blocks are put back exactly. Test in `hotel/test/charge.test.mjs`.
+
+## A page file that does not load (Dec 28 2026)
+One Life front desk: Walk-In stayed on "Stay Information" and said "Pick a room type". Reproduced exactly by blocking `ota.js`: step 2 calls `otaOnlyLeft`, so it threw
+and the old page stayed on the screen. (Which file failed on that computer was not seen; the hotel's own data opened step 2 fine.) Now in `hotel/app/app.js`:
+- a page file that fails is asked for again up to two times with `&again=` (past a bad kept copy in `sw.js`); if it still fails, a yellow bar with "Reload the page".
+- step 2, the kiosk and AI check-in room lists work without `ota.js` (only its extra words are missing; the server still asks about rooms not for walk-ins).
+- `drawFail`: if any page of the reservation window cannot be drawn, it says so (BACK / RELOAD / CLOSE). Both cases go to the owner's Learning screen (`uxNote` 'err').
+Test: `node --no-warnings hotel/test/loadfail.test.mjs "$PWD"` (real browser, not in the publish check).
+
+## A hotel's own e-mail address, also for hotels that are not private (Dec 29 2026, LIVE Dec 29 2026)
+
+Owner's report: guests got reservation e-mails from the shared account, which was his personal address.
+
+- **Hotel Configuration > People > Hotel e-mail address** (only the hotel's owner or the master see it; `omWindow` in `hotel/app/privacy.js`).
+  A Gmail address and its app password, kept inside the hotel's own object (`ownmail`, the same place a private hotel uses; never sent to the page).
+- With it saved, every guest e-mail of that hotel (confirmation, cancellation, folio, booking page, timer) is sent from that account
+  (`sendMails` and the `r.mail` branch in `cloud/src/hotel.js`; `hotel/test/site.mjs` does the same).
+- If that account fails (wrong app password), the e-mail still goes out through the shared account. Without an own account nothing changes.
+- A private hotel is unchanged: only its own account, only its owner, never the master (`ownerOnly` in `cloud/src/hotel-private.js`).
+- Sign-in e-mails (invite, forgot password) and the master's own e-mails still come from the shared account (Hotels > E-mail settings).
+- Test: `hotel/test/ownmail.test.mjs` (5 groups, also run at the end of `api.test.mjs`). Not tried with a real Gmail account.
+

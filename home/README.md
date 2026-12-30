@@ -6,7 +6,7 @@ photos and videos) run on his own Mac. Photos, videos and the job list stay on t
 | Part | Where |
 |---|---|
 | The page | `cloud/site/studio/` |
-| The website side (passes requests to the Mac, keeps nothing) | `cloud/src/studio.js` (inside the Ledger object, like FlyFast) |
+| The website side (passes requests to the Mac, keeps nothing) | `cloud/src/studio.js` (inside the Ledger object, like the Back Office) |
 | The program on the Mac | `home/agent/trivedi_home.py` (only the Python that comes with macOS) |
 | Test (starts the real Mac program with a pretend engine) | `cloud/test/studio.test.mjs` |
 
@@ -78,6 +78,13 @@ The same program also answers TrivediAI chats. It needs **Ollama** running on th
 - Tests: `cloud/test/ai.test.mjs` (stand-in Python) and `home/agent/test_make_doc.py` (real builder; skipped where the packages are missing).
 - v1 limits: text only (attached Word / Excel / PDF / text files are read in the browser and sent as words; photos are not read); Gujarati / Hindi in a PDF needs a Unicode font on the Mac.
 
+## Ledger Desk "Look up payees" (Dec 22 2026, Trivedi Home 1.35.0)
+`payee_start` / `payee_read` / `payee_stop`: searches each cleaned payee name (DuckDuckGo, about one a second, slower when refused),
+opens at most one page, and lets the chat model already in memory pick one of the books' categories. One look-up at a time; it waits
+while anybody's chat answer, a picture, video or code job or DeepSeek is running. Never an uncensored model. Nothing is written to
+disk. Optional `config.json` `"payee"`: `gap`, `backoff`, `batch`, `idle`, `keep`, `after`, `model`. The website hides the button until
+the Mac reports `payeeLookup` (needs 1.35.0 and internet search on).
+
 ## The Windows PC helper (trivedi-ai PC, RTX 5080), added Dec 18 2026
 The PC is a second helper next to the Mac. It runs the same `trivedi_home.py` with its own key (`cfg.pcKeyHash` on the website),
 connected on trivedipos.com/studio ("Connect this PC?", `#pair=<fingerprint>&which=pc`).
@@ -90,3 +97,19 @@ connected on trivedipos.com/studio ("Connect this PC?", `#pair=<fingerprint>&whi
 - Set-up: `home/agent/setup-pc.ps1` (PowerShell as administrator; asks before each download). Files in C:\TrivediHome; log
   C:\TrivediHome\data\helper-log.txt; starts at sign-in (Task Scheduler "TrivediAI PC helper"); sleep is turned off on mains power.
 - Update the helper on the PC: run the set-up again (it re-downloads the three .py files and restarts the task; keeps key and models).
+
+## Code mode's two extra locks (Dec 30 2026; on the Mac after the owner runs file 87)
+
+Owner said "do both" after two weak spots were found in his own Code mode (`code_agent.py`).
+
+- **Protected code.** The owner's master-switch code (CLAUDE.md "Protected code") is now locked in the AI's tools, not only written in a rule file the AI
+  cannot read: `PROTECTED_FILES` (two whole files), `PROTECTED_IN` + `PROTECTED_WORDS` (in four more files, every line that names one of the words).
+  `replace_text` and `write_file` refuse; `finish` and `make_live` check again (`protected_broken`) and stop the change. Lines inside those functions that
+  name none of the words are not covered: keep the word list in step with CLAUDE.md if the protected code grows.
+- **Changed code that runs on the Mac** (tests, before/after pictures) gets `safe_env` (no keys or sign-ins from the Mac's environment) and runs through
+  `boxed` in the Mac's own sandbox (`sandbox-exec`, rules in `box_profile`): it cannot read Trivedi Home's settings, other people's jobs, the keychains or
+  sign-in files, and can talk only to the Mac itself. If the sandbox stops the build or the pictures, that step runs once more without it (still with the
+  cut-down environment) and the log says so. `"sandbox": false` in the `code` settings turns it off.
+- Tests: `home/agent/test_code_guard.py` (10; the 3 sandbox ones only run on a Mac). Workflow `mac-agent-guard.yml` runs them on GitHub's Mac: passed.
+  Not tried: Chrome taking pictures inside the sandbox on the real Mac (that is what the fall-back is for).
+

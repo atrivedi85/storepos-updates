@@ -65,7 +65,7 @@ class CodeActivity : ComponentActivity() {
         S.app = applicationContext
         if (BuildConfig.DEBUG && intent.getBooleanExtra("demo", false)) { Api.demo = true; Demo.fill() }
         if (!S.codeOn && !Api.demo) { finish(); return }
-        setContent { TaiTheme { CodeScreen { finish() } } }
+        setContent { TaiTheme { CodeScreen { finish(); @Suppress("DEPRECATION") overridePendingTransition(0, 0) } } }
     }
 }
 
@@ -106,6 +106,7 @@ fun CodeScreen(back: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+    BackHandler(!drawer.isOpen && C.pick != null) { C.pick = null; C.job = null }   // back from one change to the list
     LaunchedEffect(Unit) {
         if (Api.demo) { demoCode(); return@LaunchedEffect }
         C.refresh(C.pick != null)
@@ -117,13 +118,14 @@ fun CodeScreen(back: () -> Unit) {
                 IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Projects and changes", tint = T.ink) }
                 val j = C.job
                 Column(Modifier.weight(1f)) {
-                    Text(if (C.pick != null && j != null) (j.list("history").firstOrNull() ?: j).s("ask") else "TrivediAI Code", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (C.pick != null && j != null) (j.list("history").firstOrNull() ?: j).s("ask") else "Code", color = T.ink, fontSize = if (C.pick != null) 16.sp else 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (j != null && C.pick != null) j.s("projectName").ifEmpty { C.projName(j.s("project")) } else if (C.newProject.isNotEmpty()) C.projName(C.newProject) + " · new change" else "Owner only", color = T.mut, fontSize = 12.sp, maxLines = 1)
                 }
                 IconButton(onClick = { C.pick = null; C.job = null }) { Icon(Icons.Outlined.AddComment, "New change", tint = T.ink) }
             }
-            Box(Modifier.weight(1f)) { CodeThread() }
+            Box(Modifier.weight(1f)) { if (C.pick == null) CodeHome() else CodeThread() }
             CodeComposer()
+            BottomTabs("code") { if (it != "code") { Nav.tab = it; back() } }   // Dec 30 2026: the same four tabs as the chat screen
         }
     }
 }
@@ -170,6 +172,45 @@ private fun CodeList(back: () -> Unit, close: () -> Unit) {
         text = { Text("\"" + c.s("title").ifEmpty { c.s("ask") }.take(120) + "\"\n\nIts messages and pictures are removed. Changes that are already live stay live.", color = T.mut) },
         confirmButton = { TextButton(onClick = { val id = c.s("id"); del = null; scope.launch { try { Api.post("code/act", JSONObject().put("job", id).put("act", "delete")); if (C.pick == id) { C.pick = null; C.job = null }; C.refresh(false) } catch (e: Exception) { S.say(e.message ?: "") } } }) { Text("Delete", color = T.bad) } },
         dismissButton = { TextButton(onClick = { del = null }) { Text("Cancel") } }) }
+}
+
+/** The Code tab's first screen (Dec 30 2026): where it runs, and every change with where it stands. */
+@Composable
+private fun CodeHome() {
+    val scope = rememberCoroutineScope()
+    val code = S.st?.optJSONObject("code"); val ready = code?.optBoolean("ready") == true
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        val ctx = LocalContext.current
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(T.side).clickable { ctx.startActivity(android.content.Intent(ctx, MyCodeActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)); (ctx as? android.app.Activity)?.finish() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {   // Dec 30 2026: the owner's own small apps live with everybody's "My code"
+            Icon(Icons.Outlined.Widgets, null, tint = T.sun, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("My code", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text("Build your own small apps (everyone has this)", color = T.dim, fontSize = 12.5.sp) }
+            Icon(Icons.Filled.ChevronRight, null, tint = T.mut)
+        }
+        Text("Where it runs", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(T.side).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.DesktopMac, null, tint = T.mut, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Mac Studio", color = T.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(if (ready) "Connected \u00b7 " + (code?.s("model") ?: "").removeSuffix(":latest") else (code?.s("why") ?: "").ifEmpty { "Not ready" }, color = T.dim, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.size(9.dp).clip(CircleShape).background(if (ready) T.ok else T.bad))
+        }
+        Text("Your changes", color = T.dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 4.dp))
+        if (C.list.isEmpty()) Text("Nothing yet. Pick a project below and say what should change. Nothing goes live until you tap Make it live.", color = T.mut, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(8.dp))
+        C.list.forEach { c ->
+            val (k, t) = C.status(c)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { C.pick = c.s("id"); C.job = null; C.shots.clear(); C.docs.clear(); scope.launch { C.loadJob() } }.padding(horizontal = 8.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(when (k) { "wait" -> T.sun; "work" -> T.ok; "bad" -> T.bad; else -> T.dim }))
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                    Text(c.s("title").ifEmpty { c.s("ask") }, color = T.ink, fontSize = 15.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val pn = C.projName(c.s("project")); if (pn.isNotEmpty()) Text(pn, color = T.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(t, color = if (k == "wait") T.night else T.ink, fontSize = 12.sp, fontWeight = if (k == "wait") FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (k == "wait") T.sun else T.panel).padding(horizontal = 9.dp, vertical = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 @Composable
@@ -402,7 +443,9 @@ private fun CodeComposer() {
 private fun demoCode() {
     C.list = listOf(JSONObject().put("id", "demo1").put("project", "web").put("title", "Make the Book now button bigger on the home page").put("state", "review"),
         JSONObject().put("id", "demo2").put("project", "hotel").put("title", "Add a Late checkout column to Departures").put("state", "done").put("live", "pushed"))
-    C.pick = "demo1"
+    C.list = C.list + listOf(JSONObject().put("id", "demo3").put("project", "hotel").put("title", "Add a late fee line to the folio").put("state", "working"),
+        JSONObject().put("id", "demo4").put("project", "web").put("title", "Fix the tax name on receipts").put("state", "cancelled").put("live", "discarded"))
+    C.pick = if (Demo.screen == "codehome") null else "demo1"
     C.job = JSONObject().put("id", "demo1").put("project", "web").put("projectName", "Website (trivedipos.com)").put("state", "review").put("model", "qwen3-coder-next:latest")
         .put("ask", "Make the Book now button bigger on the home page and make it yellow").put("summary", "The Book now button on the home page is now bigger (18 px text, more padding) and yellow, with dark text so it is easy to read.")
         .put("changes", org.json.JSONArray().put("cloud/site/index.html | the button's size and color").put("cloud/site/style.css | a new .book-big style").put("summary"))

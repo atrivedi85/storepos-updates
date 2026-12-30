@@ -40,7 +40,7 @@ async function readJson(request) {
   try { return await request.json(); } catch { return {}; }
 }
 
-async function readScanAiBody(request) {
+async function readScanAiBody(request, max = 1_600_000) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -50,7 +50,7 @@ async function readScanAiBody(request) {
       const { value, done } = await reader.read();
       if (done) return JSON.parse(text + decoder.decode());
       size += value.byteLength;
-      if (size > 1_600_000) { await reader.cancel(); throw new RangeError('too large'); }
+      if (size > max) { await reader.cancel(); throw new RangeError('too large'); }
       text += decoder.decode(value, { stream: true });
     }
   } finally { reader.releaseLock(); }
@@ -281,6 +281,24 @@ export async function handleApi(request, env, url, ctx) {
     });
     if (r.status === 0) return fail(503, 'The AI PC did not answer. Try again.');
     if (r.status === 404) return fail(503, 'AI PC tools are not available on the server yet.');
+    return json(r.data, r.status);
+  }
+
+  // "Ask AI" (Dec 23 2026): passed on to the account server with the person's own sign-in. It decides who may use it, asks for the
+  // person's yes, and talks to the AI computer. Nothing is kept or logged here.
+  if (route === 'ask-ai') {
+    if (!auth) return fail(401, 'Sign in to PdfStudio first.');
+    if (method !== 'GET' && method !== 'POST') return fail(405, 'Method not allowed.');
+    const token = auth.via === 'ledger' ? ledgerTokenFromRequest(request) : await openToken(env, auth.sealed);
+    if (!token) return fail(401, 'Sign out and sign back in with your Trivedi account.');
+    let body;
+    if (method === 'POST') {
+      try { body = await readScanAiBody(request, 2_700_000); if (!body || typeof body !== 'object') return fail(400, 'Bad request.'); }
+      catch (e) { return fail(e instanceof RangeError ? 413 : 400, e instanceof RangeError ? 'That was too much to send at once.' : 'Bad request.'); }
+    }
+    const r = await ledgerCall(env, '/api/ai/pdfstudio/ask', { method, body, token, timeout: method === 'POST' ? 118000 : 10000, retry: method === 'GET' });
+    if (r.status === 0) return fail(503, 'The AI computer did not answer. Try again.');
+    if (r.status === 404) return fail(503, 'Ask AI is not available on the server yet.');
     return json(r.data, r.status);
   }
 

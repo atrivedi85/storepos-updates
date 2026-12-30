@@ -44,7 +44,7 @@
     + ':is(.modal-card:has(.ldk-dk),.panel.ldk-dk) .btn.primary{background:#1f6fd1;border-color:#1f6fd1;color:#fff}'
     + '.modal-card:has(.ldk-dk) input{background:#0b1526;color:#e8eef7;border:1px solid #60779c;border-radius:6px;min-height:44px;font-size:16px;padding:8px 10px}'
     + '.modal-card .ldk-secret{display:flex;gap:8px;align-items:stretch}.modal-card .ldk-secret input{flex:1;min-width:0;width:auto}.modal-card .ldk-secret .btn{flex:none;width:72px;margin:0}'
-    + '#ldPrint{display:none}@media print{body>*{display:none!important}body{background:#fff!important;display:block!important}body>#ldPrint{display:block!important;color:#000;padding:24px;font:16px/1.5 sans-serif}#ldPrint b{font:700 22px monospace;letter-spacing:1px}}';
+    + '#ldPrint{display:none}@media print{.ldk-printing body>*{display:none!important}.ldk-printing body{background:#fff!important;display:block!important}.ldk-printing body>#ldPrint{display:block!important;color:#000;padding:24px;font:16px/1.5 sans-serif}#ldPrint b{font:700 22px monospace;letter-spacing:1px}}';
   function css() { if (!document.getElementById('ldkCss')) { const s = document.createElement('style'); s.id = 'ldkCss'; s.textContent = CSS; document.head.appendChild(s); } }
 
   function paper(username, code) {
@@ -73,7 +73,7 @@
     return new Promise((resolve, reject) => {
       (async () => {
         const first = await status();
-        const printed = () => { const p = document.getElementById('ldPrint'); if (p) p.remove(); };
+        const printed = () => { document.documentElement.classList.remove('ldk-printing'); const p = document.getElementById('ldPrint'); if (p) p.remove(); };   // the class: only the code is printed now; every other print (invoices, reports) is untouched
         let timer = 0, over = false;
         const stop = () => { over = true; clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); printed(); };
         const $ = q => el.querySelector(q);
@@ -150,7 +150,7 @@
           };
           if (canPrint) $('[data-k="print"]').onclick = () => {
             printed();
-            const p = document.createElement('div'); p.id = 'ldPrint';
+            const p = document.createElement('div'); p.id = 'ldPrint'; document.documentElement.classList.add('ldk-printing');
             p.innerHTML = `<h2>Ledger Desk recovery code</h2><p>Sign-in name: ${esc(username)}</p><p><b>${esc(code)}</b></p><p>${esc(WARNING)}</p>`;
             document.body.appendChild(p); say('If the page printed, keep it with your important papers, then tick the box. If nothing happened, write the code down.');
             try { window.print(); } catch (e) { say('This device could not print. Write the code on paper.'); }
