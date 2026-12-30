@@ -41,6 +41,7 @@ export function usedBy(m) {
   for (const x of Array.isArray(m.src) ? m.src : []) if (x && (x.app === 'mail' || x.app === 'calendar' || x.app === 'github' || x.draft)) out.push(x.app === 'calendar' || x.app === 'github' ? x.app : 'mail');
   for (const c of Array.isArray(m.tool_calls) ? m.tool_calls : []) { const k = CONNECT_TOOLS[c && c.function && c.function.name]; if (k) out.push(k); }
   if (m.draft) out.push('mail');
+  if ((Array.isArray(m.src) ? m.src : []).some(x => x && x.app === 'books')) out.push('books');   // Dec 30 2026: the person sent numbers from their Ledger Desk to the AI in this chat
   return out;
 }
 export const usedPrivate = msgs => Array.isArray(msgs) && msgs.some(m => usedBy(m).length);
