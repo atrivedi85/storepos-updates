@@ -49,6 +49,7 @@ async function saPhoto(kind) {
   kind = kind === 'taxes' ? 'taxes' : 'rates'; const T = SA_T[kind];
   if (!saMay()) return saNo();
   if (!(await saOpenChat())) return;
+  SC.items.push({ me: kind === 'taxes' ? '📷 Photo of my tax notice' : '📷 Photo of my price list' });   // what was chosen; the window also scrolls to it
   const st = await saState(true);
   if (!st) scSay('I could not reach Hotel Desk just now. Check the internet and try again.', { bad: true });
   else if (!st.ai) scSay(T.what + ' For that the AI has to be on. Your hotel is private, so only ' + (saOwner() ? 'you can turn it on: press the button, switch on “Use the AI features”, close that window and come back here.' : 'the owner can turn it on, in “Who can see my hotel”.') + ' ' + T.type, { aiOff: saOwner() });
@@ -109,6 +110,7 @@ async function saPick(i) {
 async function saSite() {
   if (!saMay()) return saNo();
   if (!(await saOpenChat())) return;
+  SC.items.push({ me: '🌐 Copy from my website' });
   scSay(SA_SITE, { sa: 'site', note: SA_SITE_NOTE }); scDraw();
   const q = $('#saUrl'); if (q && !matchMedia('(pointer: coarse)').matches) q.focus();
 }
@@ -125,6 +127,10 @@ async function saSiteGo() {
   SC.doing = '';
 }
 
+/* ---------- "More ways": the four helpers, from inside the set-up chat ---------- */
+const saFoot = () => saMay() ? ' <button type="button" class="btn sm" data-sa="more">✨ More ways</button>' : '';
+function saMore() { if (SC.busy) return; scSay('Other ways to fill it in. Nothing is saved until you press “Yes, do it”.', { sa: 'more' }); scDraw(); }
+
 /* ---------- what the set-up chat draws for us (scItem calls this for an item with .sa) ---------- */
 function saItem(it, last) {
   const a = String(it.sa), btn = (act, text, more) => `<button type="button" class="btn blue" data-sa="${act}"${more || ''}>${text}</button>`;
@@ -135,6 +141,7 @@ function saItem(it, last) {
     const k = a.slice(5), b = k === 'prices' ? btn('photo', '📷 Send a photo of your price list', ' data-k="rates"') : k === 'taxes' ? btn('photo', '📷 Send a photo of your tax notice', ' data-k="taxes"') : k === 'address' ? btn('site', '🌐 Copy it from my website') : '';
     return b ? `<div class="scbtns">${b}</div>` : '';
   }
+  if (a === 'more') return `<div class="scbtns samore">${btn('photo', '📷 Photo of my price list', ' data-k="rates"')}${btn('photo', '📷 Photo of my tax notice', ' data-k="taxes"')}${btn('site', '🌐 Copy from my website')}${saBoss() ? btn('import', '📂 Bring over my old system') : ''}</div>`;
   if (a.startsWith('photo:')) return `<div class="scbtns">${btn('choose', SA_T[a.slice(6)].btn, ` data-k="${a.slice(6)}"`)}</div>`;
   if (a === 'consent') return it.sheet === SA.sheet && SA.sheet && !SA.sheet.sent ? `<div class="scbtns">${btn('send', 'Yes, send it')}<button type="button" class="btn" data-sa="nosend">No</button></div>` : '';
   if (a === 'pick') return SA.sheet && it.pick === SA.sheet.pick ? `<div class="scbtns">${it.pick.buttons.map((b, i) => `<button type="button" class="btn ${b === 'Leave it out' ? '' : 'blue'}" data-sa="pick" data-i="${i}">${esc(b)}</button>`).join('')}</div>` : '';
@@ -167,7 +174,7 @@ function saShape(vals) {
   return !l.length ? 'empty' : l.length === 1 ? l[0] : l.every(x => x === 'number' || x === 'money') ? 'money' : 'text';
 }
 const saShapes = I => I.headers.map((h, i) => saShape((I.sample || []).map(r => (r || [])[i])));
-const saImpKey = I => JSON.stringify([I.kind, I.file, I.rows, I.headers.length, I.map]);
+const saImpKey = I => JSON.stringify([I.kind, I.file, I.rows, I.headers.length, I.map]), saImpFile = I => JSON.stringify([I.kind, I.file, I.rows, I.headers.join('|')]);
 function saImpGuide(open) {
   return `<details class="sabox" id="saGuide"${open ? ' open' : ''}><summary><b>How do I get my list out of the old system?</b></summary>
     <ol><li>In your old system, open the list you want: guests, future reservations (arrivals) or companies.</li><li>Look for a button named “Export”, “Download”, “Save as” or “Excel / CSV”. It is often at the top of a report.</li><li>If it asks for a file type, pick “CSV”. Save the file where you can find it, like the Desktop.</li><li>Come back here and choose that file.</li></ol>
@@ -210,7 +217,7 @@ async function saImpLoad(ask) {
   let j = null, note = '';
   try { j = await api('/op', { op: 'setupChat', a: { act: 'importHelp', kind: I.kind, headers: I.headers, shapes: saShapes(I), map: I.map, ...(ask ? { ask: true } : {}) } }); } catch (e) { note = ask ? e.message : ''; }
   SA.imp.loading = false; if (X.imp !== I) return;
-  if (j) { const old = SA.imp.key === key && SA.imp.help ? SA.imp.help.suggest.filter(s => s.by === 'ai') : []; SA.imp.help = { ...j, suggest: [...j.suggest, ...old.filter(o => !j.suggest.some(s => s.field === o.field || s.col === o.col))] }; SA.imp.key = key; }
+  if (j) { const old = SA.imp.file === saImpFile(I) && SA.imp.help ? SA.imp.help.suggest.filter(s => s.by === 'ai') : [];   /* what the AI suggested for this file stays while the person works through the columns */ SA.imp.help = { ...j, suggest: [...j.suggest, ...old.filter(o => !j.suggest.some(s => s.field === o.field || s.col === o.col))] }; SA.imp.key = key; SA.imp.file = saImpFile(I); }
   if (ask) { SA.imp.asked = key; note = j ? (j.failed || (j.suggest.some(s => s.by === 'ai') ? '' : 'The AI found no match it is sure of. Match the columns yourself, or leave them out.')) : note; }
   SA.imp.note = note; saImpBox();
 }
@@ -227,6 +234,7 @@ function saImpAfter() {
 /* ---------- buttons ---------- */
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-sa]'); if (!el) return; e.preventDefault(); const a = el.dataset.sa;
+  if (a === 'more') return saMore();
   if (a === 'photo') return run(() => saPhoto(el.dataset.k));
   if (a === 'choose') return saChoose(el.dataset.k);
   if (a === 'send' || a === 'nosend') return run(() => saSend(a === 'send'));
@@ -261,6 +269,6 @@ window.SetupAI = { can: { get rates() { return saPhotoOk(); }, get taxes() { ret
   const s = document.createElement('style');
   s.textContent = '.sabox{background:#f4f8ff;border:1px solid #c6d4ea;border-radius:12px;padding:12px 14px;margin:14px 0;line-height:1.45}.sabox ul,.sabox ol{margin:6px 0 10px;padding-left:22px}.sabox li{margin:3px 0}.sabox p{margin:8px 0}.sabox summary{cursor:pointer;min-height:28px}'
     + '.sasug{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff;border:1px solid #dbe4f3;border-radius:10px;padding:8px 10px;margin:8px 0}.sasug .btn{min-height:36px}.saask{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.saask .btn{min-height:40px}.saask .hint{flex:1;min-width:200px}'
-    + '.saurl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#modal .saurl input{flex:1;min-width:180px;height:44px;border-radius:12px;padding:8px 12px;margin:0;font-size:16px}.saurl .btn{min-height:44px}';
+    + '.saurl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#scPhoto{display:flex;gap:8px;flex-wrap:wrap}.samore{flex-direction:column;align-items:stretch}.samore .btn{text-align:left}#modal .saurl input{flex:1;min-width:180px;height:44px;border-radius:12px;padding:8px 12px;margin:0;font-size:16px}.saurl .btn{min-height:44px}';
   document.head.appendChild(s);
 })();

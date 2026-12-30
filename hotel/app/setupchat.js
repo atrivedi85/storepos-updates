@@ -330,7 +330,7 @@ function scDraw() {
   const log = $('#scLog'); if (!log) return;
   const lastCard = [...SC.items].reverse().find(x => x.card);
   log.innerHTML = SC.items.map((it, i) => scItem(it, i === SC.items.length - 1, lastCard)).join('') + (SC.busy ? `<div class="scbot"><i>${esc(SC.doing || 'Working…')}</i></div>` : '');
-  const p = $('#scPhoto'); if (p) p.innerHTML = SC.state ? '<button type="button" class="btn sm" data-sc="photo">📷 Photo of a room list</button>' : '';
+  const p = $('#scPhoto'); if (p) p.innerHTML = (SC.state ? '<button type="button" class="btn sm" data-sc="photo">📷 Photo of a room list</button>' : '') + (!SC.visit && typeof saFoot === 'function' ? saFoot() : '');   // SET-UP AI HELPERS (setupai.js): "More ways" 
   const go = $('#scGo'); if (go) go.disabled = SC.busy;
   // a long answer is read from its top; a short one stays at the bottom
   const mine = log.querySelectorAll('.scme'), from = mine.length ? mine[mine.length - 1].offsetTop - 8 : 0;

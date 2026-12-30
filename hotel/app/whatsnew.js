@@ -7,6 +7,8 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20261230a', date: '2026-12-30', tag: 'Update 30 Dec', title: 'Set up faster: a photo of your prices or taxes, your website, your old system', hk: 'New: the owner has more ways to set up the hotel. Nothing changes in your screen.',
+    lines: ['In "Set it up by chat" there is a new button, "More ways".', 'Send a photo of your price list or your tax notice and it fills in the prices or the tax percents for you to check.', 'Type your web address and it copies your hotel name, address and phone. It never copies prices.', 'Import Data now explains how to get a file out of your old system, helps match the columns, and says what comes over and what does not.', 'Nothing is saved until you press "Yes, do it", and Undo puts it back.'] },
   { id: '20261229a', date: '2026-12-29', tag: 'Update 29 Dec', title: 'Each hotel can send from its own e-mail address', hk: 'New: guest e-mails can come from the hotel\u2019s own address. Nothing changes in your screen.',
     lines: ['Guest e-mails (confirmations, cancellations, receipts) can now come from the hotel\u2019s own Gmail address.', 'The owner sets it once: Hotel Configuration, then Hotel e-mail address.', 'Guests who reply reach the hotel\u2019s own inbox.', 'Nothing changes for the front desk.'] },
   { id: '20261227a', date: '2026-12-27', tag: 'Update 27 Dec', title: 'Check Out & Re-Check In moves the out of order back', hk: 'New: when a guest stays on, the out of order on that room moves back by itself. Nothing changes in your screen.',
