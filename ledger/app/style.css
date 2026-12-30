@@ -531,6 +531,8 @@ label.tl-row { cursor: pointer; min-height: 44px; }
   .workspace td select.cat:not(.uncat) { border-color: transparent; background-color: transparent; } .workspace tr:hover td select.cat:not(.uncat), .workspace td select.cat:not(.uncat):focus { border-color: var(--workspace-edge); background-color: var(--panel); }
   .workspace .hbar .track { height: 5px; }
 }
+@media (min-width: 821px) { .workspace .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); } }
+@media (min-width: 821px) and (pointer: coarse) { #ledgerSidebar nav button { min-height: 42px; } }   /* a finger needs more room than a mouse */
 @media (min-width: 821px) and (hover: hover) and (pointer: fine) {
   #main tr[data-id] > td:last-child > .btn.sm { opacity: 0; } #main tr[data-id]:is(:hover, :focus-within) > td:last-child > .btn.sm { opacity: 1; }
 }

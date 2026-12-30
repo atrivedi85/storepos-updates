@@ -225,7 +225,7 @@ try {
   // ---------- deleting a company removes its photos; desktop ----------
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.locator('#nav [data-view="dashboard"]').click();
-  ok(await page.locator('#coSwitch').isVisible() && await page.locator('#coSel').isVisible() && await noSideways(), 'desktop: the company button and the side drop-down are both there');
+  ok(await page.locator('#coSwitch').isVisible() && !(await page.locator('#coSel').isVisible()) && await noSideways(), 'desktop: the company is picked in one place, the button at the top (owner, Dec 30)');
   await shot('ledger-8-desktop');
   await page.locator('#coSwitch').click(); await shot('ledger-9-desktop-list'); await page.keyboard.press('Escape');
   await page.evaluate(async () => { await window.ledgerServer.flushed(); const file = window.ledgerServer.current().file; const v = (await window.ledgerServer.api('/api/books/version?file=' + file)).version; await window.ledgerServer.post('/api/companies/delete', { file, version: v }); });
