@@ -156,6 +156,8 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-29, Claude: Ledger Desk receipts file themselves + "Snap receipt" without unlocking (`/books/snap`). LIVE.** Last section of `ledger/README.md`. Left: try with a real receipt and the real AI computer; a button on the Trivedi app's own Home screen needs a new app version.
+
 - **2026-12-28, Claude: My House counts cars right again (helper and house pack on the Mac, branch `house-tv`).** Third garage spot added (picture and 3D), parking spots can be judged on night pictures, and the two courtyard spots now need a car that is really seen (hanging lights were taken for cars). No app update needed.
 - **2026-12-28, Claude: My House helper on the Mac (branch `house-tv`): the basement no longer shows a person who is not there.** The picture check took a rolled-up rug for a person. Shapes that sit in exactly the same place for 20 minutes are now left out (`still.json` on the Mac), and people from a camera that stops sending pictures are forgotten after about 12 minutes. No app update needed.
 - **2026-12-28, Claude: Retro Duo, a two-phone NES player at trivedipos.com/nes (`cloud/site/nes/`, README.txt there).** The host phone runs the owner's own game file; the other phone joins with a 5-letter code, sees the same live screen and is player 2. New Durable Object `NesRoom` (`cloud/src/nes.js`, migration v4) introduces the phones and relays when they cannot connect directly. Tested with two pretend phones, direct and relayed; not yet on real phones. **Game files must never go in this repo or on the site.** Test stand-ins (`stubs.mjs`, `harness.mjs`) now keep messages sent before a socket is open, and pass binary messages.

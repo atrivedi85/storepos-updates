@@ -690,6 +690,8 @@
 
   // ======================= REGISTER =======================
   // filed by the program and not moved since ("Done by the AI", aihistory.js)
+  // the words printed on a scanned receipt (vendor, number, every line on it), so Search finds them
+  const docWords = d => [d.vendor, d.number].concat((d.items || []).map(i => i.d)).filter(Boolean).join(' ');
   const byAI = t => !!t.auto && !t.ignored && !t.matchOf && t.auto.cat === t.categoryId;
   function registerRows() {
     const st = viewState.register;
@@ -703,11 +705,13 @@
       if (st.to && t.date > st.to) return false;
       if (st.uncat && (!isUncat(t) || t.ignored)) return false;
       if (st.ai && !byAI(t)) return false;
+      if (st.photo && (st.photo === 'with') !== !!(t.att && t.att.length)) return false;
+      if (st.photo === 'without' && (t.amount >= 0 || t.matchOf || t.transferWith || t.source === 'opening')) return false;   // only money spent needs a receipt
       if (!inStore(t, st.store)) return false;
       if (!st.showIgn && t.ignored) return false;
       if (st.q) {
         const q = st.q.toLowerCase();
-        const hay = (t.payee + ' ' + (t.memo || '') + ' ' + ((acc(t.categoryId) || {}).name || '') + ' ' + Math.abs(t.amount).toFixed(2)).toLowerCase();
+        const hay = (t.payee + ' ' + (t.memo || '') + ' ' + ((acc(t.categoryId) || {}).name || '') + ' ' + Math.abs(t.amount).toFixed(2) + (t.doc ? ' ' + docWords(t.doc) : '')).toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -796,10 +800,11 @@
       <select id="fRange" data-change="fRange" aria-label="Date range">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom…</option></select>
       ${st.range === 'custom' ? `<input type="date" id="fFrom" data-change="fFrom" value="${st.from}" aria-label="From"><input type="date" id="fTo" data-change="fTo" value="${st.to}" aria-label="To">` : ''}
       ${hasStores() ? `<select id="fStore" data-change="fStore" aria-label="Store"><option value="all"${st.store === 'all' ? ' selected' : ''}>All stores</option>${stores().map(x => `<option value="${x.id}"${st.store === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value=""${st.store === '' ? ' selected' : ''}>No store</option></select>` : ''}
-      <input type="search" class="grow" id="fQ" data-input="fQ" placeholder="Search payee, memo, category or amount" value="${esc(st.q)}">
+      <input type="search" class="grow" id="fQ" data-input="fQ" placeholder="Search payee, memo, category, amount or receipt" value="${esc(st.q)}">
       <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fUncat" data-change="fUncat"${st.uncat ? ' checked' : ''}> Uncategorized only (${nUncat})</label>
       ${nAI || st.ai ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fAI" data-change="fAI"${st.ai ? ' checked' : ''}> Done by the AI (${nAI})</label>${st.ai && window.LedgerAIHistoryRules ? '<button type="button" class="link" data-act="ahOpen">See them by payee</button>' : ''}` : ''}
       ${st.uncat ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fGroup" data-change="fGroup"${st.group !== false ? ' checked' : ''}> Group similar</label>` : ''}
+      <select id="fPhoto" data-change="fPhoto" aria-label="Receipt"><option value="">Receipt or not</option><option value="with"${st.photo === 'with' ? ' selected' : ''}>With receipt</option><option value="without"${st.photo === 'without' ? ' selected' : ''}>No receipt</option></select>
       ${nIgn ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fIgn" data-change="fIgn"${st.showIgn ? ' checked' : ''}> Show ignored (${nIgn})</label>` : ''}
     </div>
     ${sel.size ? `<div class="sel-bar"><b>${sel.size} selected</b><span>Categorize as</span><select id="bulkCat" aria-label="Category">${catOptions('')}</select><button class="btn sm primary" data-act="bulkCat">Apply</button>${hasStores() ? `<span>Store</span><select id="bulkStore" aria-label="Store">${storeOptions('', "Account's store")}</select><button class="btn sm" data-act="bulkStore">Set store</button>` : ''}<button class="btn sm" data-act="bulkIgnore">Ignore</button>${st.showIgn ? '<button class="btn sm" data-act="bulkRestore">Restore</button>' : ''}<button class="btn sm danger" data-act="bulkDel">Delete</button><button class="link" data-act="clearSel">Clear selection</button></div>` : ''}
@@ -813,7 +818,7 @@
       return `<tr data-id="${t.id}"${t.ignored ? ' class="ignored"' : ''}>
         <td><input type="checkbox" class="check" data-act="sel"${sel.has(t.id) ? ' checked' : ''} aria-label="Select"></td>
         <td class="num small" style="text-align:left;white-space:nowrap">${usDate(t.date)}${lineMark(t)}</td>
-        <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
+        <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${window.LedgerReceipts ? window.LedgerReceipts.mark(t, st.q) : ''}${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
         ${single && !isCat ? '' : `<td><span class="chip ${(acc(t.accountId) || {}).detail === 'credit' ? 'cc' : ''}">${esc((acc(t.accountId) || {}).name || '?')}</span></td>`}
         <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">' + (byAI(t) && (t.auto.ok || t.auto.run !== 'import') ? 'AI · ' + (t.auto.ok ? 'checked by you' : esc(t.why)) : 'Auto · ' + esc(t.why)) + '</div>' : ''}${!t.ignored && t.auto && t.auto.big && t.auto.cat === t.categoryId ? '<div class="why">' + esc(window.LedgerDoBooksRules.BIG_NOTE) + '</div>' : ''}</td>
         ${hasStores() ? `<td>${t.ignored ? '' : `<select class="store-sel" data-change="store" aria-label="Store">${storeOptions(t.store && storeById(t.store) ? t.store : '', storeOf(Object.assign({}, t, { store: '' })) ? storeName(storeOf(Object.assign({}, t, { store: '' }))) + ' (account)' : 'No store')}</select>`}</td>` : ''}
@@ -854,11 +859,12 @@
         <label class="field" style="grid-column:1/-1">Memo<input type="text" id="mMemo" value="${esc(t.memo)}"></label>
         ${hasStores() ? `<label class="field" style="grid-column:1/-1">Store<select id="mStore">${storeOptions(t.store && storeById(t.store) ? t.store : '', "The account's store" + (storeById((acc(t.accountId) || {}).store) ? ' (' + storeName(acc(t.accountId).store) + ')' : ''))}</select></label>` : ''}
       </div>
-      ${t.att && t.att.length && window.ledgerPhotos ? '<p><button type="button" class="btn" id="mPhoto">📎 See the photo</button></p>' : ''}
+      ${window.LedgerReceipts && !isNew ? window.LedgerReceipts.inEdit(t) : t.att && t.att.length && window.ledgerPhotos ? '<p><button type="button" class="btn" id="mPhoto">📎 See the photo</button></p>' : ''}
       ${!isNew && byAI(t) ? `<p class="small muted" id="mByAI">${esc(filedSays(t))}</p>` : ''}
       <p class="small muted" id="mErr"></p>
       <div class="actions">${isNew ? '' : '<button class="btn danger" id="mDel">Delete</button><button class="btn" id="mIgn" style="margin-right:auto">' + (t.ignored ? 'Restore' : 'Ignore') + '</button>'}<button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mSave">Save</button></div>`, card => {
       card.querySelector('#mCancel').onclick = closeModal;
+      if (window.LedgerReceipts && !isNew) window.LedgerReceipts.wireEdit(card, t);
       const photo = card.querySelector('#mPhoto'); if (photo) photo.onclick = () => window.ledgerPhotos.view(t.att);
       if (!isNew) {
         card.querySelector('#mDel').onclick = () => { closeModal(); deleteTxns([t.id]); };
@@ -2150,6 +2156,7 @@
       case 'fFrom': st.from = el.value; break;
       case 'fTo': st.to = el.value; break;
       case 'fUncat': st.uncat = el.checked; break;
+      case 'fPhoto': st.photo = el.value; st.sel.clear(); st.limit = 300; break;
       case 'fAI': st.ai = el.checked; st.sel.clear(); st.limit = 300; break;
       case 'fGroup': st.group = el.checked; st.sel.clear(); break;
       case 'gcat': {

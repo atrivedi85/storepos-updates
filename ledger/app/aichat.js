@@ -155,6 +155,12 @@
     try { d = await SV.post('/api/ai/document', { image: img, categories: H().expenseNames() }); }
     catch (e) { say(esc(name) + ': the AI couldn\'t read it (' + esc(e.message) + ').', 'err'); return; }
     if (!d.total && !d.vendor) { say(esc(name) + ': I couldn\'t make out a vendor or a total. Try a sharper, straight-on photo.'); return; }
+    const RC = window.LedgerReceipts;   // a receipt it is sure about is filed by itself, like on the scan page (receipts.js)
+    if (RC && ['receipt', 'other', 'bill', 'invoice'].includes(d.kind)) {
+      let r = null; try { r = await RC.chat(d, img); } catch (e) { say(esc(name) + ': ' + esc(e.message), 'err'); return; }
+      if (r && r.filed) { say(`${esc(name)}: <b>${esc(d.vendor)}</b>, <b>${money(d.total)}</b>. ${r.filed === 'attach' ? 'I put it on this charge' : 'I saved it as a new expense'}: ${usDate(r.t.date)} · ${esc(r.t.payee)} · ${esc((acc(r.t.accountId) || {}).name || '')}${r.cat ? ' · <b>' + esc(r.cat) + '</b>' + (r.how ? ' (' + esc(r.how) + ')' : '') : '. I don\'t know the category yet'}. The picture is attached.`); return; }
+      if (r && r.ask && !H().docMatches(d).length) { BK.receipts = BK.receipts || []; BK.receipts.push({ d, img, plan: r.ask }); say(`${esc(name)}: a receipt from <b>${esc(d.vendor || '?')}</b> for <b>${d.total ? money(d.total) : '?'}</b>. ${esc(r.ask.why)} <button type="button" class="btn sm" data-act="bkReceipt" data-i="${BK.receipts.length - 1}">Finish it</button>`); return; }
+    }
     const matches = H().docMatches(d);
     const kind = { receipt: 'receipt', bill: 'bill', invoice: 'invoice', check: 'check', other: 'document' }[d.kind] || 'document';
     if (!matches.length) { say(`${esc(name)}: a ${kind} from <b>${esc(d.vendor || '?')}</b> for <b>${d.total ? money(d.total) : '?'}</b>${d.date ? ' on ' + usDate(d.date) : ''}. I don't see that charge in your books yet. Drop the bank or card statement it's on first, then this ${kind} again.`); return; }
@@ -350,6 +356,7 @@
     if (n && window.LedgerAutoBooks) window.LedgerAutoBooks.learn(g.ids);
     return n;
   }
+  acts.bkReceipt = b => { const x = (BK.receipts || [])[Number(b.dataset.i)]; if (x && window.LedgerReceipts) window.LedgerReceipts.finishOnPage(x.d, x.img, x.plan); else toast('That picture is no longer here. Add it again.'); };
   acts.bkYes = () => { const g = BK.cur; if (!g.cat && g.newCat) { g.cat = L.uid(); S().accounts.push({ id: g.cat, name: g.newCat.name, type: g.newCat.type, detail: 'other', sys: '' }); } me('Yes, ' + acc(g.cat).name); const n = applyGroup(g, g.cat, g.said ? 'You told the AI Bookkeeper' : 'You confirmed the AI\'s guess'); say(`Done: ${plural(n, 'transaction')} under ${esc(acc(g.cat).name)}.`); next(); };
   acts.bkPick = () => {
     const g = BK.cur, cat = curSel(); if (!cat) { toast('Choose a category first'); return; }

@@ -28,6 +28,7 @@ import { myMenu } from './my-menu.js';
 import { aiLoadUser, loadAnswer } from './ledger-load.js';   // "How busy is the AI computer?" (Dec 23 2026)
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
 import { payeeLookupUser, payeeReady } from './payee-lookup.js';
+import { snapUser, dropSnapsOfCompany, dropSnapsOfUser } from './ledger-snap.js';
 import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
@@ -607,7 +608,7 @@ export class Ledger extends DurableObject {
       // old books can't be opened any more: set them aside (renamed owner), not deleted
       this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", stamp(), me.username);
       this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); dropSnapsOfUser(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
     { const r = await delUser(this, req, p, me, H); if (r) return r; }   // "Delete my account" (account-delete.js)
@@ -636,6 +637,7 @@ export class Ledger extends DurableObject {
       const version = this.saveBooks(file, text); this.log(me.username, 'created company', file);
       return json(200, { file, version });
     }
+    { const r = await snapUser(this, req, url, me, H); if (r) return r; }   // "Snap receipt": locked photos waiting for the books to be opened (ledger-snap.js)
     // Photos kept with a company's entries (scanned bills and receipts). Each one is locked in the browser with its own key,
     // and that key is inside the locked books: this server stores the locked bytes only and can't look at them.
     if (p === '/api/attach') {
@@ -680,7 +682,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
         this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
-        dropHistory(this, a.file);
+        dropHistory(this, a.file); dropSnapsOfCompany(this, a.file);
         forgetCompany(this, a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);

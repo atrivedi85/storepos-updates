@@ -40,9 +40,10 @@
         <p class="muted small" style="margin-top:0">Your books are locked. Type your password to unlock them in this browser window.</p>
         <form id="ulF"><label class="field">Password<input type="password" id="ulPw" autocomplete="current-password" style="font-size:15px;padding:8px"></label>
         <p class="small" id="ulErr" style="color:var(--neg);min-height:18px"></p>
-        <div class="toolbar"><button class="btn primary" id="ulGo" type="submit">Unlock</button><button class="link" type="button" id="ulOut">Sign out</button></div></form></div>`;
+        <div class="toolbar"><button class="btn primary" id="ulGo" type="submit">Unlock</button><button class="link" type="button" id="ulOut">Sign out</button></div></form></div>` +
+        '<div class="panel snap-go" style="max-width:420px;margin:0 auto"><b>Only have a receipt?</b><p class="muted small" style="margin:4px 0 10px">Take the picture and pick the company. No password needed.</p><a class="btn" style="color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center" href="/books/snap">📷 Snap a receipt</a></div>';
       document.getElementById('ulPw').focus();
-      document.getElementById('ulOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
+      document.getElementById('ulOut').onclick = async () => { try { localStorage.removeItem('ld-snap'); } catch (e) {} try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
       document.getElementById('ulF').onsubmit = async e => {
         e.preventDefault();
         const b = document.getElementById('ulGo'); b.disabled = true; b.textContent = 'Unlocking…';
@@ -61,7 +62,7 @@
         <p class="small" id="cfErr" style="color:var(--neg);min-height:18px"></p>
         <div class="toolbar"><button class="btn primary" id="cfGo" type="submit">Open my books</button><button class="link" type="button" id="cfOut">Sign out</button></div></form></div>`;
       document.getElementById('cfPw').focus();
-      document.getElementById('cfOut').onclick = async () => { try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
+      document.getElementById('cfOut').onclick = async () => { try { localStorage.removeItem('ld-snap'); } catch (e) {} try { await post('/api/logout', {}); } catch (e) {} location.href = '/signin?next=%2Fbooks%2F'; };
       document.getElementById('cfF').onsubmit = async e => {
         e.preventDefault();
         const b = document.getElementById('cfGo'), pw = document.getElementById('cfPw').value; b.disabled = true; b.textContent = 'Checking…';
@@ -110,6 +111,8 @@
           list.push({ file: x.file, name: (h.name || 'Company') + (x.role === 'owner' ? '' : ' (from ' + x.ownerName + ')'), plainName: h.name || 'Company', ofxIds: h.ofxIds || [], role: x.role, owner: x.owner, ownerName: x.ownerName, shared: x.shared, saved: x.saved });
         } catch (e) {}
       }
+      // For "Snap receipt" (snap.js): this phone or computer remembers who it is, their public key and the company names, so a photo can be sent without unlocking
+      try { localStorage.setItem('ld-snap', JSON.stringify({ user: me.username, pub: me.pub, cos: list.filter(x => x.role !== 'view').map(x => ({ file: x.file, name: x.name })).sort((a, b) => a.name.localeCompare(b.name)) })); } catch (e) { /* no storage: the shortcut asks to open the books first */ }
       list.sort((a, b) => (a.role === 'owner' ? 0 : 1) - (b.role === 'owner' ? 0 : 1) || a.name.localeCompare(b.name));
       co = { list };
       // this phone or computer opens the company it had open last; a new one opens the account's last company
@@ -302,14 +305,18 @@
       keep: why => post('/api/books/backup', { file: cur, why }),
       open: async (h, id) => { const b = await api('/api/books/backup?file=' + enc(cur) + '&id=' + id); return V.openBooks(await keyFor(h, b.gen), b.text); },
     };
-    window.ledgerServer = { history, me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
+    window.ledgerServer = { openSnap: async x => {   // a photo from "Snap receipt": only this person's own key opens it
+      const pk = await crypto.subtle.importKey('pkcs8', await V.open(dek, me.priv), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt']), un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+      const raw = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, pk, un(x.key)), k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(x.iv) }, k, un(x.ct))));
+    }, history, me, api, post, flushed, saveOk: () => lastSaveOk, banner, onConflict: cb => { conflictCb = cb; }, dek, createLocked, readCompany, deleteCompany, newFile: V.newCompanyFile, share, current: () => Object.assign({ file: cur, saved: !isNew }, curEntry(), { role: isNew ? 'owner' : curRole }), companies: () => co.list };
 
     if (co.list.some(x => x.role === 'owner')) {
       const run = async () => { const n = await share.finishPending(); if (n) { banner(n + ' waiting share' + (n === 1 ? '' : 's') + ' finished: the people you invited can now open those companies.', 'info'); setTimeout(() => banner(null), 7000); } };
       setTimeout(run, 1500); setInterval(run, 60000);
     }
     main.innerHTML = '';
-    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'checkpics-rules.js', 'leftover-rules.js', 'askbooks-rules.js', 'yearincome-rules.js', 'aihistory-rules.js', 'history-rules.js', 'reconcile-rules.js', 't1099-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'checkpics.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'gauge.js', 'tax.js', 't1099.js', 'aitasks.js', 'business.js', 'journals.js', 'reconcile.js', 'history.js', 'voice.js', 'scan.js', 'photos.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'askbooks.js', 'yearincome.js', 'aihistory.js', 'hooks.js'].forEach(src => {
+    ['core.js', 'xlsx.js', 'merchants.js', 'cardpay.js', 'qbimport.js', 'payeeclean.js', 'dobooks-rules.js', 'chatlist-rules.js', 'checkchat-rules.js', 'checkpics-rules.js', 'leftover-rules.js', 'askbooks-rules.js', 'yearincome-rules.js', 'aihistory-rules.js', 'history-rules.js', 'reconcile-rules.js', 't1099-rules.js', 'app.js', 'ai.js', 'server-ui.js', 'statements.js', 'checks.js', 'checkpics.js', 'pdfstmt.js', 'csvstmt.js', 'scanstmt.js', 'aichat.js', 'gauge.js', 'tax.js', 't1099.js', 'aitasks.js', 'business.js', 'journals.js', 'reconcile.js', 'history.js', 'voice.js', 'scan.js', 'photos.js', 'receipts.js', 'phone.js', 'cardpayui.js', 'companies.js', 'aiconsent.js', 'mymenu.js', 'payeelookup.js', 'payeeabout.js', 'dobooks.js', 'autobooks.js', 'chatlist.js', 'checkchat.js', 'leftchat.js', 'askbooks.js', 'yearincome.js', 'aihistory.js', 'hooks.js'].forEach(src => {
       const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s);
     });
   }

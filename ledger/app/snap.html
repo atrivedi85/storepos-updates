@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snap receipt · Ledger Desk</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101916">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Snap receipt">
+<link rel="manifest" href="/books/snap.webmanifest">
+<link rel="icon" href="/books/snap-192.png">
+<link rel="apple-touch-icon" href="/books/snap-192.png">
+<style>
+:root { color-scheme: dark; --bg: #101916; --card: #1b2622; --line: #33443d; --text: #e9f2ee; --muted: #a9bcb4; --go: #52b592; --go-ink: #06231a; --bad: #ff9d93; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+h1 { font-size: 26px; margin: 6px 0 2px; } h2 { font-size: 18px; margin: 22px 0 8px; } p { margin: 6px 0; }
+.muted { color: var(--muted); } .small { font-size: 14px; } .bad { color: var(--bad); }
+button, .btn { font: inherit; font-weight: 600; width: 100%; min-height: 52px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; }
+.go { background: var(--go); border-color: var(--go); color: var(--go-ink); } .stack { display: grid; gap: 10px; margin-top: 14px; }
+.cam { min-height: 190px; font-size: 21px; flex-direction: column; } .cam svg { width: 62px; height: 62px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; } button:disabled { opacity: .55; }
+.pages { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0; } .pages img { height: 190px; border-radius: 10px; background: #fff; }
+.cos { display: grid; gap: 8px; } .cos button { justify-content: space-between; text-align: left; background: var(--card); min-height: 58px; } .cos small { color: var(--muted); font-weight: 400; } .cos .go { background: var(--go); } .cos .go small { color: inherit; }
+input[type=search] { width: 100%; font: inherit; min-height: 48px; padding: 10px 14px; margin-bottom: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 16px; }
+.tick { width: 70px; height: 70px; border-radius: 50%; background: var(--go); color: var(--go-ink); display: grid; place-items: center; font-size: 38px; margin: 26px auto 10px; }
+.center { text-align: center; } .row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); } .row:last-child { border: 0; }
+.link { border: 0; min-height: 44px; color: var(--muted); text-decoration: underline; } details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; } ol { margin: 4px 0 10px; padding-left: 22px; } li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<main id="snap"><p class="muted">Opening…</p></main>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<noscript>Turn on JavaScript to use this page.</noscript>
+<script src="/books/snap.js?v=20261229a"></script>
+</body>
+</html>
