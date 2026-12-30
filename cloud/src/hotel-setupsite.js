@@ -5,9 +5,9 @@
 //
 // Safety of the fetch (all checked here, and tested in hotel/test/setupai.test.mjs):
 //   - https only. Public host NAMES only: no IP address, no "localhost", no internal names (the same idea as publicHost in ai-connect.js).
-//     No user:password@, no other port than 443.
+//     No user:password@, no other port than 443, and never trivedipos.com itself.
 //   - Redirects are followed by hand, at most 4, and every hop is checked the same way. Anything else stops the reading.
-//   - No cookies are sent or kept, a plain user-agent, 8 seconds a page, 600 KB a page (the rest is not read), at most 3 pages and 8 requests.
+//   - No cookies are sent or kept (the request carries two headers only: accept and user-agent), a plain user-agent, 8 seconds a page, 600 KB a page (the rest is not read), at most 3 pages and 8 requests.
 //   - Only text pages (HTML / plain text). Scripts, styles and tags are thrown away: only words are looked at.
 //   - A page is written by other people. Its words are DATA: OUR OWN rules read them first (schema.org JSON-LD, tel: links, address patterns).
 //     Only what is still missing is asked of the AI PC, with the page text passed as quoted data, and every answer is checked against the
@@ -18,7 +18,8 @@ export const PAGE_MAX = 600 * 1024, PAGE_MS = 8000, HOPS = 4, PAGES = 3, FETCHES
 export const AGENT = 'HotelDesk-SetupHelper/1.0';
 const NAME = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/i;   // a real internet name: never numbers only, never "localhost"
 const PRIVATE_NAME = /(^|\.)(localhost|local|internal|intranet|corp|lan|home|arpa|test|invalid|onion)$/i;
-export const publicHost = h => NAME.test(h) && !PRIVATE_NAME.test(h);
+const OWN_NAME = /(^|\.)trivedipos\.com$/i;   // never this website itself: a hotel's own site is somewhere else
+export const publicHost = h => NAME.test(h) && !PRIVATE_NAME.test(h) && !OWN_NAME.test(h);
 
 export class SiteError extends Error {}
 // what the person typed -> a URL we are willing to open, or null. "www.myhotel.com" becomes https://www.myhotel.com/ ; a typed http:// is opened as https://.
@@ -38,7 +39,7 @@ export async function fetchPage(fetchFn, url, o, count) {
     if (!u) throw new SiteError('That address sends me to a place I will not open, so I stopped.');
     if (count && ++count.n > FETCHES) throw new SiteError('That website sends me around too much, so I stopped.');
     let r;
-    try { r = await fetchFn(u.href, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(PAGE_MS), headers: { accept: 'text/html, text/plain;q=0.8', 'user-agent': AGENT } }); }
+    try { r = await fetchFn(u.href, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(PAGE_MS), headers: { accept: 'text/html, text/plain;q=0.8', 'user-agent': AGENT } }); }
     catch (e) { throw new SiteError('That website did not answer. Check the address, or try again in a minute.'); }
     if (r.status >= 300 && r.status < 400) { const to = r.headers.get('location'); try { r.body && r.body.cancel && await r.body.cancel(); } catch (e) { /* nothing to drop */ } u = to ? hopUrl(to, u) : null; continue; }
     if (r.status !== 200) { try { r.body && r.body.cancel && await r.body.cancel(); } catch (e) { /* nothing to drop */ } throw new SiteError(r.status === 404 ? 'There is no page at that address. Check the spelling.' : 'That website would not show me the page.'); }
@@ -155,11 +156,13 @@ export async function read(fetchFn, start, aiFn, o) {
   for (const u of morePages(parts[0], first.url, o)) { try { const p = await fetchPage(fetchFn, u, o, count); if (bare(p.url.hostname) !== bare(first.url.hostname)) continue; parts.push(pageParts(p.html)); cut = cut || p.cut; } catch (e) { /* the first page is enough */ } }
   const found = {}, rooms = []; let phones = 0;
   for (const p of parts) { const g = ownRules(p); for (const k of ['name', 'phone']) if (!found[k] && g[k]) found[k] = g[k]; if (!found.address && g.address) Object.assign(found, { address: g.address, city: g.city, state: g.state, zip: g.zip }); phones = Math.max(phones, g.phones || 0); rooms.push(...g.rooms); }
-  const usedAi = [], missing = [...(!found.name ? ['the name of the hotel'] : []), ...(!found.address ? ['its street address, city, state and ZIP'] : []), ...(!found.phone ? ['its phone number'] : []), 'the names of its room types'];
+  // the AI PC only for leftovers: something our own rules did not find
+  const haveRooms = rooms.some(r => o && o.isRoom && o.isRoom(r));
+  const usedAi = [], missing = [...(!found.name ? ['the name of the hotel'] : []), ...(!found.address ? ['its street address, city, state and ZIP'] : []), ...(!found.phone ? ['its phone number'] : []), ...(!haveRooms ? ['the names of its room types'] : [])];
   const text = parts.map(p => p.text.slice(0, Math.floor(9000 / parts.length))).join('\n'), all = parts.map(p => p.text).join('\n');
-  if (aiFn && (o && o.ai) && text.trim().length > 40) {
+  if (aiFn && (o && o.ai) && missing.length && text.trim().length > 40) {
     try {
-      const a = await aiFn('text', aiAsk(text, missing)), g = fromAi(a && a.answer, all);
+      const a = await aiFn('text', aiAsk(text, [...missing, ...(haveRooms ? ['the names of its room types'] : [])])), g = fromAi(a && a.answer, all);
       if (!found.name && g.name) { found.name = g.name; usedAi.push('the name'); }
       if (!found.address && g.address) { Object.assign(found, { address: g.address, city: g.city, state: g.state, zip: g.zip }); usedAi.push('the address'); }
       if (!found.phone && g.phone) { found.phone = g.phone; usedAi.push('the phone number'); }

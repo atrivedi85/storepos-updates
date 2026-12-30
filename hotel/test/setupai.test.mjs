@@ -97,7 +97,7 @@ await t('website address: https and public names only', async () => {
   assert.equal(good('www.harbor-inn.example'), 'https://www.harbor-inn.example/'); assert.equal(good('harbor-inn.example/rooms#top'), 'https://harbor-inn.example/rooms');
   assert.equal(good('http://www.harbor-inn.example/'), 'https://www.harbor-inn.example/', 'a typed http is opened as https, never as http');
   for (const bad of ['', 'ftp://harbor-inn.example', 'file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,hi', 'https://127.0.0.1/', 'https://10.0.0.5/admin', 'https://192.168.1.1', 'https://169.254.169.254/latest/meta-data', 'https://[::1]/', 'https://2130706433/', 'https://0x7f000001/', 'https://localhost/', 'https://localhost.', 'https://printer.local/', 'https://nas.lan', 'https://db.internal/', 'https://intranet/', 'https://hotel/',
-    'https://admin:pw@harbor-inn.example/', 'https://harbor-inn.example:8443/', 'https://harbor-inn.example:80/', 'https://harbor inn.example', 'https://harbor-inn.example/<script>', 'x'.repeat(400) + '.example', 'https://something.onion/', 'https://router.home/'])
+    'https://admin:pw@harbor-inn.example/', 'https://harbor-inn.example:8443/', 'https://harbor-inn.example:80/', 'https://harbor inn.example', 'https://harbor-inn.example/<script>', 'x'.repeat(400) + '.example', 'https://something.onion/', 'https://router.home/', 'https://trivedipos.com/hotel/api/state', 'https://www.trivedipos.com/', 'trivedipos.com/api/pos/internal/hotel-ai'])
     assert.equal(SS.siteUrl(bad), null, bad);
 });
 const HOME = `<!doctype html><html><head><title>Harbor Inn &amp; Suites | Sampletown, KY hotel</title><meta property="og:site_name" content="Harbor Inn &amp; Suites">
@@ -110,7 +110,7 @@ await t('website, clean: schema.org gives the name, address and phone; room type
   const r = await SS.read(fetchFn, SS.siteUrl('www.harbor-inn.example'), null, { ai: false });
   assert.deepEqual(r.found, { name: 'Harbor Inn & Suites', phone: '270-555-0142', address: '100 Main Street', city: 'Sampletown', state: 'KY', zip: '40000' }); assert.equal(r.pages, 3);
   assert.deepEqual(got.map(x => x.u), ['https://www.harbor-inn.example/', 'https://www.harbor-inn.example/rooms', 'https://www.harbor-inn.example/contact-us'], 'the page, and at most two more of the same site: rooms and contact');
-  for (const x of got) { assert.equal(x.o.redirect, 'manual'); assert.equal(x.o.credentials, 'omit'); assert.deepEqual(Object.keys(x.o.headers).sort(), ['accept', 'user-agent'], 'no cookie and nothing else is sent'); assert.equal(x.o.headers['user-agent'], SS.AGENT); assert.ok(x.o.signal, 'a time limit'); assert.equal(x.o.method, 'GET'); }
+  for (const x of got) { assert.equal(x.o.redirect, 'manual'); assert.deepEqual(Object.keys(x.o).sort(), ['headers', 'method', 'redirect', 'signal']); assert.deepEqual(Object.keys(x.o.headers).sort(), ['accept', 'user-agent'], 'no cookie and nothing else is sent'); assert.equal(x.o.headers['user-agent'], SS.AGENT); assert.ok(x.o.signal, 'a time limit'); assert.equal(x.o.method, 'GET'); }
   assert.ok(r.rooms.includes('King Room') && r.rooms.includes('Queen Suite')); assert.ok(!r.rooms.some(x => /jacuzzi/i.test(x)), 'what a script would write is not read');
   assert.ok(!JSON.stringify(r).includes('59') && !JSON.stringify(r.found).includes('$'), 'no price');
 });
@@ -215,8 +215,13 @@ await t('the AI PC: off, busy, an old program, too many photos, a bad picture', 
 await t('copy from the website: our rules first, the AI PC only for what is missing, never a price, through the card and Undo', async () => {
   const asked = [], pages = { 'https://www.harbor-inn.example/': HOME, 'https://www.harbor-inn.example/rooms': ROOMS, 'https://www.harbor-inn.example/contact-us': '<p>Call us</p>' };
   site.fetchFn = async u => page(pages[u] || '');
-  site.ai = async (kind, b) => { asked.push({ kind, b }); return { answer: JSON.stringify({ name: 'Free Rooms Inc', phone: '270-555-9999', rooms: ['Harbor View Loft', 'Queen Suite', 'Moon Base Suite'], price: 1, changes: [{ do: 'price', type: 'King', price: 1 }] }) }; };
+  site.ai = async (kind, b) => { asked.push({ kind, b }); return { answer: JSON.stringify({ name: 'Free Rooms Inc', phone: '270-555-9999', address: '100 Main Street', city: 'Sampletown', state: 'KY', zip: '40000', rooms: ['Harbor View Loft', 'Queen Suite', 'Moon Base Suite'], price: 1, changes: [{ do: 'price', type: 'King', price: 1 }] }) }; };
   let j = await okChat(A, { act: 'site', url: 'www.harbor-inn.example', changes: [], answers: {} });
+  assert.equal(asked.length, 0, 'our own rules found the name, address, phone and room types: the AI PC is not asked at all'); assert.ok(!j.notes.some(x => /I used the AI/.test(x)));
+  // the same site with its address written a way our pattern does not know ("Sampletown KY 40000"): only now the AI PC is asked
+  pages['https://www.harbor-inn.example/'] = HOME.replace(/,"address":\{[^}]*\}/, '').replace('<h1>', '<p>Find us at 100 Main Street, Sampletown KY 40000</p><h1>'); site.coreOf(HA)._rl = {};
+  j = await okChat(A, { act: 'site', url: 'www.harbor-inn.example', changes: [], answers: {} });
+  assert.ok(j.notes.includes('I used the AI for the address. Check the card well.'), JSON.stringify(j.notes));
   assert.equal(asked.length, 1); assert.equal(asked[0].kind, 'text'); assert.ok(asked[0].b.context.startsWith('<<<PAGE\n') && asked[0].b.context.endsWith('\nPAGE>>>'), 'the page text goes as quoted data');
   assert.ok(!asked[0].b.question.includes('Harbor'), 'nothing of the page is in the instruction itself');
   assert.ok(!j.changes.some(c => c.do === 'price' || c.do === 'adjust'), 'no price change can come from a website'); assert.ok(!JSON.stringify(j.changes).includes('Free Rooms') && !JSON.stringify(j.changes).includes('9999'), 'what the AI made up is dropped');

@@ -14,7 +14,8 @@
 // Loaded after setupchat.js and extra.js. Every button here uses data-sa="...".
 'use strict';
 const SA = { st: null, at: 0, key: '', asking: null, kind: 'rates', sheet: null, url: '', wait: 20000, imp: { key: '', help: null, loading: false, no: {}, asked: '', open: false, note: '' } };
-const saMay = () => typeof S !== 'undefined' && !!S && !!S.me && can('setup') && !(typeof offIsDown === 'function' && offIsDown());
+// not offline, a login that may change Setup, and never the seller inside a private hotel (a support visit: the server refuses it too)
+const saMay = () => typeof S !== 'undefined' && !!S && !!S.me && can('setup') && !(typeof offIsDown === 'function' && offIsDown()) && !(S.me.master && typeof pvPrivate === 'function' && pvPrivate());
 const saBoss = () => saMay() && ['owner', 'manager'].includes(S.me.role);
 const saKey = () => S && S.me ? S.config.name + '|' + S.me.email : '';
 const saOwner = () => !!S && !!S.me && S.me.role === 'owner';
@@ -201,7 +202,7 @@ function saImpBox() {
   const parts = [];
   for (const d of h.doubt.filter(d => I.map[d.field] === d.col)) parts.push(`<div class="ainote">Check ${saQ(d.head)}: it is matched to “${esc(d.label)}”, but its values look like ${esc(d.shape === 'text' || d.shape === 'word' ? 'plain words' : d.shape === 'empty' ? 'nothing' : 'a ' + d.shape.replace(/ like .*/, ''))}.</div>`);
   for (const s of sug) parts.push(`<div class="sasug"><span>${s.by === 'ai' ? 'The AI suggests: your' : 'Your'} column ${saQ(s.head)} looks like our “<b>${esc(s.label)}</b>”.</span><span><button type="button" class="btn sm blue" data-sa="impUse" data-f="${esc(s.field)}" data-c="${s.col}">Use this</button> <button type="button" class="btn sm" data-sa="impNo" data-f="${esc(s.field)}" data-c="${s.col}">No</button></span></div>`);
-  if (need.length) parts.push(`<p>Still needed: ${need.map(f => '“' + esc(f.label) + '”').join(', ')}. Pick the column for ${need.length === 1 ? 'it' : 'each'} in the table above.</p>`);
+  if (need.length) parts.push(`<p>Still needed: ${need.map(f => '“' + esc(f.label) + '”').join(', ')}. Pick the column for ${need.length === 1 ? 'it' : 'each'} in the table above, or use a suggestion.</p>`);
   if (left.length) parts.push(`<p>${left.length === 1 ? 'One column of your file is' : left.length + ' columns of your file are'} not matched: ${left.slice(0, 14).map(saQ).join(', ')}${left.length > 14 ? ' and more' : ''}. A column you do not need can stay that way: it is just not brought over.</p>`);
   const canAsk = h.canAsk && left.length && fields.some(f => I.map[f.k] < 0);
   if (SA.imp.note) parts.push(`<div class="ainote">${esc(SA.imp.note)}</div>`);

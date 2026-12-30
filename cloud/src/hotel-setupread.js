@@ -272,7 +272,7 @@ export async function run(core, task, aiFn, fetchFn, show) {
   }
   if (task.helper === 'site') {
     const c = core.cfg(); let r;
-    try { r = await SITE.read(fetchFn, SITE.siteUrl(task.url), aiFn, { ai: task.ai }); }
+    try { r = await SITE.read(fetchFn, SITE.siteUrl(task.url), aiFn, { ai: task.ai, isRoom: n => !!kindOfName(n, c.types) }); }
     catch (e) { return { ...show(task.changes, task.answers, { unknown: [], notes: [] }), card: null, failed: e instanceof SITE.SiteError ? e.message : 'I could not read that website. Check the address, or type it instead.' }; }
     const changes = [], also = [], have = [], f = r.found, kinds = new Map();
     const hotel = { do: 'hotel' }; for (const k of ['name', 'address', 'city', 'state', 'zip', 'phone']) if (f[k]) hotel[k] = f[k];

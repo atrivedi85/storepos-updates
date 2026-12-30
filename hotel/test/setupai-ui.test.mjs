@@ -105,7 +105,7 @@ try {
     await ph.locator('#scLog [data-sc=ans]').first().click(); await card(ph);
     const text = await log(ph);
     assert.match(text, /I read 2 pages of www\.harbor-inn\.example\./); assert.match(text, /I never copy prices from a website: they are often old or wrong\. Type your prices, or send a photo of your price list\./);
-    assert.match(text, /I also saw “Harbor View Loft”\. I do not know that kind of room, so I did not add it\./); assert.ok(!/Free Rooms/.test(text), 'what the stand-in AI made up is not shown');
+    assert.match(text, /I used the AI for the address\. Check the card well\./); assert.match(text, /I also saw “Harbor View Loft”\. I do not know that kind of room, so I did not add it\./); assert.ok(!/Free Rooms/.test(text), 'what the stand-in AI made up is not shown');
     assert.match(text, /Here is what I will do: New room type Queen Suite at \$0\.00 a night \(no price yet\) Hotel name: Harbor Inn & Suites Address: 100 Main Street City: Sampletown State: KY ZIP: 40000 Phone: 270-555-0142/);
     assert.ok(!/\$59|\$79/.test(text), 'no price from the website'); await shot(ph, 'setupai-4-site-card'); await ph.click('#scLog [data-sc=no]'); await closeChat(ph);
   });
