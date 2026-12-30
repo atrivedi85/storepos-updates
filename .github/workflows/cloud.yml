@@ -44,6 +44,9 @@ jobs:
       HAS_CHANNEX_HOOK: ${{ secrets.CHANNEX_WEBHOOK_SECRET != '' }}
       HAS_FCM_KEY: ${{ secrets.HOTEL_FCM_KEY != '' }}
       HAS_MAIL_SECRET: ${{ secrets.MAIL_SECRET != '' }}
+      HAS_SONOS: ${{ secrets.SONOS_CLIENT_ID != '' && secrets.SONOS_CLIENT_SECRET != '' }}
+      HAS_SPOTIFY: ${{ secrets.SPOTIFY_CLIENT_ID != '' && secrets.SPOTIFY_CLIENT_SECRET != '' }}
+      HAS_GOOGLE: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Waiting for the Cloudflare key
@@ -103,6 +106,48 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: cloud
           secrets: MAIL_SECRET
+      # TrivediAI Sonos connector (Dec 30 2026): the owner's own developer key. Without these two secrets Sonos says "not set up on this site yet".
+      - name: Set the Sonos key on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_SONOS == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          SONOS_CLIENT_ID: ${{ secrets.SONOS_CLIENT_ID }}
+          SONOS_CLIENT_SECRET: ${{ secrets.SONOS_CLIENT_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: |
+            SONOS_CLIENT_ID
+            SONOS_CLIENT_SECRET
+      # TrivediAI Spotify connector (Dec 30 2026): the owner's own developer key. Without these two secrets Spotify says "not set up on this site yet".
+      - name: Set the Spotify key on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_SPOTIFY == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: |
+            SPOTIFY_CLIENT_ID
+            SPOTIFY_CLIENT_SECRET
+      # TrivediAI Google Drive connector (Dec 30 2026): the owner's own developer key. Without these two secrets Google Drive says "not set up on this site yet".
+      - name: Set the Google Drive key on the server (only when it exists)
+        if: env.HAS_TOKEN == 'true' && env.HAS_GOOGLE == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          secrets: |
+            GOOGLE_CLIENT_ID
+            GOOGLE_CLIENT_SECRET
       - name: Check it answers
         if: env.HAS_TOKEN == 'true'
         run: |
