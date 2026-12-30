@@ -203,6 +203,40 @@ class BuildLogicTest {
         assertTrue(page.contains("<script src=\"../../outside.js\"></script>"))
         assertTrue(page.contains("<script src=\"nothere.js\"></script>"))
     }
+    // The same pages and the same checks as the website's test 'one page: a deferred script goes to the end of the body...' (cloud/test/ai-mycode.test.mjs).
+    @Test fun inlineMovesADeferredScriptToTheEndOfTheBody() {
+        put("index.html", "<html><head><script src=\"a.js\" defer></script><script src=\"now.js\"></script><script src=\"b.js\" defer=\"defer\"></script></head><body><h1 id=\"t\">x</h1></body></html>")
+        put("a.js", "A()"); put("now.js", "NOW()"); put("b.js", "B()")
+        val h = BuildLogic.inline(root, "index.html")!!
+        val body = h.indexOf("<h1"); val end = h.indexOf("</body>")
+        assertTrue("a plain script stays where it was", h.indexOf("NOW()") in 0 until body)
+        assertTrue("deferred scripts: after the page, in order, inside the body", h.indexOf("A()") > body && h.indexOf("B()") > h.indexOf("A()") && h.indexOf("B()") < end)
+        assertEquals("<html><head><script>\nNOW()\n</script></head><body><h1 id=\"t\">x</h1><script>\nA()\n</script>\n<script>\nB()\n</script>\n</body></html>", h)
+    }
+    @Test fun inlinePutsADeferredScriptAtTheVeryEndWhenThereIsNoBodyTag() {
+        put("index.html", "<script src=\"a.js\" defer></script><p id=\"t\"></p>"); put("a.js", "A()")
+        val h = BuildLogic.inline(root, "index.html")!!
+        assertTrue(h.contains("<p id=\"t\"></p>\n<script>\nA()"))
+        assertEquals("<p id=\"t\"></p>\n<script>\nA()\n</script>", h)
+    }
+    @Test fun inlineLeavesModulesAndOutsideDeferredScriptsWhereTheyAre() {
+        put("index.html", "<head><script type=\"module\" src=\"m.js\" defer></script><script defer src=\"https://example.test/lib.js\"></script><script DEFER id=\"k\" src='late.js'></script></head><body><p>x</p></BODY><!-- end -->")
+        put("m.js", "M()"); put("late.js", "LATE()")
+        val h = BuildLogic.inline(root, "index.html")!!
+        assertTrue("a module waits for the page by itself, so it is not moved", h.indexOf("M()") in 0 until h.indexOf("<p>"))
+        assertTrue("a script from the internet is left as it is", h.contains("<script defer src=\"https://example.test/lib.js\"></script>"))
+        assertTrue("the moved script keeps its other settings and sits just before the end of the body", h.contains("<p>x</p><script id=\"k\">\nLATE()\n</script>\n</BODY><!-- end -->"))
+    }
+    // 1.1.2: a link that starts with "/" means the project's top folder, as in the viewer and on the website's My code.
+    @Test fun inlineTakesALinkFromTheTopOfTheProject() {
+        put("pages/game.html", "<link rel=\"stylesheet\" href=\"/css/style.css\"><script src=\"/app.js?v=2\"></script><script src=\"//example.test/x.js\"></script><script src=\"/../up.js\"></script>")
+        put("css/style.css", "p{}"); put("app.js", "APP()")
+        val h = BuildLogic.inline(root, "pages/game.html")!!
+        assertTrue(h.contains("<style>\np{}\n</style>"))
+        assertTrue(h.contains("<script>\nAPP()\n</script>"))
+        assertTrue("another website stays as it is", h.contains("<script src=\"//example.test/x.js\"></script>"))
+        assertTrue("nothing above the project", h.contains("<script src=\"/../up.js\"></script>"))
+    }
     @Test fun inlineGivesNothingForAMissingOrHugePage() {
         assertNull(BuildLogic.inline(root, "index.html"))
         assertNull(BuildLogic.inline(root, "../index.html"))

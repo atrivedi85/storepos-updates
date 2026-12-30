@@ -241,10 +241,12 @@ object BuildLogic {
     /** A link inside the page to another project file, as a project path; null for web addresses and anything outside the project. */
     private fun localRef(entry: String, ref: String): String? {
         var r = ref.trim().replace('\\', '/')
-        if (r.isEmpty() || r.startsWith("/") || r.indexOf(':') >= 0) return null   // http:, https:, data:, //host and full paths stay as they are
+        if (r.isEmpty() || r.startsWith("//") || r.indexOf(':') >= 0) return null   // http:, https:, data: and //host stay as they are
         val cut = r.indexOfFirst { it == '?' || it == '#' }
         if (cut >= 0) r = r.substring(0, cut)
-        val parts = ArrayList<String>(entry.split("/").dropLast(1))
+        // 1.1.2: "/app.js" means the project's top folder (the viewer serves it from there), the same as the website's My code (near() in logic.js).
+        // Before, such a link was left alone, so the saved one-page copy had no script or style.
+        val parts = if (r.startsWith("/")) ArrayList<String>() else ArrayList<String>(entry.split("/").dropLast(1))
         for (seg in r.split("/")) {
             if (seg.isEmpty() || seg == ".") continue
             if (seg == "..") { if (parts.isEmpty()) return null; parts.removeAt(parts.size - 1); continue }
@@ -254,7 +256,18 @@ object BuildLogic {
         return safeRel(parts.joinToString("/"))
     }
 
-    /** One self-contained page: the project's own style sheets and scripts are put inside it. null if the page is missing or too big. */
+    private val deferAttr = Regex("""\sdefer(\s|=|$)""", RegexOption.IGNORE_CASE)
+    private val deferWhole = Regex("""\sdefer(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?(?=\s|$)""", RegexOption.IGNORE_CASE)
+    private val endBody = Regex("""</body\s*>""", RegexOption.IGNORE_CASE)
+
+    /**
+     * One self-contained page: the project's own style sheets and scripts are put inside it. null if the page is missing or too big.
+     * This is only the copy that "Save to My apps" keeps. The viewer in My code is handed the project's files one by one, so it never had the problem below.
+     *
+     * 1.1.2 (Dec 30 2026, the same fix as the website's cloud/site/ai/mycode/logic.js inline()): <script src defer> waits for the page; a script
+     * written INTO the page does not, so it ran before the page's parts existed and the saved app opened and did nothing. A deferred script
+     * (not type="module", which waits by itself) now goes to the end of the body, in the order the page names them; with no </body>, to the very end.
+     */
     fun inline(root: File, entry: String): String? {
         val rel = safeRel(entry) ?: return null
         val html = readText(root, rel) ?: return null
@@ -271,13 +284,24 @@ object BuildLogic {
             val css = if (file != null && file.lowercase().endsWith(".css")) readText(root, file) else null
             if (css == null) tag else "<style>\n" + endStyle.replace(css) { "<\\/style" } + "\n</style>"
         }
+        val moved = ArrayList<String>()   // deferred scripts, put back at the end of the body
         out = scriptTag.replace(out) { m ->
             val attrs = m.groupValues[1]
             val src = attr(attrs, "src")
             val file = if (src != null) localRef(rel, src) else null
             val low = file?.lowercase() ?: ""
             val js = if (file != null && (low.endsWith(".js") || low.endsWith(".mjs"))) readText(root, file) else null
-            if (js == null) m.value else "<script" + srcAttr.replace(attrs) { "" } + ">\n" + endScript.replace(js) { "<\\/script" } + "\n</script>"
+            if (js == null) m.value else {
+                val late = deferAttr.containsMatchIn(attrs) && !(attr(attrs, "type") ?: "").trim().equals("module", ignoreCase = true)
+                val keep = srcAttr.replace(attrs) { "" }.let { if (late) deferWhole.replace(it) { "" } else it }
+                val code = "<script" + keep.trimEnd() + ">\n" + endScript.replace(js) { "<\\/script" } + "\n</script>"
+                if (late) { moved.add(code); "" } else code
+            }
+        }
+        if (moved.isNotEmpty()) {
+            val all = moved.joinToString("\n")
+            val at = endBody.findAll(out).lastOrNull()?.range?.first ?: -1
+            out = if (at < 0) out + "\n" + all else out.substring(0, at) + all + "\n" + out.substring(at)
         }
         return if (out.length > MAX_INLINE) null else out
     }
