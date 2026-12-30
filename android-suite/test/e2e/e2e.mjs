@@ -162,10 +162,15 @@ async function pageApps() {
     return await p.ev(OWN_APPS) ? p : null;
   } catch (e) { return null; }
 }
+// The app's own way (its row, its tabs, Home's account button) when it is on the screen; else TrivediAI's own "Apps" button. The row goes away
+// a moment after TrivediAI's tabs appear, so a row that is seen is looked at twice. (A page that is not on the screen can still be reached by
+// the test's tools, so "is the page's button there" alone does not say which app is in front.)
+const NATIVE_APPS = /^Apps\. Switch to Home|^More$|Account, settings and sign out/;
 async function switcher(item) {
-  const p = await pageApps();
-  if (p) await p.tap('.lktabs [data-lkapps]');
-  else await tap(/^Apps\. Switch to Home|^More$|Account, settings and sign out/);
+  let n = ui().find(x => says(x, NATIVE_APPS));
+  if (n) { await sleep(1600); n = ui().find(x => says(x, NATIVE_APPS)); }
+  if (n) { tapNode(n); await sleep(900); }
+  else { const p = await pageApps(); if (p) await p.tap('.lktabs [data-lkapps]'); else await tap(NATIVE_APPS); }
   if (item) await tap(item);
 }
 async function menu(item) {
@@ -366,7 +371,7 @@ await check('attach a file in TrivediAI (chooser with camera permission)', async
   const p = await openApp('TrivediAI');
   await p.until("!!document.getElementById('clip')", 'the chat');
   await p.tap('#clip'); await sleep(1000);
-  if (!find(/While using the app|Sample picker/)) { const item = await p.ev("(()=>{const b=[...document.querySelectorAll('button,label')].find(e=>e.offsetParent&&/file|document|photo/i.test(e.innerText)&&e.id!=='clip');return b?(b.setAttribute('data-t','1'),b.innerText):''})()"); if (item) await p.tap('[data-t="1"]'); }
+  if (!find(/While using the app|Sample picker/)) { const item = await p.ev("(()=>{const all=[...document.querySelectorAll('button,label')].filter(e=>e.offsetParent&&e.id!=='clip'),b=all.find(e=>e.matches('[data-lkpick=files]'))||all.find(e=>/file|document|photo/i.test(e.innerText));return b?(b.setAttribute('data-t','1'),b.innerText):''})()"); if (item) await p.tap('[data-t="1"]'); }
   const allow = find(/While using the app|^Allow$/); if (allow) { tapNode(allow); await sleep(1500); }
   await tap('Sample picker', 15000);
   await p.until("/picked-/.test(document.body.innerText)", 'the attachment', 20000); shot('18-ai-attached');
