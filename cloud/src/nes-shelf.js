@@ -13,7 +13,7 @@ import { Buffer } from 'node:buffer';
 import { isOwner } from './house.js';
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', ...h } });
 const NO = () => J({ error: 'Not found' }, 404);
-export const MAX_DEV = 10, MAX_SIZE = 8 * 1048576;
+export const MAX_DEV = 30, MAX_SIZE = 8 * 1048576;
 const PART = 900000, YEAR = 365 * 86400;
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');

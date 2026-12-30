@@ -3,7 +3,7 @@ The host phone runs the game (core/, FCEUmm). The other phone gets the picture a
   duo.js    the page: game loop, touch buttons, room, menus      codec.js  packs picture and sound (about 0.2 Mbit/s)
   sound.js  smooth sound                                         ../../src/nes.js  the rooms (Durable Object NesRoom): introduces the phones, relays if they cannot connect directly
 Game files are NEVER in this repo and never public on the site. The owner opens his own file, or keeps one on the private family shelf:
-  ../../src/nes-shelf.js (Durable Object NesShelf): owner sign-in to upload; a family link lets in at most 10 devices; everyone else gets "not found". Do not open it to the public.
+  ../../src/nes-shelf.js (Durable Object NesShelf): owner sign-in to upload; a family link lets in at most 30 devices; everyone else gets "not found". Do not open it to the public.
 Known file: the owner's 64-in-1 (by its SHA-1) gets a shortcut straight to Battle City, 2 players.
 Tests: cloud/test/nes.test.mjs, cloud/test/nes-shelf.test.mjs
 

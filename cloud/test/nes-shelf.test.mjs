@@ -37,7 +37,7 @@ test('the family link lets a device in for good; removing it or the game shuts i
   await owner.post('/link', { on: false }); assert.equal((await any.post('/join', { key })).status, 404, 'link off'); assert.equal((await kid.f('/nes/shelf/file')).status, 200, 'already in stays in');
   const k2 = (await (await owner.post('/link', { on: true })).json()).key; assert.notEqual(k2, key); assert.equal((await any.post('/join', { key })).status, 404);
   o = await (await owner.post('/drop', { id: o.devices[0].id })).json(); assert.equal(o.devices.length, 0); assert.equal((await kid.f('/nes/shelf/file')).status, 404);
-  for (let i = 0; i < 10; i++) assert.equal((await new Br('d' + i).post('/join', { key: k2 })).status, 200); assert.equal((await any.post('/join', { key: k2 })).status, 409, 'ten devices at most');
+  for (let i = 0; i < 30; i++) assert.equal((await new Br('d' + i).post('/join', { key: k2 })).status, 200); assert.equal((await any.post('/join', { key: k2 })).status, 409, 'thirty devices at most');
   await owner.post('/remove'); assert.equal((await owner.f('/nes/shelf/file')).status, 404);
 });
 test('guessing the link is slowed down', async () => { const g = new Br('99'); let last; for (let i = 0; i < 21; i++) last = (await g.post('/join', { key: 'a'.repeat(48) })).status; assert.equal(last, 429); });
