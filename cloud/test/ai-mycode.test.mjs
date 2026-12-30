@@ -51,3 +51,21 @@ test('what is sent for a step: nothing installed, caps on the open files', () =>
   assert.deepEqual(Object.keys(b.project.open), ['notes.txt', 'index.html', 'style.css']); assert.deepEqual(s.reads, []);
   assert.deepEqual(L.note({ do: 'write', say: 'hi', path: 'a.js' }, 'Wrote a.js'), { do: 'write', say: 'hi', result: 'Wrote a.js', path: 'a.js' });
 });
+test('two helpers: only for two or more linked files that are not written yet, and only when nobody else uses the Mac', () => {
+  const page = '<link rel="stylesheet" href="style.css"><link rel=stylesheet href="https://fonts.example/x.css"><script src="js/app.js" defer></script><script src="../outside.js"></script><img src="logo.png">';
+  assert.deepEqual(L.missing({ 'index.html': page }, {}), ['style.css', 'js/app.js']);
+  assert.deepEqual(L.missing({ 'index.html': page, 'style.css': 'a{}' }, {}), ['js/app.js']);
+  assert.deepEqual(L.missing({ 'index.html': '<p>no links</p>' }, {}), []); assert.deepEqual(L.missing({}, {}), []);
+  const t = L.helperTask('A tip calculator', 'style.css', 'js/app.js');
+  assert.ok(t.startsWith('A tip calculator')); assert.match(t, /write ONLY the file style\.css/); assert.match(t, /do NOT write js\/app\.js/); assert.ok(L.helperTask('x'.repeat(5000), 'a.css', 'b.js').length <= 4000);
+  assert.equal(L.roomForHelpers({ online: true, max: 3, waiting: 0, jobs: [] }), true);
+  assert.equal(L.roomForHelpers({ online: true, max: 3, waiting: 0, jobs: [{ kind: 'image', mine: true }] }), true, 'the person\'s own work does not block their helpers');
+  for (const busy of [{ online: true, max: 3, waiting: 0, jobs: [{ kind: 'build', mine: false }] }, { online: true, max: 3, waiting: 1, jobs: [] }, { online: false, max: 3, jobs: [] }, { online: true, max: 1, jobs: [] }, null]) assert.equal(L.roomForHelpers(busy), false);
+});
+test('one page: a deferred script goes to the end of the body, so it runs after the page is there', () => {
+  const f = { 'index.html': '<html><head><script src="a.js" defer></script><script src="now.js"></script><script src="b.js" defer="defer"></script></head><body><h1 id="t">x</h1></body></html>', 'a.js': 'A()', 'now.js': 'NOW()', 'b.js': 'B()' };
+  const h = L.inline(f, 'index.html'), body = h.indexOf('<h1'), end = h.indexOf('</body>');
+  assert.ok(h.indexOf('NOW()') < body, 'a plain script stays where it was');
+  assert.ok(h.indexOf('A()') > body && h.indexOf('B()') > h.indexOf('A()') && h.indexOf('B()') < end, 'deferred scripts: after the page, in order, inside the body');
+  assert.match(L.inline({ 'index.html': '<script src="a.js" defer></script><p id="t"></p>', 'a.js': 'A()' }, 'index.html'), /<p id="t"><\/p>\n<script>\nA\(\)/, 'no body tag: at the very end');
+});
