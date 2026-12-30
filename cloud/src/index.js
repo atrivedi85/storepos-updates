@@ -9,6 +9,8 @@ export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
 export { NesRoom } from './nes.js';
 import { nesRoute } from './nes.js';
+export { NesShelf } from './nes-shelf.js';
+import { shelfRoute } from './nes-shelf.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
 import { gather as gatherOverview } from './hotel-overview.js';
 import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
@@ -218,6 +220,7 @@ export default {
     { const r = await houseRoute(req, env, path); if (r) return r; }
     // Retro Duo (trivedipos.com/nes): the room where two phones find each other. See nes.js.
     { const r = await nesRoute(req, env, path); if (r) return r; }
+    { const r = await shelfRoute(req, env, path); if (r) return r; }   // the owner's private family game, see nes-shelf.js
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
     // Kid Quest's Gujarati clips: files in cloud/site/math/voice, asked for as /math/say/<key>.mp3 because iPhones only play sound that can be sent in parts

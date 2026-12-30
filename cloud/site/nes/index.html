@@ -7,12 +7,14 @@
 <main id="home">
   <h1>Retro Duo</h1><p class="lead">One game, two phones, the same live screen.</p>
   <section id="start"><h2>Start a game</h2><p>Your phone runs the game. Open your game file (.nes or .zip); it stays on this phone.</p>
+    <button class="big" id="family" hidden></button>
     <button class="big" id="resume" hidden></button>
     <button class="big" id="open">Open a game file</button><input type="file" id="file" hidden></section>
   <section><h2>Join a friend</h2><p>Type the 5-letter code from the other phone.</p>
     <form id="join"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code"><button class="big two">Join</button></form></section>
+  <section id="shelf" hidden></section><input type="file" id="shelfFile" hidden>
   <p id="msg" role="status"></p>
-  <p class="foot">Games are not included. <a href="/nes/about.html">About and licenses</a></p>
+  <p class="foot">Games are not included. <a href="/nes/about.html">About and licenses</a><span id="own"> · <a href="/signin?next=/nes/">Owner sign-in</a></span></p>
 </main>
 <main id="play" hidden>
   <div id="top"><button id="menuBtn">Menu</button><button id="friend"></button></div>
