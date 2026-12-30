@@ -8,7 +8,7 @@ It is the short version. The long history is `hotel/README.md` (130 KB) and the 
 
 ## 0. Where we are now (Dec 20, 2026)
 
-- **Dec 29, NOT live, branch `hotel-own-mail`: a hotel that is not private can send guest e-mails from its own Gmail** (Hotel Configuration > Hotel e-mail address). See the last section of `hotel/README.md`.
+- **Dec 29, LIVE: a hotel that is not private can send guest e-mails from its own Gmail** (Hotel Configuration > Hotel e-mail address). See the last section of `hotel/README.md`.
 - **Dec 28, LIVE: Walk-In no longer sticks when a page file did not load** (`drawFail` and the file retry in `hotel/app/app.js`). See the last section of `hotel/README.md`.
 - **Dec 27, LIVE: Check Out & Re-Check In moves an out of order that is in the way back to the new check-out date** (`cloud/src/hotel-recheck.js` step 5, `hotel/app/recheck.js`). See the last section of `hotel/README.md`. Open: the owner reports a plain Extend refusing in the same situation; not reproduced.
 - **Dec 24, NOT live, branch `hotel-web3`: the Online sales page** (rooms sold on OTA, hotel website, walk-in; own prices and stops; front desk warning). See the "Online sales page" section of `hotel/README.md`. NOT finished: the chat (`hotel-otachat.js`) is still being moved to three places.

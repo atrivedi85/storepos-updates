@@ -1046,7 +1046,7 @@ and the old page stayed on the screen. (Which file failed on that computer was n
 - `drawFail`: if any page of the reservation window cannot be drawn, it says so (BACK / RELOAD / CLOSE). Both cases go to the owner's Learning screen (`uxNote` 'err').
 Test: `node --no-warnings hotel/test/loadfail.test.mjs "$PWD"` (real browser, not in the publish check).
 
-## A hotel's own e-mail address, also for hotels that are not private (Dec 29 2026, branch `hotel-own-mail`, NOT live)
+## A hotel's own e-mail address, also for hotels that are not private (Dec 29 2026, LIVE Dec 29 2026)
 
 Owner's report: guests got reservation e-mails from the shared account, which was his personal address.
 
