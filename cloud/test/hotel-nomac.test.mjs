@@ -109,6 +109,20 @@ test('every other kind Hotel Desk can ask for goes to the AI PC or nowhere, also
   const log = L.rows('SELECT line FROM log').map(x => x.line).join('\n'); assert.match(log, /hotel AI .* list/); assert.ok(!log.includes('KING NS') && !log.includes(jpeg(0).slice(40, 120)), 'neither the picture nor what was read is logged');
 });
 
+// Set-up AI helpers (Dec 30 2026, hotel-setupread.js): a photo of a price list or a tax notice, and "which column is which" for an import
+for (const version of [4, 3]) test('AI PC version ' + version + ': the set-up helpers (price list, tax notice, import columns) use the AI PC only', async () => {
+  await closePc(); asked = []; macGot.length = 0; await connectPc(version);
+  assert.equal((await chat({ act: 'helpState' })).pc, version === 4 ? 'copy' : 'strips');
+  for (const kind of ['rates', 'taxes']) { const r = await chat({ act: 'sheet', kind, image: jpeg(0), consent: true }); assert.ok(!r.failed, r.failed); assert.equal(typeof r.lines, 'string'); }
+  const imp = await chat({ act: 'importHelp', kind: 'guests', headers: ['Guest Group', 'Tier Level'], shapes: ['word', 'word'], map: {}, ask: true }); assert.equal(imp.asked, true);
+  assert.deepEqual([...new Set(asked.map(m => m.path))], [version === 4 ? '/api/ai/copy-list' : '/api/ai/pdfstudio/scan', '/api/ai/ask']);
+  if (version === 4) assert.ok(asked.filter(m => m.path === '/api/ai/copy-list').every(m => m.body.prompt.length <= 1500 && /Copy only what is printed/.test(m.body.prompt)), 'the request fits the job the PC already has');
+  if (version === 3) assert.ok(asked.filter(m => m.path === '/api/ai/pdfstudio/scan').every(m => m.body.task === 'extract' && m.body.hint.length <= 900));
+  const ask = asked.find(m => m.path === '/api/ai/ask'); assert.ok(ask.body.question.length <= 1000, 'the whole question reaches the model (the PC keeps 1,000 characters)'); assert.match(ask.body.context, /"Guest Group" \(word\)/);
+  assert.ok(asked.every(m => m.urgent === true)); assert.equal(macGot.length, 0, 'nothing reached the Mac');
+  await closePc(); assert.equal((await chat({ act: 'helpState' })).pc, 'off'); assert.match((await chat({ act: 'sheet', kind: 'rates', image: jpeg(0), consent: true })).failed, /^The AI PC is off/); assert.equal(macGot.length, 0);
+});
+
 test('a PC that still has version 3 is told apart: copying a whole list asks for the update', async () => {
   await closePc(); await connectPc(3);
   await assert.rejects(() => viaLedger(h.env, 'hotelV')('list', { image: jpeg(0), prompt: 'Copy' }), e => e.update === true);

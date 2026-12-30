@@ -65,6 +65,7 @@ The master may use the set-up chat for a private hotel he has **not** opened: ro
   with the switch there; it counts only after he has seen those words. Private hotels made before this: off until their own owner
   says yes. The master cannot turn it on; no script or migration does.
 - **Not the OTA page.** `roomSell`, `otaStop`, `otaPrice` and `GET /ota` are refused for a setup visit (covered by `hotel/test/setuphelp.test.mjs`, which tries every action).
+- **Not the set-up AI helpers (Dec 30 2026).** The acts `helpState`, `sheet` (photo of a price list or a tax notice), `sheetRead`, `site` (copy from the hotel's website) and `importHelp` are refused for a setup visit and for a support visit: they are not in the list below, and `hotel-setupread.js` refuses a visit itself (`hotel/test/setupai.test.mjs`). The owner did not see words about these, so they stay with the hotel's own people.
 - **Route.** Only `POST /hotel/api/setupvisit/<hotel>/op` with `op: setupChat` and `act` = state, photo, read, apply or undo.
   Master sign-in, private hotel, switch, live state and the 30 days are checked on the server at **every** request
   (`hotel-dir.js` `/master/setupVisit`, then `cloud/src/hotel-setupvisit.js`). Everything else is refused, also what is added later.

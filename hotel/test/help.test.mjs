@@ -95,7 +95,7 @@ const QUESTIONS = [
   ['how add posting code', 'codes'], ['where cancellation policy', 'policies'], ['pet policy how', 'policies'],
   ['my worker cant login', 'logins'], ['how do i add employe', 'logins'], ['forgot pasword for front desk', 'logins'], ['how make login for my staff', 'logins'],
   ['add housekeeper', 'housekeepers'], ['how do cleaning schedual work', 'schedules'], ['room is broken how take out of order', 'ooo'], ['how block a room', 'ooo'],
-  ['how import guests from old software', 'import'], ['upload excel file', 'import'], ['how do i back up my data', 'backup'],
+  ['how import guests from old software', 'import'], ['upload excel file', 'import'], ['can i send a photo of my rate sheet', 'ratephoto'], ['how do i use a picture of my price list', 'ratephoto'], ['i have a tax notice how do i put it in', 'taxphoto'], ['read my tax letter', 'taxphoto'], ['copy from my website', 'sitecopy'], ['can you get my address from my web site', 'sitecopy'], ['how do i back up my data', 'backup'],
   ['how open my shift', 'shift'], ['close cashier shfit', 'shift'], ['how to run nite audit', 'nightaudit'], ['night audit how', 'nightaudit'],
   ['connect card machine', 'cardterminal'], ['how do i conect terminal', 'cardterminal'], ['how setup online booking page', 'webbook'], ['guests book online on my website', 'webbook'],
   ['how connect expedia', 'otas'], ['booking.com not connected', 'otas'], ['unifi setup', 'wifisetup'], ['give guest wifi pasword', 'wifi'],
