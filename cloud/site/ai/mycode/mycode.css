@@ -43,3 +43,13 @@ main{flex:1;overflow:auto;padding:14px}
 .ghold .gchip{padding:4px 12px 4px 6px;gap:8px}
 .ghold .gfull{display:inline}.ghold .gword{display:none}
 @media(max-width:520px){.ghold .gfull{display:none}.ghold .gword{display:inline}}
+
+/* the four tabs of the chat page, on a phone only (Dec 30 2026) */
+.lktabs{display:none}
+@media(max-width:600px){
+  .lktabs{display:flex;flex:none;justify-content:space-around;align-items:center;gap:4px;padding:4px 14px calc(6px + max(env(safe-area-inset-bottom),var(--app-bottom-inset,0px)));background:#17181c}
+  .lktabs a{display:grid;place-items:center;width:76px;height:44px;border-radius:22px;color:#a9a69e;text-decoration:none}
+  .lktabs a svg{width:24px;height:24px}
+  .lktabs a.on{background:#2a2c33;color:#f5b921}
+  .lktabs a:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
+}

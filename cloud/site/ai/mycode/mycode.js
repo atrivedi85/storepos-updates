@@ -11,6 +11,10 @@ const STAR = '<span class="star"><svg viewBox="0 0 24 24" aria-hidden="true"><pa
 const UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
 const KEY = 'tai.mycode.', POLL_MS = 1000, POLL_MAX = 10 * 60 * 1000, MAX_FAILS = 6;
 let ST = null, list = [], open = null, busy = null, status = '', stopFlag = false, draft = '';
+// On a phone: the same four tabs as the chat page (Dec 30 2026). Code is this page; the others lead back to /ai.
+const tabIcon = d => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const TABS = '<nav class="lktabs" aria-label="TrivediAI"><a href="/ai/" aria-label="Chat" title="Chat">' + tabIcon('<path d="M5 5h14a1 1 0 011 1v10a1 1 0 01-1 1H10l-5 4V6a1 1 0 011-1z"/>') + '</a><a href="/ai/?tab=projects" aria-label="Projects" title="Projects">' + tabIcon('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>') +
+  '</a><a class="on" href="/ai/mycode/" aria-current="page" aria-label="Code" title="Code">' + tabIcon('<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>') + '</a><a href="/ai/?tab=settings" aria-label="Settings" title="Settings">' + tabIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>') + '</a></nav>';
 let ghold = null, since = 0, tick = 0;   // the gauge's holder; when the AI started on this request; the once-a-second clock
 
 async function api(method, path, body) {
@@ -106,7 +110,7 @@ function download(p) {
 function shell(title, sub, back) {
   app.innerHTML = '<div class="top">' + back + STAR + '<h1>' + esc(title) + '<small>' + esc(sub) + '</small></h1></div><main><div class="wrap" id="body"></div></main>' +
     '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><button class="send" id="send" type="button"></button></div>' +
-    '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>';
+    '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>' + TABS;
   // "Mac: Free / Busy" gauge, the same one the chat page has (owner, Dec 30 2026: on this page you could not tell if the AI was working or how busy it is).
   // Its holder is made once and put back into the top bar after every redraw, so the gauge keeps its state and its timers.
   if (window.TaiGauge) { if (!ghold) { ghold = document.createElement('div'); ghold.className = 'ghold'; window.TaiGauge.mount({ api, top: ghold }); } $('.top').appendChild(ghold); }

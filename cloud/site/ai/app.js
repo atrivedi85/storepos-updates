@@ -364,10 +364,15 @@ function shell() {
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
     const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.up) { const q = $('#q'); q.value = (m.ask && m.ask.prompt) || ''; q.dispatchEvent(new Event('input')); if (mode !== 'chat') { mode = 'chat'; drawModes(); } alert('Add your video again with the + button, then press Send.'); return; } if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
-    const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const i = e.target.closest('[data-idea]'); if (i) { const t = i.dataset.idea; if (/:\s$/.test(t) && phone()) { $('#q').value = t; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } else send(t); } });
+    const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const io = e.target.closest('[data-ido]'); if (io) { const k = io.dataset.ido, q = $('#q'); if (k === 'doc') $('#modes [data-mode="doc"]').click(); else if (k === 'photo') $('#pmFiles').click(); else { q.value = io.dataset.say; q.dispatchEvent(new Event('input')); } if (k !== 'photo') q.focus(); return; }
+    const i = e.target.closest('[data-idea]'); if (i) { const t = i.dataset.idea; if (/:\s$/.test(t) && phone()) { $('#q').value = t; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } else send(t); } });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); drawModelName(); };
   const planEdit = e => { const f = e.target.closest('[data-f]'); if (!f) return; const m = findMedia(f.dataset.k); if (m && m.plan && m.plan[f.dataset.i]) { m.plan[f.dataset.i][f.dataset.f] = f.value; save(); if (f.tagName === 'SELECT') { f.blur(); drawThread(true); } } };
   $('#thread').addEventListener('input', planEdit); $('#thread').addEventListener('change', planEdit);
+  // Dec 30 2026: the phone layout of the new Android app (look.js): bottom tabs, Projects page, Settings page. Nothing shows on a computer.
+  if (window.TaiLook) window.TaiLook.mount({ state: () => ({ ST, chats, projects, tasks, cur }), drawer, editProj, openModels, modelLabel, oldSettings: () => openSettings(true),
+    openId: id => { const c = chats.find(x => x.id === id); if (!c || busy) return false; stick = true; openChat(c); return true; },
+    newIn: id => { if (busy) return false; newProj = id; shut[id] = false; cur = null; loadingId = ''; stick = true; drawChats(); drawThread(); return true; } });
   place(); drawStatus(); drawChats(); drawThread(); hooks();
 }
 /* ----- phone layout and the app (Dec 21 2026) ----- */
@@ -390,7 +395,7 @@ const modelLabel = n => (n === 'deepseek-v4-flash' ? 'DeepSeek V4 Flash' : Strin
 function drawModelName() { const el = $('#mmodel'); if (el) el.textContent = $('#model').value ? modelLabel($('#model').value) : 'Not connected'; }
 function drawTitle(name, proj) {
   $('#ttl').innerHTML = (proj ? '<span>' + esc(proj) + '</span><i>/</i>' : '') + '<b>' + esc(name || 'New chat') + '</b>';
-  $('#mttl').textContent = name || (INAPP ? 'New chat' : 'TrivediAI');
+  $('#mttl').textContent = name || 'TrivediAI';
 }
 const pickRow = (attr, icon, name, line, on) => '<button type="button" class="pick1' + (on ? ' on' : '') + '" ' + attr + (on ? ' aria-current="true"' : '') + '>' + (icon ? '<i aria-hidden="true">' + icon + '</i>' : '') + '<span><b>' + esc(name) + '</b>' + (line ? '<small>' + esc(line) + '</small>' : '') + '</span>' + (on ? CK : '') + '</button>';
 const TOOLS = { ad: [I.ad, 'Ad', 'Turn a script into a video ad'], doc: [I.page, 'Document', 'Word, Excel, PowerPoint or PDF'], browser: [I.globe, 'Browser', 'Let the AI work a web page'], computer: [I.screen, 'Computer', 'Let the AI use this PC'], build: [I.code, 'Code', 'Build a website or small app'], files: [I.folder, 'Files', 'Sort and change files in a folder'] };
@@ -398,7 +403,7 @@ function openTools() {   // the + button on a phone: attach, or pick what to mak
   let h = pickRow('data-tl="files"', I.clip, 'Photos and files', 'Pictures, PDF, Word, Excel, text') + pickRow('data-tl="cam"', I.cam, 'Camera', 'For example a math problem to solve');
   for (const b of document.querySelectorAll('#modes [data-mode]')) { const t = TOOLS[b.dataset.mode]; if (t) h += pickRow('data-tmode="' + b.dataset.mode + '"', t[0], t[1], t[2], b.classList.contains('on')); }
   if (mediaOn()) h += pickRow('data-tsay="Make a picture of "', I.image, 'Picture', 'Describe it and it is drawn for you') + pickRow('data-tsay="Make a video of "', I.film, 'Video', 'A short clip from your words');
-  $('#tlist').innerHTML = h; $('#tools').showModal();
+  $('#tlist').innerHTML = h; if (window.TaiLook) window.TaiLook.tools($('#tlist')); $('#tools').showModal();
 }
 function toolClick(e) {
   const b = e.target.closest('[data-tl],[data-tmode],[data-tsay]'); if (!b) return;
@@ -464,7 +469,7 @@ function wireShell() {
   // iPhone zooms the page when a small field is tapped: stop that (pinch zoom still works there)
   if (/iP(hone|ad|od)/.test(navigator.userAgent)) { const v = document.querySelector('meta[name=viewport]'); if (v) v.content += ', maximum-scale=1'; }
 }
-function openSettings() { drawer(false); const d = $('#setdlg'); if (!d.open) d.showModal(); }
+function openSettings(old) { drawer(false); if (!old && window.TaiLook && window.TaiLook.go('settings')) return; const d = $('#setdlg'); if (!d.open) d.showModal(); }   // on a phone Settings is a page (look.js); old = the window with the owner's extra rows
 function hooks() {   // what the owner's apps may call. All are safe to call at any time.
   const h = {
     ready: true, inApp: INAPP,
@@ -477,6 +482,7 @@ function hooks() {   // what the owner's apps may call. All are safe to call at 
       const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; }
       if (document.querySelector('.amenu:not([hidden])') || !$('#pmenu').hidden) { $('#pmenu').hidden = true; closeMenus(); return true; }
       if ($('#sh').classList.contains('open')) { drawer(false); return true; }
+      if (window.TaiLook && window.TaiLook.back()) return true;   // from Projects or Settings back to the chat
       return false;
     },
     shareIn: (text, files) => {   // words and files from another app, put into a new chat ready to send. files: File objects, or { name, mime, b64 }
@@ -739,7 +745,8 @@ function drawThread(keep) {
   drawTitle(cur ? title(cur).slice(0, 80) : '', pj ? pj.name : '');
   drawModeChip();
   const off = !ST.online ? '<div class="banner"><b>The AI computer is not connected right now.</b> ' + (ST.admin ? 'Check that the Mac is on and that Trivedi Home is running.' : 'Try again in a little while.') + '</div>' : ST.ready === false ? '<div class="banner"><b>The AI program is not running on the Mac.</b></div>' : !ST.models.length ? '<div class="banner"><b>No AI model is installed on the Mac yet.</b></div>' : '';
-  if (!cur || !cur.msgs.length) { col.dataset.key = ''; col._parts = null; col.innerHTML = off + `<div class="empty"><span class="mark" style="width:54px;height:54px;border-radius:16px;margin:0 auto">${STAR}</span><h2 class="ask">What can I help with?</h2><h2 class="greet">Hi ${esc(firstName())}</h2><p>${mediaOn() ? 'Ask a question, add a photo to ask about it (a math problem, a letter, a bill), or make a picture or video.' : eyesOn() ? 'Ask a question, or add a photo with + and ask about it (a math problem, a letter, a bill).' : 'Ask a question, paste something to fix, or try one of these.'}</p>
+  if (!cur || !cur.msgs.length) { col.dataset.key = ''; col._parts = null; col.innerHTML = off + `<div class="empty"><span class="mark" style="width:54px;height:54px;border-radius:16px;margin:0 auto">${STAR}</span><h2 class="ask">What can I help with?</h2><h2 class="greet">${esc(window.TaiLook ? window.TaiLook._.greeting(firstName(), new Date().getHours()) : 'Hi ' + firstName())}</h2><p class="greet2">What can I help with?</p><p>${mediaOn() ? 'Ask a question, add a photo to ask about it (a math problem, a letter, a bill), or make a picture or video.' : eyesOn() ? 'Ask a question, or add a photo with + and ask about it (a math problem, a letter, a bill).' : 'Ask a question, paste something to fix, or try one of these.'}</p>
+      <div class="ideas phideas">${(mediaOn() ? '<button type="button" data-ido="say" data-say="Make a picture of ">' + I.image + '<b>Make a picture</b></button>' : '') + '<button type="button" data-ido="say" data-say="Write a message to ">' + I.pen + '<b>Write a message</b></button>' + (docOn() && $('#modes [data-mode="doc"]') ? '<button type="button" data-ido="doc">' + I.page + '<b>Make a document</b></button>' : '') + (eyesOn() || mediaOn() ? '<button type="button" data-ido="photo">' + I.cam + '<b>Ask about a photo</b></button>' : '<button type="button" data-ido="say" data-say="Explain in simple words: ">' + I.chat + '<b>Explain something</b></button>')}</div>
       <div class="ideas">${(mediaOn() ? [['Make a picture', 'Make a picture of a cozy hotel lobby at night with warm lamps and a welcome sign.'], ['Make a video', 'Make a video of rain falling on a hotel parking lot at dusk, the camera slowly moving toward the lit entrance.']] : []).concat([['Write a message', 'Write a friendly reminder to staff about clocking in on time.'], ['Explain something', 'Explain what a night audit does in a hotel, in simple words.'], ['Fix my writing', 'Fix the grammar and make this sound professional: '], ['Help with code', 'Write a JavaScript function that adds up a list of prices in cents and returns dollars.']]).map(([a, b]) => '<button type="button" data-idea="' + esc(b) + '"><b>' + a + '</b><span>' + esc(b) + '</span></button>').join('')}</div></div>`; th.scrollTop = 0; drawJump(); return; }
   // Only messages that changed are redrawn, so a video that is playing keeps playing while another one is being made.
   const parts = cur.msgs.map(bubble), key = cur.id + '|' + off;
@@ -753,7 +760,7 @@ function drawThread(keep) {
   drawJump();
   if ((mediaOn() || docOn()) && $('#modes')) drawModes();   // the hint under the box follows the last video in the chat
 }
-function newChat() { if (busy) return; cur = null; newProj = ''; pendId = ''; loadingId = ''; drawChats(); drawThread(); focusQ(); }
+function newChat() { if (busy) return; if (window.TaiLook) window.TaiLook.back(); cur = null; newProj = ''; pendId = ''; loadingId = ''; drawChats(); drawThread(); focusQ(); }
 function setBusy(b) { busy = b; const s = $('#send'); s.innerHTML = b ? I.stop : I.up; s.classList.toggle('stop', !!b); s.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
 
 async function send(text) {
