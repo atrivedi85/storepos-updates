@@ -30,7 +30,7 @@ const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(KEY + k)
 function put(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const saveIndex = () => put('index', list.map(p => ({ id: p.id, name: p.name, upd: p.upd })));
 function load(p) { if (!p.d) p.d = get('p.' + p.id, null) || { steps: [], history: [], files: {}, state: { reads: [], preview: null }, task: '', asking: false }; return p.d; }
-function save(p) { p.d.steps = p.d.steps.slice(-200); if (!put('p.' + p.id, p.d)) say(p, 'error', 'This browser has no room left for your apps. Delete an app you no longer need, then ask again.'); saveIndex(); }
+function save(p) { p.d.steps = p.d.steps.slice(-200); const ok = put('p.' + p.id, p.d); if (!ok) say(p, 'error', 'This browser has no room left for your apps. Delete an app you no longer need, then ask again.'); saveIndex(); return ok; }
 const say = (p, kind, text) => { load(p).steps.push({ kind, text }); if (open === p) drawThread(); };
 
 // ----- the loop: one step at a time -----
@@ -103,25 +103,92 @@ async function loop(p, text, resumeId) {
   }
   throw new Error('I stopped after ' + L.MAX_STEPS + ' steps without finishing. You can ask me to carry on.');
 }
-async function work(p, text, resumeId) {
-  open = p; busy = p.id; stopFlag = false; status = 'Starting'; clock(true); draw();
-  try { await loop(p, text, resumeId); }
+// ----- the AI computer builds by itself (Dec 30 2026) -----
+// Owner: "move the whole build onto your Mac so it keeps going and finishes even with the phone off or the page closed". The page hands the whole
+// small project to the Mac once (POST build/job); the Mac runs every step and keeps the result. This page only asks what is new (GET build/job) and
+// brings its own copy in this browser up to date, bit by bit. The job's id is made here, written down with the app (d.job), and is this browser's
+// secret: only this browser can fetch the result. A Mac program older than this answers "not available": then the old loop above builds, as before.
+const JOB_MS = 1500, LIVE = ['working', 'waiting'], CLOSE_NOTE = 'You can close this page. Your AI computer keeps building, and the app will be here when you come back.';
+let onMac = false, jobsOff = 0;   // the Mac is running this build right now; until when not to ask an older Mac program again
+const newId = () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); };
+const away = e => e.offline || e.status === 502 || e.status === 503 || e.status === 504;   // the internet or the Mac cannot be reached right now: wait, do not give up
+async function startJob(p, d) {   // true: the Mac builds it. false: this Mac program is older (or the app is too big to send at once): build the old way
+  if (Date.now() < jobsOff) { if (d.job && !d.job.on) { delete d.job; save(p); } return false; }
+  if (!d.job) { d.job = { id: newId(), n: 0, f: 0, on: false }; if (!save(p)) { delete d.job; throw new Error('This browser has no room left for your apps. Delete an app you no longer need, then ask again.'); } }
+  for (let i = 0; ; i++) {
+    try {
+      const r = await api('POST', 'build/job', { id: d.job.id, task: d.task, history: d.history, state: d.state, project: { name: p.name.slice(0, 60), files: d.files } });
+      if (!r.id) { jobsOff = Date.now() + 10 * 60 * 1000; delete d.job; save(p); return false; }
+      d.job.on = true; save(p); return true;
+    } catch (e) {
+      if (e.status === 413) { delete d.job; save(p); return false; }
+      if (!away(e) || stopFlag) { delete d.job; save(p); throw stopFlag ? { stopped: true } : e; }   // asking again with the same id starts it once, so waiting here is safe
+      status = e.offline ? 'Waiting for the internet' : 'Waiting for the AI computer'; drawWork(); await sleep(5000);
+    }
+  }
+}
+function take(p, d, r) {   // what the Mac did since last time goes into this browser's copy
+  for (const x of r.steps || []) d.steps.push({ kind: x.kind, text: x.text });
+  for (const k of Object.keys(r.files || {})) if (L.safeRel(k) === k && typeof r.files[k] === 'string') d.files[k] = r.files[k];
+  for (const k of r.gone || []) delete d.files[k];
+  if (Array.isArray(r.history)) d.history = r.history.slice(-30);
+  if (r.st) d.state = { reads: Array.isArray(r.st.reads) ? r.st.reads : [], preview: r.st.preview || null };
+  d.job.n = r.n; d.job.f = r.f; p.upd = Date.now();
+  return save(p);
+}
+async function follow(p, d, back) {
+  let told = false, beat = 0, first = true, bad = 0, at = -1;
+  for (;;) {
+    if (Date.now() - beat > BEAT_MS) { beat = Date.now(); mark(p, ''); }
+    if (stopFlag && !told) { try { await api('POST', 'build/job/stop', { id: d.job.id }); told = true; } catch (e) { if (!away(e)) told = true; else if (++bad >= 3) throw { stopped: true }; } }
+    let r;
+    try { r = await api('GET', 'build/job?id=' + d.job.id + '&from=' + (d.job.n || 0) + '.' + (d.job.f || 0)); bad = 0; }
+    catch (e) {
+      if (e.status === 404) { delete d.job; save(p); throw new Error('This build is no longer on the AI computer. Ask again and it carries on with what is here.'); }
+      if (!away(e)) throw e;
+      onMac = false; status = e.offline ? 'Waiting for the internet' : 'Waiting for the AI computer'; drawThread(); await sleep(5000); continue;
+    }
+    const live = LIVE.includes(r.state);
+    if (first) {
+      first = false; if (r.secs > 0) since = Date.now() - r.secs * 1000;
+      if (back) d.steps.push({ kind: 'ai', text: live ? 'Your AI computer kept building while this page was closed. It is still working.' : 'Your AI computer kept building while this page was closed. Here is what it did.' });
+    }
+    onMac = live; status = stopFlag && live ? 'Stopping' : r.status || (live ? 'Working' : 'Finishing');
+    if (r.step !== at) { at = r.step; if (window.TaiGauge) window.TaiGauge.refresh(); }
+    const kept = take(p, d, r);
+    if (open === p) drawThread();
+    if (!kept) throw new Error('This app could not be kept in this browser. It is still on your AI computer: make room, then open this page again.');
+    if (r.more) continue;
+    if (!live) { const id = d.job.id; d.asking = r.state === 'asking'; delete d.job; save(p); api('POST', 'build/job/have', { id }).catch(() => {}); return; }   // this browser has all of it: the Mac's copy can go
+    await sleep(JOB_MS);
+  }
+}
+async function work(p, text, resumeId, back) {
+  open = p; busy = p.id; stopFlag = false; onMac = false; status = 'Starting'; clock(true); draw();
+  const d = load(p);
+  try {
+    if (d.job && d.job.on) { await follow(p, d, back); if (text == null || stopFlag) return; }   // first everything of the build the Mac already has
+    if (text != null) { if (d.asking && d.history.length && d.task) d.history[d.history.length - 1].result = ('The person answered: ' + text).slice(0, 300); else d.task = text.slice(0, 4000); d.asking = false; save(p); }
+    if (await startJob(p, d)) await follow(p, d, false); else await loop(p, null, resumeId);
+  }
   catch (e) { say(p, e && e.stopped ? 'ai' : 'error', e && e.stopped ? 'Stopped, as you asked.' : (e && e.message) || 'Something went wrong. Try again.'); }
-  finally { unmark(); busy = null; status = ''; stopFlag = false; clock(false); p.upd = Date.now(); save(p); draw(); }
+  finally { if (!d.job) unmark(); busy = null; status = ''; stopFlag = false; onMac = false; clock(false); p.upd = Date.now(); save(p); draw(); }   // a build still on the Mac stays written down: the next visit fetches it
 }
 // The page was closed in the middle of a build (a phone does that when you leave the browser): carry on by itself.
 function resume() {
   const m = get(RUN, null); if (!m || !m.pid || busy) return;
   if (Date.now() - (m.t || 0) < STALE_MS) { setTimeout(resume, STALE_MS); return; }   // another tab may still be building it: look again later
-  const p = list.find(x => x.id === m.pid); if (!p || !load(p).task) { unmark(); return; }
-  say(p, 'ai', 'The page was closed while I was building. Carrying on where I stopped.');
-  work(p, null, m.id || '');
+  const p = list.find(x => x.id === m.pid); if (!p || !(load(p).task || load(p).job)) { unmark(); return; }
+  if (!load(p).job) say(p, 'ai', 'The page was closed while I was building. Carrying on where I stopped.');
+  work(p, null, m.id || '', true);
 }
 async function send() {
   const t = draft.trim();
   if (busy) { if (open && busy === open.id) { stopFlag = true; status = 'Stopping'; drawWork(); } return; }
   if (!t) return;
   let p = open;
+  const m = get(RUN, null), o = m && list.find(x => x.id === m.pid);
+  if (o && o !== p && load(o).job) { say(o, 'ai', 'This app was still being built on your AI computer. Here it is. Ask for the next one after it.'); return work(o, null, '', false); }   // one build at a time: first fetch the one the Mac has
   if (!p) { p = { id: 'a' + Date.now().toString(36), name: t.split('\n')[0].slice(0, 40).trim() || 'My app', upd: Date.now() }; list.unshift(p); }
   else { list = [p].concat(list.filter(x => x !== p)); }
   draft = ''; open = p; say(p, 'you', t); p.upd = Date.now(); save(p);
@@ -204,7 +271,7 @@ async function mic() {
 function drawSend() { const b = $('#send'); if (!b) return; const mine = busy && open && busy === open.id; b.innerHTML = mine ? STOP : UP; b.setAttribute('aria-label', mine ? 'Stop' : 'Send'); b.disabled = !mine && (!draft.trim() || !!busy); }
 const waited = () => { const s = Math.max(0, Math.round((Date.now() - since) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
 const workText = () => (status || 'Working') + (since ? ' · ' + waited() : '');
-function drawWork() { const w = $('#work'); if (w) w.lastChild.textContent = workText(); }
+function drawWork() { const w = $('#work'); if (w) w.querySelector('span').textContent = workText(); }
 function clock(on) { clearInterval(tick); tick = 0; since = on ? Date.now() : 0; if (on) tick = setInterval(drawWork, 1000); if (window.TaiGauge) window.TaiGauge.refresh(); }
 function drawList() {
   shell('My code', 'Build your own apps', '<a class="back" href="/ai/">&larr; TrivediAI</a>');
@@ -225,7 +292,7 @@ function drawThread() {
   const p = open, d = load(p), body = $('#body'); if (!body) return;
   const cls = { you: 'you', did: 'did', error: 'err', ask: 'ask' };
   let h = d.steps.map(s => '<div class="' + (cls[s.kind] || 'ai') + '">' + esc(s.text) + '</div>').join('');
-  if (busy === p.id) h += '<div class="work" id="work" role="status"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>' + esc(workText()) + '</span></div>';
+  if (busy === p.id) h += '<div class="work" id="work" role="status"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>' + esc(workText()) + '</span></div>' + (onMac ? '<p class="hint" id="macNote">' + CLOSE_NOTE + '</p>' : '');
   else if (L.entry(d.files, d.state.preview)) h += '<div class="btns"><button class="btn sun" id="openApp" type="button">Open the app</button><button class="btn" id="dl" type="button">Download it</button></div><p class="hint">' + Object.keys(d.files).length + ' file' + (Object.keys(d.files).length === 1 ? '' : 's') + ' · Download gives you one .html file you can keep or send to someone.</p>';
   body.innerHTML = h;
   if ($('#openApp')) $('#openApp').onclick = () => view(p);
@@ -244,7 +311,8 @@ function stop(msg, link) { app.innerHTML = '<div class="top"><a class="back" hre
   if (!ST.can) return stop('TrivediAI is not turned on for your login. Ask the owner to turn it on.');
   if (!(ST.build && ST.build.allowed)) return stop('Coding is not turned on for your login. Ask the owner to turn on TrivediAI for you.');
   list = get('index', []).filter(p => p && p.id && p.name);
-  addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (busy && !onMac) { e.preventDefault(); e.returnValue = ''; } });   // while the Mac builds by itself, closing is fine
+  addEventListener('pagehide', () => { const m = get(RUN, null); if (busy && m) put(RUN, { ...m, t: 0 }); });   // this tab is going away: the next visit carries on at once
   draw();
   resume();
   if (!SR && window.PCSpeech && navigator.mediaDevices && window.MediaRecorder) window.PCSpeech.available('/api/tai/transcribe').then(can => { pcOk = !!can; drawMic(); }).catch(() => {});
