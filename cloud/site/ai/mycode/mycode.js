@@ -35,28 +35,61 @@ const say = (p, kind, text) => { load(p).steps.push({ kind, text }); if (open ==
 
 // ----- the loop: one step at a time -----
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function poll(id) {
-  const t0 = Date.now(); let bad = 0;
-  while (Date.now() - t0 < POLL_MAX) {
+// Dec 30 2026 (owner: "he went to home screen on his browser and it stopped working"): a phone freezes a page that is not on the screen, or closes it.
+// So (1) time asleep does not count as "too long" or "lost connection", (2) which app is being built and which step is being waited for is written
+// down (RUN), and the page carries on by itself when it is opened again.
+const RUN = 'run', BEAT_MS = 4000, STALE_MS = 15000, BUSY_RE = /busy with other people/i;
+const mark = (p, id) => put(RUN, { pid: p.id, id: id || '', t: Date.now() });
+const unmark = () => { try { localStorage.removeItem(KEY + RUN); } catch (e) { /* nothing kept */ } };
+async function poll(id, p) {
+  let waited = 0, last = Date.now(), bad = 0, beat = 0;
+  while (waited < POLL_MAX) {
     if (stopFlag) throw { stopped: true };
-    try { const r = await api('GET', 'build/read?id=' + encodeURIComponent(id)); bad = 0; if (r.done) { if (!r.action) throw new Error('The AI sent an answer this page could not read.'); return r.action; } }
-    catch (e) { if (!e.offline) throw e; if (++bad >= 4) throw new Error('Lost the connection to TrivediAI. Check the internet and try again.'); }
+    const now = Date.now(), gap = now - last; last = now;
+    if (gap > 5000) bad = 0; else waited += gap;   // the page was asleep: that time is not the AI's fault
+    if (p && now - beat > BEAT_MS) { beat = now; mark(p, id); }
+    try { const r = await api('GET', 'build/read?id=' + encodeURIComponent(id)); bad = 0; if (r.done) { if (r.error) throw new Error(r.error); if (!r.action) throw new Error('The AI sent an answer this page could not read.'); return r.action; } }
+    catch (e) { if (!e.offline) throw e; if (++bad >= 4 && !document.hidden) { if (bad >= 30) throw new Error('Lost the connection to TrivediAI. Check the internet and try again.'); status = 'Waiting for the internet'; drawWork(); } }
     await sleep(POLL_MS);
   }
   throw new Error('The AI took too long to answer (over 10 minutes).');
 }
-async function loop(p, text) {
+async function ask(body, quiet) {   // start one step; wait (not fail) when the Mac is full or the internet blinked
+  for (let i = 0; ; i++) {
+    try { const r = await api('POST', 'build/step', body); if (!r.id) throw new Error('The server did not accept the task.'); return r.id; }
+    catch (e) { const wait = e.offline || BUSY_RE.test(e.message || ''); if (quiet || !wait || i >= 60 || stopFlag) throw e; status = e.offline ? 'Waiting for the internet' : 'Waiting for a free place on the Mac'; drawWork(); await sleep(5000); }
+  }
+}
+// Two helpers: when the page links two files that are not written yet and nobody else is using the Mac, both are written at the same moment.
+async function helpers(p, d, step) {
+  if (!get('helpers', false)) return 0;   // OFF for everyone until the owner has seen the real speed on his Mac and said yes (a tester turns it on in one browser only)
+  const want = L.missing(d.files, d.state).slice(0, 2); if (want.length < 2) return 0;
+  let load = null; try { load = await api('GET', 'load'); } catch (e) { return 0; }
+  if (!L.roomForHelpers({ ...load, jobs: (load.jobs || []).filter(j => !(j.mine && j.kind === 'build')) })) return 0;
+  status = 'Step ' + step + ': two helpers are writing ' + want[0] + ' and ' + want[1]; drawWork(); if (window.TaiGauge) window.TaiGauge.refresh();
+  const one = async (path, other) => { const id = await ask(L.stepBody(L.helperTask(d.task, path, other), d.history, p.name, d.files, d.state, null), true); const a = await poll(id); return a && a.do === 'write' && L.safeRel(a.path) === path ? a : null; };
+  const got = await Promise.allSettled([one(want[0], want[1]), one(want[1], want[0])]);
+  if (stopFlag) throw { stopped: true };
+  let n = 0;
+  for (const g of got) { const a = g.status === 'fulfilled' && g.value; if (!a) continue; const out = L.apply(d.files, d.state, a); if (out.failed) continue; n++; d.history.push(L.note(a, out.reply)); say(p, out.kind, out.text); }
+  d.history = d.history.slice(-30); p.upd = Date.now(); save(p);
+  return n;   // a helper that failed or wrote something else is simply ignored: the next ordinary step writes that file
+}
+async function loop(p, text, resumeId) {
   const d = load(p);
-  if (d.asking && d.history.length && d.task) d.history[d.history.length - 1].result = ('The person answered: ' + text).slice(0, 300); else d.task = text.slice(0, 4000);
-  d.asking = false;
-  let lastRun = null, fails = 0;
+  if (text != null) { if (d.asking && d.history.length && d.task) d.history[d.history.length - 1].result = ('The person answered: ' + text).slice(0, 300); else d.task = text.slice(0, 4000); d.asking = false; save(p); }
+  let lastRun = null, fails = 0, lost = 0, shared = false;
   for (let step = 1; step <= L.MAX_STEPS; step++) {
     if (stopFlag) throw { stopped: true };
     status = 'Step ' + step + ': thinking'; drawWork(); if (step > 1 && window.TaiGauge) window.TaiGauge.refresh();
-    const r = await api('POST', 'build/step', L.stepBody(d.task, d.history, p.name, d.files, d.state, lastRun));
-    if (!r.id) throw new Error('The server did not accept the task.');
-    const a = await poll(r.id);
+    let id = resumeId; resumeId = '';
+    if (!id) { mark(p, ''); id = await ask(L.stepBody(d.task, d.history, p.name, d.files, d.state, lastRun)); status = 'Step ' + step + ': thinking'; drawWork(); }
+    mark(p, id);
+    let a;
+    try { a = await poll(id, p); }
+    catch (e) { if (e && e.status === 404 && ++lost <= 3) { step--; continue; } throw e; }   // the Mac no longer has that step (the page slept too long): ask for it again
     if (stopFlag) throw { stopped: true };
+    mark(p, '');
     const out = L.apply(d.files, d.state, a);
     if (a.do === 'run') lastRun = { cmd: String(a.cmd || '').slice(0, 400), exit: 1, out: L.NO_RUN };
     d.history.push(L.note(a, a.do === 'done' ? 'Finished. The request was: ' + d.task : out.reply)); d.history = d.history.slice(-30);
@@ -66,8 +99,23 @@ async function loop(p, text) {
     save(p);
     if (out.end) return;
     if (fails >= MAX_FAILS) throw new Error('The AI could not get this right after several tries. Ask again in different words.');
+    if (!shared && a.do === 'write' && !out.failed) { const n = await helpers(p, d, step + 1); if (n) { shared = true; step += 1; } }
   }
   throw new Error('I stopped after ' + L.MAX_STEPS + ' steps without finishing. You can ask me to carry on.');
+}
+async function work(p, text, resumeId) {
+  open = p; busy = p.id; stopFlag = false; status = 'Starting'; clock(true); draw();
+  try { await loop(p, text, resumeId); }
+  catch (e) { say(p, e && e.stopped ? 'ai' : 'error', e && e.stopped ? 'Stopped, as you asked.' : (e && e.message) || 'Something went wrong. Try again.'); }
+  finally { unmark(); busy = null; status = ''; stopFlag = false; clock(false); p.upd = Date.now(); save(p); draw(); }
+}
+// The page was closed in the middle of a build (a phone does that when you leave the browser): carry on by itself.
+function resume() {
+  const m = get(RUN, null); if (!m || !m.pid || busy) return;
+  if (Date.now() - (m.t || 0) < STALE_MS) { setTimeout(resume, STALE_MS); return; }   // another tab may still be building it: look again later
+  const p = list.find(x => x.id === m.pid); if (!p || !load(p).task) { unmark(); return; }
+  say(p, 'ai', 'The page was closed while I was building. Carrying on where I stopped.');
+  work(p, null, m.id || '');
 }
 async function send() {
   const t = draft.trim();
@@ -76,11 +124,8 @@ async function send() {
   let p = open;
   if (!p) { p = { id: 'a' + Date.now().toString(36), name: t.split('\n')[0].slice(0, 40).trim() || 'My app', upd: Date.now() }; list.unshift(p); }
   else { list = [p].concat(list.filter(x => x !== p)); }
-  draft = ''; open = p; busy = p.id; stopFlag = false; status = 'Starting'; clock(true);
-  say(p, 'you', t); p.upd = Date.now(); save(p); draw();
-  try { await loop(p, t); }
-  catch (e) { say(p, e && e.stopped ? 'ai' : 'error', e && e.stopped ? 'Stopped, as you asked.' : (e && e.message) || 'Something went wrong. Try again.'); }
-  finally { busy = null; status = ''; stopFlag = false; clock(false); p.upd = Date.now(); save(p); draw(); }
+  draft = ''; open = p; say(p, 'you', t); p.upd = Date.now(); save(p);
+  await work(p, t, '');
 }
 
 // ----- showing the app: a locked frame; what the app remembers is kept in this browser under its own key -----
@@ -165,5 +210,6 @@ function stop(msg, link) { app.innerHTML = '<div class="top"><a class="back" hre
   list = get('index', []).filter(p => p && p.id && p.name);
   addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
   draw();
+  resume();
 })();
 })();

@@ -90,7 +90,7 @@ const attr = (tag, name) => { const m = new RegExp('\\s' + name + '\\s*=\\s*(?:"
 /** One self-contained page: the project's own style sheets and scripts are put inside it. Links to the internet are left alone. */
 function inline(files, start) {
   if (!start || !has(files, start)) return null;
-  let h = files[start];
+  let h = files[start]; const late = [];
   h = h.replace(/<link\b[^>]*>/gi, tag => {
     if (!/stylesheet/i.test(attr(tag, 'rel') || '')) return tag;
     const p = near(start, attr(tag, 'href'));
@@ -100,8 +100,13 @@ function inline(files, start) {
     const p = near(start, attr('<script' + rest + '>', 'src'));
     if (!p || !has(files, p)) return tag;
     const type = attr('<script' + rest + '>', 'type');
-    return '<script' + (type ? ' type="' + type.replace(/"/g, '') + '"' : '') + '>\n' + files[p].replace(/<\/script/gi, '<\\/script') + '\n</script>';
+    const code = '<script' + (type ? ' type="' + type.replace(/"/g, '') + '"' : '') + '>\n' + files[p].replace(/<\/script/gi, '<\\/script') + '\n</script>';
+    // Dec 30 2026: <script src defer> waits for the page; a script written INTO the page does not, so it ran before the page's parts existed and the
+    // app did nothing. A deferred script goes to the end of the body instead, in the order the page names them.
+    if (/\sdefer(\s|=|$)/i.test(rest) && !/^module$/i.test(type || '')) { late.push(code); return ''; }
+    return code;
   });
+  if (late.length) { const i = h.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i), all = late.join('\n'); h = i < 0 ? h + '\n' + all : h.slice(0, i) + all + '\n' + h.slice(i); }
   return h.length > MAX_INLINE ? null : h;
 }
 const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
@@ -115,6 +120,21 @@ function note(a, reply) {   // one line of history for the server, as the Window
   if (a.cmd) h.cmd = clip(a.cmd, 400);
   return h;
 }
-const L = { ENDINGS, MAX_FILE, MAX_PROJECT, MAX_FILES, MAX_STEPS, NO_RUN, BAD_PATH, safeRel, listFiles, openFiles, apply, entry, inline, stepBody, note };
+// ----- two helpers at once (Dec 30 2026) -----
+// The page is written and it links files that are not written yet (style.css, script.js): two helpers can write one each at the same moment.
+// Only .css and .js inside the project, in the order the page names them. Fewer than two missing = nothing to share out.
+function missing(files, state) {
+  const start = entry(files, state && state.preview); if (!start) return [];
+  const html = files[start], out = [], re = /<link\b[^>]*>|<script\b[^>]*>/gi; let m;
+  while ((m = re.exec(html))) { const tag = m[0], p = near(start, attr(tag, /^<link/i.test(tag) ? 'href' : 'src')); if (p && /\.(css|js)$/i.test(p) && !has(files, p) && !out.includes(p)) out.push(p); }
+  return out;
+}
+function helperTask(task, path, other) {
+  return clip(clip(task, 3200) + '\n\nYOUR PART RIGHT NOW: write ONLY the file ' + path + ', complete, for the page shown in OPEN FILES. Use the ids and class names that page uses. ' +
+    (other ? 'Another helper is writing ' + other + ' at this very moment: do NOT write ' + other + ' and do not change the page. ' : '') + 'Answer with do "write" and path "' + path + '".', 4000);
+}
+// May two helpers run? Only when the Mac is on, nobody else has anything running there and nobody is waiting.
+function roomForHelpers(load) { return !!(load && load.online && !load.waiting && (load.max || 0) >= 2 && !(load.jobs || []).some(j => j && !j.mine)); }
+const L = { missing, helperTask, roomForHelpers, ENDINGS, MAX_FILE, MAX_PROJECT, MAX_FILES, MAX_STEPS, NO_RUN, BAD_PATH, safeRel, listFiles, openFiles, apply, entry, inline, stepBody, note };
 if (typeof module === 'object' && module && module.exports) module.exports = L; else root.MyCodeLogic = L;
 })(typeof window !== 'undefined' ? window : globalThis);
