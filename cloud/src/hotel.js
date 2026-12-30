@@ -184,6 +184,7 @@ export class Hotel extends DurableObject {
     if (r.mails && r.status === 200) { const sent = await this.sendMails(u, who.hotel.id, r.mails, who.hotel.private); if (sent === false) r.json = { ...r.json, mailSent: false, ...(who.hotel.private && !this.core.kv('ownmail', null) ? { mailOff: HP.NO_OWN_MAIL } : {}) }; }
     if (r.mail && r.status === 200 && who.hotel.private) {   // a private hotel: only its own e-mail account
       const x = await HP.sendOwn(this.core, sendMail, r.mail); if (!x.set) return out(400, { error: HP.NO_OWN_MAIL }); if (!x.sent) return out(502, { error: 'The e-mail could not be sent: ' + x.error });
+    } else if (r.mail && r.status === 200 && this.core.kv('ownmail', null) && (await HP.sendOwn(this.core, sendMail, r.mail)).sent) { /* sent from this hotel's own e-mail account */
     } else if (r.mail && r.status === 200) {   // guest e-mails (confirmation, folio) go out through the directory's e-mail account
       try { const m = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: who.hotel.id, ...r.mail }) })); const j = await m.json(); if (!m.ok) return out(m.status, j); }
       catch (e) { return out(502, { error: 'The e-mail could not be sent. Try again.' }); }
@@ -230,6 +231,7 @@ export class Hotel extends DurableObject {
     let all = true;
     for (const m of list) {
       if (priv) { if (!(await HP.sendOwn(this.core, sendMail, m)).sent) all = false; continue; }   // a private hotel never uses the shared account
+      if (this.core.kv('ownmail', null) && (await HP.sendOwn(this.core, sendMail, m)).sent) continue;   // a hotel with its own e-mail account sends from it; the shared account only if that fails
       try { const x = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request(u.origin + '/hotel/api/internal/mail', { method: 'POST', headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ hotel: hotelId, ...m }) })); if (!x.ok) all = false; }
       catch (e) { all = false; }
     }

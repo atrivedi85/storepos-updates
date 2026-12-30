@@ -102,16 +102,22 @@ export function scrub(x, depth) {
 /* ---------- Setup > Who can see my hotel, inside the hotel's own object (owner of this private hotel only, never the master) ---------- */
 const OPS = new Set(['aiConsent', 'channexConsent', 'mailOwnSave', 'mailOwnTest', 'mailOwnClear']);
 export const isOp = n => OPS.has(n);
-function ownerOnly(req) {
+// Dec 29 2026 (owner asked): a hotel that is NOT private may also send from its own e-mail account (the three mailOwn actions only).
+// There the hotel's owner or the master sets it; without one, its e-mails keep going through the shared account as before.
+const MAIL_OPS = new Set(['mailOwnSave', 'mailOwnTest', 'mailOwnClear']);
+function ownerOnly(req, name) {
+  if (!isPrivate(req) && MAIL_OPS.has(name)) { if (!(req.me.master || req.me.role === 'owner')) throw err(403, 'Only the owner of this hotel can do that.'); return; }
   if (!isPrivate(req)) throw err(400, 'This hotel is not a private hotel.');
   if (req.me.master || req.me.role !== 'owner' || !req.hotel.mine) throw err(403, 'Only the owner of this hotel can do that.');
 }
 export function info(core, req) {
-  ownerOnly(req); const m = core.kv('ownmail', null);
+  const m = core.kv('ownmail', null), mail = m ? { set: true, user: m.user, host: m.host, port: m.port, fromName: m.fromName } : { set: false, user: '', host: 'smtp.gmail.com', port: 465, fromName: '' };
+  if (!isPrivate(req)) { ownerOnly(req, 'mailOwnSave'); return { status: 200, json: { ok: true, own: true, mail } }; }   // not private: only the e-mail part
+  ownerOnly(req);
   return { status: 200, json: { ok: true, ai: !!req.hotel.aiOk, channex: !!req.hotel.chxOk, mail: m ? { set: true, user: m.user, host: m.host, port: m.port, fromName: m.fromName } : { set: false, user: '', host: 'smtp.gmail.com', port: 465, fromName: '' } } };
 }
 export function op(core, name, a, req) {
-  ownerOnly(req); const me = req.me, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
+  ownerOnly(req, name); const me = req.me, ok = x => ({ status: 200, json: { ok: true, ...(x || {}) } });
   if (name === 'aiConsent') { const on = !!a.on; core.log(me.username, 'private hotel: the AI was turned ' + (on ? 'on' : 'off')); return { ...ok({ ai: on }), privWrite: { key: 'ai', on, by: me.username } }; }
   if (name === 'channexConsent') {
     const on = !!a.on; core.log(me.username, 'private hotel: Booking.com / Expedia through the provider was ' + (on ? 'allowed' : 'stopped'));

@@ -656,6 +656,7 @@ main.ios .setcol a[data-tab=currency]::before{content:"💱";background:#32ade6}
 main.ios .setcol a[data-tab=hkrules]::before{content:"🧹";background:#30b0c7}
 main.ios .setcol a[data-tab=guestinfo]::before{content:"ℹ️";background:#007aff}
 main.ios .setcol a[data-tab=messages]::before{content:"✉️";background:#5856d6}
+main.ios .setcol a[data-pv=mailwin]::before{content:"📧";background:#0a84ff}
 main.ios .setcol a[data-tab=privacy]::before{content:"🔒";background:#636366}
 main.ios .setcol a[data-tab=modules]::before{content:"🎛️";background:#8e8e93}
 main.ios .setcol a[data-tab=profile]::before{content:"🌐";background:#34c759}

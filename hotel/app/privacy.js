@@ -62,7 +62,7 @@ function pvStrip() {
 
 /* ---------- Setup > Who can see my hotel ---------- */
 const PV_NAME = 'Who can see my hotel';
-const pvSetupLink = () => pvOwner() ? `<a href="#" data-pv="open" data-tab="whosees">${PV_NAME}</a>` : '';
+const pvSetupLink = () => pvOwner() ? `<a href="#" data-pv="open" data-tab="whosees">${PV_NAME}</a>` : omCan() ? `<a href="#" data-pv="mailwin">${OM_NAME}</a>` : '';
 const pvPhoneBtn = () => pvOwner() ? '<button type="button" class="btn" data-pv="open">Who can see my hotel</button>' : '';
 // One line per time support was let in; what happened afterwards is listed beside it. Other events (password changed, login added) get their own line.
 function pvVisitRows(list) {
@@ -109,6 +109,24 @@ function pvWindow() {
     <div class="pvbtns"><button type="button" class="btn green" data-pv="mailSave">Save e-mail</button>${m.set ? '<button type="button" class="btn" data-pv="mailTest">Send a test</button><button type="button" class="btn" data-pv="mailClear">Remove</button>' : ''}</div></div>
   <div class="err" id="pv_err" role="alert"></div><div class="mfoot"><button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;
 }
+/* ---------- a hotel that is NOT private: its own e-mail address (Dec 29 2026). Only its owner or the master; rules in cloud/src/hotel-private.js ---------- */
+const OM_NAME = 'Hotel e-mail address';
+const omCan = () => !!(S && S.me && PV.h && !PV.h.private && (S.me.master || S.me.role === 'owner'));
+function omWindow() {
+  const m = (PV.info && PV.info.mail) || {};
+  return `<div class="mback pvback" id="omWin"><div class="mbox pvwin" role="dialog" aria-modal="true" aria-labelledby="omWinT"><div class="mtitle" id="omWinT">${OM_NAME}</div>
+  <div class="card pvc"><b>This hotel's own e-mail</b><p>${m.set
+    ? `E-mails to guests from this hotel (confirmations, cancellations, receipts) are sent from <b>${esc(m.user)}</b>. Guests who reply reach that inbox.`
+    : '<b>Not set up.</b> E-mails to guests are sent from the shared Hotel Desk account. Add this hotel\'s own Gmail here and guests see that address.'}</p>
+    <div class="grid"><label class="c6">Gmail address<input id="pv_user" type="email" autocomplete="off" maxlength="120" value="${esc(m.user || '')}"></label><label class="c6">App password${m.set ? ' (saved; blank = keep)' : ''}<input id="pv_pass" type="password" autocomplete="new-password" maxlength="100"></label><label class="c12">Sender name (blank = the hotel's name)<input id="pv_from" maxlength="60" value="${esc(m.fromName || '')}"></label></div>
+    <p class="hint">Use a Gmail <b>app password</b> (myaccount.google.com/apppasswords), not the normal password. If this account ever stops working, e-mails still go out through the shared account.</p>
+    <details class="pvmore"><summary>Not Gmail?</summary><div class="grid"><label class="c6">Mail server<input id="pv_host" maxlength="120" value="${esc(m.host || 'smtp.gmail.com')}"></label><label class="c6">Port<input id="pv_port" inputmode="numeric" maxlength="5" value="${esc(m.port || 465)}"></label></div></details>
+    <div class="err" id="pv_mailmsg" role="alert"></div>
+    <div class="pvbtns"><button type="button" class="btn green" data-pv="mailSave">Save e-mail</button>${m.set ? '<button type="button" class="btn" data-pv="mailTest">Send a test</button><button type="button" class="btn" data-pv="mailClear">Remove</button>' : ''}</div></div>
+  <div class="mfoot"><button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;
+}
+async function omDraw() { PV.info = await api('/privacy/info'); $('#modal').innerHTML = omWindow(); }
+const omOpen = () => run(omDraw);
 async function pvDraw() {
   const [d, i] = await Promise.all([api('/account/privacy'), api('/privacy/info')]);
   PV.data = d; PV.info = i;
@@ -130,8 +148,8 @@ async function pvAct(a, el) {
     else if (a === 'stop') { await api('/account/supportClose', {}); PV.h.support = null; toast('Stopped. Support cannot open your hotel now.'); }
     else if (a === 'mailSave') { await op('mailOwnSave', { host: $('#pv_host').value.trim(), port: +$('#pv_port').value, user: $('#pv_user').value.trim(), pass: $('#pv_pass').value, fromName: $('#pv_from').value.trim() }); toast('E-mail saved.'); }
     else if (a === 'mailTest') { err('#pv_mailmsg', 'Sending…'); const r = await op('mailOwnTest', {}); if (r && r.sent === false) throw new Error('The test e-mail could not be sent. ' + (r.error || 'Check the address and the app password.')); err('#pv_mailmsg', ''); toast(r && r.to ? 'Test e-mail sent to ' + r.to + '.' : 'Test e-mail sent.'); }
-    else if (a === 'mailClear') { if (!confirm('Remove your e-mail account? E-mails with guests or money in them will not be sent.')) return; await op('mailOwnClear', {}); toast('E-mail account removed.'); }
-    if ($('#pvWin')) await pvDraw();
+    else if (a === 'mailClear') { if (!confirm($('#omWin') ? 'Remove this e-mail account? E-mails to guests go through the shared Hotel Desk account again.' : 'Remove your e-mail account? E-mails with guests or money in them will not be sent.')) return; await op('mailOwnClear', {}); toast('E-mail account removed.'); }
+    if ($('#pvWin')) await pvDraw(); else if ($('#omWin')) await omDraw();
     render();
   } catch (e) { err(mail ? '#pv_mailmsg' : $('#pv_err') ? '#pv_err' : '', pvPlain(e)); }
   finally { PV.busy = false; if (el) el.disabled = false; }
@@ -262,6 +280,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-pv]'); if (!el) return; e.preventDefault(); const a = el.dataset.pv;
   if (a === 'ack') return pvAck();
   if (a === 'open') return pvOpen();
+  if (a === 'mailwin') return omOpen();
   if (a === 'signout') return pvSignOut();
   if (a === 'hide') return pvHide();
   if (a === 'askYes' || a === 'askNo') return pvAnswer(a === 'askYes');

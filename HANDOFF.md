@@ -156,6 +156,7 @@ The owner decides these himself. **No AI edits, moves, renames, reformats, remov
 
 ## Log
 
+- **2026-12-29, Claude: Hotel Desk, each hotel can send guest e-mails from its own Gmail (branch `hotel-own-mail`, NOT live).** Owner saw his personal address on guest e-mails (it is the shared account in Hotels > E-mail settings). Last section of `hotel/README.md`. Left: his yes to go live; he types each hotel's address and app password himself; the shared account should also be moved off his personal address.
 - **2026-12-29, Claude: PdfStudio top bar in two rows, bigger page (web LIVE).** Details at the top of `pdfstudio/HANDOFF.md`. Left: the Windows program gets it with the next version raise.
 - **2026-12-29, Claude: Ledger Desk receipts file themselves + "Snap receipt" without unlocking (`/books/snap`). LIVE.** Last section of `ledger/README.md`. Left: try with a real receipt and the real AI computer; a button on the Trivedi app's own Home screen needs a new app version.
 

@@ -7,6 +7,8 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20261229a', date: '2026-12-29', tag: 'Update 29 Dec', title: 'Each hotel can send from its own e-mail address', hk: 'New: guest e-mails can come from the hotel\u2019s own address. Nothing changes in your screen.',
+    lines: ['Guest e-mails (confirmations, cancellations, receipts) can now come from the hotel\u2019s own Gmail address.', 'The owner sets it once: Hotel Configuration, then Hotel e-mail address.', 'Guests who reply reach the hotel\u2019s own inbox.', 'Nothing changes for the front desk.'] },
   { id: '20261227a', date: '2026-12-27', tag: 'Update 27 Dec', title: 'Check Out & Re-Check In moves the out of order back', hk: 'New: when a guest stays on, the out of order on that room moves back by itself. Nothing changes in your screen.',
     lines: ['A room that is out of order from the guest\u2019s check-out day no longer stops Check Out & Re-Check In.', 'The out of order moves back to start on the new check-out date. The card tells you before you press the button.', 'It is never removed. A room that is out of order today is still refused.', 'Extending a stay already worked this way.'] },
   { id: '20261224c', date: '2026-12-24', tag: 'Update 24 Dec (C)', title: 'Do the desk work by chat', hk: 'New: Ask Hotel Desk can now do more of the desk work. Nothing changes in your screen.',

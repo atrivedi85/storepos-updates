@@ -1045,3 +1045,17 @@ and the old page stayed on the screen. (Which file failed on that computer was n
 - step 2, the kiosk and AI check-in room lists work without `ota.js` (only its extra words are missing; the server still asks about rooms not for walk-ins).
 - `drawFail`: if any page of the reservation window cannot be drawn, it says so (BACK / RELOAD / CLOSE). Both cases go to the owner's Learning screen (`uxNote` 'err').
 Test: `node --no-warnings hotel/test/loadfail.test.mjs "$PWD"` (real browser, not in the publish check).
+
+## A hotel's own e-mail address, also for hotels that are not private (Dec 29 2026, branch `hotel-own-mail`, NOT live)
+
+Owner's report: guests got reservation e-mails from the shared account, which was his personal address.
+
+- **Hotel Configuration > People > Hotel e-mail address** (only the hotel's owner or the master see it; `omWindow` in `hotel/app/privacy.js`).
+  A Gmail address and its app password, kept inside the hotel's own object (`ownmail`, the same place a private hotel uses; never sent to the page).
+- With it saved, every guest e-mail of that hotel (confirmation, cancellation, folio, booking page, timer) is sent from that account
+  (`sendMails` and the `r.mail` branch in `cloud/src/hotel.js`; `hotel/test/site.mjs` does the same).
+- If that account fails (wrong app password), the e-mail still goes out through the shared account. Without an own account nothing changes.
+- A private hotel is unchanged: only its own account, only its owner, never the master (`ownerOnly` in `cloud/src/hotel-private.js`).
+- Sign-in e-mails (invite, forgot password) and the master's own e-mails still come from the shared account (Hotels > E-mail settings).
+- Test: `hotel/test/ownmail.test.mjs` (5 groups, also run at the end of `api.test.mjs`). Not tried with a real Gmail account.
+
