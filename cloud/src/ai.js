@@ -18,7 +18,8 @@ import { schedUser, cleanSchedule, schedInit, validTz } from './ai-sched.js';
 import { loadFor } from './ai-load.js';   // Dec 19 2026: the "how busy is the AI computer" gauge
 import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   // Dec 20 2026: look things up in the person's own apps (read only)
 import { pendingFor } from './account-delete.js';
-import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';   // Gmail (read + drafts) and Calendar, per person
+import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';
+import { playAsked, OAUTH_APPS } from './ai-oauth.js';   // Sonos / Spotify: music is only changed when the person's own message asks (Dec 30 2026)   // Gmail (read + drafts) and Calendar, per person
 import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // chats that used e-mail / calendar: marked, erased by a reset
 import { keysInit, keyRoutes } from './ai-keys.js';   // Dec 22 2026: Restaurant Desk AI keys (My account)
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
@@ -168,7 +169,7 @@ async function reports(L, req, p, me, H, can) {
 }
 const chatId = s => (/^[a-z0-9]{4,40}$/.test(String(s || '')) ? String(s) : '');
 
-function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } if (!L.tai.chatOf) L.tai.chatOf = new Map(); if (!L.tai.tz) { L.tai.tz = new Map(); L.tai.draft = new Map(); L.tai.drafted = new Map(); L.tai.lastDraft = new Map(); } return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
+function mem(L) { if (!L.tai) L.tai = { ans: new Map(), run: new Map(), agent: new Map(), build: new Map(), files: new Map() }; if (!L.tai.build) L.tai.build = new Map(); if (!L.tai.files) L.tai.files = new Map(); if (!L.tai.memN) L.tai.memN = new Map(); if (!L.tai.appsOn) { L.tai.appsOn = new Map(); L.tai.asked = new Map(); } if (!L.tai.chatOf) L.tai.chatOf = new Map(); if (!L.tai.tz) { L.tai.tz = new Map(); L.tai.draft = new Map(); L.tai.drafted = new Map(); L.tai.lastDraft = new Map(); } if (!L.tai.act) L.tai.act = new Map(); return L.tai; }   // answer id -> user; user -> answer id being written. In memory only.
 function refused(L, me, H, no, what) {   // the words themselves are never logged
   if (L.log) L.log(me.username, 'TrivediAI: a ' + what + ' request was refused by the safety check (' + no.kind + ')');
   return H.json(400, { error: no.message, refused: true });
@@ -420,6 +421,7 @@ export async function aiUser(L, req, p, me, H) {
       const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
       const apps = wants ? await allowedFor(L, me, H, b.apps) : { apps: [], places: {} };   // Dec 20 2026: only apps this login has AND the person left switched on
       const said = msgs.filter(m => m.role === 'user').map(m => m.content), draftOk = apps.apps.includes('mail') && draftAsked(said);   // e-mail drafts only when the person asks in chat
+      const playOk = apps.apps.some(x => x === 'sonos' || x === 'spotify') && playAsked(said);   // the same rule again on the AI computer
       const prevD = draftOk && M.lastDraft.get(me.username);   // "make it shorter": the AI is told what its draft said (the page's history only holds the answer line)
       if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) notes += '\n\nThe e-mail draft you saved last (call mail_draft again to change it): To: ' + (prevD.d.to || '(none)') + ' | Subject: ' + prevD.d.subject + '\n' + prevD.d.body.slice(0, 3000);
       const canBuild = b.build === true && codeOk;   // Dec 19 2026: only TrivediAI Desktop (it sends build:true when its Code mode is there) and only for logins that may build
@@ -427,7 +429,7 @@ export async function aiUser(L, req, p, me, H) {
       for (const x of order) {
         const use = modelFor(every, ms, x, want);
         if (use === null) { last = last || Object.assign(new Error('No AI model is available right now.'), { code: 503 }); continue; }
-        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, messages: [{ role: 'system', content: SYSTEM + (canBuild ? '' : appNote(codeOk)) + notes }, ...msgs] }));
+        const body = new TextEncoder().encode(JSON.stringify({ model: use, uncensored: showAll || undefined, media: canMake, build: canBuild, memory: memOn, schedule: wants && b.sched === true, tz: validTz(b.tz) ? b.tz : undefined, surface: ['desktop', 'web', 'android'].includes(b.surface) ? b.surface : undefined, desk: canDesk, comp: canComp, apps: apps.apps.length ? apps.places : undefined, play: playOk || undefined, messages: [{ role: 'system', content: SYSTEM + (canBuild ? '' : appNote(codeOk)) + notes }, ...msgs] }));
         try { r = (await rpcOn(L, x, 'ai_start', {}, body)).data; w = x; break; } catch (e) { last = e; if (![400, 503].includes(e.code)) throw e; }
       }
       if (!r) throw last;
@@ -439,6 +441,7 @@ export async function aiUser(L, req, p, me, H) {
       if (prevD && said.length > 1 && Date.now() - prevD.at < 3600e3) markPriv(L, me.username, chat);   // the last draft went into this question
       if (M.appsOn.size > 500) { M.appsOn.clear(); M.asked.clear(); } M.appsOn.set(id, apps.apps); if (M.tz.size > 500) M.tz.clear(); if (validTz(b.tz)) M.tz.set(id, b.tz);
       if (M.draft.size > 500) { M.draft.clear(); M.drafted.clear(); } if (draftOk) M.draft.set(id, { ok: true, typed: addressesIn(said.join(' ')) });
+      if (M.act.size > 500) M.act.clear(); if (playOk) M.act.set(id, true);   // this question may change the music (never set by a scheduled task: those do not come through here)
       return H.json(200, { id, model: r.model, where: w, ...(skills.length ? { skills: skills.map(s => s.name) } : {}) });
     }
     // Desktop helpers (Dec 18 2026, widened Dec 19 2026): the TrivediAI Desktop app sends what it is looking at; the Mac's picture reader picks the one next
@@ -513,7 +516,7 @@ export async function aiUser(L, req, p, me, H) {
           let res;
           if (isDraft && (M.drafted.get(id) || 0) >= MAX_DRAFTS) res = { ok: false, text: 'No more drafts are allowed for this answer.' };
           else if (!isDraft && done > max) res = { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' };
-          else { if (isDraft) M.drafted.set(id, (M.drafted.get(id) || 0) + 1); res = await runLookup(L, me, H, on, tool, r.ask.args, M.tz.get(id), M.draft.get(id)); }
+          else { if (isDraft) M.drafted.set(id, (M.drafted.get(id) || 0) + 1); res = await runLookup(L, me, H, on, tool, r.ask.args, M.tz.get(id), M.draft.get(id), M.act.get(id) === true); }
           if (res.draft) M.lastDraft.set(me.username, { at: Date.now(), d: res.draft });
           try { await rpcOn(L, W(id), 'ai_tool', { id: bare(id), n: r.ask.n, result: res.text.slice(0, 6000) }); } catch (e) { /* the Mac stopped waiting */ }
           if (res.ok && res.src) src = res.src;

@@ -16,6 +16,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff;
 .big.two{background:var(--p2);color:#03180e}.big.plain{background:#343741;color:var(--ink)}
 form{display:flex;gap:10px}form .big{width:auto;flex:none;padding:10px 24px}
 input#code{flex:1;min-width:0;height:52px;border-radius:12px;border:2px solid var(--line);background:#121317;color:var(--ink);font:700 24px/1 ui-monospace,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase}
+#shelf .row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:15px}#shelf .row button{min-height:44px;padding:0 12px;font-weight:600;text-decoration:underline}#shelf p.gap{margin-top:16px}
 #msg{min-height:24px;color:#ffb4a2;margin:0 0 12px}
 .foot{color:var(--dim);font-size:14px}a{color:var(--ink)}
 #play{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}

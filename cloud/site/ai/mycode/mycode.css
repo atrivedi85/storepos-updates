@@ -53,3 +53,13 @@ main{flex:1;overflow:auto;padding:14px}
   .lktabs a.on{background:#2a2c33;color:#f5b921}
   .lktabs a:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
 }
+
+/* the microphone in the message box (Dec 30 2026) */
+.mic{width:40px;height:40px;border-radius:50%;border:0;background:none;color:#a9a69e;cursor:pointer;display:grid;place-items:center;flex:none}
+.mic[hidden]{display:none}
+.mic svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mic:hover{color:#eceae4}.mic:focus-visible{outline:2px solid #f5b921;outline-offset:2px}.mic:disabled{opacity:.5;cursor:default}
+.mic.on{background:#e5484d;color:#fff;animation:micpulse 1.4s ease-in-out infinite}
+@keyframes micpulse{50%{box-shadow:0 0 0 6px rgba(229,72,77,.25)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.micsec{align-self:center;color:#a9a69e;font-size:.8125rem;white-space:nowrap;font-variant-numeric:tabular-nums}

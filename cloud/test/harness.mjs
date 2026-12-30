@@ -20,7 +20,7 @@ export async function start({ port = 0, publicDir = path.join(root, 'cloud/publi
     idFromName: n => key + '|' + n,
     get: id => ({ schedTick: () => { let i = instances.get(id); return i && i.schedTick ? i.schedTick() : true; }, fetch: req => { let i = instances.get(id); if (!i) { const ctx = makeCtx(); i = new Cls(ctx, env); ctx.instance = i; instances.set(id, i); } return i.fetch(req); } }),
   });
-  env.HUB = ns(mod.Hub, 'hub'); env.LEDGER = ns(mod.Ledger, 'ledger'); env.HOTEL = ns(mod.Hotel, 'hotel'); env.NESROOM = ns(mod.NesRoom, 'nesroom');
+  env.HUB = ns(mod.Hub, 'hub'); env.LEDGER = ns(mod.Ledger, 'ledger'); env.HOTEL = ns(mod.Hotel, 'hotel'); env.NESROOM = ns(mod.NesRoom, 'nesroom'); env.NESSHELF = ns(mod.NesShelf, 'nesshelf');
   const inst = id => instances.get(id);
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
   async function assets(req) {

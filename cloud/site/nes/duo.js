@@ -95,8 +95,12 @@ function data(o) { if (S.role === 'host' && o[0] === 2 && o.length === 17) padIn
 let M, ack = 0, seq = 0, hist = [], ad = { p: 0, i: 0 }, before = null, odd = 0, oddV = 0, acc = 0, lastT = 0, padSeq = 0, otherTap = 0, game = null, saveT = 0;
 const KNOWN = { b535957d54d5cba15322b7c2db22e6e877c34ac4: { name: '64-in-1', quick: 'Battle City, 2 players' } };
 async function core() { if (!M) M = await NesCore({ locateFile: f => '/nes/core/' + f }); return M; }
-async function openGame(bytes, name) {
+function unpack(bytes, name) {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) { let hit = null; const z = fflate.unzipSync(bytes, { filter: f => /\.(nes|unf|unif|fds)$/i.test(f.name) && f.originalSize < 2 ** 25 }); for (const k in z) if (!hit) { hit = z[k]; name = k.split('/').pop(); } if (!hit) throw Error('There is no .nes game inside that zip file.'); bytes = hit; }
+  return { bytes, name };
+}
+async function openGame(bytes, name) {
+  ({ bytes, name } = unpack(bytes, name));
   if (bytes.length > 2 ** 25) throw Error('That file is too big to be one of these games.');
   await core(); const p = M._malloc(bytes.length); M.HEAPU8.set(bytes, p); const ok = M.ccall('nes_load', 'number', ['number', 'number', 'string'], [p, bytes.length, name]); if (S.rom) M._free(S.rom); S.rom = p;   // the core may read the file while it runs
   if (!ok) throw Error('That file did not open as an NES game.');
@@ -172,7 +176,30 @@ async function picked(bytes, name, fromFile) {
   const K = KNOWN[game.id], saved = await get('auto:' + game.id), list = []; if (K) list.push([K.quick, () => { closeMenu(); begin(true); }, '']); if (saved) list.push(['Continue where I stopped', () => { closeMenu(); begin(false, saved); }]); list.push([K ? 'Show all the games' : 'Start from the beginning', () => { closeMenu(); begin(false); }, K || saved ? 'plain' : '']); list.push(['Cancel', closeMenu]); sheet('pick', game.title, null, list);
 }
 $('open').onclick = () => $('file').click(); $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { if (f.size > 2 ** 26) return say('That file is too big to be one of these games.'); picked(new Uint8Array(await f.arrayBuffer()), f.name, true); } };
-async function home() { const l = await get('last'); const b = $('resume'); b.hidden = !l; if (l) { const t = l.name.replace(/\.\w+$/, ''); b.textContent = 'Play ' + t; b.onclick = () => picked(l.bytes, l.name); $('open').className = 'big plain'; $('open').textContent = 'Open another file'; } }
+// ---- the private family game: kept by the owner behind his sign-in, played on the devices that opened his family link (nes-shelf.js)
+const api = async (p, o) => { const r = await fetch('/nes/shelf' + p, { credentials: 'same-origin', ...o, headers: { 'x-duo': '1', ...(o && o.headers) } }), j = await r.json().catch(() => ({})); if (!r.ok) throw Error(j.error || 'That did not work. Try again.'); return j; };
+const post = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b || {}) }), bare = n => n.replace(/\.\w+$/, '').replace(/(\s*[([][^)\]]*[)\]])+$/, '') || n;
+let shelf = {};
+async function playShelf() { const b = $('family'); b.disabled = true; say('Getting the game'); try { const r = await fetch('/nes/shelf/file', { credentials: 'same-origin' }); if (!r.ok) throw Error('The family game is not here any more.'); await picked(new Uint8Array(await r.arrayBuffer()), shelf.name); } catch (e) { say(e.message); } b.disabled = false; }
+function showShelf(s) {
+  shelf = s; const b = $('family'); b.hidden = !s.name; b.textContent = 'Play ' + bare(s.name || ''); b.onclick = playShelf; $('own').hidden = s.owner || !!s.name; if (s.name) $('resume').hidden = true;
+  if (s.name) { $('start').querySelector('p').textContent = 'The game is ready. This device runs it; a friend can join with a code.'; $('open').className = 'big plain'; $('open').textContent = 'Open another file'; }
+  const x = $('shelf'); x.hidden = !s.owner; if (!s.owner) return; x.textContent = ''; const btn = (t, f, c) => { const e = document.createElement('button'); e.className = 'big ' + (c ?? 'plain'); e.textContent = t; e.onclick = async () => { e.disabled = true; try { await f(e); } catch (er) { say(er.message); } e.disabled = false; }; return e; };
+  x.append(el('h2', '', 'Your family game')); const up = btn(s.name ? 'Change the file' : 'Upload the game file', () => $('shelfFile').click(), s.name ? 'plain' : 'two');
+  if (!s.name) { x.append(el('p', '', 'Upload your game file once. Only you and the family devices you let in can play it.'), up); return; }
+  const url = location.origin + '/nes#family=' + s.key;
+  x.append(el('p', '', bare(s.name) + ' is loaded. ' + (s.key ? 'Send this link to your family. Each phone or computer opens it once and the game is there from then on.' : 'The family link is off. Devices already in can still play.')));
+  if (s.key) x.append(btn('Send the family link', async e => { try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Retro Duo', text: 'Our family game', url }); else { await navigator.clipboard.writeText(url); e.textContent = 'Link copied'; } } catch (er) { if (er.name !== 'AbortError') prompt('Copy this link', url); } }, 'two'));
+  x.append(btn(s.key ? 'Turn the link off' : 'Make a new link', async () => showShelf(await post('/link', { on: !s.key }))), el('p', 'gap', s.devices.length ? 'Devices let in: ' + s.devices.length + ' of ' + s.max : 'No family devices yet. Up to ' + s.max + ' can be let in.'));
+  for (const d of s.devices) { const r = el('div', 'row', ''); r.append(el('span', '', d.name + ', since ' + new Date(d.added).toLocaleDateString()), btn('Remove', async () => showShelf(await post('/drop', { id: d.id })), '')); r.lastChild.className = ''; x.append(r); }
+  x.append(up, btn('Remove the game', async e => { if (e.dataset.sure) showShelf(await post('/remove')); else { e.dataset.sure = 1; e.textContent = 'Tap again to remove it for everyone'; } }));
+}
+$('shelfFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { say('Uploading'); const g = unpack(new Uint8Array(await f.arrayBuffer()), f.name); showShelf(await api('/file?name=' + encodeURIComponent(g.name), { method: 'PUT', body: g.bytes })); say(''); } catch (er) { say(er.message); } };
+async function checkShelf() {
+  const k = /^#family=([a-f0-9]{48})$/.exec(location.hash); if (k) { history.replaceState(null, '', location.pathname); try { await post('/join', { key: k[1] }); say(''); } catch (e) { say(e.message); } }
+  try { showShelf(await api('')); } catch (e) { /* no internet: a file kept on this phone still works */ }
+}
+async function home() { const l = await get('last'); const b = $('resume'); b.hidden = !l || !!shelf.name; if (l) { const t = bare(l.name); b.textContent = 'Play ' + t; b.onclick = () => picked(l.bytes, l.name); $('open').className = 'big plain'; $('open').textContent = 'Open another file'; } }
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!/^[A-HJ-NP-Z2-9]{5}$/.test(c)) return say('The code is 5 letters and numbers, like K7MPA.'); $('code').blur(); join(c); };
-const link = () => { const h = location.hash.slice(1).toUpperCase(); if (/^[A-HJ-NP-Z2-9]{5}$/.test(h) && !S.role) { $('code').value = h; $('start').hidden = true; } else $('start').hidden = false; }; addEventListener('hashchange', link); link(); home();
+const link = () => { const h = location.hash.slice(1).toUpperCase(); if (/^[A-HJ-NP-Z2-9]{5}$/.test(h) && !S.role) { $('code').value = h; $('start').hidden = true; } else $('start').hidden = false; }; addEventListener('hashchange', () => { link(); if (/^#family=/.test(location.hash)) checkShelf(); }); link(); home().then(checkShelf);
 })();

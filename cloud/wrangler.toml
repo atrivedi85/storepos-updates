@@ -33,6 +33,10 @@ class_name = "Hotel"
 name = "NESROOM"
 class_name = "NesRoom"
 
+[[durable_objects.bindings]]
+name = "NESSHELF"
+class_name = "NesShelf"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Hub"]
@@ -48,6 +52,10 @@ new_sqlite_classes = ["Hotel"]
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["NesRoom"]
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["NesShelf"]
 
 # PdfStudio has its own Worker (pdfstudio/worker). If a /pdfstudio request ever lands here, hand it over.
 [[kv_namespaces]]

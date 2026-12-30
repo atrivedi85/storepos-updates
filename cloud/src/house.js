@@ -15,7 +15,7 @@ const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function meta(env) { try { const m = env.IPTV && await env.IPTV.get('house.meta'); const j = m ? JSON.parse(m) : null; return j && j.version && /^[0-9a-f]{64}$/.test(j.sha256 || '') ? j : null; } catch (e) { return null; } }
 async function sha(s) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
-async function isOwner(req, env) {
+export async function isOwner(req, env) {
   try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); return r.ok && (await r.json()).admin === true; } catch (e) { return false; }
 }
 async function isApp(req, env) {
