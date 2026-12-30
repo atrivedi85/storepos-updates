@@ -82,9 +82,11 @@ class MainActivity : ComponentActivity() {
         Voice.load(this); CodeShow.load(this); Jobs.channel(this)
         setContent { TaiTheme { Root() } }
         if (S.st == null || Api.demo) S.boot()
-        shared(intent)
+        shared(intent); appIcon(intent)
     }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); shared(i) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); shared(i); appIcon(i) }
+    /** Started from the home screen icon of one of My apps: open that app. */
+    private fun appIcon(i: Intent?) { val id = i?.getStringExtra("myapp") ?: return; i.removeExtra("myapp"); MyApps.open(this, id) }
     override fun onResume() { super.onResume(); S.foreground = true; if (S.st != null && !Api.demo) S.watch() }
     override fun onPause() { super.onPause(); S.foreground = false; S.save(true); CookieManager.getInstance().flush() }
 
@@ -113,6 +115,7 @@ fun Root() {
             else -> ChatScreen(tick)
         }
         S.page?.let { PageViewer(it) }
+        MyApps.showing?.let { a -> key(a.id) { PageViewer(S.Page(a.name, a.html), mine = true, base = MyApps.base(a)) { MyApps.showing = null } } }   // one of My apps, full screen
         S.alert?.let { m -> AlertDialog(onDismissRequest = { S.alert = null }, confirmButton = { TextButton(onClick = { S.alert = null }) { Text("OK") } }, text = { Text(m, color = T.ink) }, containerColor = T.panel) }
         S.note?.let { m ->
             LaunchedEffect(m) { delay(2600); if (S.note == m) S.note = null }
@@ -194,8 +197,9 @@ fun ChatScreen(tick: Int) {
     val ctx = LocalContext.current
     var editProj by remember { mutableStateOf<Proj?>(null) }
     var showKit by remember { mutableStateOf(Api.demo && Demo.screen == "kit") }
-    var panel by remember { mutableStateOf(if (Api.demo) when (Demo.screen) { "gauge" -> "gauge"; "scheduled" -> "sched"; "memory" -> "mem"; "apps2" -> "apps"; else -> "" } else "") }
+    var panel by remember { mutableStateOf(if (Api.demo) when (Demo.screen) { "gauge" -> "gauge"; "scheduled" -> "sched"; "memory" -> "mem"; "apps2" -> "apps"; "myapps" -> "myapps"; else -> "" } else "") }
     LaunchedEffect(Unit) { while (true) { if (S.foreground) Gauge.refresh(); delay(15000) } }   // the chip: about every 15 s, only while the app is in front
+    LaunchedEffect(Unit) { MyApps.load(ctx) }
     LaunchedEffect(Unit) { if (!Api.demo) Apps.restore(); while (true) { if (S.foreground) Sched.poll(); delay(30000) } }
     LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) Apps.load() }   // on start and each time the drawer opens: which apps this login has
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
@@ -222,7 +226,7 @@ fun ChatScreen(tick: Int) {
     }
     editProj?.let { p -> ProjectDialog(p) { editProj = null } }
     if (showKit) BrandKit { showKit = false }
-    when (panel) { "gauge" -> GaugeSheet { panel = "" }; "sched" -> SchedSheet { panel = "" }; "mem" -> MemSheet { panel = "" }; "apps" -> AppsSheet { panel = "" } }
+    when (panel) { "gauge" -> GaugeSheet { panel = "" }; "sched" -> SchedSheet { panel = "" }; "mem" -> MemSheet { panel = "" }; "apps" -> AppsSheet { panel = "" }; "myapps" -> MyAppsSheet { panel = "" } }
 }
 
 @Composable
@@ -243,8 +247,12 @@ fun Drawer(tick: Int, close: () -> Unit, editProj: (Proj) -> Unit, panel: (Strin
             Icon(Icons.Outlined.Folder, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Projects", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
             if (S.projects.isNotEmpty()) Text(S.projects.size.toString(), color = T.dim, fontSize = 13.sp)
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { close(); panel("myapps") }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Widgets, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("My apps", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (MyApps.list.isNotEmpty()) Text(MyApps.list.size.toString(), color = T.dim, fontSize = 13.sp)
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { close(); panel("sched") }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Schedule, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Scheduled", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.Schedule, null, tint = T.ink, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text("Scheduled", color = T.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))   // (My apps is the row above)
             val n = SchedLogic.active(Sched.tasks); if (n > 0) Text(n.toString(), color = T.dim, fontSize = 13.sp)
             if (Sched.unread.isNotEmpty()) Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(T.sun))
         }

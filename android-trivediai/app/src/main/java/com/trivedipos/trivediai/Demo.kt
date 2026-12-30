@@ -121,7 +121,8 @@ object Demo {
             "writing" -> writing
             "chart" -> chart
             "apps", "apps2" -> appsChat
-            "home", "drawer", "plus", "projects", "settings" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+            "home", "drawer", "plus", "projects", "settings", "myapps" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+        if (screen == "myapps") { MyApps.list.clear(); listOf("Tic Tac Toe", "Tip calculator", "Spelling quiz").forEachIndexed { i, n -> MyApps.list.add(MyApps.App("demo$i", n, "<html><body><h1>$n</h1></body></html>", 0L)) } }   // made-up apps for the screenshot
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
     }

@@ -353,15 +353,16 @@ fun BrandKit(close: () -> Unit) {
  *  Trivedi site, and links to other sites open in the phone's browser. */
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun PageViewer(pg: S.Page) {
+fun PageViewer(pg: S.Page, mine: Boolean = false, base: String = "https://page.trivedi.invalid/", close: () -> Unit = { S.page = null }) {   // mine = opened from My apps
     val ctx = LocalContext.current
-    androidx.activity.compose.BackHandler { S.page = null }
-    val base = "https://page.trivedi.invalid/"
+    androidx.activity.compose.BackHandler { close() }
+    var saving by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (saving) SaveAppDialog(pg) { saving = false }
     Column(Modifier.fillMaxSize().background(T.bg).systemBarsPadding().pointerInput(Unit) { detectTapGestures { } }) {
         Row(Modifier.fillMaxWidth().height(52.dp).background(T.side).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { S.page = null }) { androidx.compose.material3.Icon(Icons.Outlined.Close, "Close the page", tint = T.ink) }
+            IconButton(onClick = { close() }) { androidx.compose.material3.Icon(Icons.Outlined.Close, "Close the page", tint = T.ink) }
             Text(pg.name, color = T.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Btn("Ask for a change", sun = true) { S.page = null; S.backToPage = true; S.focusInput++ }
+            if (!mine) { Btn("Save") { saving = true }; Spacer(Modifier.width(6.dp)); Btn("Ask for a change", sun = true) { S.page = null; S.backToPage = true; S.focusInput++ } }
         }
         AndroidView({ c ->
             WebView(c).apply {
@@ -373,7 +374,7 @@ fun PageViewer(pg: S.Page) {
                 webViewClient = object : android.webkit.WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest): Boolean {
                         val u = r.url
-                        if (u.host == "page.trivedi.invalid") return false   // jumps inside the page itself
+                        if ((u.host ?: "").endsWith("page.trivedi.invalid")) return false   // jumps inside the page itself
                         if (u.scheme == "http" || u.scheme == "https" || u.scheme == "mailto" || u.scheme == "tel") { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { } }
                         return true
                     }

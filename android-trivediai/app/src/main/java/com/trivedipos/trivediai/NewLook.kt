@@ -178,6 +178,7 @@ private fun macWord(): String { val d = Gauge.info ?: return ""; return LoadLogi
         Spacer(Modifier.height(10.dp))
         SheetRow(Icons.Outlined.Speed, "How busy is the Mac", macWord()) { panel("gauge") }
         SheetRow(Icons.Outlined.Schedule, "Scheduled", SchedLogic.active(Sched.tasks).let { if (it > 0) "$it running" else "" }, end = { if (Sched.unread.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(T.sun)) }) { panel("sched") }
+        SheetRow(Icons.Outlined.Widgets, "My apps", "Apps and games the AI built for you") { panel("myapps") }
         SheetRow(Icons.Outlined.Psychology, "Memory", "What TrivediAI remembers about you") { panel("mem") }
         if (Apps.list.isNotEmpty()) SheetRow(Icons.Outlined.Apps, "Your apps", "Which of your apps the AI may look in") { panel("apps") }
         if (S.mediaOn) SheetRow(Icons.Outlined.Palette, "Brand kit", "Your logo, colors and ending card for ads") { kit() }
