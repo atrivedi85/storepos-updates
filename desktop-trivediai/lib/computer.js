@@ -14,7 +14,7 @@ const sleepReal = ms => new Promise(r => setTimeout(r, ms));
 class Stopped extends Error {}
 
 // Key presses that can save, send or delete: ask first.
-const RISKY_KEYS = /(^|\+)(enter|delete|del)$|^ctrl\+s$|^ctrl\+shift\+s$|^alt\+f4$/;
+const RISKY_KEYS = /(^|\+)(enter|delete|del)$|^ctrl\+s$|^ctrl\+shift\+s$|^alt\+f4$|^(cmd|command|win|windows)\+(shift\+)?(s|q)$/;
 
 class Computer {
   constructor({ task, taskId, screen, input, ui, net, emit, maxSteps, sleep }) {

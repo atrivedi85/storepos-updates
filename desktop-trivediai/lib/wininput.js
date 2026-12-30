@@ -5,9 +5,9 @@
 //   MOVE x y | CLICK left|right count x y | WHEEL x y delta | TEXT <base64 of the words> | KEYS vk,vk,... | POS | FOCUS | WINDOWS | QUIT
 const { spawn } = require('child_process');
 
-const VK = { ctrl: 0x11, control: 0x11, alt: 0x12, shift: 0x10, win: 0x5B, windows: 0x5B, enter: 0x0D, return: 0x0D, tab: 0x09, escape: 0x1B, esc: 0x1B, backspace: 0x08,
+const VK = { ctrl: 0x11, control: 0x11, alt: 0x12, shift: 0x10, win: 0x5B, windows: 0x5B, cmd: 0x5B, command: 0x5B, option: 0x12, enter: 0x0D, return: 0x0D, tab: 0x09, escape: 0x1B, esc: 0x1B, backspace: 0x08,
   delete: 0x2E, del: 0x2E, space: 0x20, up: 0x26, down: 0x28, left: 0x25, right: 0x27, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22 };
-const MODS = new Set(['ctrl', 'control', 'alt', 'shift', 'win', 'windows']);
+const MODS = new Set(['ctrl', 'control', 'alt', 'shift', 'win', 'windows', 'cmd', 'command', 'option']);
 
 // "Ctrl + S" -> [0x11, 0x53]. Throws a plain message for a key it does not know.
 function parseKeys(combo) {

@@ -1,5 +1,5 @@
 'use strict';
-const { clipboard, app, BaseWindow, BrowserWindow, WebContentsView, View, session, protocol, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen } = require('electron');
+const { clipboard, app, BaseWindow, BrowserWindow, WebContentsView, View, session, protocol, ipcMain, shell, dialog, Menu, nativeTheme, globalShortcut, desktopCapturer, screen, systemPreferences } = require('electron');
 const googleSignIn = require('./lib/googlesignin');
 nativeTheme.themeSource = 'dark';   // owner (Dec 18 2026): everything dark: window, menus, dialogs, scroll bars, and sites that follow the system
 const path = require('path');
@@ -16,6 +16,8 @@ const { captureSite } = require('./lib/sitecheck');
 const { Computer } = require('./lib/computer');
 const { Files, rootProblem } = require('./lib/files');
 const { WinInput } = require('./lib/wininput');
+const { MacInput } = require('./lib/macinput');
+const isMac = process.platform === 'darwin';
 const { makeOverlay } = require('./lib/overlay');
 const { capture } = require('./lib/screen');
 const { safeProjectName, inside } = require('./lib/safety');
@@ -166,8 +168,8 @@ const synthetic = fn => { synthKeys++; try { return fn(); } finally { synthKeys-
 function inputKeys(e, input) {
   if (input.type !== 'keyDown' || synthKeys > 0) return;
   if (agent && (input.key === 'Escape' || (input.control && input.shift && input.key.toLowerCase() === 's'))) { stopTask(); e.preventDefault(); return; }
-  if (!input.control || input.alt || input.meta || !browserVisible) return;
-  const k = input.key.toLowerCase();
+  const k = input.key.toLowerCase(), main = isMac && k !== 'tab' ? input.meta && !input.control : input.control && !input.meta;   // Mac: Cmd+T and Cmd+W, but Ctrl+Tab
+  if (!main || input.alt || !browserVisible) return;
   if (k === 't' && !input.shift) { newTab(); e.preventDefault(); }
   else if (k === 'w' && !input.shift) { const t = tabs.active(); if (t) closeTab(t.id); e.preventDefault(); }
   else if (k === 'tab') { const t = input.shift ? tabs.prev() : tabs.next(); if (t) switchTab(t.id); e.preventDefault(); }
@@ -308,14 +310,24 @@ ipcMain.handle('tai:files:undo', (e, taskId) => {
 
 // ---------- Computer mode (0.3.0): the AI sees the whole screen and uses the mouse and keyboard in any program ----------
 let winInput = null, overlay = null;
+// A Mac asks the person to allow two things before a program may see the screen and use the mouse. Say it plainly and open the right settings page.
+function macPermission() {
+  const page = p => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + p).catch(() => {});
+  if (!systemPreferences.isTrustedAccessibilityClient(true)) { page('Privacy_Accessibility'); throw new Error('Your Mac has to allow this first: in System Settings > Privacy & Security > Accessibility, turn on TrivediAI. Then ask me again.'); }
+  if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});   // puts TrivediAI in the list
+    page('Privacy_ScreenCapture'); throw new Error('Your Mac has to allow this first: in System Settings > Privacy & Security > Screen Recording, turn on TrivediAI. Then close TrivediAI, open it again and ask me again.');
+  }
+}
 function startComputer(task) {
-  if (process.platform !== 'win32') throw new Error('Computer mode works on Windows only.');
+  if (process.platform !== 'win32' && !isMac) throw new Error('Computer mode works on Windows and Mac only.');
   task = String(task || '').trim();
   if (!task) throw new Error('Tell the AI what to do first.');
   if (task.length > 2000) throw new Error('That is too long. Use fewer words.');
   if (agent) throw new Error('A task is already running. Stop it first.');
   if (lastBuilder) lastBuilder.stopServer();
-  if (!winInput) winInput = new WinInput();
+  if (isMac) macPermission();
+  if (!winInput) winInput = isMac ? new MacInput() : new WinInput();
   overlay = makeOverlay({ BrowserWindow, screen, globalShortcut, getWin: () => win, onStop: stopTask });
   const taskId = crypto.randomUUID();
   const a = agent = new Computer({ task, taskId, net: makeNet(ses), input: winInput, ui: overlay, screen: { capture: () => capture({ desktopCapturer, screen }) }, emit: ev => {
@@ -388,12 +400,14 @@ function create() {
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'TrivediAI', submenu: [
+      ...(isMac ? [{ role: 'about' }, { type: 'separator' }] : []),
       { label: 'Stop the AI', accelerator: 'CommandOrControl+Shift+S', click: stopTask },
       { label: 'Hide or show the browser', accelerator: 'CommandOrControl+B', click: () => { if (browserVisible) hideBrowser(); else showBrowser(); } },
       { label: 'Open the chat page again', click: () => left.webContents.loadURL(HOME) },
-      { type: 'separator' }, { role: 'quit', label: 'Quit' } ] },
+      { type: 'separator' }, ...(isMac ? [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }] : []), { role: 'quit', label: isMac ? 'Quit TrivediAI' : 'Quit' } ] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    ...(isMac ? [{ label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }] }] : []),
   ]));
 }
 

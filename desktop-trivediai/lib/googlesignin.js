@@ -4,7 +4,7 @@
 // (Sec-CH-UA headers, navigator.userAgentData) give it away. Google does allow Firefox, so on Google's
 // sign-in pages only, the browser pane presents itself as Firefox. Every other site sees normal Chrome.
 
-const FIREFOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0';
+const FIREFOX_UA = 'Mozilla/5.0 (' + (process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10.15' : 'Windows NT 10.0; Win64; x64') + '; rv:146.0) Gecko/20100101 Firefox/146.0';
 const SIGNIN_HOSTS = ['accounts.google.com', 'accounts.youtube.com'];
 const SIGNIN_URLS = SIGNIN_HOSTS.map(h => `https://${h}/*`);
 

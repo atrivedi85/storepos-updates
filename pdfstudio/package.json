@@ -57,6 +57,18 @@
                               "icon":  "build/icon.ico",
                               "artifactName":  "PdfStudio-Setup-${version}.${ext}"
                           },
+                  "mac":  {
+                              "target":  [
+                                             { "target":  "dmg", "arch":  ["universal"] },
+                                             { "target":  "zip", "arch":  ["universal"] }
+                                         ],
+                              "icon":  "build/icon.png",
+                              "category":  "public.app-category.productivity",
+                              "artifactName":  "PdfStudio-Mac-${version}.${ext}",
+                              "entitlements":  "build/mac.plist",
+                              "entitlementsInherit":  "build/mac.plist",
+                              "extendInfo":  { "NSCameraUsageDescription":  "PdfStudio uses the camera when you scan a paper." }
+                          },
                   "nsis":  {
                                "oneClick":  false,
                                "allowToChangeInstallationDirectory":  true,

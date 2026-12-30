@@ -12,8 +12,10 @@ import os from 'node:os';
 import { printPages, type PrintPageData } from './print';
 
 const isDev = !app.isPackaged;
+const isMac = process.platform === 'darwin';
 let win: BrowserWindow | null = null;
 let forceClose = false;
+let started = false;
 const pendingOpen: string[] = [];
 
 const recentFile = () => path.join(app.getPath('userData'), 'recent.json');
@@ -45,9 +47,14 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: true,
     },
   });
-  Menu.setApplicationMenu(null);
+  // A Mac program needs its menu: without it Cmd+C, Cmd+V and Cmd+Q do nothing in text boxes. The editor's own keys (Cmd+S, Cmd+P...) stay in the editor.
+  Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([
+    { label: 'PdfStudio', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'togglefullscreen' }] },
+  ]) : null);
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  win.once('ready-to-show', () => win?.show());
+  win.once('ready-to-show', () => { win?.show(); started = true; });
 
   win.webContents.on('console-message', (_e, level, message, line, source) => {
     if (isDev && process.env.PDFSTUDIO_LOG) console.log(`[renderer:${level}] ${message} (${source}:${line})`);
@@ -94,6 +101,11 @@ if (!gotLock && !(isDev && process.env.PDFSTUDIO_SHOT)) {
       win.focus();
       if (files.length) win.webContents.send('app:open-files', files);
     }
+  });
+  // Mac: a PDF opened from Finder or dropped on the Dock picture arrives here, not on the command line
+  app.on('open-file', (e, p) => {
+    e.preventDefault();
+    if (started && win && currentStatus().signedIn) { if (win.isMinimized()) win.restore(); win.focus(); win.webContents.send('app:open-files', [p]); } else pendingOpen.push(p);
   });
   app.whenReady().then(() => {
     pendingOpen.push(...pdfArgs(process.argv));

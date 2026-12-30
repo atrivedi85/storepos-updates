@@ -9,4 +9,5 @@
 button{font:inherit;color:#fff;background:#e8590c;border:0;border-radius:8px;height:30px;padding:0 14px;font-weight:700;cursor:pointer}button:hover{background:#ff6b1a}
 </style></head><body>
 <div class="bar"><span class="dot"></span><span class="t">TrivediAI is using your computer</span><button id="s" title="Stop (Ctrl+Shift+F12)">Stop (Ctrl+Shift+F12)</button></div>
-<script>document.getElementById('s').onclick=()=>bar.stop();</script></body></html>
+<script>document.getElementById('s').onclick=()=>bar.stop();</script><script>if(/Mac/.test(navigator.platform)){const f=n=>{for(const a of ['title'])if(n.getAttribute&&n.getAttribute(a))n.setAttribute(a,n.getAttribute(a).replace('Ctrl+','\u2318').replace('Shift+','\u21e7'))};document.querySelectorAll('[title]').forEach(f);const b=document.getElementById('s');if(b&&/Ctrl/.test(b.textContent))b.textContent=b.textContent.replace('Ctrl+','\u2318').replace('Shift+','\u21e7')}</script>
+</body></html>

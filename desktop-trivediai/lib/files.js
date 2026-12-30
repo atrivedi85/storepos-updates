@@ -26,7 +26,7 @@ function rootProblem(p, o) {
   const plat = o.platform || process.platform, P = plat === 'win32' ? path.win32 : path.posix, home = o.home || os.homedir(), env = o.env || process.env;
   const low = x => (plat === 'win32' ? String(x).toLowerCase() : String(x));
   const under = (base, x) => { const r = P.relative(low(P.resolve(base)), low(P.resolve(x))); return r === '' || (!r.startsWith('..') && !P.isAbsolute(r)); };
-  const sorry = 'The AI may not work in that folder. Choose a normal folder such as Downloads, Documents, Pictures or Desktop (not Windows, Program Files, AppData, a whole drive or your whole user folder).';
+  const sorry = 'The AI may not work in that folder. Choose a normal folder such as Downloads, Documents, Pictures or Desktop (' + (plat === 'darwin' ? 'not Applications, Library, the system, a whole drive or your whole user folder).' : 'not Windows, Program Files, AppData, a whole drive or your whole user folder).');
   if (typeof p !== 'string' || !p.trim() || !P.isAbsolute(p)) return 'That is not a folder.';
   const abs = P.resolve(p);
   if (P.parse(abs).root === abs) return sorry;
@@ -36,7 +36,7 @@ function rootProblem(p, o) {
     const sysRoot = env.SystemRoot || env.windir || 'C:\\Windows', drive = P.parse(abs).root;
     const bad = [sysRoot, env.ProgramFiles || 'C:\\Program Files', env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', env.ProgramData || 'C:\\ProgramData', drive + '$Recycle.Bin', drive + 'System Volume Information', drive + 'Recovery', drive + 'Windows'];
     if (bad.some(b => under(b, abs))) return sorry;
-  } else if (['/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/var', '/sys', '/proc', '/dev', '/boot', '/System', '/Library', '/Applications', '/private'].some(b => under(b, abs))) return sorry;
+  } else if (['/etc', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/var', '/sys', '/proc', '/dev', '/boot', '/System', '/Library', '/Applications', '/private'].some(b => under(b, abs)) || (plat === 'darwin' && under(home + '/Library', abs))) return sorry;
   return null;
 }
 

@@ -3,6 +3,8 @@
 const { spawn, execFile } = require('child_process');
 const TAIL = 8000;
 const isWin = process.platform === 'win32';
+// A Mac app started from the Dock does not know where Homebrew and friends keep node, npm and python: add the usual places.
+if (process.platform === 'darwin') process.env.PATH = [...new Set([...String(process.env.PATH || '').split(':'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'])].filter(Boolean).join(':');
 
 function killTree(child) {
   if (!child || child.killed || child.exitCode !== null) return;
@@ -41,7 +43,7 @@ function ver(file, args) {
 }
 async function detectTools() {
   const [node, npm, py1, git] = await Promise.all([ver('node', ['--version']), ver('npm', ['--version']), ver('python', ['--version']), ver('git', ['--version'])]);
-  const python = py1 || await ver('py', ['--version']);
+  const python = py1 || await ver(isWin ? 'py' : 'python3', ['--version']);
   return { node, npm, python, git };
 }
 module.exports = { runCommand, detectTools, killTree, TAIL };

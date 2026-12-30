@@ -11,6 +11,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.mjs",
     "icons": "node scripts/make-icons.mjs",
+    "mac-helper": "mkdir -p native/bin && swiftc -O -target arm64-apple-macos12 native/mac-input.swift -o native/bin/a && swiftc -O -target x86_64-apple-macos12 native/mac-input.swift -o native/bin/x && lipo -create native/bin/a native/bin/x -output native/bin/mac-input && rm native/bin/a native/bin/x",
     "dist": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
@@ -31,6 +32,9 @@
     "files": ["main.js", "preload.js", "ui/**/*", "lib/**/*", "build/icon.png", "package.json"],
     "publish": [{ "provider": "generic", "url": "https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-desktop-latest/" }],
     "win": { "target": ["nsis"], "icon": "build/icon.ico", "artifactName": "TrivediAI-Setup.${ext}" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }, { "target": "zip", "arch": ["universal"] }], "icon": "build/icon.png", "category": "public.app-category.productivity", "artifactName": "TrivediAI-Mac.${ext}",
+      "extraResources": [{ "from": "native/bin/mac-input", "to": "mac-input" }], "x64ArchFiles": "Contents/Resources/mac-input", "entitlements": "build/mac.plist", "entitlementsInherit": "build/mac.plist",
+      "extendInfo": { "NSMicrophoneUsageDescription": "TrivediAI uses the microphone when you talk to it." } },
     "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false }
   }
 }

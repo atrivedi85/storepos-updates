@@ -48,4 +48,5 @@ d.append(ic,n,x);box.insertBefore(d,nt);}nt.disabled=!canNew;}
 $('nt').onclick=()=>tb.cmd('tab-new');
 tb.onFocus(()=>{$('addr').focus();$('addr').select();});
 tb.onState(s=>{drawTabs(s.tabs,s.canNew);$('back').disabled=!s.canBack;$('fwd').disabled=!s.canForward;document.body.classList.toggle('run',!!s.running);$('bar').classList.toggle('load',!!s.loading);document.body.classList.toggle('pv',!!s.preview);$('pvn').textContent=s.preview?'Preview: '+s.preview:'';if(document.activeElement!==$('addr'))$('addr').value=s.url||'';});
-</script></body></html>
+</script><script>if(/Mac/.test(navigator.platform)){const f=n=>{for(const a of ['title'])if(n.getAttribute&&n.getAttribute(a))n.setAttribute(a,n.getAttribute(a).replace('Ctrl+','\u2318').replace('Shift+','\u21e7'))};document.querySelectorAll('[title]').forEach(f);const b=document.getElementById('s');if(b&&/Ctrl/.test(b.textContent))b.textContent=b.textContent.replace('Ctrl+','\u2318').replace('Shift+','\u21e7')}</script>
+</body></html>

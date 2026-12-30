@@ -1,0 +1,65 @@
+name: Mac apps (test builds)
+# PdfStudio and TrivediAI for Mac (Dec 29 2026). Builds and tests on GitHub's Mac and keeps the installers as run files only.
+# It publishes NOTHING. These test builds are not signed by Apple, so a Mac asks before opening them (README of each program).
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-apps]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: pdfstudio, app: PdfStudio }
+          - { dir: desktop-trivediai, app: TrivediAI }
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+        shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: TrivediAI - mouse and keyboard helper, safety tests, real app test
+        if: matrix.app == 'TrivediAI'
+        run: |
+          npm run mac-helper
+          lipo -info native/bin/mac-input
+          printf 'POS\nTRUSTED\nFOCUS\nWINDOWS\nMOVE 300 200\nPOS\nQUIT\n' | native/bin/mac-input
+          npm test
+          node test/e2e-electron.cjs
+      - name: PdfStudio - build the editor
+        if: matrix.app == 'PdfStudio'
+        run: npm run build
+      - name: Build the Mac installer (not signed by Apple)
+        run: npx electron-builder --mac --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
+      - name: Open the finished program from its installer and take a picture
+        run: |
+          ls -la release; mkdir -p shots
+          hdiutil attach release/*.dmg -nobrowse -mountpoint /tmp/dmg; ls /tmp/dmg
+          cp -R "/tmp/dmg/${{ matrix.app }}.app" /tmp/; hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict "/tmp/${{ matrix.app }}.app"; lipo -info "/tmp/${{ matrix.app }}.app/Contents/MacOS/${{ matrix.app }}"
+          open "/tmp/${{ matrix.app }}.app"; sleep 25; screencapture -x shots/open.png || true
+          pgrep -fl "/tmp/${{ matrix.app }}.app/Contents/MacOS/${{ matrix.app }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.app }}-Mac
+          path: |
+            ${{ matrix.dir }}/release/*.dmg
+            ${{ matrix.dir }}/release/*.zip
+            ${{ matrix.dir }}/release/latest-mac.yml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.app }}-pictures
+          path: ${{ matrix.dir }}/shots
