@@ -222,7 +222,7 @@ private fun MyCodeComposer(p: MyCode.Project?) {
                 }
             }
         }
-        Text("The AI can make mistakes. Your apps stay on this device and never touch anyone else's.", color = T.dim, fontSize = 11.5.sp, modifier = Modifier.padding(top = 5.dp, start = 8.dp, end = 8.dp))
+        Text("The AI can make mistakes. Your apps are kept on this device. Your AI computer holds a copy only while it builds.", color = T.dim, fontSize = 11.5.sp, modifier = Modifier.padding(top = 5.dp, start = 8.dp, end = 8.dp))
     }
 }
 
