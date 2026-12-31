@@ -89,6 +89,7 @@ object S {
     // ---------------- start ----------------
     fun boot() = scope.launch {
         if (Api.demo) { Demo.fill(); bump(); return@launch }
+        MyCode.me = null   // who is signed in is asked again, so nobody is shown another person's build
         if (!Api.signedIn()) { needSignIn = true; return@launch }
         bootErr = ""
         try { st = Api.get("status"); needSignIn = false }
@@ -96,6 +97,7 @@ object S {
         pickModel()
         if (st?.optBoolean("can") == true) load()
         bump(); watch(); statusLoop()
+        if (st?.optJSONObject("build")?.optBoolean("allowed") == true) MyCode.resume(app)   // a My code build that went on while the app was closed
     }
     private fun pickModel() {
         val ms = models().map { it.s("name") }

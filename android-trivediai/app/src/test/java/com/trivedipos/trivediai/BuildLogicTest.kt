@@ -80,6 +80,40 @@ class BuildLogicTest {
         assertFalse(BuildLogic.write(root, "extra.txt", "x").failed)
     }
 
+    // ---- 1.1.3: one size limit, the website's (cloud/site/ai/mycode/logic.js MAX_PROJECT), said early ----
+    @Test fun theLimitIsTheWebsitesAndTheSameAsSaving() {
+        assertEquals(1_500_000, BuildLogic.MAX_PROJECT); assertEquals(BuildLogic.MAX_INLINE, BuildLogic.MAX_PROJECT)
+        val js = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "cloud/site/ai/mycode/logic.js") }.firstOrNull { it.isFile }
+        assertNotNull("the website's rules are in the same repo", js); assertTrue(js!!.readText().contains("MAX_PROJECT = 1500000"))
+    }
+    @Test fun thePersonIsToldBeforeAndAtTheLimit() {
+        assertNull(BuildLogic.sizeNote(0)); assertNull(BuildLogic.sizeNote(1_199_999))
+        assertTrue(BuildLogic.sizeNote(1_240_000)!!.startsWith("This app is getting full: about 1,240,000 of the 1,500,000 letters"))
+        assertTrue(BuildLogic.sizeNote(1_500_000)!!.startsWith("This app is full")); assertTrue(BuildLogic.sizeNote(2_600_000)!!.contains("2,600,000"))
+        assertTrue(BuildLogic.sizeNote(2_600_000)!!.contains("nothing is lost"))
+    }
+    @Test fun lettersAreCountedAsTheWebsiteCountsThem() {
+        for (i in 1..3) put("g$i.txt", "\u0a95".repeat(400_000))   // Gujarati: 3 bytes a letter, 3,600,000 bytes but 1,200,000 letters
+        assertEquals(1_200_000L, BuildLogic.projectLetters(root)); assertEquals(800_000L, BuildLogic.projectLetters(root, "g1.txt", 1))
+        assertFalse(BuildLogic.write(root, "more.txt", "a".repeat(300_000)).failed); assertTrue(BuildLogic.write(root, "extra.txt", "a").failed)
+    }
+    @Test fun aRefusedStepForSizeIsKnown() {
+        for (i in 1..3) put("p$i.txt", "a".repeat(400_000)); put("p4.txt", "a".repeat(300_000))
+        val w = BuildLogic.write(root, "x.txt", "a"); assertTrue(w.failed); assertTrue(BuildLogic.isTooBig(w.reply))
+        val e = BuildLogic.edit(root, "p4.txt", "a".repeat(300_000), "b".repeat(300_001)); assertTrue(e.failed); assertTrue(BuildLogic.isTooBig(e.reply))
+        assertTrue(BuildLogic.isTooBig("That did not work: That would make the project too big."))   // the AI computer's words for an edit
+        assertFalse(BuildLogic.isTooBig(BuildLogic.write(root, "y.txt", "a".repeat(400_001)).reply))
+        assertEquals(300_000, text("p4.txt").length)
+    }
+    @Test fun aProjectAlreadyOverTheLimitOpensAndCanShrinkButNotGrow() {
+        put("index.html", "<h1>Big</h1>"); for (i in 1..5) put("p$i.txt", "a".repeat(400_000))
+        assertEquals("index.html", BuildLogic.entry(root, null)); assertEquals(6, BuildLogic.listFiles(root).size); assertNotNull(BuildLogic.inline(root, "index.html"))
+        assertTrue(BuildLogic.write(root, "new.txt", "a").failed); assertTrue(BuildLogic.edit(root, "index.html", "Big", "Bigger").failed)
+        assertFalse(BuildLogic.edit(root, "index.html", "Big", "Sml").failed)   // the same size: a small repair is still possible
+        assertFalse(BuildLogic.write(root, "p1.txt", "small").failed); assertFalse(BuildLogic.delete(root, BuildLogic.State(), "p2.txt").failed)
+        assertEquals(400_000, text("p3.txt").length)
+    }
+
     @Test fun editChangesTextThatIsThereExactlyOnce() {
         put("style.css", "body { color: red; }\np { color: blue; }\n")
         val r = BuildLogic.edit(root, "style.css", "color: red", "color: green")
