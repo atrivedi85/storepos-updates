@@ -1,5 +1,7 @@
 import XCTest
 import WebKit
+import SwiftUI
+import Combine
 @testable import Trivedi
 
 /// The web side, with made-up pages served as if from trivedipos.com: the helper script, downloads, sharing in.
@@ -105,6 +107,114 @@ final class WebTests: XCTestCase {
         let ai = try await page(.ai, "<script>window.trivediAI={back:function(){return false}}</script>", Spy())
         let none = try await js(ai, "window.__trivediBack()")
         XCTAssertEqual(none, "false")
+    }
+
+    // MARK: - TrivediAI's own tabs and the app's "Apps" row
+
+    func testTheTwoCallsOnlyForTrivediAI() async throws {
+        let spy = Spy()
+        let ai = try await page(.ai, "", spy)
+        let calls = try await js(ai, "[typeof trivediApp.showApps,typeof trivediApp.pageTabs,trivediApp.platform,__trivediTabs()].join()")
+        XCTAssertEqual(calls, "function,function,ios,false")
+        _ = try await js(ai, "trivediApp.showApps('ignored')")
+        try await until("apps") { spy.messages.contains { $0["t"] as? String == "apps" && $0.count == 1 } }
+        _ = try await js(ai, "trivediApp.pageTabs('yes')")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertFalse(ai.pageTabs.showing, "only true counts")
+        _ = try await js(ai, "trivediApp.pageTabs(true)")
+        try await until("tabs") { ai.pageTabs.showing }
+        for kind in [PaneKind.ledger, .pdf, .page] {
+            let p = try await page(kind, "", spy)
+            let none = try await js(p, "[typeof trivediApp.showApps,typeof trivediApp.pageTabs,typeof window.__trivediTabs].join()")
+            XCTAssertEqual(none, "undefined,undefined,undefined", kind.rawValue)
+            _ = try await js(p, "webkit.messageHandlers.trivedi.postMessage({t:'tabs',on:true})")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            XCTAssertFalse(p.pageTabs.showing, kind.rawValue)
+        }
+    }
+
+    /// A frame inside the page (a preview the AI made) can neither open the list nor take the row away.
+    func testAFrameInsideThePageIsNotHeard() async throws {
+        let spy = Spy()
+        let say = "webkit.messageHandlers.trivedi.postMessage"
+        let p = try await page(.ai, "<iframe srcdoc=\"<script>\(say)({t:'apps'});\(say)({t:'tabs',on:true});parent.sent=1</script>\"></iframe>", spy)
+        let sent = try await js(p, "window.sent")
+        XCTAssertEqual(sent, "1")
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(p.pageTabs.showing)
+        XCTAssertFalse(spy.messages.contains { $0["t"] as? String == "apps" })
+    }
+
+    func testEachNewPageStartsWithoutTabs() async throws {
+        let site = URL(string: "https://trivedipos.com/ai/")!
+        let p = try await page(.ai, "<script>trivediApp.pageTabs(true)</script>", Spy())
+        try await until("tabs") { p.pageTabs.showing }
+        // the next page has tabs too: never "gone" in between, so the row does not flash
+        var went = false
+        let watch = p.$pageTabs.sink { if !$0.showing { went = true } }
+        p.web.loadHTMLString("<!doctype html><title>two</title><body><script>trivediApp.pageTabs(true)</script>", baseURL: site)
+        try await until("second page") { p.web.title == "two" }
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        XCTAssertFalse(went)
+        // a page brought back by "back" does not say it again: the app asks it
+        p.webView(p.web, didCommit: nil)
+        p.webView(p.web, didFinish: nil)
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        XCTAssertFalse(went)
+        watch.cancel()
+        // a page that says nothing (an older website): the row is back
+        p.web.loadHTMLString("<!doctype html><title>old</title><body>", baseURL: site)
+        try await until("row back") { p.web.title == "old" && !p.pageTabs.showing }
+    }
+
+    /// The real screen, measured: TrivediAI's page is as tall as the screen allows while its tabs show, and shorter by the row otherwise.
+    func testOneBottomBarOnTheScreen() async throws {
+        let model = AppModel()
+        model.showDemo("aitabs")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let w = UIWindow(windowScene: scene)
+        w.rootViewController = UIHostingController(rootView: RootView(model: model))
+        w.makeKeyAndVisible()
+        window = w
+        let ai = try XCTUnwrap(model.panes[.ai])
+        func bottom() -> CGFloat { ai.web.convert(ai.web.bounds, to: w).maxY }
+        let safe = w.bounds.height - w.safeAreaInsets.bottom
+        XCTAssertGreaterThan(w.safeAreaInsets.bottom, 0, "a phone with a home line")
+        func noRow() -> Bool { abs(bottom() - safe) < 2 }
+        func row() -> Bool { bottom() < safe - 40 && bottom() > safe - 60 }
+
+        try await until("no row, \(bottom()) of \(safe)") { ai.pageTabs.showing && noRow() }
+        let gap = try await js(ai, "Math.round(innerHeight-document.getElementById('lktabs').getBoundingClientRect().bottom)")
+        XCTAssertEqual(gap, "0", "the page's tabs sit at its bottom")
+
+        // its "Apps" button opens the list
+        _ = try await js(ai, "document.querySelector('[data-lkapps]').click()")
+        try await until("the list") { model.showApps && w.rootViewController?.presentedViewController != nil }
+        model.showApps = false
+        try await until("the list closed") { w.rootViewController?.presentedViewController == nil }
+
+        // the tabs go: the row waits a moment, then shows; the tabs come back: it goes
+        _ = try await js(ai, "trivediApp.pageTabs(false)")
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertTrue(noRow(), "no flash")
+        try await until("row back") { row() }
+        _ = try await js(ai, "trivediApp.pageTabs(true)")
+        try await until("row gone") { noRow() }
+
+        // the offline screen covers the page: the row is there
+        ai.failed = true
+        try await until("row over offline") { row() }
+        ai.failed = false
+        try await until("row gone again") { noRow() }
+
+        // asked for while TrivediAI is not the screen: nothing opens
+        model.showHome()
+        model.pane(ai, message: ["t": "apps"])
+        XCTAssertFalse(model.showApps)
+        model.open(.ai)
+        model.locked = true
+        model.pane(ai, message: ["t": "apps"])
+        XCTAssertFalse(model.showApps, "not over the lock")
     }
 
     /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.

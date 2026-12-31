@@ -41,6 +41,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     @Published var loadedOnce = false
     /// The colour at the top of the page, when it is dark enough for the white clock.
     @Published var topColor: UIColor?
+    /// TrivediAI's page says its own tabs, with an "Apps" button, are showing: no "Apps" row of ours then.
+    @Published private(set) var pageTabs = PageTabs()
     var started = false
     var online: Bool { host?.online ?? true }
     var tool: Tool? { kind.tool }
@@ -177,6 +179,21 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         }
     }
 
+    // MARK: - TrivediAI's own tabs
+
+    private func tabs(_ on: Bool) {
+        guard kind == .ai, let ticket = pageTabs.said(on) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageTabs.wait) { [weak self] in self?.pageTabs.waited(ticket) }
+    }
+
+    /// Asks a loaded page itself: a page brought back by "back" does not say it again.
+    private func askTabs() {
+        guard kind == .ai, Logic.isOurHost(web.url?.host) else { return }
+        web.evaluateJavaScript("!!(window.__trivediTabs&&window.__trivediTabs())") { [weak self] on, _ in
+            Task { @MainActor in self?.tabs((on as? Bool) ?? false) }
+        }
+    }
+
     // MARK: - messages from our helper script
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
@@ -185,6 +202,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
               Logic.isOurHost(m.frameInfo.securityOrigin.host), let d = m.body as? [String: Any], let t = d["t"] as? String else { return }
         if t == "top" { topColor = Self.darkColor(d["color"] as? String ?? ""); return }
         if t == "pull" { if kind == .ledger { setPull((d["ok"] as? Bool) ?? false) }; return }
+        if t == "tabs" { tabs((d["on"] as? Bool) ?? false); return }
         host?.pane(self, message: d)
     }
 
@@ -222,8 +240,12 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { failed = false }
 
+    /// A new page starts as "no tabs", so a page without them always gets the "Apps" row back.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { tabs(false) }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loadedOnce = true
+        askTabs()
         refresher?.endRefreshing()
         if let u = web.url, u.scheme == "https" { lastURL = u }
         host?.paneFinished(self)
@@ -241,7 +263,10 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
     /// iOS closed the page to free memory: load it again instead of showing an empty screen.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if let u = lastURL { load(u) } }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageTabs.gone()
+        if let u = lastURL { load(u) }
+    }
 
     // MARK: - windows a page opens, permissions, alert / confirm / prompt
 

@@ -49,6 +49,30 @@ enum Quick: String, CaseIterable, Identifiable {
     }
 }
 
+/// What a page last said about its own tabs. "Showing" is believed at once. "Not showing" waits a moment (PageTabs.wait), because every
+/// new page starts with it and TrivediAI's next page says "showing" right after: without the wait the app's row would flash.
+struct PageTabs: Equatable {
+    static let wait: TimeInterval = 1.2
+    private(set) var showing = false
+    private var waiting = false
+    private var turn = 0
+
+    /// Returns a number to hand to `waited` after the wait, or nil when there is nothing to wait for.
+    mutating func said(_ on: Bool) -> Int? {
+        if on { showing = true; waiting = false; turn += 1; return nil }
+        if !showing || waiting { return nil }          // a second "not showing" does not make the wait longer
+        waiting = true
+        turn += 1
+        return turn
+    }
+
+    /// The wait is over. Nothing happens if the page said "showing" meanwhile.
+    mutating func waited(_ ticket: Int) { if waiting && ticket == turn { showing = false; waiting = false } }
+
+    /// The page itself is gone (iOS closed it): no wait.
+    mutating func gone() { showing = false; waiting = false; turn += 1 }
+}
+
 enum Logic {
     static let host = "trivedipos.com"
     static let base = "https://" + host
@@ -77,6 +101,21 @@ enum Logic {
         c.percentEncodedQueryItems = (c.percentEncodedQueryItems ?? []) + [URLQueryItem(name: "inapp", value: "1")]
         return c.url ?? url
     }
+
+    // MARK: - the "Apps" row under a page
+
+    /// TrivediAI's page shows its own tabs on a phone, with an "Apps" button at the end that opens the app's list (it says so through
+    /// window.trivediApp.pageTabs). Only TrivediAI, only on a phone-size window, and not while a screen of the app's own (offline, or the
+    /// first "Opening") covers the page: its button could not be reached then.
+    static func pageHasApps(open: Tool?, pageTabs: Bool, covered: Bool, phone: Bool) -> Bool {
+        open == .ai && pageTabs && !covered && phone
+    }
+
+    /// Whether the app's slim "Apps" row shows. switcher: signed in, inside an app, no keyboard. Never two bottom bars, never none.
+    static func appsRowShown(switcher: Bool, phone: Bool, pageHasApps: Bool) -> Bool { switcher && phone && !pageHasApps }
+
+    /// A line of the "Apps" list.
+    static func switchLine(_ t: Tool, open: Tool?) -> String { t == open ? "\(t.title) (open now)" : t.title }
 
     static func cardLine(_ t: Tool, on: Bool) -> String { on ? t.line : notTurnedOn }
 

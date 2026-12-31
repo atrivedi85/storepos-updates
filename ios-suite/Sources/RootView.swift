@@ -12,6 +12,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var typing = false
     @State private var afterProfile: (() -> Void)?
+    @State private var afterApps: (() -> Void)?
 
     var body: some View {
         let rail = width == .regular
@@ -33,7 +34,9 @@ struct RootView: View {
                     }
                     if model.switcher && !rail && !typing {
                         // inside an app its own page has a bottom bar (or message box): a slim row then, never a second tab bar
-                        if model.screen == .tool { AppsRow(model: model) } else { TabBar(model: model) }
+                        if model.screen != .tool { TabBar(model: model) }
+                        else if let pane = model.panes[model.current] { UnderPage(model: model, pane: pane) }
+                        else { AppsRow(model: model) }
                     }
                 }
                 .background(alignment: .top) { StatusStrip(model: model) }
@@ -48,6 +51,9 @@ struct RootView: View {
         .onOpenURL { model.receive($0) }
         .sheet(isPresented: $model.showProfile, onDismiss: { afterProfile?(); afterProfile = nil }) {
             ProfileSheet(model: model) { next in afterProfile = next; model.showProfile = false }
+        }
+        .sheet(isPresented: $model.showApps, onDismiss: { afterApps?(); afterApps = nil }) {
+            AppsList(model: model) { next in afterApps = next; model.showApps = false }
         }
         .sheet(item: $model.popup, onDismiss: { model.popupClosed() }) { pane in PopupView(model: model, pane: pane) }
         .sheet(item: $model.preview) { file in QuickLookView(url: file.url).ignoresSafeArea() }
@@ -202,6 +208,54 @@ struct TabBar: UIViewRepresentable {
     }
 }
 
+/// Under an app's page on a phone: the "Apps" row, or only the page's colour around the home line while TrivediAI's own tabs
+/// (with their "Apps" button) are showing. The rules are in Logic.
+struct UnderPage: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var pane: WebPane
+
+    var body: some View {
+        let has = Logic.pageHasApps(open: model.current, pageTabs: pane.pageTabs.showing, covered: pane.failed || !pane.loadedOnce, phone: true)
+        if Logic.appsRowShown(switcher: true, phone: true, pageHasApps: has) { AppsRow(model: model) }
+        else { PageFoot(pane: pane) { Color.clear.frame(height: 1) }.accessibilityHidden(true) }
+    }
+}
+
+/// The "Apps" list as a sheet, for the "Apps" button in TrivediAI's own tabs. The same lines as the "Apps" row's menu.
+struct AppsList: View {
+    @ObservedObject var model: AppModel
+    /// Closes the sheet, then does the thing (so two screens never open over each other).
+    let then: (@escaping () -> Void) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("Home", "house") { model.showHome() }
+                ForEach(model.enabled) { t in
+                    row(Logic.switchLine(t, open: model.current), t == model.current ? "checkmark" : Theme.symbol(t)) { model.open(t) }
+                }
+                row("Account and settings", "person.crop.circle") { model.showProfile = true }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.night)
+            .navigationTitle("Apps")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.showApps = false } } }
+        }
+        .presentationDetents([.medium, .large])
+        .tint(Theme.amber)
+        .preferredColorScheme(.dark)
+    }
+
+    private func row(_ words: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button { then(run) } label: {
+            Label { Text(words).foregroundColor(Theme.paper) } icon: { Image(systemName: symbol).foregroundColor(Theme.amber) }
+                .frame(minHeight: 32)
+        }
+        .listRowBackground(Theme.surface)
+    }
+}
+
 /// On a phone, inside an app: one slim "Apps" row under the page, the same as the Android app.
 struct AppsRow: View {
     @ObservedObject var model: AppModel
@@ -211,7 +265,7 @@ struct AppsRow: View {
             Button { model.showHome() } label: { Label("Home", systemImage: "house") }
             ForEach(model.enabled) { t in
                 Button { model.open(t) } label: {
-                    Label(t == model.current ? "\(t.title) (open now)" : t.title, systemImage: t == model.current ? "checkmark" : Theme.symbol(t))
+                    Label(Logic.switchLine(t, open: model.current), systemImage: t == model.current ? "checkmark" : Theme.symbol(t))
                 }
             }
             Button { model.showProfile = true } label: { Label("Account and settings", systemImage: "person.crop.circle") }

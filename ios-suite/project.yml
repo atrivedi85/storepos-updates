@@ -21,6 +21,9 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+      # test builds only: the website's real tab bar styles, for the demo page demo-aitabs.html
+      - path: ../cloud/site/ai/look.css
+        buildPhase: resources
       # shared with the other iPhone apps: Keychain and Face ID
       - path: ../ios-shared/Keychain.swift
       - path: ../ios-shared/AppAuth.swift
@@ -32,7 +35,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
       configs:
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: "demo-*.html"
+          EXCLUDED_SOURCE_FILE_NAMES: "demo-*.html look.css"
     info:
       path: Generated/Info.plist
       properties:

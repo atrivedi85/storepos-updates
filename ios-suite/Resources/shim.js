@@ -12,6 +12,18 @@
   var tool = window.__trivediTool || 'page';
   var post = function (o) { try { window.webkit.messageHandlers.trivedi.postMessage(o); } catch (e) { /* app closing */ } };
 
+  // ---- TrivediAI's own bottom tabs (the website's look.js and My code page). The page may ask for two things and nothing else:
+  //   window.trivediApp.showApps()            open the app's "Apps" list (no arguments)
+  //   window.trivediApp.pageTabs(true/false)  the page's own tabs, with an "Apps" button at the end, are showing or not
+  // While they show, the app takes its own "Apps" row away on a phone (never two bottom bars). A page that never calls pageTabs (an older
+  // website, Ledger Desk, PdfStudio) keeps the row. The app also asks each page it has loaded (window.__trivediTabs).
+  if (tool === 'ai') {
+    var app = window.trivediApp || (window.trivediApp = {}), tabsOn = false;
+    app.showApps = function () { post({ t: 'apps' }); };
+    app.pageTabs = function (on) { tabsOn = on === true; post({ t: 'tabs', on: tabsOn }); };
+    window.__trivediTabs = function () { return tabsOn; };
+  }
+
   // ---- the pages inside the app: no second header and no second bottom bar. The same list as the Android app's shim.js (SKIN);
   // if the website changes a name, that rule simply does nothing.
   var SKIN = {

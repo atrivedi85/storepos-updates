@@ -89,6 +89,47 @@ final class LogicTests: XCTestCase {
         goes(nil, .block)
     }
 
+    /// Never two bottom bars in TrivediAI, and never none (the same rules as the Android app's SuiteLogicTest).
+    func testAppsRowOrThePagesOwnTabs() {
+        func has(_ t: Tool?, tabs: Bool = true, covered: Bool = false, phone: Bool = true) -> Bool { Logic.pageHasApps(open: t, pageTabs: tabs, covered: covered, phone: phone) }
+        XCTAssertTrue(has(.ai))
+        XCTAssertFalse(has(.ai, tabs: false), "an older website, or its tabs are hidden")
+        XCTAssertFalse(has(.ai, covered: true), "our offline screen covers the page's button")
+        XCTAssertFalse(has(.ai, phone: false), "a wide window has the rail")
+        XCTAssertFalse(has(.ledger))
+        XCTAssertFalse(has(.pdf))
+        XCTAssertFalse(has(nil))
+        XCTAssertTrue(Logic.appsRowShown(switcher: true, phone: true, pageHasApps: false))
+        XCTAssertFalse(Logic.appsRowShown(switcher: true, phone: true, pageHasApps: true))
+        XCTAssertFalse(Logic.appsRowShown(switcher: false, phone: true, pageHasApps: false), "keyboard up or not signed in")
+        XCTAssertFalse(Logic.appsRowShown(switcher: true, phone: false, pageHasApps: false))
+        XCTAssertEqual(Logic.switchLine(.ai, open: .ai), "TrivediAI (open now)")
+        XCTAssertEqual(Logic.switchLine(.pdf, open: .ai), "PdfStudio")
+    }
+
+    func testTabsGoneWaits() {
+        var p = PageTabs()
+        XCTAssertFalse(p.showing, "a page starts without tabs")
+        XCTAssertNil(p.said(false), "nothing to take back")
+        XCTAssertNil(p.said(true))
+        XCTAssertTrue(p.showing, "showing is believed at once")
+        let first = p.said(false)!
+        XCTAssertTrue(p.showing, "not showing waits")
+        XCTAssertNil(p.said(false), "saying it again does not make the wait longer")
+        XCTAssertNil(p.said(true))
+        p.waited(first)
+        XCTAssertTrue(p.showing, "the next page said showing in time: no flash")
+        let second = p.said(false)!
+        p.waited(first)
+        XCTAssertTrue(p.showing, "an old wait does not count")
+        p.waited(second)
+        XCTAssertFalse(p.showing)
+        _ = p.said(true)
+        p.gone()
+        XCTAssertFalse(p.showing, "the page was closed by iOS: the row is back at once")
+        XCTAssertEqual(PageTabs.wait, 1.2, accuracy: 0.01)
+    }
+
     func testDownloadNames() {
         XCTAssertEqual(Logic.fileName("Profit and Loss.xlsx", url: nil, mime: nil), "Profit and Loss.xlsx")
         XCTAssertEqual(Logic.fileName("chart", url: nil, mime: "image/png"), "chart.png")

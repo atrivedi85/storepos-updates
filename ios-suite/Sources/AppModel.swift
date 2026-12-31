@@ -57,6 +57,8 @@ final class AppModel: ObservableObject, PaneHost {
     @Published var locked = false
     @Published var lockOn = false
     @Published var showProfile = false
+    /// The "Apps" list opened by the "Apps" button in TrivediAI's own tabs.
+    @Published var showApps = false
     @Published var pageTitle = ""
 
     var entered = false
@@ -97,7 +99,7 @@ final class AppModel: ObservableObject, PaneHost {
         lockOn = defaults.bool(forKey: "applock") && AppAuth.status() == "ok"   // if the passcode was removed, never lock the person out
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }   // tests make their own pages
         #if DEBUG
-        if let d = defaults.string(forKey: "demo") { demo = true; showDemo(d); return }
+        if let d = defaults.string(forKey: "demo") { showDemo(d); return }
         #endif
         if lockOn { locked = true; unlock() }
         await Access.restore()
@@ -402,6 +404,11 @@ final class AppModel: ObservableObject, PaneHost {
         case "copy": UIPasteboard.general.string = text
         case "shareText": if !text.isEmpty { files.share([text]) }
         case "report": asking = .report(String(text.prefix(1500)))
+        case "apps":            // only the TrivediAI page on the screen, and only when nothing else is open over it
+            if pane.kind == .ai, screen == .tool, panes[current] === pane, popup == nil, preview == nil, asking == nil, !showProfile, !locked {
+                dismissKeyboard()
+                showApps = true
+            }
         case "lock": setLock((m["on"] as? Bool) ?? false)
         case "pdfSave":
             if pdf { if let d = bytes, let u = FileActions.tempFile(name: name, data: d) { files.saveToFiles(u, done: reply) } else { reply(false, "The file could not be read") } }
@@ -508,7 +515,7 @@ final class AppModel: ObservableObject, PaneHost {
         case .active:
             guard let t = backgroundedAt else { return }
             backgroundedAt = nil
-            if lockOn && Date().timeIntervalSince(t) > 60 { locked = true; unlock() }
+            if lockOn && Date().timeIntervalSince(t) > 60 { locked = true; showApps = false; unlock() }
             if knowAccess && Date().timeIntervalSince(t) > 60 { Task { await checkAccess(first: false) } }
         default: break
         }
@@ -517,17 +524,22 @@ final class AppModel: ObservableObject, PaneHost {
     // MARK: - made-up screens for pictures (debug builds only; never real books or chats)
 
     #if DEBUG
-    private func showDemo(_ d: String) {
+    func showDemo(_ d: String) {
+        demo = true
         userName = "Sam Sample"
         enabled = d == "off" ? [.ledger, .pdf] : d == "one" ? [.ai] : Tool.allCases
         knowAccess = true
         entered = false
         gauge = d == "off" ? "" : "Mac: Busy, 1 of 3"
-        func stub(_ t: Tool) {
+        func stub(_ t: Tool, page: String? = nil) {
             let p = WebPane(kind: PaneKind(rawValue: t.rawValue)!, host: self)
             panes[t] = p
-            if let u = Bundle.main.url(forResource: "demo-\(t.rawValue)", withExtension: "html"),
-               let html = try? String(contentsOf: u, encoding: .utf8) {
+            if let u = Bundle.main.url(forResource: "demo-\(page ?? t.rawValue)", withExtension: "html"),
+               var html = try? String(contentsOf: u, encoding: .utf8) {
+                // the website's real tab bar styles (cloud/site/ai/look.css)
+                if let c = Bundle.main.url(forResource: "look", withExtension: "css"), let css = try? String(contentsOf: c, encoding: .utf8) {
+                    html = html.replacingOccurrences(of: "/*CSS:look*/", with: css)
+                }
                 p.started = true
                 p.web.loadHTMLString(html, baseURL: URL(string: t.url.absoluteString + "demo"))
             }
@@ -539,6 +551,14 @@ final class AppModel: ObservableObject, PaneHost {
             let t: Tool = d == "pdf" ? .pdf : (d == "ai" || d == "one") ? .ai : .ledger
             stub(t); current = t; screen = .tool
             if d == "saved" { saved = SavedFile(url: URL(fileURLWithPath: "/demo/Profit and Loss.xlsx")) }
+        case "aitabs", "aitabs-apps", "aitabs-offline":  // TrivediAI's page with its own tabs: no "Apps" row; its "Apps" button; no internet
+            stub(.ai, page: "aitabs"); current = .ai; screen = .tool
+            if d == "aitabs" { break }
+            Task {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if d == "aitabs-offline" { panes[.ai]?.failed = true }
+                else { panes[.ai]?.call("document.querySelector('[data-lkapps]').click()") }
+            }
         case "offline":
             let p = WebPane(kind: .ai, host: self)
             p.started = true; p.loadedOnce = true; p.failed = true

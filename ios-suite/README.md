@@ -12,12 +12,15 @@ Look and words follow the Android app (`android-suite/`, DESIGN section of its R
 | `Sources/WebPane.swift` | one web view: downloads, camera / mic permission, alerts, preview windows, offline |
 | `Sources/Access.swift` | `/api/my-access`, sign-in cookies (kept in the Keychain, never the password), sign out |
 | `Sources/HomeView.swift`, `RootView.swift`, `Theme.swift` | the app's own screens and look |
-| `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers, the back swipe) |
+| `Resources/shim.js` | helper put into the website's pages (printing, PdfStudio calls, files into TrivediAI, buttons under answers, the back swipe, TrivediAI's own tabs) |
 | `TRIVEDIAI-PARITY.md`, `appstore/` | what matches the old app; App Store listing drafts and review risks |
 
 Look (same as the Android app): no bar of the app's own over Ledger Desk, PdfStudio or TrivediAI (the page leads). On iPhone, Home has a
 standard tab bar; inside an app there is only a slim **Apps** row under the page (Home, the apps, Account and settings), so there are never two
-bottom bars. iPad has a rail on the left. Home: date, greeting, the three apps as equal rows, shortcuts (Ask TrivediAI, Scan to PDF, Scan a
+bottom bars. TrivediAI's page has its own tabs on a phone: it says so with `window.trivediApp.pageTabs(true)` and shows an **Apps** button at
+their end (`window.trivediApp.showApps()` opens the same list as a sheet), and the app's row goes away. The row stays or comes back when the
+page does not say so (older website), its tabs are gone for 1.2 seconds, another page without tabs loads, or the app's offline screen is up.
+Rules: `Logic.pageHasApps` / `appsRowShown` and `PageTabs`. The row sits under the page, not over it, so `--app-bottom-inset` is not used here. iPad has a rail on the left. Home: date, greeting, the three apps as equal rows, shortcuts (Ask TrivediAI, Scan to PDF, Scan a
 receipt), account button. Ledger Desk, TrivediAI and the sign-in card know they are in the app (`?inapp=1`, `TrivediApp/<version>`,
 `window.trivediApp`) and are not restyled. `shim.js` (`SKIN`) only hides download links and PdfStudio's free-trial offer (App Store rules),
 moves PdfStudio's own bottom tabs to the top, and hides website headers on the account and privacy pages.
@@ -36,7 +39,7 @@ PdfStudio's hook); with nothing to close it goes back a page. Same rule as the A
 `ios.yml` (matrix `ios-suite`): simulator build, then `ci.sh` (XCTest on a simulator, screenshots of made-up screens at 1320x2868 and
 2064x2752; artifact `suite-ios-screenshots`, and a `SCREENSHOTS_TREE=` line in the log of branch builds). Nothing is signed or uploaded.
 On a Mac: `brew install xcodegen`, `cd ios-suite && xcodegen generate`, open `Trivedi.xcodeproj`. Pictures: `python3 gen_icons.py`.
-Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|saved|offline|signin|quickask|quickscan|quickreceipt`. The demo pages are the
+Demo screens (debug builds): launch argument `-demo home|off|one|profile|ledger|pdf|ai|aitabs|aitabs-apps|aitabs-offline|saved|offline|signin|quickask|quickscan|quickreceipt`. The demo pages are the
 website's real styles around made-up words (copied from the Android app's demo pages; refresh them if the website's look changes).
 
 ## Steps still to do (owner / main session)
