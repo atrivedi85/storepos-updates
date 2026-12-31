@@ -46,6 +46,16 @@ test('A phone turned sideways counts as a phone in PdfStudio and TrivediAI', () 
   for (const f of ['pdfstudio/src/renderer/mobile-logic.ts', 'pdfstudio/src/renderer/styles.css', 'cloud/site/ai/app.js']) assert.ok(read(f).includes(q), f);
 });
 
+test('The Trivedi app on an open iPhone Duo: Ledger Desk picks its layout live from the width, and the money columns fit', () => {
+  const css = read('ledger/app/phone.css');
+  const wide = css.slice(css.indexOf('@media (min-width: 821px) and (max-width: 900px) and (pointer: coarse)'));
+  assert.match(wide, /^@media[^{]*\{\s*html\.inapp \.shell:not\(\.mm-wide\) \{ grid-template-columns: 192px/);
+  // no layout is chosen from the kind of device or the screen: only from the width of the page, and it is asked again when that changes
+  for (const f of ['ledger/app/phone.js', 'ledger/app/app.js']) assert.doesNotMatch(read(f), /iPhone|iPad|screen\.width|orientation:/);
+  assert.match(read('ledger/app/phone.js'), /small\.addEventListener\('change'/);
+  for (const q of ['PHONE_Q', 'NARROW_Q']) assert.match(read('cloud/site/ai/app.js'), new RegExp(q + '[^\\n]*addEventListener'), q);
+});
+
 test('Ledger Desk: the phone Back button is handled', () => {
   assert.match(read('ledger/app/phone.js'), /addEventListener\('popstate'/);
 });
