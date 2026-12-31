@@ -8,6 +8,19 @@
   var tool = window.__trivediTool || 'page';
   var post = function (o) { try { window.TrivediNative.postMessage(JSON.stringify(o)); } catch (e) { /* app closing */ } };
 
+  // ---- TrivediAI's own bottom tabs (the website's look.js and My code page). The page may ask for two things and nothing else:
+  //   window.trivediApp.showApps()            open the app's "Apps" list (no arguments)
+  //   window.trivediApp.pageTabs(true/false)  the page's own tabs, with an "Apps" button at the end, are showing or not
+  // While they show, the app takes its own slim "Apps" row away on a phone (never two bottom bars). A page that never calls pageTabs (the
+  // website before Dec 30 2026, Ledger Desk, PdfStudio) keeps the row. The app also asks each newly loaded page (window.__trivediTabs),
+  // so a page without tabs always gets the row back.
+  if (tool === 'ai') {
+    var app = window.trivediApp || (window.trivediApp = {}), tabsOn = false;
+    app.showApps = function () { post({ t: 'apps' }); };
+    app.pageTabs = function (on) { tabsOn = on === true; post({ t: 'tabs', on: tabsOn }); };
+    window.__trivediTabs = function () { return tabsOn; };
+  }
+
   // Turning the phone (or the keyboard coming up) can leave the box being typed in behind the keyboard: bring it back into sight.
   var showTypedBox = function () {
     var e = document.activeElement;

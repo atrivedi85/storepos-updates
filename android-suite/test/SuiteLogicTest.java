@@ -65,6 +65,25 @@ public class SuiteLogicTest {
         eq(SuiteLogic.bottomInset(false, true, 411), 0, "hidden: 0");
         eq(SuiteLogic.bottomInset(true, false, 411), 0, "under the page: covers nothing");
         eq(SuiteLogic.bottomInset(true, true, 800), 0, "tablet tabs are under the page");
+        // TrivediAI's own tabs end in "Apps": then no row of ours on a phone; everything else keeps the row
+        eq(SuiteLogic.pageHasApps(Tool.AI, true, false, 411), true, "TrivediAI on a phone, its tabs showing");
+        eq(SuiteLogic.pageHasApps(Tool.AI, true, false, 360), true, "small phone too");
+        eq(SuiteLogic.pageHasApps(Tool.AI, false, false, 411), false, "the page did not say so (the website before Dec 30, or its tabs are hidden)");
+        eq(SuiteLogic.pageHasApps(Tool.AI, true, true, 411), false, "our own offline screen covers the page: its button cannot be reached");
+        eq(SuiteLogic.pageHasApps(Tool.AI, true, false, 800), false, "tablet: the app's tabs stay");
+        eq(SuiteLogic.pageHasApps(Tool.LEDGER, true, false, 411), false, "never for Ledger Desk");
+        eq(SuiteLogic.pageHasApps(Tool.PDF, true, false, 411), false, "never for PdfStudio");
+        eq(SuiteLogic.pageHasApps(null, true, false, 411), false, "never for an account page");
+        eq(SuiteLogic.appsRowShown(true, 411, false), true, "the row as before");
+        eq(SuiteLogic.appsRowShown(true, 411, true), false, "no row while the page has Apps");
+        eq(SuiteLogic.appsRowShown(false, 411, false), false, "keyboard up, preview window or Home: no row");
+        eq(SuiteLogic.appsRowShown(true, 800, false), false, "tablet has tabs, not the row");
+        eq(SuiteLogic.bottomInset(SuiteLogic.appsRowShown(true, 411, true), true, 411), 0, "no row: the page is told 0");
+        eq(SuiteLogic.bottomInset(SuiteLogic.appsRowShown(true, 411, false), true, 411), SuiteLogic.APPS_ROW, "row: the page is told its height, as before");
+        eq(SuiteLogic.insetScript(0).contains("'--app-bottom-inset','0px'"), true, "0 is said, not left out");
+        eq(SuiteLogic.savedBarLift(true, false), SuiteLogic.APPS_ROW + 12, "the saved bar sits above the row");
+        eq(SuiteLogic.savedBarLift(false, true), SuiteLogic.PAGE_TABS + 12, "or above the page's own tabs");
+        eq(SuiteLogic.savedBarLift(false, false), 12, "or near the bottom");
         eq(SuiteLogic.insetScript(40).contains("'--app-bottom-inset','40px'"), true, "TrivediAI's variable");
         eq(SuiteLogic.insetScript(40).contains("'--host-bottom-inset','40px'"), true, "Ledger Desk and PdfStudio's variable");
         eq(SuiteLogic.switcherItems(all, Tool.PDF).toString(), "[Home, Ledger Desk, PdfStudio (open now), TrivediAI, Account and settings]", "the Apps list");

@@ -52,6 +52,12 @@ main{flex:1;overflow:auto;padding:14px}
   .lktabs a svg{width:24px;height:24px}
   .lktabs a.on{background:#2a2c33;color:#f5b921}
   .lktabs a:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
+  /* inside the all-in-one app: "Apps" at the end, set apart by a line and its word */
+  .lktabs.hasapps a{width:auto;flex:1 1 0;min-width:44px;max-width:76px}
+  .lktabs .lkapps{position:relative;box-sizing:border-box;flex:none;width:56px;height:44px;margin:0 0 0 8px;padding:0;border:0;border-radius:12px;background:none;cursor:pointer;display:grid;place-items:center;align-content:center;gap:1px;font:500 .6875rem/1.1 inherit;font-family:inherit;color:#a9a69e}
+  .lktabs .lkapps::before{content:"";position:absolute;left:-7px;top:8px;bottom:8px;width:1px;background:#33353c}
+  .lktabs .lkapps svg{width:20px;height:20px;color:#f5b921}
+  .lktabs .lkapps:focus-visible{outline:2px solid #f5b921;outline-offset:2px}
 }
 
 /* the microphone in the message box (Dec 30 2026) */
