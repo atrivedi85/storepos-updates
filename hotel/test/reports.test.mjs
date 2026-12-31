@@ -155,7 +155,7 @@ await t('Night Audit History and the Saved Night Audit Pack: every audit listed,
   const h = tbl(await rep('auditlist', 'from=' + D + '&to=' + D3()), 'Every night audit'); assert.deepEqual(h.rows.map(r => [r[0], r[1], r[3], r[4], r[6], r[9]]), [[D2(), 'Nina Night', 3, 16000, 0, 'Yes'], [D1(), 'Nina Night', 2, 17500, 0, 'Yes'], [D, 'Nina Night', 2, 16500, 1, 'Yes']]); assert.equal(h.foot[3], 7);
   const p = await rep('auditpack', 'from=' + D1()); const heads = p.blocks.filter(b => b.head).map(b => b.text); assert.deepEqual(heads, ['NIGHT AUDIT RUN', 'NIGHT AUDIT REPORT', 'FINAL TRANSACTION CLOSEOUT', 'PAYMENTS BY CASHIER', 'GUEST LEDGER AND DEPOSIT LEDGER', 'BOOKS CHECK', 'MANAGER FLASH', 'RATE VARIANCE AND ZERO-RATE ROOMS', 'VOIDS, ALLOWANCES AND ADJUSTMENTS']);
   assert.equal(kvOf(p, 'What the audit did', 'Room revenue posted'), 17500); assert.match(p.sub, /frozen/);
-  const co = tbl(p, 'Every posting code'); assert.deepEqual(co.rows.find(r => r[0] === 'Room Charge (RM)').slice(1, 3), [16500, 17500]);   // opening balance, today's total
+  const co = tbl(p, 'Every posting code'); assert.deepEqual(co.rows.find(r => r[0] === 'Room Charge (RM)').slice(1, 3), [D1().slice(0, 4) === D.slice(0, 4) ? 16500 : 0, 17500]);   // opening balance, today's total. The opening balance is 'this year, before the date': on Jan 1 the year starts at 0 (this failed only when the test ran on Dec 31)
 });
 await t('the saved pack stays exactly as it was when the audit ran, even after a late correction; Books Check then flags the night', async () => {
   const before = JSON.stringify(await rep('auditpack', 'from=' + D1())), nowFresh = JSON.stringify(await rep('nightaudit', 'from=' + D1()));

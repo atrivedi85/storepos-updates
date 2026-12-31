@@ -31,7 +31,7 @@ const book = (who, place, from, to) => who.ok('GET', '/api/bo/book?place=' + pla
 
 before(async () => {
   today = new Date().toISOString().slice(0, 10); yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10); month1 = today.slice(0, 8) + '01';
-  const open = today.slice(0, 4) + '-01-01';
+  const open = yesterday.slice(0, 4) + '-01-01';   /* the cash count has to start on or before 'yesterday': on Jan 1 yesterday is in the year before, and the Back Office rightly refuses an entry before the count started (this failed only when the test ran on Jan 1) */
   w = await startWorld(S);
   boss = await w.person('boss', 'Boss', { admin: true, apps: { ai: true } });
   mgr = await w.person('mgr@example.com', 'Manager', { apps: { pdf: true } });
@@ -67,7 +67,7 @@ test('money questions match the Back Office\'s own cash book', async () => {
   assert.equal(row(r, 'Cash in'), usd(bs.totals.cash)); assert.equal(row(r, 'Payouts'), '$5.00'); assert.equal(row(r, 'Cash left'), usd(bs.closing));
   const t = r.table.rows[0]; assert.equal(t[1], '$300.00'); assert.equal(t[2], '$150.00'); assert.equal(t[3], '$5.00'); assert.equal(t[4], usd(bs.days.at(-1).left));
   r = await ask(boss, 'all by month this year'); assert.ok(r.table.rows.length >= 1); assert.equal(r.table.head[0], 'Month'); assert.equal(r.table.rows[0][4], usd(bn.closing + bs.closing));
-  r = await ask(boss, 'compare payouts today and yesterday'); assert.deepEqual(r.table.rows, [['Payouts', '$17.25', today.endsWith('-01-01') ? '$0.00' : '$60.00', today.endsWith('-01-01') ? '+$17.25' : '-$42.75']]);
+  r = await ask(boss, 'compare payouts today and yesterday'); assert.deepEqual(r.table.rows, [['Payouts', '$17.25', '$60.00', '-$42.75']]);   /* the same on Jan 1: the cash count now starts in yesterday's year (see 'open' above), so yesterday's $60 is in the book on every day */
   r = await ask(boss, 'how much did we pay the plumber this month'); assert.equal(row(r, 'Total'), today.endsWith('-01') ? '$0.00' : '$60.00');
 });
 

@@ -59,14 +59,15 @@ await t('credit card, grocery and total revenue: made-up card and grocery money,
   core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at,void) VALUES(?,?,?,?,?,?,1)', y, 99999, 'Made Up', 'removed', 'ann', Date.now());   // a removed entry is not counted
   core.sql.exec('INSERT INTO grocery(bdate,cents,who,note,by,at) VALUES(?,?,?,?,?,?)', m0, 700, 'Made Up', '', 'ann', Date.now());   // earlier in the month
   let h = by(await ov(ann), hA);
-  assert.equal(h.yesterday.grocery, 1734); assert.equal(h.mtd.grocery, 1734 + (m0 === y ? 0 : 700));
+  const G = 1734 + (m0 === y ? 700 : 0);   /* run on the 1st of a month, the 'earlier in the month' entry is on that same day, so it is in the day's grocery too (this failed only when the test ran on the 1st) */
+  assert.equal(h.yesterday.grocery, G); assert.equal(h.mtd.grocery, 1734 + 700);
   assert.equal(h.yesterday.cash, cashBefore, 'grocery is not inside cash'); assert.equal(h.yesterday.card, 0, 'grocery is not inside credit card');
   // card money: a credit-card payment dated to business day D
   const st = core.kv('config', null), cardCode = (st.codes || []).find(k => k.type === 'CRED'); assert.ok(cardCode, 'template has a credit card payment code');
   core.sql.exec("INSERT INTO lines(res,bdate,code,amount,user) VALUES(?,?,?,?,?)", b.id, y, cardCode.code, -4000, 'ann');
   h = by(await ov(ann), hA); const m = MONEY.moneyByDay(core, y, y).days[0];
   assert.equal(h.yesterday.card, 4000); assert.equal(h.yesterday.card, m.card);
-  assert.equal(h.yesterday.total, h.yesterday.cash + 4000 + 1734); assert.equal(h.yesterday.total, 5000 + 4000 + 1734);
+  assert.equal(h.yesterday.total, h.yesterday.cash + 4000 + G); assert.equal(h.yesterday.total, 5000 + 4000 + G);
   assert.equal(h.mtd.total, h.mtd.cash + h.mtd.card + h.mtd.grocery); assert.equal(h.lastMonth.total, h.lastMonth.cash + h.lastMonth.card + h.lastMonth.grocery);
   assert.ok('card' in h.vs && 'grocery' in h.vs && 'total' in h.vs);
   // the grocery cash drawer never writes folio lines, so it cannot be in cash or card

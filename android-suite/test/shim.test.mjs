@@ -115,6 +115,19 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   ok(run('page', { path: '/books/login' }).css().includes('form.card'), 'an older sign-in page still is');
   ok(run('page', { path: '/account', sel: { '.card .tv-mark': {} } }).css().includes('header.top'), 'the mark only counts on sign-in pages');
 }
+{ // TrivediAI's own tabs: the page gets two calls, showApps() and pageTabs(on); the other apps get neither
+  const { w, sent } = page('ai', { trivediApp: { platform: 'android', version: '1.0.1' } });
+  ok(typeof w.trivediApp.showApps === 'function' && typeof w.trivediApp.pageTabs === 'function' && w.trivediApp.version === '1.0.1', 'TrivediAI is given the two calls');
+  ok(!sent.some(m => m.t === 'tabs' || m.t === 'apps') && w.__trivediTabs() === false, 'a new page starts as "not showing" and says nothing by itself');
+  w.trivediApp.showApps('ignored', { x: 1 }); w.trivediApp.pageTabs(true); w.trivediApp.pageTabs(false); w.trivediApp.pageTabs('yes'); w.trivediApp.pageTabs();
+  assert.deepEqual(sent.filter(m => m.t === 'tabs' || m.t === 'apps'), [{ t: 'apps' }, { t: 'tabs', on: true }, { t: 'tabs', on: false }, { t: 'tabs', on: false }, { t: 'tabs', on: false }]); passed++;   // nothing from the page is passed on but true / false
+  w.trivediApp.pageTabs(true); ok(w.__trivediTabs() === true, 'the app can ask the page');
+  ok(typeof page('ai').w.trivediApp.showApps === 'function', 'also when the app flag was not set first');
+  for (const tool of ['ledger', 'pdf', 'page']) {
+    const o = page(tool, { trivediApp: { platform: 'android', version: '1.0.1' } });
+    ok(o.w.trivediApp.showApps === undefined && o.w.trivediApp.pageTabs === undefined && o.w.__trivediTabs === undefined && !o.sent.some(m => m.t === 'tabs' || m.t === 'apps'), 'not for ' + tool);
+  }
+}
 { // Back asks the page first
   ok(page('ai', { trivediAI: { back: () => true } }).w.__trivediBack() === true, 'TrivediAI closed something');
   ok(page('ai', { trivediAI: { back: () => false } }).w.__trivediBack() === false, 'TrivediAI had nothing to close');

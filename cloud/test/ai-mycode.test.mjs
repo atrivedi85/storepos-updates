@@ -69,3 +69,45 @@ test('one page: a deferred script goes to the end of the body, so it runs after 
   assert.ok(h.indexOf('A()') > body && h.indexOf('B()') > h.indexOf('A()') && h.indexOf('B()') < end, 'deferred scripts: after the page, in order, inside the body');
   assert.match(L.inline({ 'index.html': '<script src="a.js" defer></script><p id="t"></p>', 'a.js': 'A()' }, 'index.html'), /<p id="t"><\/p>\n<script>\nA\(\)/, 'no body tag: at the very end');
 });
+
+// ----- the My code page inside the all-in-one "Trivedi" app: its own copy of the tabs gets the same "Apps" button (Dec 30 2026) -----
+// The real index.html + logic.js + mycode.js in jsdom with a pretend server (jsdom is in /opt/npm-tools, the same as ai-look.test.mjs).
+import { createRequire } from 'node:module';
+const { JSDOM, VirtualConsole } = createRequire('/opt/npm-tools/node_modules/')('jsdom');
+const mcDir = path.join(root, 'cloud/site/ai/mycode');
+async function openMyCode(opts = {}) {
+  const errors = [], vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push('jsdomError: ' + (e.detail && e.detail.message || e.message)));
+  const html = fs.readFileSync(path.join(mcDir, 'index.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '').replace(/<link[^>]*stylesheet[^>]*>/g, '');
+  const dom = new JSDOM(html, { url: 'https://trivedipos.com/ai/mycode/' + (opts.search || ''), runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+  const w = dom.window, mq = { matches: opts.phone !== false, listeners: [], addEventListener(t, f) { this.listeners.push(f); }, removeEventListener() {} };
+  w.fetch = () => Promise.resolve({ ok: true, status: 200, json: async () => ({ can: true, name: 'sample person', build: { allowed: true } }) });
+  w.addEventListener('error', e => errors.push('window error: ' + e.message));
+  w.matchMedia = () => mq;
+  if (opts.app) w.trivediApp = opts.app(w);
+  for (const f of ['logic.js', 'mycode.js']) w.eval(fs.readFileSync(path.join(mcDir, f), 'utf8'));
+  const t0 = Date.now(); while (!w.document.querySelector('.lktabs') && Date.now() - t0 < 4000) await new Promise(r => setTimeout(r, 25));
+  assert.ok(w.document.querySelector('.lktabs'), 'the My code page with its tabs did not appear');
+  return { w, d: w.document, mq, errors, close: () => w.close() };
+}
+test('My code page inside the app with the bridge -> Apps button at the end of its tabs calls the app; the app is told when the tabs show', async () => {
+  const calls = [], p = await openMyCode({ search: '?inapp=1', app: () => ({ platform: 'android', version: '1.0.1', showApps: (...a) => calls.push(['apps', a.length]), pageTabs: on => calls.push(['tabs', on]) }) }); const { d, mq } = p;
+  try {
+    const kids = [...d.querySelector('.lktabs').children];
+    assert.deepEqual(kids.map(k => k.tagName + ':' + (k.getAttribute('aria-label') || '').split(':')[0]), ['A:Chat', 'A:Projects', 'A:Code', 'A:Settings', 'BUTTON:Apps']);
+    assert.ok(d.querySelector('.lktabs').classList.contains('hasapps')); assert.equal(kids[4].textContent, 'Apps'); assert.equal(kids[4].querySelectorAll('svg circle').length, 9);
+    assert.deepEqual(calls, [['tabs', true]]);
+    kids[4].click(); assert.deepEqual(calls.at(-1), ['apps', 0]);
+    mq.matches = false; mq.listeners.forEach(f => f()); assert.deepEqual(calls.at(-1), ['tabs', false], 'a wider window hides the tabs: the app is told');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+test('My code page in an older app or in a browser -> no Apps button and nothing is told', async () => {
+  for (const o of [{ search: '?inapp=1', app: () => ({ platform: 'android', version: '1.0.0' }) }, { search: '?inapp=1', app: () => ({ platform: 'ios', pageTabs() { throw new Error('half a bridge must not be used'); } }) }, {}]) {
+    const p = await openMyCode(o); const { d } = p;
+    try {
+      assert.equal(d.querySelector('[data-lkapps]'), null); assert.equal(d.querySelector('.lktabs').classList.contains('hasapps'), false);
+      assert.deepEqual([...d.querySelector('.lktabs').children].map(k => k.tagName), ['A', 'A', 'A', 'A']);
+      assert.deepEqual(p.errors, []);
+    } finally { p.close(); }
+  }
+});

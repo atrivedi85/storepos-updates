@@ -135,6 +135,26 @@ public final class SuiteLogic {
         return switcherShown && compactSwitcher(widthDp) && rowOverPage(ownLayout, widthDp) ? APPS_ROW : 0;
     }
 
+    /**
+     * TrivediAI's page shows its own tabs on a phone, with an "Apps" button at the end that opens the app's list (it says so through
+     * window.trivediApp.pageTabs). Then the app's slim row is not shown: never two bottom bars. Only TrivediAI, only on a phone-size
+     * window, and not while the app's own "offline / try again" screen covers the page. Everything else keeps the row.
+     */
+    public static boolean pageHasApps(Tool open, boolean pageTabs, boolean errorShown, int widthDp) {
+        return open == Tool.AI && pageTabs && !errorShown && compactSwitcher(widthDp);
+    }
+
+    /** Whether the slim "Apps" row shows. switcher: inside an app, no preview window, no keyboard, and the login has an app. */
+    public static boolean appsRowShown(boolean switcher, int widthDp, boolean pageHasApps) {
+        return switcher && compactSwitcher(widthDp) && !pageHasApps;
+    }
+
+    /** How far the "saved to Downloads" bar sits from the bottom, in dp: above the app's row, or above the page's own tabs. */
+    public static int savedBarLift(boolean appsRow, boolean pageHasApps) { return (appsRow ? APPS_ROW : pageHasApps ? PAGE_TABS : 0) + 12; }
+
+    /** The height of TrivediAI's own tab bar on the website (look.css: 4 + 44 + 6), in dp. */
+    public static final int PAGE_TABS = 54;
+
     /** The script that sets both variables on the page. */
     public static String insetScript(int px) {
         return "(function(){var s=document.documentElement&&document.documentElement.style;if(!s)return;"
