@@ -41,7 +41,7 @@ sleep 6
 run "half-typed words" "(function(){document.getElementById('quickQuery').value='rent';return 1})()"
 MARK=$(get mark); echo "mark $MARK"; pic duo-closed-ledger
 case "$(get width)" in compact) ;; *) bad "closed should be compact" ;; esac
-[ "$(get zoom)" = 1.0 ] || bad "closed: normal letters"
+[ "$(get scale)" = 1.0 ] || bad "closed: normal letters"
 same() { [ "$(get mark)" = "$MARK" ] || bad "$1: the page was loaded again"; [ "$(get typed)" = rent ] || bad "$1: the typed words are gone"; }
 
 open open sideways; same "open sideways"; pic duo-open-sideways-ledger
@@ -49,9 +49,10 @@ open open sideways; same "open sideways"; pic duo-open-sideways-ledger
 W=$(get page | cut -dx -f1); [ "$W" -ge 821 ] || bad "open sideways: Ledger Desk gets $W, its computer layout needs 821"
 case "$(get menu)" in visible/*) ;; *) bad "open sideways: no side menu" ;; esac
 run "transactions" "(function(){ledgerDeskApp.go('register');return 1})()"; pic duo-open-sideways-ledger-transactions
+M=$(get money); [ "$M" != none ] && [ "$M" -ge 0 ] || bad "open sideways: the Money in column is not on the screen ($M)"
 open open upright; same "open upright"; pic duo-open-upright-ledger-transactions
 run "dashboard" "(function(){ledgerDeskApp.go('dashboard');return 1})()"; pic duo-open-upright-ledger
-open closed; same "closed again"; pic duo-closed-again-ledger
+open closed upright; same "closed again"; pic duo-closed-again-ledger
 [ "$(get width)" = compact ] || bad "closed again should be compact"
 open open sideways; same "open again"
 xcrun simctl spawn "$DUO" "$FOLD" angle 120; sleep 5; echo "half folded: $(now)"; pic duo-half-folded-ledger
@@ -68,7 +69,7 @@ for s in home pdf aitabs profile; do start "$s"; sleep 2; echo "$s closed $(now)
 # the real TrivediAI page (signed in by the cookie from above)
 start real -tool ai -at "$WEB/ai/"; sleep 6; echo "ai closed $(now)"; pic duo-closed-ai-real
 MARK=$(get mark)
-open open sideways; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-sideways-ai-real
+open open sideways; W=$(get page | cut -dx -f1); [ "$W" -ge 861 ] || bad "TrivediAI gets $W, its list of chats stays open from 861"; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-sideways-ai-real
 open open upright; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-upright-ai-real
 cp "$DATA/layout.log" "$OUT/layout-ai.txt"
 echo "=== everything the pages heard"; cat "$OUT"/layout-*.txt

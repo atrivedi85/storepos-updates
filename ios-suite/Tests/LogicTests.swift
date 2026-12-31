@@ -98,17 +98,17 @@ final class LogicTests: XCTestCase {
             let f = frame(false, w, h)
             XCTAssertFalse(f.rail, "\(w) x \(h)")
             XCTAssertFalse(f.small)
-            for t in Tool.allCases { XCTAssertEqual(Logic.pageZoom(t, page: w, frame: f), 1) }
+            for t in Tool.allCases { XCTAssertEqual(Logic.pageScale(t, page: w, frame: f), 1) }
         }
-        XCTAssertFalse(frame(false, 445, 626).rail, "half of the open screen, next to another app")
+        XCTAssertFalse(frame(false, 475, 669).rail, "half of the open screen, next to another app")
     }
 
     func testTheOpenDuoHasTheRailBothWays() {
-        for (w, h) in [(890.0, 626.0), (626, 890)] {
+        for (w, h) in [(951.0, 669.0), (669, 951)] {
             let f = frame(true, w, h)
             XCTAssertTrue(f.rail)
             XCTAssertTrue(f.small)
-            XCTAssertEqual(f.railWidth, 72)
+            XCTAssertEqual(f.railWidth, 76)
         }
     }
 
@@ -116,23 +116,23 @@ final class LogicTests: XCTestCase {
         for (w, h) in [(744.0, 1133.0), (1133, 744), (820, 1180), (1366, 1024), (1024, 1366)] {
             let f = frame(true, w, h)
             XCTAssertEqual(f, Logic.Frame(rail: true, railWidth: 92, small: false), "\(w) x \(h)")
-            for t in Tool.allCases { XCTAssertEqual(Logic.pageZoom(t, page: w - 92, frame: f), 1) }
+            for t in Tool.allCases { XCTAssertEqual(Logic.pageScale(t, page: w - 92, frame: f), 1) }
         }
     }
 
     func testPagesGetTheirComputerLayoutOnTheOpenDuo() {
-        let open = frame(true, 890, 626)
-        for width: CGFloat in [736, 756, 818] {
+        let open = frame(true, 951, 669)
+        for width: CGFloat in [736, 791, 818] {
             for t in [Tool.ledger, .ai] {
-                let z = Logic.pageZoom(t, page: width, frame: open)
+                let z = Logic.pageScale(t, page: width, frame: open)
                 XCTAssertGreaterThanOrEqual(z, 0.85, "letters stay readable")
                 XCTAssertGreaterThan(width / z, 860, "TrivediAI keeps its list of chats open from 861, Ledger Desk its computer look from 821")
             }
-            XCTAssertEqual(Logic.pageZoom(.pdf, page: width, frame: open), 1)
-            XCTAssertEqual(Logic.pageZoom(nil, page: width, frame: open), 1)
+            XCTAssertEqual(Logic.pageScale(.pdf, page: width, frame: open), 1)
+            XCTAssertEqual(Logic.pageScale(nil, page: width, frame: open), 1)
         }
-        XCTAssertEqual(Logic.pageZoom(.ledger, page: 900, frame: open), 1, "enough room already")
-        XCTAssertEqual(Logic.pageZoom(.ledger, page: 626 - 72, frame: frame(true, 626, 890)), 1, "upright: too narrow, so normal letters")
+        XCTAssertEqual(Logic.pageScale(.ledger, page: 900, frame: open), 1, "enough room already")
+        XCTAssertEqual(Logic.pageScale(.ledger, page: 669 - 76, frame: frame(true, 669, 951)), 1, "upright: too narrow, so normal letters")
     }
 
     /// Never two bottom bars in TrivediAI, and never none (the same rules as the Android app's SuiteLogicTest).

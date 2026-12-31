@@ -53,6 +53,11 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     private var refresher: UIRefreshControl?
     private var lockInfo: (status: String, on: Bool) = ("unavailable", false)
 
+    #if DEBUG
+    /// duo-ci.sh shows its own copy of the website from this Mac; our helper script then works there too, as it does on trivedipos.com.
+    static var localSite = false
+    #endif
+
     static var version: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0" }
     /// Where downloads go: the app's own folder, shown in the Files app as "Trivedi".
     static var downloadFolder: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
@@ -122,7 +127,10 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     private func installScripts() {
         let ucc = web.configuration.userContentController
         ucc.removeAllUserScripts()
-        guard let u = Bundle.main.url(forResource: "shim", withExtension: "js"), let shim = try? String(contentsOf: u, encoding: .utf8) else { return }
+        guard let u = Bundle.main.url(forResource: "shim", withExtension: "js"), var shim = try? String(contentsOf: u, encoding: .utf8) else { return }
+        #if DEBUG
+        if Self.localSite { shim = shim.replacingOccurrences(of: "if (location.protocol !== 'https:' ||", with: "if (location.hostname !== 'localhost' &&") }
+        #endif
         let tool = kind.tool?.rawValue ?? "page"
         let setup = "window.trivediApp={platform:'ios',version:'\(Self.version)'};" + "window.__trivediTool='\(tool)';window.__trivediVersion='\(Self.version)';window.__trivediLock={status:'\(lockInfo.status)',on:\(lockInfo.on)};"
         ucc.addUserScript(WKUserScript(source: setup + "\n" + shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -198,8 +206,11 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         // only our own website's top page, and only this pane's own view (not a preview window)
-        guard m.webView === web, m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == "https",
-              Logic.isOurHost(m.frameInfo.securityOrigin.host), let d = m.body as? [String: Any], let t = d["t"] as? String else { return }
+        var ours = m.frameInfo.securityOrigin.protocol == "https" && Logic.isOurHost(m.frameInfo.securityOrigin.host)
+        #if DEBUG
+        ours = ours || (Self.localSite && m.frameInfo.securityOrigin.host == "localhost")
+        #endif
+        guard m.webView === web, m.frameInfo.isMainFrame, ours, let d = m.body as? [String: Any], let t = d["t"] as? String else { return }
         if t == "top" { topColor = Self.darkColor(d["color"] as? String ?? ""); return }
         if t == "pull" { if kind == .ledger { setPull((d["ok"] as? Bool) ?? false) }; return }
         if t == "tabs" { tabs((d["on"] as? Bool) ?? false); return }

@@ -41,23 +41,10 @@ jobs:
           xcodebuild build -project ${{ matrix.scheme }}.xcodeproj -scheme ${{ matrix.scheme }} \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.scheme }}.log"
-      - uses: actions/setup-node@v4   # runs this branch's website on the Mac for the next step
-        if: matrix.app == 'ios-suite' && github.ref != 'refs/heads/main'
-        with:
-          node-version: 22
-      # Test branches only, so a change in Xcode's folding simulator can never stand in the way of a release
-      - name: Open and close it on an iPhone Duo (Trivedi, test branches)
-        if: matrix.app == 'ios-suite' && github.ref != 'refs/heads/main'
-        timeout-minutes: 45
-        run: |
-          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
-          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
-          bash cloud/build-public.sh
-          bash ios-suite/duo-ci.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Trivedi.app" "$RUNNER_TEMP/suite"
       # Trivedi (all-in-one): unit and web-view tests, then pictures of made-up screens, on a 6.9" iPhone and a 13" iPad
       - name: Test and take screenshots (Trivedi)
-        if: matrix.app == 'ios-suite' && !cancelled()   # also when the iPhone Duo look before it failed
-        timeout-minutes: 45
+        if: matrix.app == 'ios-suite'
+        timeout-minutes: 60
         run: bash ios-suite/ci.sh "$RUNNER_TEMP/dd-test" "$RUNNER_TEMP/suite"
       # The other apps: only their first screen, on a folding iPhone (closed, open) and a normal one, to see that nothing is broken there
       - name: Look at it on an iPhone Duo (test branches)
@@ -77,17 +64,8 @@ jobs:
         if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # also kept as loose git objects (no branch, no commit) so they can be fetched through the GitHub API alone
-          cd "$RUNNER_TEMP/suite" 2>/dev/null || exit 0
-          entries='[]'
-          for f in *; do
-            base64 -i "$f" | tr -d '\n' > "$RUNNER_TEMP/b64"
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" -f encoding=base64 -F content=@"$RUNNER_TEMP/b64" --jq .sha)
-            entries=$(echo "$entries" | jq --arg p "$f" --arg s "$sha" '. + [{path:$p,mode:"100644",type:"blob",sha:$s}]')
-          done
-          tree=$(echo "$entries" | jq '{tree:.}' | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq .sha)
-          echo "SCREENSHOTS_TREE=$tree"   # read it from this log: gh api repos/OWNER/REPO/git/trees/<it>
+        timeout-minutes: 10
+        run: bash ios-ci/keep-pictures.sh "$RUNNER_TEMP/suite"
       - name: Zip the Xcode project for testing on a phone with Xcode (no Apple membership needed)
         if: github.ref == 'refs/heads/main'
         env:
@@ -103,6 +81,41 @@ jobs:
         with:
           name: build-log-${{ matrix.scheme }}
           path: ${{ runner.temp }}/build-${{ matrix.scheme }}.log
+
+  # Trivedi opened, closed and turned on the iPhone Duo simulator while it is in use, with this branch's website on that Mac (made-up books).
+  # Test branches only, so a change in Xcode's folding simulator can never stand in the way of a release. Nothing is signed or uploaded.
+  duo:
+    if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest released Xcode, 27.1 or later
+        run: bash ios-ci/pick-xcode.sh
+      - uses: actions/setup-node@v4   # runs the website
+        with:
+          node-version: 22
+      - name: Build Trivedi for the simulator and this branch's website
+        run: |
+          brew install xcodegen
+          (cd ios-suite && xcodegen generate && xcodebuild build -quiet -project Trivedi.xcodeproj -scheme Trivedi -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO)
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
+          bash cloud/build-public.sh
+      - name: Open and close it on an iPhone Duo
+        run: bash ios-suite/duo-ci.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Trivedi.app" "$RUNNER_TEMP/duo"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: iphone-duo-screenshots
+          path: ${{ runner.temp }}/duo
+      - name: Note where the screenshots are
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ios-ci/keep-pictures.sh "$RUNNER_TEMP/duo"
 
   secrets-check:
     runs-on: ubuntu-latest

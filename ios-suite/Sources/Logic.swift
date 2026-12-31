@@ -115,16 +115,16 @@ enum Logic {
 
     static func frame(regularWidth: Bool, window: CGSize) -> Frame {
         let small = regularWidth && min(window.width, window.height) < 700      // the smallest iPad is 744
-        return Frame(rail: regularWidth, railWidth: small ? 72 : 92, small: small)
+        return Frame(rail: regularWidth, railWidth: small ? 76 : 92, small: small)
     }
 
     /// iPhone Duo open and held sideways: Ledger Desk and TrivediAI show their computer layout from about 860 wide, a little more than there
     /// is beside the rail, so the page is drawn slightly smaller (never under 85%). Held upright there is far too little room for it:
     /// the page keeps its normal letters. Everywhere else 1.
-    static func pageZoom(_ tool: Tool?, page width: CGFloat, frame: Frame) -> CGFloat {
+    static func pageScale(_ tool: Tool?, page width: CGFloat, frame: Frame) -> CGFloat {
         guard frame.small, tool == .ledger || tool == .ai, width < desktopWidth else { return 1 }
-        let zoom = (width / desktopWidth * 1000).rounded(.down) / 1000
-        return zoom < 0.85 ? 1 : zoom
+        let scale = (width / desktopWidth * 1000).rounded(.down) / 1000
+        return scale < 0.85 ? 1 : scale
     }
     static let desktopWidth: CGFloat = 864
 

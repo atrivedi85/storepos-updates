@@ -551,6 +551,7 @@ final class AppModel: ObservableObject, PaneHost {
         switch d {
         case "real":                                    // ci.sh's own copy of the real website, with made-up books (demo-server.mjs)
             let t = Tool(rawValue: defaults.string(forKey: "tool") ?? "") ?? .ledger
+            WebPane.localSite = true
             let p = WebPane(kind: PaneKind(rawValue: t.rawValue)!, host: self)
             panes[t] = p; current = t; screen = .tool
             if let u = defaults.string(forKey: "at").flatMap(URL.init(string:)) { p.load(u) }
@@ -591,7 +592,7 @@ final class AppModel: ObservableObject, PaneHost {
     private func watchLayout() {
         let folder = WebPane.downloadFolder, log = folder.appendingPathComponent("layout.log"), todo = folder.appendingPathComponent("do.js")
         try? FileManager.default.removeItem(at: log)
-        let probe = "(function(){var s=document.getElementById('ledgerSidebar'),c=s&&getComputedStyle(s),q=document.getElementById('quickQuery')||document.getElementById('q');window.__mark=window.__mark||String(Math.random()).slice(2,8);return 'page='+innerWidth+'x'+innerHeight+' mark='+window.__mark+' typed='+(q?q.value:'')+' menu='+(s?c.visibility+'/'+c.position:'none')+' wide='+document.documentElement.scrollWidth+' class='+document.documentElement.className.split(' ').join('.')+' y='+Math.round((document.getElementById('main')||{}).scrollTop||0)})()"
+        let probe = "(function(){var s=document.getElementById('ledgerSidebar'),c=s&&getComputedStyle(s),q=document.getElementById('quickQuery')||document.getElementById('q');window.__mark=window.__mark||String(Math.random()).slice(2,8);return 'page='+innerWidth+'x'+innerHeight+' mark='+window.__mark+' typed='+(q?q.value:'')+' menu='+(s?c.visibility+'/'+c.position:'none')+' wide='+document.documentElement.scrollWidth+' class='+document.documentElement.className.split(' ').join('.')+' money='+(function(){var h=[].filter.call(document.querySelectorAll('#main th.num'),function(e){return e.textContent==='Money in'})[0];return h?Math.round(innerWidth-h.getBoundingClientRect().right):'none'})()})()"
         Task {
             var last = ""
             while true {
@@ -601,7 +602,7 @@ final class AppModel: ObservableObject, PaneHost {
                 var line = "window=\(Int(w.bounds.width))x\(Int(w.bounds.height)) width=\(t.horizontalSizeClass == .regular ? "regular" : "compact") height=\(t.verticalSizeClass == .regular ? "regular" : "compact") safe=\(Int(i.top)),\(Int(i.left)),\(Int(i.bottom)),\(Int(i.right))"
                 if let web = visiblePane?.web {
                     let f = web.convert(web.bounds, to: w)
-                    line += " web=\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height)) zoom=\(web.pageZoom)"
+                    line += " web=\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height)) scale=\((Double(web.transform.a) * 1000).rounded() / 1000)"
                     if let js = try? String(contentsOf: todo, encoding: .utf8) {
                         try? FileManager.default.removeItem(at: todo)
                         let r = try? await web.evaluateJavaScript(js)

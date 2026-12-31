@@ -237,3 +237,5 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   html.inapp #main table:has([data-act="selAll"]) td select.cat { width: 142px; max-width: 142px; }
   html.inapp #main table:has([data-act="selAll"]) td .why { max-width: 142px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* The same open iPhone Duo, both ways up: an iPhone makes the letters of wide paragraphs bigger by itself, so notices did not match the rest. */
+@media (min-width: 480px) and (min-height: 560px) and (pointer: coarse) { html.inapp { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } }

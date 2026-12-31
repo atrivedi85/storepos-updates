@@ -47,7 +47,7 @@ struct RootView: View {
                         else { AppsRow(model: model) }
                     }
                 }
-                .background(alignment: .top) { StatusStrip(model: model) }
+                .background(alignment: .top) { StatusStrip(model: model, around: frame.small) }
             }
             if model.locked || (model.lockOn && phase != .active) { LockView(model: model) }
         }
@@ -113,11 +113,18 @@ struct PageFoot<Content: View>: View {
 
 /// The strip behind the clock takes the colour of the top of the page under it, so a page's header runs to the top edge.
 /// Only dark colours are used (the clock is white); otherwise it stays the app's background.
+/// On an open iPhone Duo the clock can also be at the side: there the colour goes all around the page, to the edges of the screen.
 struct StatusStrip: View {
     @ObservedObject var model: AppModel
+    var around = false
 
     var body: some View {
-        if let pane = model.visiblePane { Strip(pane: pane) }
+        if let pane = model.visiblePane { if around { Around(pane: pane) } else { Strip(pane: pane) } }
+    }
+
+    private struct Around: View {
+        @ObservedObject var pane: WebPane
+        var body: some View { Color(uiColor: pane.topColor ?? Theme.nightUI).ignoresSafeArea().accessibilityHidden(true) }
     }
 
     private struct Strip: View {
@@ -492,16 +499,21 @@ struct WebContainer: UIViewRepresentable {
     var tool: Tool?
     var frame: Logic.Frame?
 
-    /// Gives the page all the room, and the size of its letters that goes with that room, also while the window changes.
+    /// Gives the page all the room, also while the window changes. A page that needs a little more room than there is gets it, and is drawn
+    /// that much smaller. (Not web.pageZoom: on an iPhone that shrinks the picture but not the page's idea of its width, which leaves empty edges.)
     final class Box: UIView {
         var web: WKWebView?
-        var zoom: (CGFloat) -> CGFloat = { _ in 1 }
+        var scale: (CGFloat) -> CGFloat = { _ in 1 }
         override func layoutSubviews() {
             super.layoutSubviews()
             guard let web = web, web.superview === self, bounds.width > 0 else { return }
-            if web.frame != bounds { web.frame = bounds }
-            let z = zoom(bounds.width)
-            if abs(web.pageZoom - z) > 0.0005 { web.pageZoom = z }
+            let k = scale(bounds.width)
+            let size = k == 1 ? bounds.size : CGSize(width: (bounds.width / k).rounded(), height: (bounds.height / k).rounded())
+            let fit = k == 1 ? CGAffineTransform.identity : CGAffineTransform(scaleX: bounds.width / size.width, y: bounds.height / size.height)
+            if web.transform != fit { web.transform = fit }
+            if web.bounds.size != size { web.bounds.size = size }
+            let middle = CGPoint(x: bounds.midX, y: bounds.midY)
+            if web.center != middle { web.center = middle }
         }
     }
 
@@ -515,12 +527,11 @@ struct WebContainer: UIViewRepresentable {
     func updateUIView(_ box: Box, context: Context) { update(box) }
 
     private func update(_ box: Box) {
-        box.zoom = { width in frame.map { Logic.pageZoom(tool, page: width, frame: $0) } ?? 1 }
+        box.scale = { width in frame.map { Logic.pageScale(tool, page: width, frame: $0) } ?? 1 }
         if web.superview !== box {
             box.subviews.forEach { $0.removeFromSuperview() }
             box.web = web
-            web.frame = box.bounds
-            web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            web.autoresizingMask = []          // Box lays it out
             box.addSubview(web)
         }
         box.setNeedsLayout()
