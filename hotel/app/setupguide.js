@@ -182,6 +182,8 @@ document.addEventListener('click', e => {
   sgClick(el.dataset.sg, el);
 });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sgBox') && !$('#asBox')) { e.preventDefault(); sgClose(); } });
+// the AI helpers (setupai.js) say when what they can do changed (the AI PC came or went): draw the open guide again
+document.addEventListener('setupai', () => { try { if ($('#sgBox')) sgDraw(); } catch (e) { /* drawn again the next time it opens */ } });
 
 // The way back: after the chat (or another window the guide opened) closes, the guide opens again with fresh numbers;
 // on a Setup page a small "Back to the set-up guide" button waits in the corner.

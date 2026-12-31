@@ -72,7 +72,10 @@ try {
       await p.click('.sgcard [data-sg=open]'); await p.waitForSelector('#sgBox .sgsteps');
       assert.match(await text(p, '.sgprog'), /0% Step 1 of 7/); assert.equal(await p.locator('.sgstep').count(), 7); assert.equal(await p.locator('.sgstep.on').count(), 1);
       assert.match(await text(p, '.sgstep.on'), /Hotel name, address and phone .*printed on receipts.*No address or phone yet.*Tell the chat my address and phone.*Type it myself on the Property page/);
-      assert.equal(await p.locator('[data-sg=ai]').count(), 0, 'no AI extras without window.SetupAI');
+      // the AI helpers (setupai.js) are part of the app now: step 1 offers the website copy; without window.SetupAI there is none, and the guide still works
+      assert.match(await text(p, '.sgstep.on'), /Copy from your hotel.s website/, 'step 1 offers the website copy');
+      const noAi = await p.evaluate(() => { const keep = window.SetupAI; window.SetupAI = undefined; sgDraw(); const n = document.querySelectorAll('[data-sg=ai]').length, steps = document.querySelectorAll('.sgstep').length; window.SetupAI = keep; sgDraw(); return { n, steps }; });
+      assert.deepEqual(noAi, { n: 0, steps: 7 }, 'no AI extras without window.SetupAI');
       assert.equal(await p.locator('.sgmore .sgm').count(), phone ? 0 : 12, 'the extra list is folded on a phone');
       await noSideways(p, kind + ' guide'); await tall(p, '#sgBox button, #sgBox a.sgself', kind + ' guide', phone ? 44 : 40); await S('02-guide-step-open');
     });
