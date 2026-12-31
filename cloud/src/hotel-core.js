@@ -1104,7 +1104,7 @@ export class HotelCore {
       if (n0 > 0 && !c0.rooms.length) for (let i = 0; i < n0; i++) { const fl = 1 + Math.floor(i / 30), no = String(fl * 100 + (i % 30) + 1); c0.rooms.push({ no, type: (c0.types[0] || {}).code || 'K', floor: String(fl), nosmoke: false, accessible: false, rentLast: false }); }
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
-      SG.born(this);   // set-up guide: a hotel made from now on gets its guide from the first minute (hotel-setupguide.js)
+      SG.born(this, h.template);   // set-up guide: a hotel made from now on gets its guide from the first minute; one made from the ready-made template is marked (hotel-setupguide.js)
     }
   }
   route(req) {

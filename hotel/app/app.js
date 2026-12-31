@@ -29,6 +29,7 @@ const localToday = () => { const d = new Date(); return new Date(d.getTime() - d
 
 async function api(path, body) {
   if (body && typeof pvOwnBody === 'function') body = pvOwnBody(path, body);   // privacy.js: "This is my own hotel" in Add a hotel
+  if (body && typeof lvApi === 'function') await lvApi(path, body);   // setupguide.js: a private hotel that is not live is warned before its first reservation is saved
   let r; try { r = await fetch('/hotel/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
   catch (x) { const e = new Error('No internet connection.'); e.offline = true; if (typeof offDown === 'function') offDown(); throw e; }   // offline.js: the page keeps working from its saved copy
   if (typeof offUp === 'function') offUp();
@@ -36,6 +37,7 @@ async function api(path, body) {
   if (!r.ok && typeof pvApiError === 'function') pvApiError(path);   // privacy.js: the seller's visit to a private hotel may be over
   if (!r.ok) { if (j.trialEnded && HTRIAL && !HTRIAL.ended) { HTRIAL.ended = true; HTRIAL.daysLeft = 0; } const e = new Error(j.error || 'The server did not answer (' + r.status + ').'); e.status = r.status; e.data = j; throw e; }
   if (j.mailOff && typeof pvMailOff === 'function') pvMailOff(j.mailOff);   // privacy.js: a private hotel without its own e-mail account
+  if (body && typeof lvSaved === 'function') lvSaved(path, body, j);   // setupguide.js: the first reservation was saved, so the hotel is live now
   return j;
 }
 // A rule can ask first (a "yes", a manager PIN, a reason): the pop-up in rules.js collects the answer and the same request is sent again.
@@ -975,7 +977,10 @@ const wkNote = r => { const W = S.config.weeklyNights || 7, tot = Math.ceil(nigh
 const rateHint0 = (r, c) => c.manual ? `Rate typed by hand: ${money(r.rate)} every night.` : c.weekly ? 'Weekly rate: ' + money(c.nightly[0]) + ' a night for a stay of ' + (S.config.weeklyNights || 7) + ' nights or more. Type a rate to charge a different one.' : c.short ? (S.config.midNights || '') + '-night price: ' + money(c.nightly[c.nightly.length - 1]) + ' a night for a stay of ' + (S.config.midNights || '') + ' nights or more. Type a rate to charge a different one.' : c.varies ? 'The rate changes by night: ' + c.nightly.map((v, i) => dshort(addDays(r.arrive, i)).replace(/\/\d+$/, '') + ' ' + money(v)).join(', ') + '. Type a rate to charge one rate every night.' : 'Standard rate. Type a different rate to override it.';
 const rateHint = (r, c) => rateHint0(r, c) + (!c.manual && r.wk && r.id ? wkNote(r) : '') + (c.card ? ' Card price (+' + (S.config.cardPct || 0) + '%).' : '');
 const grpOptHtml = r => `<option value="0">No group</option>` + S.groups.filter(g => g.status !== 'cancelled' && (g.id === +r.groupId || (g.arrive <= r.arrive && r.depart <= g.depart))).map(g => `<option value="${g.id}" ${g.id === +r.groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
-function startWiz(mode, r, chosen) { ED = { mode, step: 1, r, hi: chosen ? r.type : '', gs: [], gs_f: { first: '', last: '', phone: '', email: '' }, gsDone: false }; drawRes(); }
+function startWiz(mode, r, chosen) {
+  if (!r.id && typeof lvNeed === 'function' && lvNeed()) return lvGate(() => startWiz(mode, r, chosen));   // setupguide.js: "This makes your hotel live" before a private hotel's first reservation
+  const lvYes = !r.id && typeof lvSoon === 'function' && lvSoon();
+  ED = { ...(lvYes ? { lvYes } : {}), mode, step: 1, r, hi: chosen ? r.type : '', gs: [], gs_f: { first: '', last: '', phone: '', email: '' }, gsDone: false }; drawRes(); }
 function openNew(mode, room, date) {
   const rm = S.config.rooms.find(x => x.no === room), arrive = mode === 'walkin' ? B() : (date || B());
   startWiz(mode, { id: 0, status: 'reserved', arrive, depart: addDays(arrive, 1), type: rm ? rm.type : S.config.types[0].code, room: room || '', adults: 1, children: 0, rate: null, country: 'United States', guarantee: mode === 'walkin' ? 'Cash deposit' : 'Credit card', source: mode === 'walkin' ? 'Walk-In' : 'Phone' }, !!rm);

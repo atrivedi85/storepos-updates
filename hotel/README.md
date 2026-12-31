@@ -1112,3 +1112,24 @@ Four ways to fill in set-up values with less typing. They only PROPOSE: the thre
   back a weekly price that was added to a room type that had none.
 - Tests: `hotel/test/setupai.test.mjs` (runs with `api.test.mjs`), `hotel/test/setupai-ui.test.mjs` (real browser, `SHOTS=folder` saves pictures),
   `cloud/test/hotel-nomac.test.mjs` (real Worker, a stand-in Mac that must get nothing). **Not tried:** the real AI PC, a real photo, a real hotel website.
+
+## Warn before going live, template hotels confirm, managers change the time zone (Dec 31 2026, branch `hotel-setup-more`, NOT live)
+
+Three decisions of the owner on top of the set-up guide.
+
+- **Warn first.** A private hotel that is not live still has the normal Walk-In and Create Reservation. The server is unchanged: the first saved
+  reservation or check-in makes it live for good and ends set-up help (`goLive`). The page now asks before that: a white pop-up "This makes your hotel live"
+  with "Not yet" / "Yes, go live and continue" and "Back to the set-up guide" (`lvAsk` at the end of `hotel/app/setupguide.js`). Two places catch every way in:
+  `startWiz` in `app.js` (every way into the Walk-In / Create Reservation form) and `api()` in `app.js` (the last net: `walkIn`, a new `resSave`, `aiCheckIn`,
+  `groupImport`, an `importRun` of bookings). AI Check-in and Catch up also ask when opened. Never for a hotel that is not private, a live hotel or the master.
+  "Yes" is remembered for that form, or 15 minutes; after "Not yet" nothing is opened or sent. Bookings that guests make themselves (hotel website,
+  Booking.com / Expedia, kiosk) are not asked: no staff screen is involved.
+- **Template hotels confirm.** A hotel the master adds from the ready-made template is marked when it is made (kv `setupguide.tpl`, set in `born`). For it,
+  rooms, prices and taxes each count only after "Yes, these rooms are right" / "Yes, these prices are right" / "Yes, these taxes are right" (marks `rooms`,
+  `prices`, `taxes`; prices wait for the rooms). It starts at 0% instead of 43%. The rooms step lists every room number by kind. Still ONE calculation
+  (`view` in `cloud/src/hotel-setupguide.js`). Other hotels: unchanged. **A template hotel made before this change has no `tpl` mark and keeps the old rule**
+  (its three steps count at once), so no hotel's percent drops by itself.
+- **Time zone.** The owner and managers may change it (`TZ_WHO`); a login that only has the Setup switch may not ("Only the owner or a manager can change
+  the time zone."). Every refusal rule is the same as before. The master inside a private hotel is still refused the whole op.
+- Tests: `hotel/test/setupguide.test.mjs` (15 groups), `hotel/test/setupguide-ui.test.mjs` (28 steps, computer and phone). `loadfail.test.mjs` and
+  `print.test.mjs` answer the new warning in their set-up.

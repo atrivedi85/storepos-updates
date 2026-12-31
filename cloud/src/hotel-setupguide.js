@@ -7,6 +7,10 @@
 //     rooms and the sample prices do not count). The few things only a person can say are kept in the hotel's own data, kv `setupguide`:
 //       born (made after the guide existed) · on (brought back by hand) · hidden · times / pay / ready ("looks right") · prices (room type codes) ·
 //       noTax · alone ("I work alone") · more { id: true } ("I have done this" for the extra list)
+//       tpl (made from the master's ready-made template, Dec 31 2026) · rooms / taxes ("Yes, these are right", only asked in a tpl hotel)
+//   - A hotel made from the ready-made template (kv tpl): its rooms, prices and taxes were filled in by the template, not by its people,
+//     so each of the three counts only after a person said "Yes, these are right" in that step (rooms / prices / taxes marks). A template
+//     hotel made BEFORE Dec 31 2026 has no tpl mark and keeps the old rule (they count at once): its percent never drops by itself.
 //   - 100% = ready for the first guest. Seven required steps, each worth the same. "More you can set up" never counts.
 //   - Changing the time zone: checked here (act 'tz'), saved in the directory by hotel.js / test/site.mjs, then `tzDone` here. Refused whenever a
 //     night audit could run at the wrong moment. Nothing here posts money or runs an audit.
@@ -35,7 +39,7 @@ const PAY_TYPES = ['CASH', 'CRED', 'AREC', 'GFTCRD'], NOT_A_WAY = ['GR', 'PO']; 
 
 export const marksOf = core => { const m = core.kv('setupguide', null); return m && typeof m === 'object' ? m : {}; };
 // hotel-core.js firstConfig: a hotel made from now on is marked, so its guide shows from its first minute.
-export function born(core) { if (!core.kv('setupguide', null)) core.setKv('setupguide', { born: now() }); }
+export function born(core, template) { if (!core.kv('setupguide', null)) core.setKv('setupguide', { born: now(), ...(template === 'ky55' ? { tpl: true } : {}) }); }
 
 const hasBusiness = core => !!core.one('SELECT 1 AS x FROM res LIMIT 1') || !!core.one('SELECT 1 AS x FROM lines LIMIT 1');
 
@@ -55,17 +59,18 @@ export function view(core, c, req) {
   const priv = !!h.private, live = !!(h.setup && h.setup.live), tz = core.hotelTz || h.tz || 'America/New_York';
   const used = st.types, okd = new Set(Array.isArray(m.prices) ? m.prices : []);
   const needCodes = new Set(st.needPrices.map(t => t.code));
-  const noPrice = used.filter(t => !(t.rate > 0)), unconfirmed = used.filter(t => t.rate > 0 && needCodes.has(t.code) && !okd.has(t.code));
+  const tpl = m.tpl === true;   // made from the ready-made template: rooms, prices and taxes wait for "Yes, these are right"
+  const noPrice = used.filter(t => !(t.rate > 0)), unconfirmed = used.filter(t => t.rate > 0 && (tpl || needCodes.has(t.code)) && !okd.has(t.code));
   const taxes = (c.taxes || []).filter(t => t.pct > 0), ways = (c.codes || []).filter(k => PAY_TYPES.includes(k.type) && !NOT_A_WAY.includes(k.code)).map(k => k.name);
   const lp = localParts(tz, core.clock());
   const D = {
     hotel: !!(c.name && c.address && c.phone),
     times: !!m.times,
-    rooms: !!st.done.rooms,
-    prices: !!st.done.rooms && !noPrice.length && !unconfirmed.length,
-    taxes: taxes.length > 0 || !!m.noTax || !!st.done.taxes,
+    rooms: !!st.done.rooms && (!tpl || !!m.rooms),
+    taxes: tpl && taxes.length ? !!m.taxes : taxes.length > 0 || !!m.noTax || !!st.done.taxes,
     pay: !!m.pay && ways.length > 0,
   };
+  D.prices = D.rooms && !noPrice.length && !unconfirmed.length;   // a template hotel: the rooms are looked at first, then their prices
   const TITLES = { hotel: 'Hotel name, address and phone', times: 'Time zone and check-in / check-out times', rooms: 'Room types and rooms', prices: 'Prices', taxes: 'Taxes', pay: 'Ways to pay', final: 'Final check' };
   const missing = STEP_IDS.slice(0, 6).filter(k => !D[k]).map(k => TITLES[k]);
   D.final = !missing.length && (priv ? live || !!m.ready : !!m.ready);
@@ -73,9 +78,9 @@ export function view(core, c, req) {
   const detail = {
     hotel: D.hotel ? [c.name, [c.address, c.city, c.state, c.zip].filter(Boolean).join(', '), c.phone].filter(Boolean).join(' · ') : !c.address && !c.phone ? 'No address or phone yet.' : !c.address ? 'The address is missing.' : 'The phone number is missing.',
     times: zoneName(tz) + ' (it is ' + t12(lp.time) + ' at your hotel now) · check-in ' + t12(c.checkinTime || '15:00') + ' · check-out ' + t12(c.checkoutTime || '11:00'),
-    rooms: st.fresh ? (st.rooms ? plural(st.rooms, 'sample room') + ' made for you. They are not your real rooms yet.' : 'No rooms yet.') : st.rooms ? plural(st.rooms, 'room') + (kinds ? ': ' + kinds : '') : 'No rooms yet.',
-    prices: !st.done.rooms ? 'Do your rooms first.' : noPrice.length ? 'No price yet: ' + noPrice.map(t => t.name).join(', ') : used.map(t => t.name + ' $' + (t.rate / 100).toFixed(2)).join(' · ') + (unconfirmed.length ? ' (sample prices: say they are right, or change them)' : ''),
-    taxes: taxes.length ? taxes.map(t => t.name + ' ' + t.pct + '%').join(' · ') : D.taxes ? 'No tax (you said so).' : 'All taxes are at 0% now.',
+    rooms: st.fresh ? (st.rooms ? plural(st.rooms, 'sample room') + ' made for you. They are not your real rooms yet.' : 'No rooms yet.') : st.rooms ? plural(st.rooms, 'room') + (kinds ? ': ' + kinds : '') + (tpl && !m.rooms ? ' (ready-made rooms: say they are right, or change them)' : '') : 'No rooms yet.',
+    prices: !st.done.rooms ? 'Do your rooms first.' : !D.rooms ? 'Check your rooms first (step 3).' : noPrice.length ? 'No price yet: ' + noPrice.map(t => t.name).join(', ') : used.map(t => t.name + ' $' + (t.rate / 100).toFixed(2)).join(' · ') + (unconfirmed.length ? (tpl ? ' (ready-made prices: say they are right, or change them)' : ' (sample prices: say they are right, or change them)') : ''),
+    taxes: taxes.length ? taxes.map(t => t.name + ' ' + t.pct + '%').join(' · ') + (tpl && !m.taxes ? ' (ready-made taxes: say they are right, or change them)' : '') : D.taxes ? 'No tax (you said so).' : 'All taxes are at 0% now.',
     pay: ways.join(', '),
     final: missing.length ? 'Still to do: ' + missing.join(', ') + '.' : D.final ? 'Your hotel is ready for its first guest.' : priv && !live ? 'Everything is filled in. Go live when you are ready.' : 'Everything is filled in. Press the button to finish.',
   };
@@ -119,12 +124,17 @@ export function view(core, c, req) {
     card: want && !hidden && pct < 100, hidden, wanted: want, ready: pct === 100,
     private: priv, live, mayLive, helpOn: !!(h.setup && h.setup.open), owner: me.role === 'owner', alone: !!m.alone, noTax: !!m.noTax && !taxes.length,
     tz, tzName: zoneName(tz), clock: t12(lp.time), checkin: c.checkinTime || '15:00', checkout: c.checkoutTime || '11:00', zones: ZONES.map(z => ({ id: z[0], name: z[1] })),
-    tzBlock: me.role === 'owner' ? tzBlock(core, c) : 'Only the owner can change the time zone.',
-    priceTypes: used.map(t => ({ code: t.code, name: t.name, rate: t.rate || 0, sample: needCodes.has(t.code) && t.rate > 0 && !okd.has(t.code) })),
+    tzBlock: TZ_WHO.includes(me.role) ? tzBlock(core, c) : TZ_ONLY,
+    priceTypes: used.map(t => ({ code: t.code, name: t.name, rate: t.rate || 0, sample: (tpl || needCodes.has(t.code)) && t.rate > 0 && !okd.has(t.code) })),
+    // a template hotel: what to look at before "Yes, these are right" (the room numbers of each kind), and which of the two are still asked
+    tpl, ...(tpl ? { askRooms: !!st.done.rooms && !m.rooms, askTaxes: taxes.length > 0 && !m.taxes, roomList: used.map(t => ({ name: t.name, n: t.n, nos: (c.rooms || []).filter(r => r.type === t.code).map(r => r.no).join(', ') })) } : {}),
     ways, missing, fresh: !!st.fresh };
 }
 
 /* ---------- changing the time zone ---------- */
+// Who may change it (owner, Dec 31 2026): the owner and managers. Not a login that only has the Setup switch. The master inside a private
+// hotel never gets this far (the whole op is refused him). Every refusal rule below is the same for both.
+const TZ_WHO = ['owner', 'manager'], TZ_ONLY = 'Only the owner or a manager can change the time zone.';
 // Why the time zone cannot be changed right now, whatever the new zone is ('' = it may be tried).
 // A new zone moves the hotel's clock, and the night audit (which charges rooms and marks no-shows) goes by that clock.
 function tzBlock(core, c) {
@@ -166,7 +176,7 @@ export function tzDone(core, plan, by) {
 }
 
 /* ---------- the op ---------- */
-const MARKS = ['times', 'pay', 'noTax', 'alone', 'ready', 'prices'];
+const MARKS = ['times', 'pay', 'noTax', 'alone', 'ready', 'prices', 'rooms', 'taxes'];
 export function op(core, a, req, c, { stp }) {
   stp();
   const act = a.act, me = req.me, ok = x => ({ status: 200, json: { ok: true, ...x } }), put = m => core.setKv('setupguide', m);
@@ -183,10 +193,19 @@ export function op(core, a, req, c, { stp }) {
     } else {
       if (!MARKS.includes(key)) throw err(400, 'Unknown step.');
       if (key === 'prices' && on) {
-        if (!v.steps[2].done) throw err(400, 'Do your rooms first. Then check the prices.');
+        if (!v.steps[2].done) throw err(400, v.askRooms ? 'Check your rooms first (step 3). Then check the prices.' : 'Do your rooms first. Then check the prices.');
         const none = v.priceTypes.filter(t => !(t.rate > 0)); if (none.length) throw err(400, 'There is no price yet for ' + none.map(t => t.name).join(', ') + '. Type it first.');
         m.prices = [...new Set([...(Array.isArray(m.prices) ? m.prices : []), ...v.priceTypes.map(t => t.code)])].slice(0, 200);
       } else if (key === 'prices') delete m.prices;
+      else if (key === 'rooms' || key === 'taxes') {   // "Yes, these are right": only a hotel made from the ready-made template is asked
+        if (!v.tpl) throw err(400, 'Unknown step.');
+        if (!on) delete m[key];
+        else {
+          if (key === 'rooms' && !v.roomList.some(t => t.n > 0)) throw err(400, 'There are no rooms yet. Add your rooms first.');
+          if (key === 'taxes' && !(c.taxes || []).some(t => t.pct > 0)) throw err(400, 'All taxes are at 0% now. Type your taxes, or press "We charge no tax".');
+          m[key] = { at: now(), by: clip(me.username, 60) };
+        }
+      }
       else if (key === 'ready' && on) {
         if (v.missing.length) throw err(400, 'Not ready yet. Still to do: ' + v.missing.join(', ') + '.');
         m.ready = { at: now(), by: clip(me.username, 60) };
@@ -200,7 +219,7 @@ export function op(core, a, req, c, { stp }) {
     return ok({ guide: view(core, c, req) });
   }
   if (act === 'tz') {
-    if (me.role !== 'owner') throw err(403, 'Only the owner can change the time zone.');
+    if (!TZ_WHO.includes(me.role)) throw err(403, TZ_ONLY);
     const plan = tzPlan(core, c, clip(a.tz, 40));
     if (a.dry) return ok({ can: true, tz: plan.tz, tzName: zoneName(plan.tz), clock: t12(localParts(plan.tz, core.clock()).time) });
     return { ...ok({ tz: plan.tz, tzName: zoneName(plan.tz) }), tzWrite: { ...plan, by: me.username } };

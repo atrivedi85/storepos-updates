@@ -345,7 +345,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => { const t = e.target; if (t && t.id === 'ai_dob') { const n = $('#aiDobNote'); if (n) n.innerHTML = dobNote(t.value); } if (t && t.id && /^ai_(nights|adults|children|rate)$/.test(t.id) && t.closest && t.closest('#aiBox')) aiReplan(false); });
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-aa]'); if (!el) return; e.preventDefault(); const a = el.dataset.aa;
-  if (a === 'open') return aiOpen();
+  if (a === 'open') return typeof lvGate === 'function' ? lvGate(aiOpen) : aiOpen();   // setupguide.js: a private hotel that is not live is warned before its first check-in
   if (a === 'close') return aiClose();
   if (a === 'wcam') return wcOpen(el.dataset.for);
   if (a === 'wcShot') return wcShot();
