@@ -9,6 +9,8 @@ permissions:
   contents: write
 jobs:
   build:
+    # [only Trivedi] on main goes straight to the upload: that code was built and tested on its own branch
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[only Trivedi]')) }}
     runs-on: xcode-27   # macOS 27 with Xcode 27.x. 27.1+ fills an open iPhone Duo; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
     strategy:
       fail-fast: false
@@ -161,7 +163,8 @@ jobs:
             scheme: Trivedi
             bundle: com.trivedipos.suite
     env:
-      SKIP: ${{ matrix.app == 'ios-suite' && vars.IOS_SUITE_TESTFLIGHT != 'yes' }}
+      # a commit on main with [only Trivedi] in its message uploads that app alone
+      SKIP: ${{ (matrix.app == 'ios-suite' && vars.IOS_SUITE_TESTFLIGHT != 'yes') || (matrix.app != 'ios-suite' && github.event_name == 'push' && contains(github.event.head_commit.message, '[only Trivedi]')) }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ISSUER: ${{ secrets.ASC_ISSUER_ID }}
