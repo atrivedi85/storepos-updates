@@ -187,7 +187,7 @@ function findWhere(f) {
   const st = { sales: ['paid', 'refunded'], refunds: ['refund'], voids: ['void'] }[f.kind];
   if (st) { where += ` AND status IN (${st.map(() => '?').join(',')})`; params.push(...st); }
   const pay = String(f.pay || '');
-  if (pay) { where += ' AND data LIKE ?'; params.push('%"type":"' + pay.replace(/[%_"]/g, '') + '%'); }
+  if (pay) { where += ' AND data LIKE ?'; params.push('%"type":"' + pay.replace(/[%_"]/g, '') + (pay === 'EBT' ? '%' : '"%')); }
   const x = Number(f.amt), y = Number(f.amt2);
   if (f.amtOp === 'gt' && !isNaN(x)) { where += ' AND total > ?'; params.push(x); }
   else if (f.amtOp === 'lt' && !isNaN(x)) { where += ' AND total < ?'; params.push(x); }
@@ -837,7 +837,7 @@ let win = null, quitting = false;
 /* ---------- tablets on the store network (Android Store POS linked to this PC) ---------- */
 const http = require('http');
 function bumpEpoch() { cfg.syncEpoch = (Number(cfg.syncEpoch) || 0) + 1; saveCfg(); }
-const UNION_KV = { nosales: r => r.id, payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
+const UNION_KV = { nosales: r => r.id, banks: r => r.id, payouts: r => r.id, timeclock: r => r.id, invoices: r => r.id, porders: r => r.id, invlog: r => `${r.time}|${r.sku}|${r.change}` };
 function mergeKv(key, local, incoming) {
   if (key === 'settings') return { ...(incoming || {}), nextOrder: local && local.nextOrder ? local.nextOrder : (incoming || {}).nextOrder };
   const kf = UNION_KV[key];
@@ -917,6 +917,10 @@ function lanHandle(req, body) {
   if (!t) return { status: 401, error: 'This device is not allowed in any more. Link it again (or sign in again with your Trivedi account).' };
   t.lastSeen = Date.now(); t.ip = req.socket.remoteAddress;
   const role = req.acct ? req.acct.r : null;   // from the relay's stamp; null = paired with a code (full copy, as before). Anything but 'owner' gets no PINs or other credentials (acct.js filterFor)
+  if (url === '/ai') {   // Ask Store POS from a linked tablet or PC: passed on with this store PC's own account link (askAI below). Never for a cashier or reports login.
+    if (req.acct && !['owner', 'manager'].includes(req.acct.r)) return { status: 403, error: 'Only an owner or a manager can use Ask Store POS.' };
+    return askAI(String(body.kind || ''), body.body).then(ai => ({ ai }));
+  }
   if (url === '/api') {
     const ok = ['ordersQuery', 'orderGet', 'report', 'reportDaily', 'itemMonthly', 'stats'];
     if (!ok.includes(body.method)) return { status: 400, error: 'Unknown request' };
@@ -1097,6 +1101,24 @@ ipcMain.handle('acctUnlink', async () => {
   try { await ACCT.deviceUnlink(cloudUrl(), a.device); } catch (e) { /* the server forgets it anyway when someone unlinks there */ }
   delete cfg.cloud.acct; cfg.tablets = (cfg.tablets || []).filter(t => !t.acct); AC.pending = null; saveCfg(); send('lan', lanState()); return lanState();
 });
+/* --- Ask Store POS on the register (Dec 22 2026): the sentence, or one invoice picture, goes to the owner's AI computer through trivedipos.com
+   with the device token from the account link above (never a password or key on the screen). A PC linked to another store PC asks that PC.
+   Nothing here runs at start-up and nothing waits for it: selling never depends on it. kind: 'status' | 'ask' | 'invoice' | 'voice'. */
+async function askAI(kind, body) {
+  if (!['status', 'ask', 'invoice', 'voice', 'load'].includes(kind)) return { offline: 'Unknown request' };   // load = how busy the AI computer is (four numbers)
+  const a = cfg.cloud && cfg.cloud.acct;
+  if (linkCfg()) {
+    if (kind === 'status') return { linked: true };
+    try {
+      const r = await linkReq('/ai', { kind, body }, kind === 'invoice' ? 420000 : kind === 'voice' ? 170000 : kind === 'load' ? 10000 : 280000);
+      return r.ai || { offline: 'The store PC is off or not online right now.' };
+    } catch (e) { return e.status === 404 ? { oldPc: true } : { offline: e.message }; }
+  }
+  if (!a) return { notLinked: true, why: 'pc' };
+  if (kind === 'status') return { linked: true };
+  return ACCT.deviceAI(cloudUrl(), a.device, kind, body);
+}
+ipcMain.handle('askAI', (e, kind, body) => askAI(String(kind || ''), body));
 // every few minutes while online: give waiting members their locked copy of the key, report devices, forget removed people's devices
 async function acctTick() {
   const a = cfg.cloud && cfg.cloud.acct; if (!a || !cloudOn()) return;
@@ -1120,12 +1142,13 @@ const c2 = n => Math.round((Number(n) || 0) * 100) / 100;
 function localDay(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function dayTotals(day) {
   const [y, m, dd] = day.split('-').map(Number), start = new Date(y, m - 1, dd).getTime(), end = new Date(y, m - 1, dd + 1).getTime();
-  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, maxRefund: 0, noSale: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
+  const t = { day, sales: 0, amount: 0, refunds: 0, refundAmt: 0, tax: 0, discount: 0, maxRefund: 0, noSale: 0, cashIn: 0, payout: 0, pay: {}, hours: Array(24).fill(0), cats: {}, top: [] };
   for (const r of db.prepare("SELECT status, total, data FROM orders WHERE time>=? AND time<? AND status IN ('paid','refunded','refund')").all(start, end)) {
     let o = {}; try { o = JSON.parse(r.data); } catch (e) { continue; }
     if (r.status === 'refund') { const back = Math.abs(Number(r.total) || 0); t.refunds++; t.refundAmt += back; t.maxRefund = Math.max(t.maxRefund, back); } else { t.sales++; t.amount += Number(r.total) || 0; t.hours[new Date(Number(o.time) || start).getHours()]++; }
     t.tax += Number(o.tax) || 0; t.discount += Math.abs(Number(o.discount) || 0);
-    for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); }
+    for (const p of Array.isArray(o.payments) ? o.payments : []) { const k = String(p.type || 'Other').replace(/[^A-Za-z /-]/g, '').slice(0, 20) || 'Other'; t.pay[k] = c2((t.pay[k] || 0) + (Number(p.amount) || 0)); if (k === 'Cash') t.cashIn += Number(p.amount) || 0; }
+    t.cashIn -= Number(o.change) || 0;   // cash kept = cash taken (refunds are minus) less the change given back; for the Back Office cash book
   }
   for (const c of db.prepare('SELECT cat, SUM(net) net, SUM(qty) qty FROM order_lines WHERE time>=? AND time<? GROUP BY cat ORDER BY net DESC LIMIT 40').all(start, end)) t.cats[String(c.cat || 'Other').slice(0, 40)] = { net: c2(c.net), qty: c2(c.qty) };
   const nameOf = sku => { try { const r = Q.products && Q.products.get ? Q.products.get.get(sku) : db.prepare('SELECT data FROM products WHERE sku=?').get(sku); return String((JSON.parse(r.data) || {}).name || sku).slice(0, 60); } catch (e) { return String(sku).slice(0, 60); } };
@@ -1133,6 +1156,9 @@ function dayTotals(day) {
   t.amount = c2(t.amount); t.refundAmt = c2(t.refundAmt); t.tax = c2(t.tax); t.discount = c2(t.discount); t.maxRefund = c2(t.maxRefund);
   const ns = db.prepare("SELECT data FROM kv WHERE key='nosales'").get();   // the "Open Drawer" quick key, logged by index.html
   try { t.noSale = (JSON.parse(ns.data) || []).filter(x => x && x.time >= start && x.time < end).length; } catch (e) { /* none yet */ }
+  t.cashIn = c2(t.cashIn);
+  const po = db.prepare("SELECT data FROM kv WHERE key='payouts'").get();   // cash paid out of the drawer (Cash Payout / Pay Out); removed ones do not count
+  try { t.payout = c2((JSON.parse(po.data) || []).filter(x => x && !x.void && x.time >= start && x.time < end).reduce((a, x) => a + (Number(x.amount) || 0), 0)); } catch (e) { /* none yet */ }
   return t;
 }
 // the same rule as the Reports low-stock list in index.html. Names only.
@@ -1368,6 +1394,19 @@ function createWindow() {
   });
   win.once('ready-to-show', () => { win.show(); setTimeout(cdSync, 1500); });
   win.on('closed', cdClose);
+  // Speaking to Ask Store POS: the microphone is for our own screen only, sound only. Full screen stays as it was. Nothing else is given.
+  const own = require('url').pathToFileURL(path.join(__dirname, 'index.html')).href;
+  const ours = (wc, url) => !!win && !win.isDestroyed() && wc === win.webContents && String(url || '').split(/[?#]/)[0] === own;
+  win.webContents.session.setPermissionRequestHandler((wc, permission, done, details) => {
+    const d = details || {};
+    if (permission === 'media') return done(ours(wc, d.requestingUrl) && Array.isArray(d.mediaTypes) && d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio');
+    done(permission === 'fullscreen' && !!win && wc === win.webContents);
+  });
+  win.webContents.session.setPermissionCheckHandler((wc, permission, origin, details) => {
+    const d = details || {};
+    if (permission === 'media') return ours(wc, d.requestingUrl || (wc && wc.getURL())) && d.mediaType !== 'video';
+    return permission === 'fullscreen';
+  });
   win.on('focus', () => { if (cfg.kiosk && !win.isKiosk()) win.setKiosk(true); }); // back from printer setup / file browser
   win.loadFile(path.join(__dirname, 'index.html'));
   // Keep cashiers inside the POS: block closing (Alt+F4) while in lock mode; Exit is in Settings (admin only).

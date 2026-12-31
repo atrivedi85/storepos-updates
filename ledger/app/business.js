@@ -350,7 +350,7 @@
     `<section class="panel">${storeAccess.busy ? '<p>Checking your stores…</p>' : storeAccess.error ? '<p class="neg">' + esc(storeAccess.error) + '</p>' :
     storeAccess.list?.length ? `<div class="table-wrap"><table><thead><tr><th>Store</th><th>Access</th><th></th></tr></thead><tbody>${storeAccess.list.map(s => `<tr>
       <td>${esc(s.name)}</td><td>${esc(({ owner: 'Owner', manager: 'Manager', reports: 'Reports only', cashier: 'Cashier' })[s.role] || '')}</td>
-      <td>${s.pending ? 'Waiting for store access' : `<a class="link" href="/pos/?store=${encodeURIComponent(s.storeId)}">Open back office</a>`}</td></tr>`).join('')}</tbody></table></div>` :
+      <td>${s.pending ? 'Waiting for store access' : `<a class="link" href="/backoffice/?store=${encodeURIComponent(s.storeId)}">Open back office</a>`}</td></tr>`).join('')}</tbody></table></div>` :
     '<p>No linked stores yet. Link your store from Store POS, then refresh here.</p>'}</section>`;
   acts.businessPosRefresh = async () => {
     if (!server || storeAccess.busy) return;

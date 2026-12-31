@@ -10,18 +10,20 @@
 // The date of birth IS read (so the desk can check the guest's age); sex, height, weight, eyes, hair, donor, veteran, race, organ and plain "age" are dropped before anything else is done with the answer.
 import { addDays, clip, now, err, dobOk } from './hotel-rules.js';
 import { priceNights } from './hotel-rulesrun.js';
-import { typeInfoOf } from './hotel-ari.js';
+import { typeInfoOf, sellKey, placesOf, sellRank } from './hotel-ari.js';
 import { picture, putFile, ID_MAX, ID_VIEW_ROLES } from './hotel-precheck.js';
 import { runTask } from './hotel-sell.js';
 import * as AS from './hotel-assist.js';
 import * as CARD from './hotel-card.js';
 import * as LR from './hotel-learn.js';
+import * as GD from './hotel-guide.js';
 import * as CU from './hotel-catchup.js';
 import * as UF from './hotel-unifi.js';
 import * as CX from './hotel-channex.js';
 import * as PU from './hotel-push.js';
 import * as RPLY from './hotel-reply.js';
 import * as VOICE from './hotel-voice.js';
+import * as SC from './hotel-setupchat.js';
 import { visionHint, hintsFor } from './hotel-ai-hints.js';
 
 export const OFF_TEXT = 'The AI PC is off. Check in the usual way.';
@@ -59,7 +61,9 @@ export async function runAny(core, task, fetchFn, aiFn, chxDeps) {
   if (task.kind === 'aiRead') return run(core, task, aiFn);
   if (task.kind === 'cardSend') return CARD.runTask(core, task);
   if (task.kind === 'assistAsk') return AS.run(core, task, aiFn, failure);
+  if (task.kind === 'setupChat') return SC.run(core, task, aiFn, fetchFn);   // "Set up my hotel by chat" (hotel-setupchat.js)
   if (task.kind === 'catchupRead') return CU.run(core, task, aiFn, failure);
+  if (task.kind === 'helpPhoto') return GD.run(core, task, aiFn);   // Help from a picture (hotel-guide.js)
   if (task.kind === 'replySuggest') return RPLY.run(core, task, aiFn, failure);   // Guest Messages: Suggest reply (hotel-reply.js)
   if (task.kind === 'transcribe' || task.kind === 'voiceStatus') return VOICE.run(core, task, aiFn);   // voice to text on the AI PC (hotel-voice.js)
   if (task.kind === 'unifi') return UF.run(core, task, fetchFn);
@@ -162,8 +166,8 @@ export function plan(core, c, q) {
   const type = typeOf(c, q.type), nights = intOr(q.nights, 1, 365); if (!type) throw err(400, 'Pick a room type.'); if (!nights) throw err(400, 'Type how many nights (1 to 365).');
   const arrive = c.bdate, depart = addDays(arrive, nights), ty = c.types.find(t => t.code === type), adults = intOr(q.adults, 1, 20) || 1, children = intOr(q.children, 0, 20);
   const inh = new Set(core.activeRes().filter(r => r.status === 'inhouse' && r.room).map(r => r.room)), state = core.roomState();
-  const rooms = c.rooms.filter(r => r.type === type && !inh.has(r.no) && !core.roomProblem(c, r.no, arrive, depart, 0)).map(r => ({ no: r.no, cond: (state[r.no] || {}).cond || 'R', accessible: !!r.accessible, rentLast: !!r.rentLast }))
-    .sort((a, b) => (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || COND_RANK[a.cond] - COND_RANK[b.cond] || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
+  const rooms = c.rooms.filter(r => r.type === type && !inh.has(r.no) && !core.roomProblem(c, r.no, arrive, depart, 0)).map(r => ({ no: r.no, cond: (state[r.no] || {}).cond || 'R', accessible: !!r.accessible, rentLast: !!r.rentLast, ...(sellKey(placesOf(r)) ? { sell: sellKey(placesOf(r)) } : {}) }))
+    .sort((a, b) => (sellRank(a, false) === 2) - (sellRank(b, false) === 2) || (a.rentLast ? 1 : 0) - (b.rentLast ? 1 : 0) || sellRank(a, false) - sellRank(b, false) || COND_RANK[a.cond] - COND_RANK[b.cond] || String(a.no).localeCompare(String(b.no), 'en', { numeric: true }));
   const room = rooms.some(r => r.no === q.room) ? q.room : (rooms[0] || {}).no || '';
   const typed = q.rate != null && q.rate !== '' && Number.isFinite(Number(q.rate)) && Number(q.rate) >= 0, rates = {};
   for (let d = arrive, i = 0; d < depart; d = addDays(d, 1), i++) rates[d] = typed ? Math.round(Number(q.rate)) : core.rateFor(c, type, d, nights, i);
@@ -215,7 +219,7 @@ export function commit(core, a, me, c) {
   let pic = null; if (a.idImage) { pic = picture(a.idImage, ID_MAX, 'ID photo'); if (pic.mime !== 'image/jpeg') throw err(400, 'The ID photo must be a JPEG picture.'); }
   const typed = a.rate != null && a.rate !== '' && Number.isFinite(Number(a.rate)) && Number(a.rate) >= 0;
   const p = { id: 0, arrive: c.bdate, depart: addDays(c.bdate, nights), type, room, adults: intOr(a.adults, 1, 20) || 1, children: intOr(a.children, 0, 20), source: 'Walk-In', rate: typed ? Math.round(Number(a.rate)) : '',
-    ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why };
+    ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why, otaOk: a.otaOk };
   for (const [k, n] of [['last', 60], ['first', 60], ['addr1', 100], ['city', 60], ['state', 30], ['zip', 15], ['country', 40], ['phone', 30], ['email', 100], ['guestId', 40]]) p[k] = clip(a[k], n);
   if (a.dob != null && String(a.dob).trim() !== '') { if (!dobOk(a.dob, c.bdate)) throw err(400, 'Check the date of birth. It must be a real date in the past, not before 1900.'); p.dob = String(a.dob).trim(); }
   const mark = r => { r.ai = { at: now(), by: me.username, mode: a.mode, read: !!a.read, idType: clip(a.idType, 30), idExpires: isDate(a.idExpires) ? a.idExpires : '' }; if (pic) r.aiId = true; r.history.push({ at: now(), by: me.username, what: 'AI Check-in: ' + (a.read ? 'guest details read from an ID photo by the AI and checked by ' + me.username : 'prepared with AI Check-in by ' + me.username) + (a.mode === 'save' ? '. Saved for the desk (not checked in yet)' : '') }); };
@@ -226,7 +230,7 @@ export function commit(core, a, me, c) {
   // check in now: the same steps as a Walk-In (nothing is left half done if the hotel's rules stop it)
   core.dnrCheck(p, a); /* 428 unless the desk said "rent anyway" (a.dnrOk) */ const cond = (core.roomState()[room] || {}).cond || 'C'; if (cond === 'D' && !a.dirtyOk) throw err(412, 'Room ' + room + ' is dirty. Check in anyway?');
   p._walk = true; const conf0 = c.nextConf, r = core.resSave(p, me, c);
-  try { mark(r); if (pic) putFile(core, r.id, 'aiid', pic); core.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); }
+  try { mark(r); if (pic) putFile(core, r.id, 'aiid', pic); core.checkIn(r, me, c, { dirtyOk: true, dnrDone: true, otaOk: a.otaOk, ok: a.ok, pin: a.pin, mpin: a.mpin, why: a.why }); }
   catch (e) { core.sql.exec('DELETE FROM res WHERE id=?', r.id); core.sql.exec('DELETE FROM pcfiles WHERE res=?', r.id); c.nextConf = conf0; core.setKv('config', c); throw e; }
   LR.recordRead(core, c, a); core.log(me.username, 'AI Check-in: checked in ' + r.conf + ' room ' + r.room); return { status: 200, json: { ok: true, id: r.id, conf: r.conf, room: r.room, mode: 'now' } };
 }

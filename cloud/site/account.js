@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var yr = document.getElementById('y'); if (yr) yr.textContent = new Date().getFullYear();   // here, because the page's rules block a script written in the page
-  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {}, activity = [];
+  var V = window.LDVault, app = document.getElementById('app'), me = null, tfa = null, sessions = [], access = null, coNames = {}, activity = [], bo = null;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', reports: 'Reports only' };
   function api(method, path, body) {
@@ -54,6 +54,7 @@
     if (A.hotel) {
       h += appHead('Hotel Desk', 'Front desk for hotels');
       if (hot.error) h += none('Hotel Desk could not be reached just now.');
+      else if (!(hot.hotels || []).length && hot.canAddHotel) h += appRow('Your hotel', '<span class="pill">Private</span>', openBtn('/hotel/', 'Set up your hotel'));
       else if (!(hot.hotels || []).length) h += none(hot.linked ? 'No hotels yet.' : 'No hotels yet. The hotel owner adds your email (' + esc(access.user && access.user.email || 'not set') + ') in Hotel Desk, Setup, Logins.');
       else h += hot.hotels.map(function (x) { return appRow(esc(x.name), '<span class="pill">' + esc(HOTEL_ROLE[x.role] || x.roleName || x.role) + '</span>' + (x.status && x.status !== 'active' ? ' <span class="pill w">Turned off</span>' : ''), openBtn('/hotel/#hotel=' + encodeURIComponent(x.id), 'Open', ' aria-label="Open ' + esc(x.name) + ' in Hotel Desk"')); }).join('');
     }
@@ -71,18 +72,27 @@
         if (!named) h += '<div class="apnames"><p class="apnone">Company names are locked with your password.</p><div class="row"><input class="f" id="coPw" type="password" autocomplete="current-password" placeholder="Your password" aria-label="Your password"><button class="btn line sm" id="coShow">Show names</button></div>' + msg('co') + '</div>';
       }
     }
+    var rest = (access.rest || {}).places || [];
+    if (A.rest || rest.length) {   // Restaurant Desk (Dec 23 2026); its own tab has the rest
+      h += appHead('Restaurant POS', 'Restaurant Desk');
+      h += rest.map(function (p) { return appRow(esc(p.name), '<span class="pill">' + esc(ROLE[p.role] || p.role) + '</span>' + (p.status === 'pending' ? ' <span class="pill w">Waiting for approval</span>' : p.status !== 'active' ? ' <span class="pill w">Turned off</span>' : ''), p.status === 'active' ? openBtn('/restaurant/office/', 'Open back office', ' aria-label="Open back office for ' + esc(p.name) + '"') : ''); }).join('');
+      h += rest.length ? '' : appRow('Your restaurant', '', openBtn('#restaurant', 'Add your restaurant'));
+    }
     if (A.pos) {
       h += appHead('Store POS', 'Back office for your stores');
       if ((access.pos || {}).error) h += none('Your stores could not be read just now.');
       else if (!pos.length) h += none('You are not a member of a store yet. On the store PC, open Store POS → Settings → Tablets → <b>Link to my Trivedi account</b>, or ask the store owner to invite you.');
-      else h += pos.map(function (s) { return appRow(esc(s.name), '<span class="pill">' + esc(ROLE[s.role] || s.role) + '</span>' + (s.pending ? ' <span class="pill w">Waiting for approval</span>' : ''), s.pending ? '' : openBtn('/pos/?store=' + encodeURIComponent(s.storeId), 'Open back office', ' aria-label="Open back office for ' + esc(s.name) + '"')); }).join('');
+      else h += pos.map(function (s) { return appRow(esc(s.name), '<span class="pill">' + esc(ROLE[s.role] || s.role) + '</span>' + (s.pending ? ' <span class="pill w">Waiting for approval</span>' : ''), s.pending ? '' : openBtn('/backoffice/?store=' + encodeURIComponent(s.storeId), 'Open back office', ' aria-label="Open back office for ' + esc(s.name) + '"')); }).join('');
+    }
+    if (bo && ((bo.me && bo.me.admin) || (bo.places || []).length)) {   // Back Office (cash book): only for a login it is turned on for
+      h += appHead('Back Office', 'Cash book for your hotels and stores');
+      h += appRow((bo.places || []).filter(function (p) { return p.active; }).map(function (p) { return esc(p.name); }).join(', ') || 'Nothing set up yet', '<span class="apsub">Sales, cash in, money out, cash on hand</span>', openBtn('/office/', 'Open'));
     }
     var more = [];
     if (A.ai || A.aimedia || (me && me.admin)) more.push(appRow('TrivediAI', '<span class="apsub">Your AI assistant. Also an Android app.</span>', openBtn('/ai/', 'Open') + ' ' + openBtn('/ai/android', 'Get the Android app')));
     if (A.pdf) more.push(appRow('PdfStudio', '<span class="apsub">Edit and sign PDFs</span>', openBtn('/pdfstudio/', 'Open')));
     if (A.draft) more.push(appRow('DraftStudio', '<span class="apsub">Drafting (CAD)</span>', openBtn('/draft/', 'Open')));
     if (A.math) more.push(appRow('Kids Math', '', openBtn('/math/', 'Open')));
-    if (A.fly) more.push(appRow('FlyFast', '<span class="apsub">Transport / LR booking</span>', openBtn('/flyfast/', 'Open')));
     if (more.length) h += appHead('Other apps') + more.join('');
     if (!h) h = none('Nothing is turned on for this account yet. Ask the site owner.');
     return h;
@@ -143,13 +153,13 @@
       '<a class="btn pri sm" href="/ai/code/">Open TrivediAI Code</a></div>';
   }
   function load(keep) {
-    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; }), api('GET', '/api/me/activity').catch(function () { return { activity: [] }; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; activity = r[3].activity; view(); });
+    return Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/sessions'), api('GET', '/api/my-access').catch(function (e) { if (e.status === 401) throw e; return null; }), api('GET', '/api/me/activity').catch(function () { return { activity: [] }; }), api('GET', '/api/bo/me').catch(function () { return null; })]).then(function (r) { tfa = r[0]; sessions = r[1].sessions; access = r[2]; activity = r[3].activity; bo = r[4]; view(); });
   }
   api('GET', '/api/me').then(function (m) {
     if (m.needRecovery) throw Object.assign(new Error('x'), { status: 401 });
     me = m; ownerLinks(); return load();
   }).catch(function (e) {
-    if (e.status === 401) { location.replace('/signin?next=/account'); return; }
+    if (e.status === 401) { location.replace('/signin?next=' + (location.hash === '#restaurant' || /tab=restaurant/.test(location.search) ? '/account?tab=restaurant' : '/account')); return; }
     app.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p></div>';
   });
 })();

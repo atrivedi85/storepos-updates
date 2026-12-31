@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drone Blaster VR</title>
+<style>
+html,body{margin:0;height:100%;background:#070b16;color:#eaf1ff;font-family:system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:18px 20px 22px;text-align:center;background:linear-gradient(#070b16ee,#070b1600);pointer-events:none}
+#top.hide{display:none}
+h1{margin:0 0 4px;font-size:30px;letter-spacing:.5px}
+p{margin:4px 0 12px;color:#a9bbdc;font-size:16px}
+#enter{pointer-events:auto;font:700 20px system-ui,sans-serif;color:#04220f;background:#31d07c;border:0;border-radius:999px;padding:14px 30px;cursor:pointer}
+#enter:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#note{font-size:14px;color:#8fa3c8;margin-top:10px}
+</style></head><body>
+<div id="top"><h1>Drone Blaster</h1><p>Shoot the flying robots before they reach you. Shoot the green START button to begin.</p><button id="enter" type="button">Loading…</button><div id="note"></div></div>
+<script src="game.js"></script>
+</body></html>

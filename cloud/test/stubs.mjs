@@ -49,8 +49,9 @@ export function installGlobals() {
   globalThis.WebSocketPair = function () {
     const mk = () => ({ _att: null, _closed: false, serializeAttachment(v) { this._att = JSON.parse(JSON.stringify(v)); }, deserializeAttachment() { return this._att ? JSON.parse(JSON.stringify(this._att)) : null; } });
     const client = mk(), server = mk();
-    server.send = d => { if (!server._closed && server._out) server._out.send(d); };
-    server.close = (code, reason) => { if (server._closed) return; server._closed = true; if (server._out) server._out.close(code || 1000, String(reason || '').slice(0, 100)); };
+    server._early = [];   // sent before the phone or PC is really connected: kept, like Cloudflare does
+    server.send = d => { if (server._closed) return; if (server._out) server._out.send(d); else server._early.push(() => server._out.send(d)); };
+    server.close = (code, reason) => { if (server._closed) return; server._closed = true; const bye = () => server._out.close(code || 1000, String(reason || '').slice(0, 100)); if (server._out) bye(); else server._early.push(bye); };
     client._server = server; this[0] = client; this[1] = server;
   };
 }

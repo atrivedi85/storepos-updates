@@ -244,7 +244,7 @@ object S {
                     p.optJSONArray("mem")?.let { if (it.length() > 0) { val all = a.optJSONArray("mem") ?: JSONArray().also { n -> a.put("mem", n) }; for (i in 0 until it.length()) all.put(it.get(i)) } }   // saved / forgot something: a small chip under the answer
                     AppsLogic.addSrc(a, p)   // the AI looked something up in one of the person's apps (Your apps): a small source chip under the answer
                     p.optJSONObject("make")?.let { make = it }   // the AI decided this message asks for a picture or a video
-                    if (p.optBoolean("done")) { a.put("meta", r.s("model").removeSuffix(":latest") + " · " + String.format("%.1f", (System.currentTimeMillis() - t0) / 1000.0) + " s" + if (b.stopped) " · stopped" else ""); break }
+                    if (p.optBoolean("done")) { a.put("meta", r.s("model").removeSuffix(":latest") + " · " + String.format("%.1f", (System.currentTimeMillis() - t0) / 1000.0) + " s" + if (b.stopped) " · stopped" else ""); SpeedLogic.text(p.optJSONObject("stats")).let { if (it.isNotEmpty()) a.put("spd", it) }; break }
                     bump()
                 }
             } catch (e: Exception) { a.put("error", e.message ?: "Something went wrong.") }

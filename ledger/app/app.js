@@ -84,16 +84,52 @@
   } else { try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; } }
   if (!S || !Array.isArray(S.accounts)) { S = freshBooks(); if (FILE && FILE.defaultName) S.company = FILE.defaultName(); else if (CUR) S.company = CUR.replace(/\.json$/i, ''); }
   let saveFailed = false;
+  // Change history and the month lock (history-rules.js, Dec 25 2026). SEEN = the books as they were saved last. Every change goes through save(),
+  // so what changed is listed here for the history, and a change to money in a locked month is turned back here.
+  const HR = window.LedgerHistoryRules || null;
+  let SEEN = null, starting = true, passLock = false, notes = [], quietUntil = 0;
+  const lockedOn = date => !!(S.lock && S.lock.through && date && date <= S.lock.through);
+  function lockStops() {
+    const bad = HR && SEEN && SEEN.lock && !passLock ? HR.locked(SEEN, S) : [];
+    if (!bad.length) return false;
+    const wanted = JSON.stringify(S), base = BASE;
+    S = JSON.parse(BASE); migrate(); viewState.register.sel.clear(); notes = [];
+    if (starting) return true;                    // something the program tried by itself while opening: just not done
+    $('#toast').hidden = true; quietUntil = Date.now() + 600;                // the button's own "Saved" would not be true
+    setTimeout(() => { updateBadge(); render(); lockSays(bad, wanted, base); }, 0);
+    return true;
+  }
+  function lockSays(bad, wanted, base) {
+    const owner = !SERVER || window.ledgerServer.current().role === 'owner', through = usDate(S.lock.through);
+    const how = { new: 'would be added', gone: 'would be removed', changed: 'would change' };
+    modal(`<h2>🔒 That month is locked</h2><p>The books are locked through <b>${through}</b>, so <b>nothing was saved</b>. This would touch ${bad.length === 1 ? 'a line' : bad.length + ' lines'} in the locked time:</p>
+      <div class="table-wrap"><table class="lk-list"><tbody>${bad.slice(0, 6).map(x => `<tr><td class="num small">${usDate(x.date)}</td><td>${esc(x.name)}</td><td class="num">${x.cents == null ? '' : money(x.cents / 100)}</td><td class="small muted">${how[x.how]}</td></tr>`).join('')}</tbody></table></div>
+      ${bad.length > 6 ? `<p class="small muted">and ${bad.length - 6} more</p>` : ''}
+      <p class="small muted">${owner ? 'You can still save it. The history will show that it was changed after the month was locked.' : 'Ask the owner of these books to unlock the month if this has to change.'}</p>
+      <div class="actions">${owner ? '<button class="btn" id="lkGo">Save it anyway</button>' : ''}<button class="btn primary" id="lkNo">Leave it as it was</button></div>`, card => {
+      card.querySelector('#lkNo').onclick = () => { quietUntil = 0; closeModal(); }; card.querySelector('#lkNo').focus();
+      const go = card.querySelector('#lkGo');
+      if (go) go.onclick = () => {
+        quietUntil = 0; closeModal();
+        if (BASE !== base) { toast('The books changed in the meantime. Please make the change again.'); return; }
+        S = JSON.parse(wanted); passLock = true; try { save(); } finally { passLock = false; }
+        render(); toast('Saved in the locked month');
+      };
+    });
+  }
   function save() {
+    if (lockStops()) return false;
     try {
+      const change = HR && SEEN ? HR.diff(SEEN, S) || (notes.length ? { at: Date.now(), n: {}, i: [] } : null) : null;
+      if (change && notes.length) change.notes = notes;
       const text = JSON.stringify(S, null, 1);
       if (FILE) {
-        const r = FILE.save(CUR, text, BASE);
+        const r = FILE.save(CUR, text, BASE, change);
         if (r && r.conflict) { BASE = null; adoptExternal(r.text); setTimeout(() => toast('The books were updated outside the app, so your last change was not saved. Please make it again. (A copy is in ' + (SERVER ? 'the Conflicts folder on the server' : 'Documents\\Ledger Desk\\Conflicts') + '.)'), 50); return false; }
         if (r === 'error' || r === 'wrong-company') throw new Error('save failed');
         BASE = text;
       } else localStorage.setItem(KEY, text);
-      saveFailed = false;
+      saveFailed = false; notes = []; if (HR) SEEN = HR.snap(S);
     }
     catch (e) { if (!saveFailed) toast('Could not save ' + WHERE + '. Use Company & Backup → Save backup file.'); saveFailed = true; return false; }
     updateBadge();
@@ -139,6 +175,8 @@
   function migrate() {
     if (!sysAcc('deposits')) S.accounts.push({ id: uid(), name: 'Bank Deposits (not income)', type: 'liability', detail: 'other', sys: 'deposits' });
     S.deleted = S.deleted || []; S.rules = S.rules || [];
+    // Dec 23 2026: categories made from a question in Do my books were saved with a kind that does not exist, so reports left them out
+    S.accounts.forEach(a => { if (['asset', 'liability', 'equity', 'income', 'expense'].includes(a.type)) return; const R = window.LedgerDoBooksRules, std = R && R.standard(a.name); a.type = std ? std[1] : /owner|equity|\bdraw\b|capital/i.test(a.name) ? 'equity' : 'expense'; });
     // Money in that hasn't been categorized is never income
     const ui = sysAcc('uncatIn'); if (ui && ui.type === 'income') { ui.type = 'equity'; if (ui.name === 'Uncategorized Income') ui.name = 'Uncategorized Money In'; }
     if (!S.migr1) {
@@ -217,6 +255,7 @@
   // ---------------- toast & modal ----------------
   let toastTimer;
   function toast(msg, actionLabel, fn) {
+    if (Date.now() < quietUntil) return;   // the change was turned back by the month lock
     const el = $('#toast');
     el.innerHTML = esc(msg) + (actionLabel ? ' <button class="link" id="toastAct" style="color:inherit;margin-left:10px;font-weight:600">' + esc(actionLabel) + '</button>' : '');
     el.hidden = false;
@@ -324,17 +363,55 @@
   // import, sends hundreds of unrelated lines to one category.
   function memorized() {
     const map = {}, cats = {};
-    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
+    S.txns.forEach(t => { if (isUncat(t) || t.ignored || isBankWording(t.payee) || isFiledCardPay(t) || govOf(t.payee)) return; const k = C.normPayee(t.payee); map[k] = t.categoryId; (cats[k] = cats[k] || new Set()).add(t.categoryId); });
     Object.keys(cats).forEach(k => { if (cats[k].size >= 3) delete map[k]; });
+    if (window.LedgerDoBooksRules) Object.defineProperty(map, 'past', { value: learned() });   // everything filed before (dobooks-rules.js)
     return map;
   }
+  // A tax office or another government payee (payeeclean.js). The numbers and names a bank adds change every time, and the first two
+  // words ("CA DEPT", "TN STATE") are shared with others, so what was filed before is remembered by the agency itself.
+  const govOf = p => (window.LedgerPayee ? window.LedgerPayee.gov(p) : null);
+  // Has this person said "sort new transactions by myself" (autobooks.js)?
+  const saidYes = () => !!((S.auto || {}).by || {})[((window.ledgerServer || {}).me || {}).username];
+  // the first two words of "Zelle payment to ..." are the same for everybody who is paid: there the whole name counts
+  const APP_PAY = /\b(zelle|venmo|cash ?app|apple cash)\b/i;
+  const payeeKey = p => { const g = govOf(p); return g ? 'gov:' + g.agency + ':' + g.what : saidYes() && APP_PAY.test(p) ? 'app:' + String(p).toLowerCase().replace(/[^a-z]+/g, ' ').trim() : C.normPayee(p); };
+  function learned() {
+    const P = window.LedgerPayee;
+    return window.LedgerDoBooksRules.learn(S, { norm: payeeKey, simKey: similarKey, skip: t => isBankWording(t.payee) || isFiledCardPay(t),
+      risky: t => window.LedgerDoBooksRules.loanish(t.payee) || (!!P && ['person', 'p2p', 'check', 'tax'].indexOf(P.clean(t.payee, { own: [S.company] }).skip) >= 0) });
+  }
+  // Credit card payments (cardpay.js). Which bank or card one goes with is decided there, so it is not remembered by payee.
+  const CP = window.LedgerCardPay;
+  const canEdit = () => !window.ledgerServer || !window.ledgerServer.current || window.ledgerServer.current().role !== 'view';
+  const isFiledCardPay = t => { if (!CP) return false; const a = acc(t.accountId), c = acc(t.categoryId); return !!c && (CP.isCard(c) || CP.isBank(c) || (!!t.cardAuto && t.cardAuto.to === c.id)) && CP.isCardPay(t, a); };
+  function cardPay() {
+    if (!CP || !canEdit()) return { matched: 0, filed: 0, changed: false, hold: new Set() };
+    const r = CP.run(S); if (r.changed) save(); return r;
+  }
+  // what a line is filed under, in words: a card payment still waiting for an answer is never "Uncategorized Money In"
+  const catLabel = t => { const w = CP && CP.waiting(t, S); return w ? 'Card payment: which ' + w + '?' : (acc(t.categoryId) || {}).name; };
   // Order: your rules → payees you've categorized before → built-in merchant directory → bank's business type / codes
   const catByName = n => S.accounts.find(a => !a.archived && a.name.toLowerCase() === String(n).toLowerCase() && (a.type === 'expense' || a.type === 'income'));
   function autoCategorize(t, memo) {
     delete t.why;
     const r = C.matchRule(S.rules, t);
     if (r && allowedCat(t, r.categoryId)) { if (r.rename) t.payee = r.rename; if (storeById(r.store)) t.store = r.store; t.categoryId = r.categoryId; t.why = 'Your rule: “' + r.match + '”'; return 'rule'; }
-    const m = isBankWording(t.payee) ? null : memo[C.normPayee(t.payee)];
+    const R = window.LedgerDoBooksRules;
+    let past = memo.past && memo.past.recall(t);
+    const fee = !!R && R.isFee(t);   // a bank's own fee is a bank fee, never the payee's category
+    if (past && fee && !/fee|charge|bank/i.test((acc(past.catId) || {}).name || '')) past = null;
+    // never a big purchase into an asset account by itself
+    const bigAsset = a => saidYes() && !!R && t.amount < -R.BIG && !!a && a.type === 'asset' && a.detail !== 'bank';
+    if (past) {
+      if (past.level === 'high' && allowedCat(t, past.catId) && !bigAsset(acc(past.catId))) { t.categoryId = past.catId; t.why = past.why; return 'memo'; }
+      // used in more than one way, or much bigger than usual: the person says. Once they let it sort by itself, one line alone is not enough either.
+      if (past.level !== 'medium' || Object.values((S.auto || {}).by || {}).some(Boolean)) { t.categoryId = defaultCat(t); return ''; }
+    }
+    const g = t.amount < 0 ? govOf(t.payee) : null, gc = g && g.cat && S.smartCats !== false ? catByName(g.cat) : null;
+    if (gc && allowedCat(t, gc.id)) { t.categoryId = gc.id; t.why = g.agency + ': ' + g.what.toLowerCase(); return 'smart'; }
+    // For a person who said yes, "the newest line's category" is not used: it may be one the program filed and nobody confirmed.
+    const m = saidYes() || fee || isBankWording(t.payee) || govOf(t.payee) ? null : memo[C.normPayee(t.payee)];
     if (m && allowedCat(t, m)) { t.categoryId = m; t.why = 'Same as before for this payee'; return 'memo'; }
     const moneyIn = t.amount > 0;
     if (S.smartCats !== false && !isBankDeposit(t) && !(moneyIn && M.looksLikeTransfer(t.payee, t.memo))) {
@@ -345,14 +422,26 @@
     t.categoryId = defaultCat(t);
     return '';
   }
+  // categorized as a statement comes in: for a person who said yes it is marked like what the run files (the history reads it)
+  function autoSort(t, memo) {
+    const how = autoCategorize(t, memo);
+    if (how && saidYes()) {
+      t.auto = { cat: t.categoryId, why: t.why || '', src: how === 'rule' ? 'rule' : how === 'memo' ? 'past' : 'list', at: Date.now(), run: 'import', conf: 'high' };
+      if (t.amount < -window.LedgerDoBooksRules.BIG) t.auto.big = true;
+    }
+    return how;
+  }
   function smartCategorizeExisting() {
     const memo = memorized(); let n = 0;
     S.txns.forEach(t => {
-      if (t.ignored || t.source === 'income' || t.source === 'opening' || !isUncat(t)) return;
-      if (autoCategorize(t, memo)) n++;
+      if (t.ignored || t.source === 'income' || t.source === 'opening' || !isUncat(t) || lockedOn(t.date)) return;
+      if (autoSort(t, memo)) n++;
     });
     return n;
   }
+
+  // the person said what some lines are: "sort by myself" learns it at once (autobooks.js, loaded after this)
+  const learnt = ids => (window.LedgerAutoBooks ? window.LedgerAutoBooks.learn(ids) : null);
 
   // ---------------- navigation ----------------
   let view = 'accounts';   // the owner wants Chart of Accounts first when Ledger Desk opens
@@ -361,6 +450,7 @@
     if (!Object.hasOwn(views, v)) return;
     if (window.ledgerScanGo) window.ledgerScanGo();   // a finished scan is cleared when you move on (scan.js)
     view = v;
+    if (v !== 'register') viewState.register.ai = false;   // "Done by the AI" is a filter for the visit, not for good
     setMobileMenu(false);
     document.querySelectorAll('#nav [data-view], #mobileNav [data-mobile-view]').forEach(b => {
       const active = (b.dataset.view || b.dataset.mobileView) === v;
@@ -498,12 +588,13 @@
     const recent = transactions.filter(t => t.date >= from && t.date <= to).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
     return { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all, periods: PERIODS };
   }
+  const aiCard = () => (viewState.ai && viewState.ai.card ? viewState.ai.card() : '');   // "Ask the AI bookkeeper" (ai.js)
   views.dashboard = () => {
-    if (!S.txns.length && !journals().length) return onboarding();
+    if (!S.txns.length && !journals().length) return aiCard() + onboarding();
     const { range, R, period, from, to, inc, exp, net, cards, bank, uncat, spend, recent, all } = dashboardData();
     const maxS = spend.length ? spend[0].v : 1;
     const periodOptions = PERIODS;
-    return sampleBanner() + `
+    return aiCard() + sampleBanner() + `
     <div class="page-head"><div><h1>Dashboard</h1><p class="sub">${esc(S.company)}</p></div>
       <div class="toolbar" style="margin:0"><button class="btn primary scan-cta" data-act="goto" data-v="scan">Scan a bill or receipt</button><button class="btn" data-act="goto" data-v="import">Import statement</button><button class="btn" data-act="newIncome">Record income</button><button class="btn primary" data-act="newTxn">Add transaction</button></div></div>
     <div class="dashboard-heading"><h2>Financial overview</h2><select data-change="dashRange" aria-label="Dashboard period">${periodOptions.map(key =>
@@ -598,19 +689,29 @@
   function shortMoney(v) { return v >= 1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'k' : '$' + Math.round(v); }
 
   // ======================= REGISTER =======================
+  // filed by the program and not moved since ("Done by the AI", aihistory.js)
+  // the words printed on a scanned receipt (vendor, number, every line on it), so Search finds them
+  const docWords = d => [d.vendor, d.number].concat((d.items || []).map(i => i.d)).filter(Boolean).join(' ');
+  const byAI = t => !!t.auto && !t.ignored && !t.matchOf && t.auto.cat === t.categoryId;
   function registerRows() {
     const st = viewState.register;
     if (st.acct !== 'all' && !acc(st.acct)) st.acct = 'all';
+    // "Open in Transactions" from the chat (chatlist.js): only those lines, until another filter is picked
+    if (st.only && st.only.key !== [st.acct, st.q, st.from, st.to, !!st.uncat].join('|')) st.only = null;
     let list = S.txns.filter(t => {
+      if (st.only && !st.only.ids.has(t.id)) return false;
       if (st.acct !== 'all' && t.accountId !== st.acct && t.categoryId !== st.acct) return false;
       if (st.from && t.date < st.from) return false;
       if (st.to && t.date > st.to) return false;
       if (st.uncat && (!isUncat(t) || t.ignored)) return false;
+      if (st.ai && !byAI(t)) return false;
+      if (st.photo && (st.photo === 'with') !== !!(t.att && t.att.length)) return false;
+      if (st.photo === 'without' && (t.amount >= 0 || t.matchOf || t.transferWith || t.source === 'opening')) return false;   // only money spent needs a receipt
       if (!inStore(t, st.store)) return false;
       if (!st.showIgn && t.ignored) return false;
       if (st.q) {
         const q = st.q.toLowerCase();
-        const hay = (t.payee + ' ' + (t.memo || '') + ' ' + ((acc(t.categoryId) || {}).name || '') + ' ' + Math.abs(t.amount).toFixed(2)).toLowerCase();
+        const hay = (t.payee + ' ' + (t.memo || '') + ' ' + ((acc(t.categoryId) || {}).name || '') + ' ' + Math.abs(t.amount).toFixed(2) + (t.doc ? ' ' + docWords(t.doc) : '')).toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -623,6 +724,7 @@
   // A bare "CHECK 1234" or "DEPOSIT" says nothing about what it was, so those are never grouped.
   const GENERIC = /^(CHECK|CHK|CHECK PAID|DEPOSIT|MOBILE DEPOSIT|ATM|ATM WITHDRAWAL|WITHDRAWAL|DEBIT|CREDIT|POS|POS PURCHASE|PURCHASE|PAYMENT|TRANSFER|ONLINE TRANSFER|FEE|SERVICE CHARGE|INTEREST|CASH|BRANCH DEPOSIT|ACH|WIRE|MISC|OTHER|UNKNOWN)$/;
   function similarKey(t) {
+    if (CP && isUncat(t) && CP.isCardPay(t, acc(t.accountId)) && CP.waiting(t, S)) return 'cardpay:' + t.accountId;   // all payments of one card are one group
     const words = String(t.payee || t.origPayee || '').toUpperCase().replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ').replace(/#\s*\d+/g, ' ')
       .split(/[\s,]+/).map(w => w.replace(/^[^A-Z0-9*&]+|[^A-Z0-9*&]+$/g, '')).filter(w => w && !/^\d+$/.test(w) && !(/\d/.test(w) && w.length >= 7));
     const k = words.slice(0, 6).join(' ');
@@ -636,6 +738,8 @@
       .sort((a, b) => b.ts.length - a.ts.length || Math.abs(b.total) - Math.abs(a.total));
   }
   function groupedTable(list) {
+    const asked = window.ledgerCardPayAsked;   // card payments being asked about above the list (cardpayui.js)
+    if (asked && asked.size) { list = list.filter(t => !asked.has(t.id)); if (!list.length) return '<div class="empty">Nothing else is waiting here: just the question above.</div>'; }
     const st = viewState.register, sel = st.sel, groups = similarGroups(list), open = st.openGroups || (st.openGroups = new Set());
     const shown = groups.slice(0, st.limit);
     return `<div class="small muted" style="padding:10px 12px;border-bottom:1px solid var(--line)">${list.length} uncategorized in <b>${groups.length} group${groups.length === 1 ? '' : 's'}</b> of similar transactions. Pick a category once and it's used for the whole group.</div>
@@ -684,6 +788,7 @@
     const sel = st.sel;
     const nUncat = live().filter(isUncat).length;
     const nIgn = S.txns.filter(t => t.ignored).length;
+    const nAI = S.txns.filter(byAI).length;
     return sampleBanner() + `
     <div class="page-head"><div><h1>${single ? esc(single.name) : 'Transactions'}</h1>
       <p class="sub">${isCat ? '<button class="link" data-act="goto" data-v="accounts">← Chart of Accounts</button> · ' : ''}${list.length} transaction${list.length === 1 ? '' : 's'} · ${isCat ? 'total ' + money(catTotal) + ' (for the dates picked)' : 'out ' + money(totalOut) + ' · in ' + money(totalIn)}${single && !isCat ? (hasJournalPostings ? ' · ledger balance ' : ' · balance ') + money(C.natural(single, C.debits(accountingRows())[single.id])) + (credit ? ' owed' : '') : ''}</p></div>
@@ -695,9 +800,11 @@
       <select id="fRange" data-change="fRange" aria-label="Date range">${Object.entries(R).map(([k, v]) => `<option value="${k}"${st.range === k ? ' selected' : ''}>${v[0]}</option>`).join('')}<option value="custom"${st.range === 'custom' ? ' selected' : ''}>Custom…</option></select>
       ${st.range === 'custom' ? `<input type="date" id="fFrom" data-change="fFrom" value="${st.from}" aria-label="From"><input type="date" id="fTo" data-change="fTo" value="${st.to}" aria-label="To">` : ''}
       ${hasStores() ? `<select id="fStore" data-change="fStore" aria-label="Store"><option value="all"${st.store === 'all' ? ' selected' : ''}>All stores</option>${stores().map(x => `<option value="${x.id}"${st.store === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value=""${st.store === '' ? ' selected' : ''}>No store</option></select>` : ''}
-      <input type="search" class="grow" id="fQ" data-input="fQ" placeholder="Search payee, memo, category or amount" value="${esc(st.q)}">
+      <input type="search" class="grow" id="fQ" data-input="fQ" placeholder="Search payee, memo, category, amount or receipt" value="${esc(st.q)}">
       <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fUncat" data-change="fUncat"${st.uncat ? ' checked' : ''}> Uncategorized only (${nUncat})</label>
+      ${nAI || st.ai ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fAI" data-change="fAI"${st.ai ? ' checked' : ''}> Done by the AI (${nAI})</label>${st.ai && window.LedgerAIHistoryRules ? '<button type="button" class="link" data-act="ahOpen">See them by payee</button>' : ''}` : ''}
       ${st.uncat ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fGroup" data-change="fGroup"${st.group !== false ? ' checked' : ''}> Group similar</label>` : ''}
+      <select id="fPhoto" data-change="fPhoto" aria-label="Receipt"><option value="">Receipt or not</option><option value="with"${st.photo === 'with' ? ' selected' : ''}>With receipt</option><option value="without"${st.photo === 'without' ? ' selected' : ''}>No receipt</option></select>
       ${nIgn ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="check" id="fIgn" data-change="fIgn"${st.showIgn ? ' checked' : ''}> Show ignored (${nIgn})</label>` : ''}
     </div>
     ${sel.size ? `<div class="sel-bar"><b>${sel.size} selected</b><span>Categorize as</span><select id="bulkCat" aria-label="Category">${catOptions('')}</select><button class="btn sm primary" data-act="bulkCat">Apply</button>${hasStores() ? `<span>Store</span><select id="bulkStore" aria-label="Store">${storeOptions('', "Account's store")}</select><button class="btn sm" data-act="bulkStore">Set store</button>` : ''}<button class="btn sm" data-act="bulkIgnore">Ignore</button>${st.showIgn ? '<button class="btn sm" data-act="bulkRestore">Restore</button>' : ''}<button class="btn sm danger" data-act="bulkDel">Delete</button><button class="link" data-act="clearSel">Clear selection</button></div>` : ''}
@@ -710,10 +817,10 @@
       const unc = isUncat(t);
       return `<tr data-id="${t.id}"${t.ignored ? ' class="ignored"' : ''}>
         <td><input type="checkbox" class="check" data-act="sel"${sel.has(t.id) ? ' checked' : ''} aria-label="Select"></td>
-        <td class="num small">${usDate(t.date)}</td>
-        <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
+        <td class="num small" style="text-align:left;white-space:nowrap">${usDate(t.date)}${lineMark(t)}</td>
+        <td style="min-width:180px"><button class="link payee" style="color:inherit;text-decoration:none" data-act="edit">${esc(t.payee)}</button>${window.LedgerReceipts ? window.LedgerReceipts.mark(t, st.q) : ''}${t.memo ? `<div class="memo">${esc(t.memo)}</div>` : ''}</td>
         ${single && !isCat ? '' : `<td><span class="chip ${(acc(t.accountId) || {}).detail === 'credit' ? 'cc' : ''}">${esc((acc(t.accountId) || {}).name || '?')}</span></td>`}
-        <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">Auto · ' + esc(t.why) + '</div>' : ''}</td>
+        <td>${t.matchOf ? '<span class="chip">Matched transfer · duplicate hidden</span>' : t.ignored ? '<span class="chip">Ignored · not counted</span>' : viaCat ? `<span class="small">${esc((acc(other) || {}).name)}</span>${t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : ''}` : (t.source === 'income' || qbIncomeDeposit(t)) ? `<span class="small">${esc((acc(t.categoryId) || {}).name)}</span>` : `<select class="cat${unc ? ' uncat' : ''}" data-change="cat" aria-label="Category">${catOptions(t.categoryId, t.accountId, isBankDeposit(t) && !t.transferWith, noIncome(t))}</select>`}${!t.ignored && t.transferWith ? '<div class="why">↔ Transfer, matched · <button class="link" data-act="unmatchOne">Unmatch</button></div>' : !t.ignored && t.why && !unc ? '<div class="why" title="' + esc(t.why) + '">' + (byAI(t) && (t.auto.ok || t.auto.run !== 'import') ? 'AI · ' + (t.auto.ok ? 'checked by you' : esc(t.why)) : 'Auto · ' + esc(t.why)) + '</div>' : ''}${!t.ignored && t.auto && t.auto.big && t.auto.cat === t.categoryId ? '<div class="why">' + esc(window.LedgerDoBooksRules.BIG_NOTE) + '</div>' : ''}</td>
         ${hasStores() ? `<td>${t.ignored ? '' : `<select class="store-sel" data-change="store" aria-label="Store">${storeOptions(t.store && storeById(t.store) ? t.store : '', storeOf(Object.assign({}, t, { store: '' })) ? storeName(storeOf(Object.assign({}, t, { store: '' }))) + ' (account)' : 'No store')}</select>`}</td>` : ''}
         <td class="num">${amt < 0 ? money(-amt) : ''}</td>
         <td class="num pos">${amt >= 0 ? money(amt) : ''}</td>
@@ -726,6 +833,13 @@
     </div></div>`;
   };
 
+  // small marks next to the date: reconciled with a statement, locked month
+  const lineMark = t => (t.rec ? ' <span class="ln-mark ok" title="Reconciled with a statement">✓</span>' : '') + (!t.ignored && lockedOn(t.date) ? ' <span class="ln-mark" title="In a locked month">🔒</span>' : '');
+  // "Filed by the AI on 12/23/2026: the reason" (no date when the books did not keep it)
+  function filedSays(t) {
+    const H = window.LedgerAIHistoryRules, at = H ? H.filedAt(t, (S.auto || {}).last) : 0, why = t.auto.why || t.why || '';
+    return 'Filed by the AI' + (at ? ' on ' + usDate(H.dayOf(at)) : '') + (why ? ': ' + why : '') + (t.auto.ok ? ' · checked by you' : '');
+  }
   function txnModal(t) {
     const isNew = !t;
     const regs = registers();
@@ -745,10 +859,12 @@
         <label class="field" style="grid-column:1/-1">Memo<input type="text" id="mMemo" value="${esc(t.memo)}"></label>
         ${hasStores() ? `<label class="field" style="grid-column:1/-1">Store<select id="mStore">${storeOptions(t.store && storeById(t.store) ? t.store : '', "The account's store" + (storeById((acc(t.accountId) || {}).store) ? ' (' + storeName(acc(t.accountId).store) + ')' : ''))}</select></label>` : ''}
       </div>
-      ${t.att && t.att.length && window.ledgerPhotos ? '<p><button type="button" class="btn" id="mPhoto">📎 See the photo</button></p>' : ''}
+      ${window.LedgerReceipts && !isNew ? window.LedgerReceipts.inEdit(t) : t.att && t.att.length && window.ledgerPhotos ? '<p><button type="button" class="btn" id="mPhoto">📎 See the photo</button></p>' : ''}
+      ${!isNew && byAI(t) ? `<p class="small muted" id="mByAI">${esc(filedSays(t))}</p>` : ''}
       <p class="small muted" id="mErr"></p>
       <div class="actions">${isNew ? '' : '<button class="btn danger" id="mDel">Delete</button><button class="btn" id="mIgn" style="margin-right:auto">' + (t.ignored ? 'Restore' : 'Ignore') + '</button>'}<button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mSave">Save</button></div>`, card => {
       card.querySelector('#mCancel').onclick = closeModal;
+      if (window.LedgerReceipts && !isNew) window.LedgerReceipts.wireEdit(card, t);
       const photo = card.querySelector('#mPhoto'); if (photo) photo.onclick = () => window.ledgerPhotos.view(t.att);
       if (!isNew) {
         card.querySelector('#mDel').onclick = () => { closeModal(); deleteTxns([t.id]); };
@@ -773,12 +889,14 @@
         if (accountId === categoryId) { err.textContent = 'The category must be different from the account.'; return; }
         if (!allowedCat({ accountId, amount: amt }, categoryId) && !(qbInc && categoryId === t.categoryId)) { err.textContent = 'A deposit into a bank account can\'t be income. Pick another category, or use Record income.'; return; }
         const x = isNew ? { id: uid(), seq: Date.now(), source: 'manual' } : S.txns.find(z => z.id === t.id);
+        const was = x.categoryId;
         delete x.why;
         Object.assign(x, { date: card.querySelector('#mDate').value, payee: card.querySelector('#mPayee').value.trim() || '(no payee)', memo: card.querySelector('#mMemo').value.trim(), amount: amt, accountId, categoryId });
         const ms = card.querySelector('#mStore'); if (ms) { if (ms.value) x.store = ms.value; else delete x.store; }
         const c = acc(categoryId); if (c && (c.sys === 'uncatIn' || c.sys === 'uncatOut')) x.categoryId = defaultCat(x);
         if (isNew) S.txns.push(x);
         save(); closeModal(); render(); toast(isNew ? 'Transaction added' : 'Transaction saved');
+        if (x.categoryId !== was && learnt([x.id])) render();
       };
     });
   }
@@ -814,7 +932,7 @@
   function applyRulesToUncat() {
     let n = 0;
     S.txns.forEach(t => {
-      if (t.ignored || !(isUncat(t) || t.categoryId === depAcc().id)) return;
+      if (t.ignored || lockedOn(t.date) || !(isUncat(t) || t.categoryId === depAcc().id)) return;
       const r = C.matchRule(S.rules, t);
       if (r && allowedCat(t, r.categoryId) && r.categoryId !== t.categoryId) { t.categoryId = r.categoryId; if (r.rename) t.payee = r.rename; if (storeById(r.store)) t.store = r.store; n++; }
     });
@@ -1218,7 +1336,7 @@
       if (t._dup) return;
       nameFromMemo(t);   // also for lines added or edited in the review (scanned statements)
       const x = { id: uid(), seq: seq++, date: t.date, payee: t.payee, memo: t.memo, amount: t.amount, accountId: target.id, categoryId: '', fitid: t.fitid, origPayee: t.origPayee || t.payee, sic: t.sic || '', checkNum: t.checkNum || '', source: s.source || 'qbo' };
-      if (autoCategorize(x, memo)) auto++;
+      if (autoSort(x, memo)) auto++;
       S.txns.push(x); added.push(x); n++;
     });
     if (s.target === 'new' && s.setOpening && s.balInput != null && !isNaN(s.balInput) && added.length) {
@@ -1242,7 +1360,7 @@
     const d = C.debits(accountingRows());
     const used = new Set(); S.txns.forEach(t => { used.add(t.accountId); used.add(t.categoryId); });
     const groups = ['asset', 'liability', 'equity', 'income', 'expense'];
-    return sampleBanner() + `<div class="page-head"><div><h1>Chart of Accounts</h1><p class="sub">Balance sheet accounts show today's balance. Income and expense accounts show all-time totals.</p></div>
+    return aiCard() + sampleBanner() + `<div class="page-head"><div><h1>Chart of Accounts</h1><p class="sub">Balance sheet accounts show today's balance. Income and expense accounts show all-time totals.</p></div>
       <button class="btn primary" data-act="newAcct">New account</button></div>
       <div class="panel" style="padding:0"><div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th class="num">Balance</th><th></th></tr></thead><tbody>
       ${groups.map(g => {
@@ -1287,8 +1405,9 @@
   const dayNum = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
   const isOpenSide = t => isUncat(t) || t.categoryId === depAcc().id;
   function matchTransfers() {
+    const card = cardPay();   // credit card payments first; the lines it holds back are not guessed at here
     const regs = new Set(registers().map(a => a.id));
-    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb');
+    const pool = S.txns.filter(t => !t.ignored && !t.matchOf && !t.transferWith && !lockedOn(t.date) && regs.has(t.accountId) && t.source !== 'income' && t.source !== 'opening' && t.source !== 'qb' && !card.hold.has(t.id));
     const byAmt = {};
     pool.forEach(t => { const k = Math.abs(t.amount).toFixed(2); (byAmt[k] = byAmt[k] || []).push(t); });
     const used = new Set(); let n = 0;
@@ -1314,7 +1433,7 @@
       hide.ignored = true; hide.matchOf = keep.id;
       used.add(a.id); used.add(best.id); n++;
     });
-    return n;
+    return n + card.matched;
   }
   function unmatch(id) {
     const t = S.txns.find(x => x.id === id); if (!t) return;
@@ -1322,6 +1441,7 @@
     const hide = t.transferWith ? S.txns.find(x => x.id === t.transferWith) : t.matchOf ? t : null;
     if (keep) { delete keep.transferWith; if (hide && keep.categoryId === hide.accountId) keep.categoryId = defaultCat(keep); delete keep.why; }
     if (hide) { delete hide.matchOf; hide.ignored = false; }
+    if (CP) CP.leave(S, [keep, hide].filter(Boolean).map(x => x.id));   // never put these two together again by itself
     save(); render(); toast('Unmatched. Both transactions are back to review.');
   }
 
@@ -1816,7 +1936,9 @@
       if (!acc(c)) { toast('Pick a category first'); return; }
       let skipped = 0;
       S.txns.forEach(t => { if (!viewState.register.sel.has(t.id) || t.source === 'income') return; if (allowedCat(t, c)) { t.categoryId = c; delete t.why; n++; } else skipped++; });
+      const ids = Array.from(viewState.register.sel);
       viewState.register.sel.clear(); save(); render(); toast(n + ' transaction' + (n === 1 ? '' : 's') + ' categorized' + (skipped ? ' · ' + skipped + ' bank deposit' + (skipped === 1 ? '' : 's') + ' skipped (deposits can\'t be income)' : ''));
+      if (learnt(ids.filter(id => (S.txns.find(t => t.id === id) || {}).categoryId === c))) render();
     },
     bulkDel: () => { const ids = Array.from(viewState.register.sel); deleteTxns(ids); },
     bulkIgnore: () => { const ids = Array.from(viewState.register.sel); viewState.register.sel.clear(); ignoreTxns(ids, true); },
@@ -1837,7 +1959,7 @@
     more: () => { viewState.register.limit += 500; render(); },
     exportRegister: () => {
       const rows = registerRows();
-      downloadFile('transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(rows.map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', (acc(t.categoryId) || {}).name, t.amount.toFixed(2)]))), 'text/csv');
+      downloadFile('transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(rows.map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', catLabel(t), t.amount.toFixed(2)]))), 'text/csv');
     },
     doImport: b => {
       const s = viewState.import.pending.find(x => x.key === b.closest('.stmt').dataset.key);
@@ -1916,7 +2038,7 @@
     },
     saveCo: () => { S.company = $('#sCo').value.trim() || 'My Company'; save(); render(); fillCompanies(); toast('Saved'); },
     backup: () => downloadFile('LedgerDesk-backup-' + String(S.company || 'books').replace(/[\\/:*?"<>|]/g, '').trim() + '-' + today() + '.json', JSON.stringify(S, null, 1), 'application/json'),
-    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. Save a backup first if you might need it.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
+    wipe: async () => { if (await confirmBox('Erase all data for ' + S.company + '?', 'This removes every account, transaction and rule in ' + S.company + '. The automatic backups in History & backups stay until the company is deleted.', 'Erase everything', true)) { const keepName = S.company, old = S; S = freshBooks(); S.company = keepName; if (old.photoTrash) S.photoTrash = old.photoTrash; if (window.ledgerPhotos && window.ledgerPhotos.deleted) window.ledgerPhotos.deleted(old.txns.concat((old.business || {}).documents || [])); migrate(); save(); go('dashboard'); toast('All data erased'); } }
   };
   // ======================= RESTORE FROM QUICKBOOKS =======================
   // QuickBooks backup files (.QBB/.QBW) only open in QuickBooks, so the restore reads what QuickBooks exports:
@@ -2011,7 +2133,7 @@
     S = books; migrate(); save(); acts.qbClear(); go('dashboard'); toast('Restored ' + books.company + ' from QuickBooks');
   };
 
-  acts.exportAll = () => downloadFile('all-transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(live().sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', (acc(t.categoryId) || {}).name, t.amount.toFixed(2)]))), 'text/csv');
+  acts.exportAll = () => downloadFile('all-transactions-' + today() + '.csv', toCSV([['Date', 'Account', 'Payee', 'Memo', 'Category', 'Amount']].concat(live().sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, (acc(t.accountId) || {}).name, t.payee, t.memo || '', catLabel(t), t.amount.toFixed(2)]))), 'text/csv');
 
   main.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -2034,6 +2156,8 @@
       case 'fFrom': st.from = el.value; break;
       case 'fTo': st.to = el.value; break;
       case 'fUncat': st.uncat = el.checked; break;
+      case 'fPhoto': st.photo = el.value; st.sel.clear(); st.limit = 300; break;
+      case 'fAI': st.ai = el.checked; st.sel.clear(); st.limit = 300; break;
       case 'fGroup': st.group = el.checked; st.sel.clear(); break;
       case 'gcat': {
         const ids = el.closest('tr').dataset.ids.split(','), c = acc(el.value); if (!c) return;
@@ -2043,6 +2167,7 @@
         const msg = r.n + ' transaction' + (r.n === 1 ? '' : 's') + ' put under ' + c.name + (r.skipped ? ' · ' + r.skipped + ' skipped (money coming in can\'t be income)' : '');
         if (mk && !S.rules.some(x => x.match.toLowerCase() === mk.toLowerCase())) toast(msg + '.', 'Do this every time for ' + mk, () => { S.rules.push({ id: uid(), match: mk, sign: first.amount < 0 ? 'out' : 'in', categoryId: c.id, rename: '' }); const n2 = applyRulesToUncat(); save(); render(); toast('Bank Rule made for ' + mk + (n2 ? ' · ' + n2 + ' more categorized' : '')); });
         else toast(msg);
+        learnt(ids);   // the rest of this payee follow (autobooks.js); its message has the Undo
         setTimeout(render, 200);
         return;
       }
@@ -2071,6 +2196,8 @@
         if (c.sys === 'uncatIn' || c.sys === 'uncatOut') t.categoryId = defaultCat(t);
         save();
         const sk = similarKey(t);   // same "similar" test as the grouped list (keeps X0163 SI apart from X0163 AR)
+        const followed = !c.sys && learnt([t.id]);
+        if (followed) { setTimeout(render, 250); return; }
         const similar = c.sys ? [] : S.txns.filter(x => x !== t && !x.ignored && isUncat(x) && similarKey(x) === sk && allowedCat(x, c.id));
         if (similar.length) toast('Categorized as ' + c.name + '.', 'Also do ' + similar.length + ' more from ' + t.payee, () => { similar.forEach(x => { x.categoryId = c.id; delete x.why; }); save(); render(); toast(similar.length + ' more categorized'); });
         if (st.uncat) setTimeout(render, 250); else { el.classList.toggle('uncat', isUncat(t)); updateBadge(); }
@@ -2135,7 +2262,7 @@
     try {
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) return false;
-      BASE = text; S = data; migrate(); viewState.register.sel.clear(); pendingExternal = null;
+      BASE = text; S = data; migrate(); if (HR) SEEN = HR.snap(S); viewState.register.sel.clear(); pendingExternal = null;
       if (!$('#modal').hidden) closeModal();
       updateBadge(); render(); fillCompanies();
       return true;
@@ -2147,7 +2274,7 @@
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) return;
       const before = S.txns.length;
-      BASE = text; S = data; migrate(); viewState.register.sel.clear();
+      BASE = text; S = data; migrate(); if (HR) SEEN = HR.snap(S); viewState.register.sel.clear();
       updateBadge(); render();
       const diff = S.txns.length - before;
       toast('Books updated from file' + (diff > 0 ? ' · ' + diff + ' new transactions' : ''));
@@ -2157,19 +2284,24 @@
   window.ledgerDeskApp = {
     get S() { return S; }, C, M, views, acts, afterRender, viewState, go, render, save, toast, modal, closeModal, confirmBox,
     acc, sysAcc, isUncat, live, allowedCat, defaultCat, isBankDeposit, catOptions, sortAccs, registers, memorized, suggestMatch,
-    esc, money, usDate, uid, today, ranges, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, smartCategorizeExisting, applyRulesToUncat, get view() { return view; },
-    dashboardData, registerRows, sampleBanner, stores, companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
+    esc, money, usDate, uid, today, ranges, reportRange, TYPE_LABEL, similarKey, similarGroups, storeOf, storeName, storeOptions, journals, updateBadge, txnModal, incomeModal, doImport, readFiles, deleteTxns, ignoreTxns, matchTransfers, cardPay, smartCategorizeExisting, autoCategorize, applyRulesToUncat, applyToGroup, get view() { return view; },
+    dashboardData, registerRows, sampleBanner, stores, lockedOn, downloadFile, canEdit,
+    note: words => { notes.push(String(words)); },   // one more line for the history with the next save
+    // the whole books replaced by an automatic backup (history.js). The month lock does not hold this back: only the owner is offered it.
+    replaceBooks(data, words) { const trash = S.photoTrash; S = data; if (trash) S.photoTrash = trash; migrate(); notes.push(words); passLock = true; try { return save(); } finally { passLock = false; viewState.register.sel.clear(); render(); fillCompanies(); } },
+    companies: CO ? { current: () => CUR, list: () => CO.list().list, add: addCompanyModal, switchTo: async f => { save(); await CO.switchTo(f); } } : null
   };
   if (FILE) FILE.onExternalChange(applyExternal);
   setInterval(() => { if (pendingExternal && $('#modal').hidden) { const t = pendingExternal; pendingExternal = null; applyExternal(t); } }, 1000);
 
-  migrate();
+  migrate(); if (HR) SEEN = HR.snap(S);
+  cardPay();   // card payments already in the books
   if (S.pendingSmart) {
     delete S.pendingSmart;
     const m = matchTransfers(), n = smartCategorizeExisting();
     if (n || m) setTimeout(() => toast('Updated your books: ' + [n ? n + ' transactions categorized' : '', m ? m + ' card payment' + (m === 1 ? '' : 's') + ' matched to your bank' : ''].filter(Boolean).join(' · ') + '. Look for “Auto” under each category.'), 400);
   }
-  save();
+  save(); starting = false;
   render();
   if (CO) { fillCompanies(); $('#coSel').addEventListener('change', onCompanyPick); }
 })();

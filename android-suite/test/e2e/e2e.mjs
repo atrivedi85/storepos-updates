@@ -121,20 +121,26 @@ const need = (c, m) => { if (!c) throw new Error(m); };
 
 // ------------------------------------------------------------------ helpers for the app
 const HOME_WORDS = /^(Good (morning|afternoon|evening)).*/;
+// Dec 30 2026: TrivediAI's own page greets the same way on a phone ("Good morning, Sam"), so the greeting alone no longer means Home.
+// Home also shows its account button and, unlike a wide screen inside an app, no "Home" tab.
+const atHome = (l = ui()) => l.some(n => says(n, HOME_WORDS)) && l.some(n => n['content-desc'] === 'Account, settings and sign out') && !l.some(n => n['content-desc'] === 'Home');
+const seeHome = ms => wait(() => atHome(), 'Home', ms);
 async function home() {
   for (let i = 0; i < 6; i++) {
     if (!inFront()) await launch();
     const l = ui();
     const alert = l.find(n => n.package === P && n.text === 'OK' && /Button/.test(n.class));   // a page's message box
     if (alert) { tapNode(alert); await sleep(900); continue; }
-    if (l.some(n => says(n, HOME_WORDS))) return;
+    if (atHome(l)) return;
     const row = l.find(n => says(n, /^Apps\. Switch to Home/));
     if (row) { tapNode(row); await sleep(900); const h = find('Home'); if (h) { tapNode(h); await sleep(900); continue; } }
     const tabHome = l.find(n => n['content-desc'] === 'Home');
+    const own = tabHome ? null : await pageApps();   // TrivediAI's own "Apps" button, when the app shows no row
+    if (own) { await own.tap('.lktabs [data-lkapps]'); const h = find('Home'); if (h) { tapNode(h); await sleep(900); continue; } }
     if (tabHome) tapNode(tabHome); else sh('input keyevent 4');
     await sleep(1200);
   }
-  await see(HOME_WORDS, 3000);
+  await seeHome(3000);
 }
 async function openApp(name) {
   await home();
@@ -147,8 +153,26 @@ async function unlockIfAsked(p) {
   if (await p.ev("!!document.getElementById('ulPw')")) { await p.type('#ulPw', PASSWORD); await p.ev("document.getElementById('ulGo').click()"); }
   await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)", 'the books');
 }
+// TrivediAI on a phone has its own tabs with "Apps" at the end, and the app then shows no row of its own (Dec 30 2026).
+const AI_ANY = /trivedipos\.com\/ai\//, OWN_APPS = "!!document.querySelector('.lktabs [data-lkapps]')&&(document.documentElement.classList.contains('ph')||matchMedia('(max-width:600px)').matches)";
+async function pageApps() {
+  try {
+    if (!(await targets()).some(t => AI_ANY.test(t.url) && t.d.visible && t.d.attached !== false)) return null;
+    const p = await page(AI_ANY, 6000);
+    return await p.ev(OWN_APPS) ? p : null;
+  } catch (e) { return null; }
+}
+// The app's own way (its row, its tabs, Home's account button) when it is on the screen; else TrivediAI's own "Apps" button. The row goes away
+// a moment after TrivediAI's tabs appear, so a row that is seen is looked at twice. (A page that is not on the screen can still be reached by
+// the test's tools, so "is the page's button there" alone does not say which app is in front.)
+const NATIVE_APPS = /^Apps\. Switch to Home|^More$|Account, settings and sign out/;
 async function switcher(item) {
-  await tap(/^Apps\. Switch to Home|^More$|Account, settings and sign out/);
+  // the app's row first: Ledger Desk's own page also has a button called "More"
+  const mine = () => { const l = ui(); return l.find(x => says(x, /^Apps\. Switch to Home/)) || l.find(x => says(x, NATIVE_APPS)); };
+  let n = mine();
+  if (n) { await sleep(1600); n = mine(); }
+  if (n) { tapNode(n); await sleep(900); }
+  else { const p = await pageApps(); if (p) await p.tap('.lktabs [data-lkapps]'); else await tap(NATIVE_APPS); }
   if (item) await tap(item);
 }
 async function menu(item) {
@@ -213,13 +237,13 @@ await check('two-step code screen', async () => {
   await s.until("/authenticator app/.test(document.body.innerText)", 'the code screen'); await sleep(800); shot('05-two-step');
   const sel = await s.ev("(()=>{const i=[...document.querySelectorAll('input')].find(x=>x.offsetParent&&x.type!=='checkbox');return i?'#'+i.id:''})()");
   await s.type(sel, totp()); await s.tap('#go');
-  await see(HOME_WORDS, 30000); sleep(800); shot('06-home-after-two-step');
+  await seeHome(30000); sleep(800); shot('06-home-after-two-step');
   await signOut();
 });
 
 await check('sign in lands on Home with the three apps and the shortcuts', async () => {
   await signIn(USERS.sam);
-  await see(HOME_WORDS, 30000); await sleep(2500); shot('07-home');
+  await seeHome(30000); await sleep(2500); shot('07-home');
   for (const w of ['Ledger Desk', 'PdfStudio', 'TrivediAI', 'Ask TrivediAI', 'Scan to PDF', 'Scan a receipt']) need(find(w), 'Home has no ' + w);
 });
 
@@ -253,6 +277,30 @@ await check('Apps row and switcher: switching keeps each page as it was', async 
   await p.ev("document.getElementById('q').value=''");
 });
 
+await check('one bottom bar in TrivediAI: its own tabs end in Apps and the app shows no row; the other apps keep the Apps row', async () => {
+  let p = await openApp('TrivediAI');
+  await p.until(OWN_APPS, 'the Apps button at the end of the page tabs');
+  await wait(() => !find(/^Apps\. Switch/), 'the app row to go away', 10000);
+  const inset = await p.ev("getComputedStyle(document.documentElement).getPropertyValue('--app-bottom-inset').trim()");
+  need(inset === '0px', 'the page was told the app covers ' + inset + ' of its bottom');
+  const b = await p.ev("(()=>{const n=document.querySelector('.lktabs'),r=n.getBoundingClientRect(),a=n.querySelector('[data-lkapps]').getBoundingClientRect();return {gap:Math.round(innerHeight-r.bottom),w:Math.round(a.width),right:Math.round(innerWidth-a.right),tabs:n.querySelectorAll('[data-lktab]').length}})()");
+  need(b.gap === 0 && b.w >= 44 && b.right >= 0, 'the tabs do not sit at the bottom or Apps does not fit: ' + JSON.stringify(b));
+  shot('11a-trivediai-one-bar');
+  await p.tap('.lktabs [data-lkapps]'); await see('Account and settings', 8000); shot('11b-apps-from-the-page');
+  await tap('Ledger Desk'); p = await page(BOOKS); await unlockIfAsked(p);
+  await see(/^Apps\. Switch/, 8000);
+  await switcher('PdfStudio'); await page(PDF); await see(/^Apps\. Switch/, 8000);
+  // My code has its own copy of the tabs
+  await switcher('TrivediAI'); p = await page(AI);
+  if (!await p.ev("!!document.querySelector('[data-lktab=code]')")) return JSON.stringify(b) + '; this login has no Code tab, My code not tried';
+  await p.tap('[data-lktab=code]');
+  p = await page(/\/ai\/mycode\//); await p.until(OWN_APPS, 'the Apps button on the My code page');
+  await wait(() => !find(/^Apps\. Switch/), 'the app row to stay away on My code', 10000); shot('11c-mycode-one-bar');
+  await p.tap('.lktabs [data-lkapps]'); await see('Account and settings', 8000); await back();
+  await back(2500); await page(AI);
+  return JSON.stringify(b) + '; My code too';
+});
+
 await check('Back in Ledger Desk: closes a sheet, then goes back, then Home, then leaves the app', async () => {
   let p = await openApp('Ledger Desk');
   await p.until("!!(window.ledgerDeskApp&&ledgerDeskApp.S)", 'the books');
@@ -263,10 +311,10 @@ await check('Back in Ledger Desk: closes a sheet, then goes back, then Home, the
   need(!await p.ev(open), 'Back did not close the More screen');
   await p.tap('#navAdd'); await back(); need(inFront() && await p.ev("!document.getElementById('phSheet')?.open&&!document.querySelector('dialog[open]')"), 'Back did not close the add sheet');
   const notes = [];
-  for (let i = 0; i < 6 && !find(HOME_WORDS); i++) { await back(); need(inFront(), 'Back left the app before Home'); notes.push((await p.url()).replace('https://trivedipos.com', '')); }
-  need(find(HOME_WORDS), 'never got Home: ' + notes.join(' '));
+  for (let i = 0; i < 6 && !atHome(); i++) { await back(); need(inFront(), 'Back left the app before Home'); notes.push((await p.url()).replace('https://trivedipos.com', '')); }
+  need(atHome(), 'never got Home: ' + notes.join(' '));
   await back(2500); need(!inFront(), 'Back on Home did not leave the app');
-  await launch(); need(find(HOME_WORDS), 'coming back did not show Home');
+  await launch(); need(atHome(), 'coming back did not show Home');
 });
 
 await check('Back closes a PdfStudio document, then Home', async () => {
@@ -325,7 +373,7 @@ await check('attach a file in TrivediAI (chooser with camera permission)', async
   const p = await openApp('TrivediAI');
   await p.until("!!document.getElementById('clip')", 'the chat');
   await p.tap('#clip'); await sleep(1000);
-  if (!find(/While using the app|Sample picker/)) { const item = await p.ev("(()=>{const b=[...document.querySelectorAll('button,label')].find(e=>e.offsetParent&&/file|document|photo/i.test(e.innerText)&&e.id!=='clip');return b?(b.setAttribute('data-t','1'),b.innerText):''})()"); if (item) await p.tap('[data-t="1"]'); }
+  if (!find(/While using the app|Sample picker/)) { const item = await p.ev("(()=>{const all=[...document.querySelectorAll('button,label')].filter(e=>e.offsetParent&&e.id!=='clip'),b=all.find(e=>e.matches('[data-lkpick=files]'))||all.find(e=>/file|document|photo/i.test(e.innerText));return b?(b.setAttribute('data-t','1'),b.innerText):''})()"); if (item) await p.tap('[data-t="1"]'); }
   const allow = find(/While using the app|^Allow$/); if (allow) { tapNode(allow); await sleep(1500); }
   await tap('Sample picker', 15000);
   await p.until("/picked-/.test(document.body.innerText)", 'the attachment', 20000); shot('18-ai-attached');
@@ -448,7 +496,8 @@ await check('rotate in each app: nothing is lost and the bars fit the new shape'
     notes.push(name + ': ' + (tabs ? 'tabs' : row ? 'Apps row' : 'NO SWITCHER'));
     sh('wm user-rotation lock 0'); await sleep(3000);
     need(tabs && !row, name + ' landscape (wider than 760) should show the tabs, shows ' + (row ? 'the Apps row' : 'nothing'));
-    need(find(/^Apps\. Switch/), name + ' upright again has no Apps row');
+    if (name === 'TrivediAI' && await q.ev(OWN_APPS)) { await wait(() => !find(/^Apps\. Switch/), 'TrivediAI upright again: the Apps row to go (its own tabs have Apps)', 8000); notes.push('TrivediAI upright: its own Apps button'); }
+    else need(find(/^Apps\. Switch/), name + ' upright again has no Apps row');
   }
   await home(); sh('wm user-rotation lock 1'); await sleep(3000); shot('28-home-landscape');
   const rows = ['Ledger Desk', 'Ask TrivediAI'].map(w => find(w)); sh('wm user-rotation lock 0'); await sleep(2500);
@@ -507,7 +556,7 @@ await check('start with no internet', async () => {
 });
 
 await check('the website is down (error from the server)', async () => {
-  sh('am force-stop ' + P); await launch(5000); await see(HOME_WORDS, 20000);
+  sh('am force-stop ' + P); await launch(5000); await seeHome(20000);
   control('down?on=1');
   await tap('TrivediAI'); await sleep(4000); shot('36-server-down');
   const msg = find('trivedipos.com is not answering');
@@ -523,10 +572,10 @@ await check('opened from the app list: Back on Home only hides the app, Ledger D
     const icon = await wait(() => ui().find(n => n.package !== P && (n.text === 'Trivedi' || n['content-desc'] === 'Trivedi')), 'the Trivedi icon in the app list', 10000);
     tapNode(icon); await sleep(3000);
   };
-  sh('am force-stop ' + P); await fromAppList(); await see(HOME_WORDS, 20000);
+  sh('am force-stop ' + P); await fromAppList(); await seeHome(20000);
   await tap('Ledger Desk'); await unlockIfAsked(await page(BOOKS));
   await home(); await back(2500); need(!inFront(), 'Back on Home did not leave the app');
-  await fromAppList(); await see(HOME_WORDS, 10000); await tap('Ledger Desk'); await sleep(2000);
+  await fromAppList(); await seeHome(10000); await tap('Ledger Desk'); await sleep(2000);
   const p = await page(BOOKS);
   need(await p.ev("!!(window.ledgerDeskApp&&ledgerDeskApp.S)&&!document.getElementById('ulPw')"), 'Ledger Desk asked for the password again');
 });
@@ -561,7 +610,7 @@ await check('large text 1.3 and 2.0', async () => {
     sh('settings put system font_scale ' + scale); await sleep(4000);
     const t = scale.replace('.', '');
     shot(`37-text${t}-home-live`);
-    sh('am force-stop ' + P); await launch(6000); await see(HOME_WORDS, 20000); await sleep(1500); shot(`38-text${t}-home`);
+    sh('am force-stop ' + P); await launch(6000); await seeHome(20000); await sleep(1500); shot(`38-text${t}-home`);
     await tap('Account, settings and sign out'); shot(`39-text${t}-menu`);
     for (const w of ['My account', 'Sign out']) if (!find(w)) { sh('input swipe 500 1800 500 600 300'); await sleep(900); need(find(w), scale + ': ' + w + ' cannot be reached in the menu'); }
     await back();
@@ -578,7 +627,7 @@ await check('large text 1.3 and 2.0', async () => {
 
 await check('tablet', async () => {
   sh('wm size 1600x2560'); sh('wm density 320'); await sleep(5000);
-  sh('am force-stop ' + P); await launch(6000); await see(HOME_WORDS, 20000); shot('41-tablet-home');
+  sh('am force-stop ' + P); await launch(6000); await seeHome(20000); shot('41-tablet-home');
   for (const [n, k] of [['TrivediAI', 'ai'], ['PdfStudio', 'pdf']]) { await tap(n); await sleep(5000); need(find('Home') && find(/Account, settings and sign out/), 'no tabs'); shot(`42-tablet-${k}`); await tap('Home'); }
   sh('wm size reset'); sh('wm density reset'); await sleep(4000);
 });
@@ -591,7 +640,7 @@ await check('sign out: sign-in screen, the session is gone', async () => {
 });
 
 await check('delete account (a made-up login), then the app is signed out', async () => {
-  await signIn(USERS.drew); await see(HOME_WORDS, 30000);
+  await signIn(USERS.drew); await seeHome(30000);
   await menu('Delete my account');
   const p = await page(/\/delete-account/);
   await p.until("/Delete my account now/.test(document.body.innerText)", 'the page'); await sleep(800); shot('44-delete-account');
@@ -620,7 +669,7 @@ await check('release build (R8): signs in, opens the three apps, no test-only do
   tapNode(ui().filter(n => /EditText/.test(n.class))[1]); await sleep(1500); sh(`input text '${PASSWORD.replace(/ /g, '%s')}'`);
   if (ime()) await back(1500);
   await tap(/^Sign in$/);
-  await see(HOME_WORDS, 30000); await sleep(1500); shot('50-release-home');
+  await seeHome(30000); await sleep(1500); shot('50-release-home');
   for (const [n, words, k] of [['Ledger Desk', /Chart of Accounts|Dashboard/, 'ledger'], ['PdfStudio', /^Scan$|Open a PDF/, 'pdf'], ['TrivediAI', /New chat|TrivediAI/, 'ai']]) {
     await home(); await tap(n); await see(words, 30000); await sleep(2000); shot('51-release-' + k);
   }

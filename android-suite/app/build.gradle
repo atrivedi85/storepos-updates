@@ -14,7 +14,7 @@ android {
         minSdk 26
         targetSdk 36
         versionCode((asTai ? 100000 : 1) + ((System.getenv('VERSION_CODE') ?: '1') as int))   // the outer brackets matter in Groovy
-        versionName asTai ? '2.0.0' : (System.getenv('VERSION_NAME') ?: '1.0.0')
+        versionName asTai ? '2.0.1' : (System.getenv('VERSION_NAME') ?: '1.0.0')
     }
     buildFeatures { buildConfig true }
     if (asTai) {   // the old app's launcher name, the "app was updated" receiver, notices that survive a restart
@@ -55,6 +55,7 @@ def copyDemoCss = tasks.register('copyDemoCss', Copy) {
     from('../../ledger/app/style.css') { rename { 'ledger.css' } }
     from('../../cloud/site/ai/style.css') { rename { 'ai.css' } }
     from('../../pdfstudio/src/renderer/styles.css') { rename { 'pdf.css' } }
+    from('../../cloud/site/ai/look.css') { rename { 'aitabs.css' } }   // the real tab bar, with its "Apps" button
 }
 android.sourceSets.debug.assets.srcDir demoCss
 preBuild.dependsOn copyDemoCss

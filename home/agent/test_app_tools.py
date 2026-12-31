@@ -38,7 +38,10 @@ class Tools(unittest.TestCase):
         self.assertEqual(names({'hotel': ['Sample Inn']}), ['hotel_numbers', 'hotel_stays'])
         self.assertEqual(names({'pos': ['Sample Store']}), ['store_sales'])
         self.assertEqual(names({'office': ['Sample Inn']}), ['office_payouts'])
-        self.assertEqual(names({'books': ['Sample Co']}), [], 'Ledger Desk is not connected')
+        # Dec 30 2026 (owner's choice): Ledger Desk gives ONE look-only tool, answered by the person's own page after they press Send (test_books.py).
+        # Still none of the website's lookups, and the company name never reaches the tool list.
+        self.assertEqual(names({'books': ['Sample Co']}), ['books_ask'], 'Ledger Desk: only the question the person approves')
+        self.assertNotIn('Sample Co', json.dumps(th.app_tools(th.apps_clean({'books': ['Sample Co']}))))
         self.assertEqual(names({'hotel': ['A'], 'pos': ['B'], 'office': ['C']}), list(APPS_NAMES))
         self.assertIn('Sample Inn', th.app_tools({'hotel': ['Sample Inn']})[0]['function']['description'])
 

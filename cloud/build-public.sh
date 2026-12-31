@@ -9,6 +9,7 @@ rm -rf public && mkdir -p public/pos/lib
 cp -r site/. public/
 cp ../source/app/index.html ../source/app/web-shim.js ../source/app/android-shim.js ../source/app/package.json ../source/app/icon.png ../source/app/askpos.js public/pos/
 cp ../source/app/lib/pdf.js ../source/app/lib/pdf.worker.js public/pos/lib/
+cp site/pweye.js public/pos/pweye.js   # the eye on password boxes (one source of truth: cloud/site/pweye.js)
 cp ../source/app/icon.png public/icon.png
 # Ledger Desk (trivedipos.com/books)
 mkdir -p public/books && cp -r ../ledger/app/. public/books/
@@ -24,8 +25,11 @@ mkdir -p public/hotel && cp -r ../hotel/app/. public/hotel/
 mkdir -p public/shop && cp -r ../shopbonus/app/. public/shop/
 # Apps button (the nine-dots app switcher) was REMOVED on the owner's request (Dec 15 2026) — no longer injected into any app page.
 # Trivedi account button (same piece, top-right, on every page). The home page, /download and /account already include it.
-for f in public/pos/index.html public/books/index.html public/math/index.html public/flyfast/index.html public/office/index.html public/ai/index.html; do
+# Not on /math (Kid Quest): the kids' game needs no sign-in and makes no server calls.
+for f in public/pos/index.html public/books/index.html public/office/index.html public/ai/index.html; do
   [ -f "$f" ] && sed -i.bak 's#</body>#<script src="/account-bar.js" defer></script></body>#' "$f" && rm -f "$f.bak"   # .bak form works on Linux and on the Mac (TrivediAI Code pictures)
 done
-printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /flyfast/\nDisallow: /office/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
+# The same back office under a plainer address (owner, Dec 26 2026): trivedipos.com/backoffice. /pos stays for the phone apps and old bookmarks.
+rm -rf public/backoffice && cp -r public/pos public/backoffice
+printf 'User-agent: *\nAllow: /$\nDisallow: /pos/\nDisallow: /backoffice/\nDisallow: /books/\nDisallow: /math/\nDisallow: /shop/\nDisallow: /office/\nDisallow: /restaurant/office/\nDisallow: /restaurant/link\nDisallow: /restaurant/dl/\nAllow: /hotel/book/\nDisallow: /hotel/\nDisallow: /api/\nDisallow: /v1/\nDisallow: /account\n' > public/robots.txt
 echo "website ready: $(find public -type f | wc -l) files"

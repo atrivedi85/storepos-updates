@@ -11,7 +11,7 @@
   var BASE = SRC ? new URL('vendor/', SRC).href : 'vendor/';
 
   // words that are never flagged (the owner's own words, short chat words, a few Hindi / Gujarati words typed in English letters)
-  var OWN = ('trivediai trivedi trivedipos unifi ubiquiti protect ollama qwen pdfstudio draftstudio evansville onelife econolodge ledgerdesk ledger phonevault flyfast roku hindi gujarati ' +
+  var OWN = ('trivediai trivedi trivedipos unifi ubiquiti protect ollama qwen pdfstudio draftstudio evansville onelife econolodge ledgerdesk ledger phonevault roku hindi gujarati ' +
     'wifi ok okay lol pls plz thx thanx tho gonna wanna gotta yeah yep yup nope hmm hm umm btw fyi asap etc vs app apps email emails online website websites login logins signin signup username ' +
     'config repo github nvidia deepseek chatgpt claude anthropic android iphone ipad macbook webhook api llm pms pos ota ssid vpn dns html css json javascript nodejs npm ' +
     'kem cho chho majama chhe nathi hoon aap kaise kya hai nahi nahin theek thik bhai kaam karo bolo aaj kal abhi mujhe tum hum kuch bahut accha acha namaste dhanyavad shukriya ' +

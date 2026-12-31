@@ -99,6 +99,8 @@ public class MainActivity extends Activity {
         volatile boolean canPull;
         boolean ownLayout;                    // the page says it has its own in-app layout
         int chrome;                           // the colour at the top of its page (0 = not told yet)
+        boolean pageTabs;                     // TrivediAI's page says its own tabs (with an "Apps" button) are showing: no "Apps" row of ours
+        int tabsTurn;                         // counts what the page said about its tabs, so a late "not showing" is dropped
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -400,7 +402,9 @@ public class MainActivity extends Activity {
         bottomBar.setVisibility(switcher && !compact ? View.VISIBLE : View.GONE);
         Pane p = tool ? panes.get(current) : null;
         boolean over = p != null && p.error == null && SuiteLogic.rowOverPage(p.ownLayout, widthDp());
-        boolean row = switcher && compact;
+        // TrivediAI's own tabs carry an "Apps" button: then no row of ours (the page said so; see "tabs" in message())
+        boolean pageApps = switcher && p != null && SuiteLogic.pageHasApps(p.tool, p.pageTabs, p.error != null, widthDp());
+        boolean row = SuiteLogic.appsRowShown(switcher, widthDp(), pageApps);
         appsRow.setVisibility(row ? View.VISIBLE : View.GONE);
         appsRow.setBackgroundColor(over ? 0 : Ui.NIGHT);
         appsLine.setVisibility(over ? View.GONE : View.VISIBLE);
@@ -409,7 +413,7 @@ public class MainActivity extends Activity {
         int under = row && !over ? dp(SuiteLogic.APPS_ROW) : 0;
         if (cp.bottomMargin != under) { cp.bottomMargin = under; content.setLayoutParams(cp); }
         FrameLayout.LayoutParams sp = (FrameLayout.LayoutParams) savedBar.getLayoutParams();
-        sp.bottomMargin = dp(row ? SuiteLogic.APPS_ROW + 12 : 12);
+        sp.bottomMargin = dp(SuiteLogic.savedBarLift(row, pageApps));
         savedBar.setLayoutParams(sp);
         tellInset(p);
         signinFoot.setVisibility(screen == Screen.SIGNIN && popup == null && !keyboardUp ? View.VISIBLE : View.GONE);
@@ -1087,6 +1091,10 @@ public class MainActivity extends Activity {
                 case "chrome": p.chrome = SuiteLogic.parseColor(m.optString("color")); if (screen == Screen.TOOL && panes.get(current) == p || screen == Screen.SIGNIN && p == gate) updateBars(); break;
                 case "layout": p.ownLayout = m.optBoolean("own");   // each new page says for itself (not reset on page start: that can arrive after this)
                     if (demo) Log.i(TAG, "layout own " + p.ownLayout); if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); break;
+                // TrivediAI's page only (it is the only one given these two calls, in shim.js). "apps" takes nothing from the page and only opens
+                // the list the "Apps" row opens. "tabs" says whether the page's own tabs (with their "Apps" button) are showing.
+                case "apps": if (ai && screen == Screen.TOOL && panes.get(current) == p && popup == null && SystemClock.elapsedRealtime() - appsAsked > 700) { appsAsked = SystemClock.elapsedRealtime(); apps(); } break;
+                case "tabs": if (ai) pageTabs(p, m.optBoolean("on")); break;
                 case "save": {
                     String mime = m.optString("mime");
                     files.save(Base64.decode(m.optString("data"), Base64.DEFAULT), mime, SuiteLogic.fileName(m.optString("name"), null, null, mime), null);
@@ -1130,6 +1138,36 @@ public class MainActivity extends Activity {
         }
     }
 
+    private long appsAsked;
+
+    /** A new page is on the screen: ask it whether its own tabs are showing, so a page without them always gets our "Apps" row back. */
+    private void askTabs(final Pane p) {
+        if (p.tool != SuiteLogic.Tool.AI || !p.pageTabs) return;
+        final WebView w = p.web;
+        w.evaluateJavascript("(function(){try{return !!(window.__trivediTabs&&window.__trivediTabs())}catch(e){return false}})()", v -> {
+            if (w.getTag() == p && !"true".equals(v)) pageTabs(p, false);
+        });
+    }
+
+    /**
+     * The page's own tabs came or went. "Showing" is believed at once (our row goes). "Not showing" waits a moment, because every new page
+     * starts with it and TrivediAI's next page says "showing" right after: without the wait the row would flash on each change of page.
+     */
+    private void pageTabs(final Pane p, boolean on) {
+        final int turn = ++p.tabsTurn;
+        if (on) { if (!p.pageTabs) { p.pageTabs = true; if (screen == Screen.TOOL && panes.get(current) == p) updateBars(); tabsLog(p); } return; }
+        if (!p.pageTabs) return;
+        ui.postDelayed(() -> {
+            if (p.tabsTurn != turn || isFinishing() || isDestroyed()) return;
+            p.pageTabs = false;
+            if (screen == Screen.TOOL && panes.get(current) == p) updateBars();
+            tabsLog(p);
+        }, 1200);
+    }
+
+    /** Test builds only: one line in the phone's log for the self-test. */
+    private void tabsLog(Pane p) { if (demo) Log.i(TAG, "page tabs " + p.pageTabs + ", Apps row " + (appsRow.getVisibility() == View.VISIBLE ? "shown" : "gone")); }
+
     private static byte[] pdfBytes(JSONObject m) {
         String b = m.optString("data");
         if (b.startsWith("data:")) b = b.substring(b.indexOf(',') + 1);
@@ -1164,6 +1202,7 @@ public class MainActivity extends Activity {
                 p.frame.setRefreshing(false);
                 if (p.placeholder.getVisibility() == View.VISIBLE) Ui.fadeOut(p.placeholder);
                 p.progress.setVisibility(View.GONE);
+                askTabs(p);
                 CookieManager.getInstance().flush();
                 tellInset(p);
                 if (p.clearHistory && !p.failed) { p.clearHistory = false; view.clearHistory(); }
@@ -1171,6 +1210,7 @@ public class MainActivity extends Activity {
                 if (p.tool == SuiteLogic.Tool.PDF && view.getTitle() != null && view.getTitle().contains("Sign in")) checkAccess(false);
             }
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { updateBack(); }
+            @Override public void onPageCommitVisible(WebView view, String url) { Object o = view.getTag(); if (o instanceof Pane) askTabs((Pane) o); }
             @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) { if (req.isForMainFrame()) fail(view, null); }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse resp) { if (req.isForMainFrame() && resp.getStatusCode() >= 500) fail(view, req.getUrl().toString()); }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -1601,6 +1641,9 @@ public class MainActivity extends Activity {
     void demoMenu() { ui.postDelayed(this::menu, 600); }
 
     void demoApps() { ui.postDelayed(this::apps, 3000); }
+
+    /** For the pictures: press the "Apps" button at the end of TrivediAI's own tabs, the way a finger does. */
+    void demoPageApps() { ui.postDelayed(() -> panes.get(SuiteLogic.Tool.AI).web.evaluateJavascript("document.querySelector('[data-lkapps]').click()", null), 4000); }
 
     void demoSaved() { files.save("made-up".getBytes(StandardCharsets.UTF_8), "text/csv", "March sales.csv", null); }
 

@@ -11,6 +11,7 @@
 - `web-shim.js` — the same `posAPI` in a normal web browser (trivedipos.com/pos): a copy of the store in the browser, synced through Cloud Sync.
 - `custdisplay.html` — the **customer display** (1.22): what the customer sees on a second screen. Shown by `main.js` in its own window; it has no `posAPI`.
 - `lib/` — pdf.js, used to read PDF invoices.
+- `pweye.js` — the show / hide eye on password boxes. A copy of `cloud/site/pweye.js` (edit only that one; `build_update.py` and the builds copy it, and `cloud/test/storepos-pweye.test.mjs` fails if the copies differ). PIN boxes carry `data-no-eye`, so no eye where customers can see.
 - `package.json` — the version number (raise it for every release).
 
 ## Two editions, one program
@@ -69,6 +70,11 @@ No internet: a plain message says to connect once or use the long key / license 
 `verifyKey` (`main.js`, `android-shim.js`) accepts a key signed by `LIC_PUB` (the License Maker on the NAS) **or** `LIC_PUB2` (the website's own key: licenses made on trivedipos.com/account,
 ids `W-0001`…, see `cloud/README.md`). Only public halves are in the code. Tested in Electron 37.6.0 with a stand-in second key: web-signed key accepted, unknown signer refused, computer lock still checked.
 
+## Ask Store POS and invoice pictures (`askpos.js`)
+One file for the web back office, the Windows register and the Android / iPad app. It also makes and stops specials (saved as Mix & Match deals, after a Yes), and takes speech where there is a microphone (the "✨ AI" button on the Register screen). The web loads it at start; a register only when "✨ AI" / "✨ Ask" or
+"Read photo or PDF with AI" is tapped (owner and managers), so it can never slow or stop selling. Registers reach the AI through `posAPI.askAI`
+(store PC's account link; tablets through the store PC). No key or password in the page. A new file the builds must copy (see `docs/ask-store-pos.md`).
+
 ## Card terminal (PAX A35, `terminal.js`) — not released yet
 Windows app only. Settings are **per PC** (Settings → Card terminal → saved in that PC's `config.json`, never synced).
 When it is switched on, the Credit, Debit, EBT Food and EBT Cash buttons send the amount to the terminal over the store Wi-Fi instead of asking for the card's last 4.
@@ -92,3 +98,51 @@ Test it without a terminal:
 3. `node source/tools/test-terminal.js` runs the automatic checks of the Valor/demo drivers against the mock (approve, decline, partial, cancel, drop/hang, void, refund, settle, EBT balance, both message formats).
 PAX: `node source/tools/mock-pax-terminal.js` (port 10009; amounts ending .13 decline, .51 partial, .66 customer cancels, .77/.78 line drops, .88/.89 no answer, .97 bad checksum answer, .98 damaged request; `--surcharge 3`, `--split 40`) and `node source/tools/test-terminal-pax.js` runs the automatic PAX checks.
 `build_update.py` includes `terminal.js` in the update file.
+
+## Register menu, payment buttons, bank and the Inventory menu (1.30)
+All in `app/index.html`; test `test/regmenu.test.mjs` (browser, made-up store, also writes pictures).
+- **☰ menu** (bottom right on Register and Pay) and the **payment buttons** on the Register and Pay screens come from one list per place:
+  `settings.btns = {reg, pay, menu}`, each button `{k, l, c}` (`k` = `t:<payment type>` or `a:<action>`, label, color). `pbDefault` is the standard set,
+  `pbShown` hides what cannot work here (no terminal = no EBT Cash / Close Batch; Pay always keeps Cash). Own payment types: `settings.payTypes`.
+  Changed in Settings > Buttons & Menu (called "Payment Buttons & Menu" in 1.30).
+- **Bank Manager / Bank Swap**: the synced list `banks` (one record per drawer: start count, drops to the safe, close count, should-be, over/short).
+- **Back** button in the footer: `S.nav` is the stack of screens, emptied by Lock.
+- **Inventory** on Home opens the tile menu (screen `inv`). **Item List** is a table (`renderItemTable`, 300 rows at a time) with Advanced Item Search,
+  Clear Search Results, Modify All List Items (`renderBulk`, shows the list of changes first, has Undo, Delete needs the word DELETE typed), Print List and Report.
+  **Count** is screen `count`. The item screen has its buttons down the right side.
+- **Historical Pricing / Historical Cost**: each item keeps `hist` (newest 60 price or cost changes, who, when, how). Recorded from 1.30 on only.
+- **Link to my Trivedi account** read the boxes after the screen was redrawn, so it always said "Type your user name and password"; fixed (same for the 6-digit code).
+- Left out on purpose: Delivery Manager, Service List, Matrix, and boxes Store POS has no data for.
+
+## 1.31: right-side buttons, the back office address, cash for the Back Office
+- **Right side of the register** (`sideHtml`): a fourth place `settings.btns.side` in Settings > Buttons & Menu. Standard = the ten buttons it always had.
+  Pay can be renamed, recolored and moved but never removed (`pbShown` puts it back); on the Pay screen it shows as "Register".
+- **Two website addresses.** `trivedipos.com/pos` = Store POS in a browser (sells). `trivedipos.com/backoffice` = the same files, back office ONLY (`BO` in `index.html`):
+  opens on Home, no Register button, the register and Pay screens cannot be reached (message `BO_MSG`), a scanned barcode finds the item and never starts a sale.
+  `cloud/build-public.sh` copies `public/pos` to `public/backoffice`. The phone apps still use `/pos` (narrow screens get the phone back office there).
+- **Daily totals** (`main.js` `dayTotals`) also send `cashIn` (cash kept: cash taken, less change and cash refunds) and `payout` (cash paid out at the register, removed ones not counted).
+  `pay.Cash` is unchanged. Read by the Back Office cash book (`cloud/src/office-store.js`). Test: `source/test/totals.test.mjs`.
+- Web: after "Disconnect this browser" the page is reloaded once more from `index.html` (a "Welcome to Store POS" set-up screen was seen once after Disconnect; cause NOT found, not reproduced).
+
+## 1.32: Ask Store POS is a chat; whole-category specials; AI busy chip; notice on the register
+- **Whole category** (`askpos.js` `wholeCats`, `startDeal`): when the sentence says all / any / every and names a category of the chosen items in full
+  ("any vape juice"), the special covers EVERY item of that category today, however many (one request still carries at most 300). The card says
+  "Whole category: ..." and the count. When more than 300 matched and no category was named in full, the card warns that only the listed items are in.
+- **Chat** (`P.log`, `keepTurn`, `logHtml`): the box keeps what was asked and what came of it (for the signed-in person; another sign-in starts empty;
+  it survives closing the box, not a restart). The last 4 turns go to the AI as `prev` (short text, `cloud/src/pos-intent.js`), and a sentence that
+  names no item of its own ("no, make it $8.99 instead") is about the items of the special just before (`P.lastDeal`).
+- **AI busy chip** (`gaugeStart`): asks every 6 seconds while the box is open: web `GET /api/tai/pos-load`, register `askAI('load')` ->
+  `/api/pos/device/load`. Four numbers (online, state, busy, max, waiting), nobody's jobs. No answer = no chip.
+- **Notice on a register** (`index.html` `applyRemote` -> `remoteNotice`): a special turned on / changed / stopped, or prices changed, on ANOTHER device
+  shows a green strip for 15 seconds. It never stops a sale and nothing is stored.
+- **Website: no first-time set-up.** A browser always opens a store that exists on its store PC, so `index.html` never shows "Welcome to Store POS" on
+  the web (it says the browser's copy is empty and opens the store again), `web-shim.js` throws away an old Cloud-code link that has no copy of
+  the store behind it, and "Disconnect this browser" tells the other tabs (BroadcastChannel `storepos-link`) so none writes the link back.
+  This is the likely cause of the Welcome screen the owner saw (two tabs open); NOT tried in a real browser with two tabs.
+- Tests: `cloud/test/askpos-chat.test.mjs`.
+
+## The back office on a computer (website only, Dec 26 2026, after 1.32)
+`trivedipos.com/backoffice` now ALWAYS uses the phone back office (`PH()` is true for `BO`): Today, Sales, Items, Reports, Ask, More, on a computer too,
+with the menu down the left side (`body.bo-phone.bo-wide`, CSS next to the phone rules). The owner wanted the computer to open "like on my phone", not
+the POS-style Home. More has Inventory tools, Promos, Accounting and the Cash book (for logins that have it) and no "Use the full layout".
+`/pos` is unchanged: narrow = phone back office, wide = Store POS in a browser. No register change; registers get the same file with the next release.

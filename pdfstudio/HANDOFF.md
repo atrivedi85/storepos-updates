@@ -3,6 +3,29 @@
 Project: PDF editor for Windows, web, and Android. The live Windows version is listed at `https://trivedipos.com/pdfstudio/latest.yml`.
 Owner's site: trivedipos.com (Cloudflare). Installer/updates live in R2 bucket `pdfstudio-downloads`, served by the Worker in `worker/` at https://trivedipos.com/pdfstudio/.
 
+## December 29, 2026 - top bar in two rows (Claude). PdfStudio web LIVE; Windows program not yet (needs a version raise)
+
+- Owner: the top took too much room and was empty on the right. Now row 1 = file buttons, then zoom, find, comments, Invite, account on the right; row 2 = all tools; row 3 = open files and the tool's options side by side. Layout only, last block of `src/renderer/styles.css`; `#bars` in `index.html` holds the open files and options. Phones (`html.mob`) are unchanged.
+- Every tool still shows with its name (owner's rule of Dec 10). Four tools got pictures: Edit images, AI scan tools, Recognize text, Paste image. On the web the second account button is hidden (kept for the free trial).
+- Up to 1420 wide, Comments and Invite show pictures only and the top - and + hide (same buttons bottom right). At 1200 and narrower the tools take two lines.
+- Tests passed: toolbar-edittext, panels, tabs, friends-zoom, date-stamp, crop, snip, organize, ask-ai, mobile, print-shrink-rotate. Not tried in the real Windows program.
+
+## December 23, 2026 - Ask AI (Claude helper). NOT live: branch `pdfstudio-ask-ai`
+
+- New "Ask AI" panel: questions with page numbers, and changes after one Yes with one-step Undo. How it works, rights and limits: README, "Ask AI".
+- No version change. Going live needs: merge to `main` (publishes the website, Ledger Desk server, privacy page and PdfStudio web; the Android app loads the web editor), and a PdfStudio version raise for the Windows program to get it. The Mac must run AI program 1.33.0 or newer.
+- Tests (pretend AI, made-up PDFs): `t-ask-ai-logic.mjs` 19, `t-ask-ai-worker.mjs` 7, `cloud/test/pdf-ask.test.mjs` 9, `t-ask-ai.js` 71, all passed.
+- Not tried: the real Mac and its model (so how good the answers are is unknown), a real phone, the Windows program, a real microphone.
+- Owner to decide: keep it owner-only or open it to other logins. Before opening it, check the Play store data-safety answers.
+- Run tests the way the workflows do, or they fail for no reason: PdfStudio `t-*.mjs` with `node --import ../cloud/test/hooks.mjs`; cloud tests after `bash cloud/build-public.sh`. `t-clipboard.js`, `t-pdf-editing.js`, `t-pinch.js` need `xvfb-run` on a computer without a screen.
+
+## December 22, 2026 - 1.3.9: eye button on every password box (Claude helper). NOT live: branch `pw-eye-pdf`
+
+- Every PdfStudio password box has the shared eye: sign-in screen, both "Set password" boxes, "open a protected PDF", the Gmail app password, the signing page's access code, and `worker/app-login.html`, `join.html`, `admin.html`. The "Show password" tick boxes are still there and the eyes follow them.
+- One source: `cloud/site/pweye.js`. `build.mjs` copies it into the desktop, web and signing-page folders (never commit a copy under `pdfstudio/`); worker pages load `/pweye.js` from the website. Test: `node scripts/t-pweye.mjs`.
+- Note: merging `pdfstudio/package.json` (1.3.9) into `main` starts **pdfstudio-publish** by itself, so the Windows program update goes out with the merge.
+- The website (`cloud.yml`) has to publish `/pweye.js` too (it comes from the `pw-eye` work), or the three worker pages just have no eye.
+
 ## December 21, 2026 (later) - phone follow-ups (Claude helper). NOT live: branch `pdfstudio-followups`
 
 - Send for signature on a phone is four steps: who signs, where they sign (tap the page; one big resize handle; panel under the page), message, check and send. Screens in `src/renderer/esign-phone.ts`; rules shared with the desktop form in `esign-logic.ts`; same sending code (`esign.ts` `doSend`). The desktop form is unchanged.

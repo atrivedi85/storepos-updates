@@ -381,6 +381,9 @@ input[type=radio]{width:20px;height:20px;min-height:0;padding:0;vertical-align:m
 .sdt input:not([type=checkbox]),.sdt select{min-width:70px;max-width:100%}.sdt td.ctr{text-align:center}.sdt td.num{text-align:right}
 .sdt input[type=checkbox]{width:20px;height:20px}
 .sdt td.days{white-space:nowrap}.sdt .dchk{display:inline-flex;flex-direction:column;align-items:center;font-size:11.5px;margin-right:3px;gap:1px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#sdForm[data-page=rooms] .sdfoot,#sdForm[data-page=types] .sdfoot{position:sticky;bottom:-22px;z-index:3;padding:10px 0 26px;background:#f2f2f7}
+.sdt select[data-f=type]{min-width:128px}.sdt input[data-f=name]{min-width:120px}
 .sdfoot{align-items:center;margin-top:12px}.sdfoot .err{margin:0;min-height:0}
 .rmflags{display:flex;gap:16px;flex-wrap:wrap}.rmflags .chk{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px}
 .sdt tr[hidden]{display:none}
@@ -653,6 +656,7 @@ main.ios .setcol a[data-tab=currency]::before{content:"💱";background:#32ade6}
 main.ios .setcol a[data-tab=hkrules]::before{content:"🧹";background:#30b0c7}
 main.ios .setcol a[data-tab=guestinfo]::before{content:"ℹ️";background:#007aff}
 main.ios .setcol a[data-tab=messages]::before{content:"✉️";background:#5856d6}
+main.ios .setcol a[data-pv=mailwin]::before{content:"📧";background:#0a84ff}
 main.ios .setcol a[data-tab=privacy]::before{content:"🔒";background:#636366}
 main.ios .setcol a[data-tab=modules]::before{content:"🎛️";background:#8e8e93}
 main.ios .setcol a[data-tab=profile]::before{content:"🌐";background:#34c759}
@@ -1088,6 +1092,11 @@ table.foltab a.ledit{font-size:12px;margin-left:6px}
 .hright .phback{white-space:nowrap}
 
 /* Reminders on a reservation (Dec 8 2026) */
+/* a page file that did not load; a page that could not be drawn (Dec 28 2026) */
+.filebad { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 9999; max-width: calc(100vw - 24px); background: #fff4cc; border: 1px solid #f0c94a; color: #5c4400; border-radius: 8px; padding: 10px 14px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+.filebad .btn { margin-left: 8px; }
+.drawbad { background: #fde7e7; border: 1px solid #e0a3a3; color: #8a1f1f; border-radius: 8px; padding: 14px 16px; margin: 14px 0; font-size: 15px; }
+.drawbad p { margin: 6px 0 0; }
 .rembar { background: #fff4cc; border: 1px solid #f0c94a; color: #5c4400; border-radius: 8px; padding: 8px 12px; margin: 8px 12px; font-size: 14px; }
 .rembar a { color: #5c4400; text-decoration: underline; }
 .owebar { background: #fde7e7; border: 1px solid #e0a3a3; color: #8a1f1f; border-radius: 8px; padding: 8px 12px; margin: 8px 12px; font-size: 14px; }
@@ -1169,7 +1178,7 @@ table.pl .pl-c input[type=checkbox]{-webkit-appearance:checkbox!important;appear
 
 /* Booking site badge on tape chart bars and in the Unassigned list (Dec 10 2026) */
 i.ota{display:inline-block;font-style:normal;font-weight:800;font-size:11px;line-height:16px;min-width:16px;padding:0 4px;margin-right:5px;border-radius:5px;text-align:center;vertical-align:1px;box-shadow:0 0 0 1.5px #fff}
-i.ota.bk{background:#0b3b8c;color:#fff}i.ota.ex{background:#ffcc00;color:#14213d}i.ota.ab{background:#ff5a5f;color:#fff}i.ota.ot{background:#fff;color:#14213d}
+i.ota.bk{background:#0b3b8c;color:#fff}i.ota.ex{background:#ffcc00;color:#14213d}i.ota.ab{background:#ff5a5f;color:#fff}i.ota.ot{background:#fff;color:#14213d}i.ota.wb{background:#12673a;color:#fff}
 .tside .lg i.ota{margin-right:8px;flex:0 0 auto;width:auto;min-width:22px}
 
 /* Room Blocking: the "Put ALL back" sets fold away so the room list is right there (Dec 10 2026) */
@@ -1234,3 +1243,25 @@ html.look2 .tile.aitile{background:linear-gradient(180deg,#2f6bf0,#1d4ed8);color
 
 /* Setup > Logins: what each login can do (Dec 20 2026) */
 #u_perms{grid-column:1/-1;flex:1 1 100%;width:100%;max-width:none}.permbox{margin:6px 0 4px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc}.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px 18px;margin-top:6px}.permgrid .chk{margin:0}
+
+/* Help (help.js): the how-to guide in the Ask box, its buttons, and "Need help with this?" under red messages */
+.hlpline{margin-left:auto;border:1px solid #c7d2e5;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 16px;min-height:40px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+.hlpbig{display:block;width:100%;min-height:48px;margin:8px 0;font-size:16px}
+.asex .asx{min-height:40px}
+.hlpcam{min-width:48px;min-height:44px;font-size:20px;padding:0 10px}
+.hlpgo{display:block;width:100%;min-height:46px;margin:8px 0 4px;font-size:16px}
+.ashelp li{line-height:1.4;margin:6px 0}
+.hlpthumb{display:block;max-width:100%;max-height:150px;border-radius:10px;border:1px solid #d1d5db;margin:8px 0}
+.hlpconsent{background:#fff;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;margin:6px 0 8px;line-height:1.4}
+.ascardb .btn[data-as="yes"],.ascardb .btn[data-as="no"]{min-height:44px}
+.hlpme,.hlppage{display:inline-block;border:1px solid #c7d2e5;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 14px;min-height:36px;margin:4px 6px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.hlppage{margin:0 0 10px;display:block}
+#hlpChip{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:91;border:2px solid #0a5bd8;background:#fff;color:#0a5bd8;border-radius:999px;padding:0 18px;min-height:44px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.pvhow{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:0;background:none;color:#0a5bd8;font:inherit;font-weight:700;cursor:pointer;min-height:40px;padding:0 10px}
+.pvshead .pvhelp{margin-left:auto;margin-right:8px;border:0;background:none;color:#0a5bd8;font:inherit;font-weight:700;cursor:pointer;min-height:40px}
+@media print{.hlpline,.hlpme,.hlppage,#hlpChip{display:none!important}}
+.hlpme{margin-left:0}
+@media (max-width:600px){.hlpfoot{display:none}#asBox #asLog{max-height:62vh}#asBox .asa{margin-right:0}#asBox .asform input{min-width:0}}
+
+/* Help: "Do you want me to take care of it for you?" */
+.hlpoffer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#eaf7ee;border:1px solid #b7e0c3;border-radius:12px;padding:10px 12px;margin:6px 0}.hlpoffer .btn{min-height:42px}

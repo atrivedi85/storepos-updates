@@ -4,6 +4,7 @@
 // Where it also holds a copy of a person's key for password resets (accounts.js), it is able to open those books.
 // The AI runs on the site owner's AI PC ("Ledger Desk AI"), which connects out
 // to this server; the server passes AI requests to it.
+import { histInit, histUser, keepCopy, addHist, unpackSave, nextKeys, dropHistory } from './ledger-history.js';   // change history and automatic backups
 import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import * as nodeCrypto from 'node:crypto';
@@ -12,16 +13,23 @@ import { posInit, posPublic, posUser, posAcceptInvite, posKick } from './pos.js'
 import { mergeAsks } from './hotel-train.js';
 import { mergeReplies } from './hotel-reply.js';
 import { mathInit, mathUser, mathPublic } from './math.js';
-import { ffInit, ffUser } from './flyfast.js';
 import { boInit, boUser } from './office.js';
+import { eraseRetired } from './retired.js';
+import { restInit, restDevice, restUser } from './rest.js';   // Restaurant Desk accounts (Dec 23 2026)
 import { studioAgent, studioUser } from './studio.js';
 import { aiUser, taiInit } from './ai.js';
+import { pdfAsk } from './pdf-intent.js';
+import { aiOpenAI } from './ai-openai.js';   // Dec 22 2026: TrivediAI for Restaurant Desk (its own key, never the website sign-in)
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
-import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, escrowDekOf } from './accounts.js';
+import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, canAddHotel, escrowDekOf } from './accounts.js';
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
+import { myMenu } from './my-menu.js';
+import { aiLoadUser, loadAnswer } from './ledger-load.js';   // "How busy is the AI computer?" (Dec 23 2026)
 import { aiConsentInit, aiConsentUser, aiGate, trainAllowed, trained, forgetCompany, flushForget } from './ai-consent.js';
-import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
+import { payeeLookupUser, payeeReady } from './payee-lookup.js';
+import { snapUser, dropSnapsOfCompany, dropSnapsOfUser } from './ledger-snap.js';
+import { privacyInit, privacyUser, ownerReset2fa, note, dropResetLinks, emailProved } from './privacy.js';   // Sign-in activity, owner resets (Dec 21 2026)
 import { delInit, delPublic, delUser, eraseUser, blockersFor, runPurges, purgePdf, purgeComputer, pendingFor, goneBefore } from './account-delete.js';   // deleting an account removes everything of that person (Dec 21 2026)
 import { connForget } from './ai-connect.js';   // a reset also erases the person's e-mail / calendar connections and the chats that used them
 import { runJobDeletes } from './ai-private.js';
@@ -200,9 +208,10 @@ export class Ledger extends DurableObject {
       CREATE TABLE IF NOT EXISTS usettings(username TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, file TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, line TEXT);`);
-    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); ffInit(this.sql); boInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    posInit(this.sql); taiInit(this.sql); mathInit(this.sql); boInit(this.sql); restInit(this.sql); acctInit(this.sql); poscodeInit(this.sql); delInit(this.sql);
+    eraseRetired(this);
     migrateMedia(this);
-    privacyInit(this.sql); aiConsentInit(this.sql);
+    privacyInit(this.sql); aiConsentInit(this.sql); histInit(this.sql);
     this.onComputerPoll = (w, info) => { this.ctx.waitUntil(Promise.all([purgeComputer(this, w, info), runJobDeletes(this, info, w)]).catch(() => {})); };   // files of deleted accounts and of erased chats on the AI computers
     this.outCookies = new WeakMap(); this.tickets = {}; this.setup2fa = {}; this.fails = {}; this.globalFails = []; this.ipFails = {};
     this.ai = { pending: new Map() };
@@ -313,7 +322,7 @@ export class Ledger extends DurableObject {
     if (!validFile(f)) throw httpErr(400, 'Bad company file name');
     const c = this.company(f);
     if (!c) { if (opts && opts.allowNew) return { file: f, owner: me.username, role: 'owner', keys: { owner: me.username, members: {} }, isNew: true }; throw httpErr(404, 'That company was not found.'); }
-    const keys = { owner: c.keys.owner || c.owner, members: c.keys.members || {} };
+    const keys = { ...c.keys, owner: c.keys.owner || c.owner, members: c.keys.members || {} };
     if (c.owner === me.username) return { file: f, owner: c.owner, role: 'owner', keys, version: c.version };
     const m = keys.members[me.username];
     if (!m || m.role === 'owner') throw httpErr(403, 'You don\'t have access to this company (any more).');
@@ -342,13 +351,14 @@ export class Ledger extends DurableObject {
 
   /* --- the AI PC (Ledger Desk AI connects here and answers AI requests) --- */
   aiSocket() { return this.ctx.getWebSockets('ai')[0] || null; }
-  async aiCall(path, body, timeout = 300e3) {
+  async aiCall(path, body, timeout = 300e3, from = {}) {   // from: { user, app } only for the busy gauge (ledger-load.js); memory only, never logged
     const ws = this.aiSocket(); if (!ws) throw httpErr(503, 'The AI PC is not connected right now. Try again later.');
     const id = rnd(8).toString('hex');
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.ai.pending.delete(id); reject(httpErr(504, 'The AI took too long to answer.')); }, timeout);
-      this.ai.pending.set(id, { resolve, reject, to });
-      try { ws.send(JSON.stringify({ t: 'job', id, path, body })); }
+      this.ai.pending.set(id, { resolve, reject, to, path, user: from.user || '', app: from.app || '', at: now(), conn: this.ai.conn || 0 });
+      const urgent = from.app === 'hotel';   // somebody is waiting at a front desk: the AI PC (version 4) takes it before other jobs that are still waiting
+      try { ws.send(JSON.stringify({ t: 'job', id, path, body, ...(urgent ? { urgent: true } : {}) })); }
       catch { clearTimeout(to); this.ai.pending.delete(id); reject(httpErr(503, 'The AI PC disconnected. Try again.')); }
     });
   }
@@ -368,7 +378,7 @@ export class Ledger extends DurableObject {
     const lists = [];
     try {
       const dr = await this.env.HOTEL.get(this.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/hotels', { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
-      for (const h of ((await dr.json()).hotels || []).slice(0, 500)) {
+      for (const h of ((await dr.json()).hotels || []).filter(x => !x.private).slice(0, 500)) {   // a private hotel is never part of training, AI consent or not
         try { const r = await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/train' + (m.kind === 'replies' ? '?kind=replies' : ''), { headers: { 'x-hd-kind': 'train' } })); if (r.ok) lists.push((await r.json()).rows || []); } catch (e) { /* that hotel is skipped */ }
       }
     } catch (e) { return reply({ ok: false, error: 'Hotel Desk could not be reached.' }); }
@@ -382,11 +392,13 @@ export class Ledger extends DurableObject {
       this.ai.status = m.status || null;
       this.ai.statusAt = now();
       this.ctx.waitUntil(flushForget(this).catch(() => {}));   // "delete what was learned" asked while the AI PC was off
-      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
+      ws.serializeAttachment({ pdfstudioScan: m.status?.pdfstudioScan === true, reply: m.status?.reply === true, transcribe: m.status?.transcribe === true, load: m.status?.load === true, copyList: m.status?.copyList === true });   // reply: the AI PC program has the Guest Messages "Suggest reply" job
       return;
     }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
+    if (m.t === 'load') { loadAnswer(this, m); return; }
     if (m.t === 'train-export') { await this.trainExport(ws, m); return; }
+    if (m.t === 'start') { const w = this.ai.pending.get(m.id); if (w) { for (const x of this.ai.pending.values()) x.started = false; w.started = true; } return; }   // version 4 says which job it took (the busy gauge)
     if (m.t === 'done') { const w = this.ai.pending.get(m.id); if (!w) return; this.ai.pending.delete(m.id); clearTimeout(w.to); if (m.error) w.reject(httpErr(502, m.error)); else w.resolve(m.result); }
   }
   async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch (e) { /* closed */ } }
@@ -417,9 +429,14 @@ export class Ledger extends DurableObject {
       if (!C.aiKeyHash || !/^[a-f0-9]{64}$/.test(k) || sha(k) !== C.aiKeyHash) return json(403, { error: 'Wrong AI PC key' });
       for (const w of this.ctx.getWebSockets('ai')) { try { w.close(4000, 'Another AI PC connected'); } catch (e) { /* gone */ } }
       const [client, server] = Object.values(new WebSocketPair());
-      this.ctx.acceptWebSocket(server, ['ai']); this.log('AI PC connected');
+      this.ctx.acceptWebSocket(server, ['ai']); this.log('AI PC connected'); this.ai.conn = (this.ai.conn || 0) + 1;
       return new Response(null, { status: 101, webSocket: client });
     }
+    // TrivediAI for Restaurant Desk: a PC program with a "Restaurant Desk AI key" (ai-openai.js). Everything under /api/tai/v1/ is answered there and goes no further,
+    // so a key can never reach another route. It stands before the x-ld check because that program is not a browser page (no cookie is read, so no forged page can use it).
+    if (p.startsWith('/api/tai/v1/')) return aiOpenAI(this, req, url, { json, now }, ip);
+    // The restaurant PC (rest.js /api/rest/device/*): a program with its own device token, no cookie is read there either.
+    { const r = await restDevice(this, req, url, { json, jbody, now, sha, rnd }, ip); if (r) return r; }
     if (req.method === 'POST' && req.headers.get('x-ld') !== '1') return json(403, { error: 'Blocked' });
 
     // Trivedi accounts for Store POS: the relay's own check and the store PC's device token (see pos.js)
@@ -539,6 +556,7 @@ export class Ledger extends DurableObject {
         if (!ok) { t.tries++; this.noteIpFail(ip); if (t.tries >= 5) delete this.tickets[t.id]; return json(401, { error: t.tries >= 5 ? 'Too many wrong codes. Sign in again.' : 'That code isn\'t right.' }); }
         delete this.tickets[t.id];
         if (t.method === 'setup' && this.emailTaken(t.to, u.username)) return json(400, { error: 'That email address belongs to another account. Use a different one.' });
+        if (t.method !== 'app' && t.code && sha(code + '|' + t.id) === t.code) u.emailProof = t.method === 'setup' ? t.to : u.email;   // the code came back from that address
         if (t.method === 'setup') { u.email = t.to; u.tfa = { method: 'email', trusted: [] }; }
         u.tfa = u.tfa || { method: 'email', trusted: [] }; u.tfa.trusted = (u.tfa.trusted || []).filter(x => x.exp > now());
         const heads = [cookie(this.newSession(u.username, req), SESSION_DAYS * 86400)];
@@ -557,7 +575,7 @@ export class Ledger extends DurableObject {
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
     { const r = await privacyUser(this, req, p, me, H); if (r) return r; }   // activity list, and books locked until a password confirm (privacy.js)
-    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
+    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', emailProved: emailProved(me), canAddHotel: canAddHotel(me), posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });
@@ -590,7 +608,7 @@ export class Ledger extends DurableObject {
       // old books can't be opened any more: set them aside (renamed owner), not deleted
       this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", stamp(), me.username);
       this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); dropSnapsOfUser(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
     { const r = await delUser(this, req, p, me, H); if (r) return r; }   // "Delete my account" (account-delete.js)
@@ -599,13 +617,14 @@ export class Ledger extends DurableObject {
     { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
-    { const r = await ffUser(this, req, p, me, H); if (r) return r; }
-    { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)   // FlyFast transport (trivedipos.com/flyfast)
+    { const r = await restUser(this, req, url, me, H, ip); if (r) return r; }   // Restaurant Desk: places, people, daily totals, connecting a PC (rest.js)
+    { const r = await boUser(this, req, p, me, H); if (r) return r; }   // Back Office: the owner's cash accounting per hotel (trivedipos.com/office)
     { const r = await aiUser(this, req, p, me, H); if (r) return r; }   // TrivediAI: chat answered on the owner's Mac (trivedipos.com/ai)
     { const r = await studioUser(this, req, p, me, H); if (r) return r; }   // Studio: the site owner's jobs on his own Mac (trivedipos.com/studio)
 
     // ----- books (only locked files go in or out) -----
-    if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list) }); }
+    if (p === '/api/companies') { const list = this.listCompanies(me); return json(200, { list, current: this.currentFile(me, list), hist: 1 }); }   // hist: this server keeps the change history
+    { const r = await histUser(this, req, url, me, H); if (r) return r; }
     if (p === '/api/companies/current' && req.method === 'POST') { const b = await jbody(); this.access(me, b.file); this.setUsettings(me, { current: b.file }); return json(200, { ok: true }); }
     if (p === '/api/companies/create' && req.method === 'POST') {
       if (me.posOnly) return json(403, { error: 'This login was made for the Store POS back office. Ask the owner to turn on Ledger Desk for you.' });
@@ -618,6 +637,7 @@ export class Ledger extends DurableObject {
       const version = this.saveBooks(file, text); this.log(me.username, 'created company', file);
       return json(200, { file, version });
     }
+    { const r = await snapUser(this, req, url, me, H); if (r) return r; }   // "Snap receipt": locked photos waiting for the books to be opened (ledger-snap.js)
     // Photos kept with a company's entries (scanned bills and receipts). Each one is locked in the browser with its own key,
     // and that key is inside the locked books: this server stores the locked bytes only and can't look at them.
     if (p === '/api/attach') {
@@ -662,6 +682,7 @@ export class Ledger extends DurableObject {
         this.sql.exec('DELETE FROM conflicts WHERE file=?', a.file);
         this.sql.exec('DELETE FROM blobs WHERE substr(name,1,?)=?', ('att:' + a.file + ':').length, 'att:' + a.file + ':');
         this.sql.exec('DELETE FROM companies WHERE file=?', a.file);
+        dropHistory(this, a.file); dropSnapsOfCompany(this, a.file);
         forgetCompany(this, a.file);
         this.sql.exec("UPDATE usettings SET data=json_remove(data,'$.current') WHERE json_extract(data,'$.current')=?", a.file);
         this.log(me.username, 'deleted company', a.file);
@@ -677,7 +698,7 @@ export class Ledger extends DurableObject {
         return a;
       };
       editAccess();
-      const text = await body(80e6);
+      const { env: text, hist } = unpackSave(await body(80e6));
       const a = editAccess();
       if (!validEnvelope(text)) return json(400, { error: 'Only locked books can be saved.' });
       const have = a.version || null, want = q('if') || null;
@@ -686,7 +707,10 @@ export class Ledger extends DurableObject {
         this.putBlob('conflict:' + cid, text); this.log(me.username, 'save conflict on', a.file);
         return json(200, { conflict: true, text: this.getBlob('books:' + a.file), version: have });
       }
-      return json(200, { ok: true, version: this.saveBooks(a.file, text) });
+      return this.ctx.storage.transactionSync(() => {
+        keepCopy(this, a); if (hist) addHist(this, a.file, a.keys, me.username, hist);
+        return json(200, { ok: true, version: this.saveBooks(a.file, text) });
+      });
     }
     // ----- sharing -----
     if (p === '/api/me/keys' && req.method === 'POST') {
@@ -748,7 +772,8 @@ export class Ledger extends DurableObject {
         if (!validKey(keys[a.owner]) || Object.keys(keys).some(n => !allowed.has(n) || !validKey(keys[n]))) return json(400, { error: 'Bad key data' });
         const members = {};
         Object.keys(keys).forEach(n => { const old = a.keys.members[n] || {}; members[n] = { key: keys[n], role: n === a.owner ? 'owner' : (old.role || 'view'), added: old.added || new Date().toISOString(), by: old.by }; });
-        this.writeKeys(a.file, { owner: a.owner, members }); const version = this.saveBooks(a.file, b.env);
+        keepCopy(this, a, 'rekey');   // locked with the old key, which the new record still holds
+        this.writeKeys(a.file, { owner: a.owner, members, ...nextKeys(a.keys, b.old) }); const version = this.saveBooks(a.file, b.env);
         this.log(me.username, 'gave a company a new key');
         return json(200, { ok: true, version });
       }
@@ -758,12 +783,15 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/import/')) return json(404, { error: 'Not available on the website' });
 
     // ----- AI (answered by the owner's AI PC) -----
+    { const r = await myMenu(this, req, p, me, H); if (r) return r; }   // each person's own order of the left-hand menu (my-menu.js)
     { const r = await aiConsentUser(this, req, url, me, H); if (r) return r; }   // "Use the AI computer for my documents", per person per company (ai-consent.js)
     { const r = aiGate(this, req, p, me, H); if (r) return r; }
+    { const r = await aiLoadUser(this, req, url, me, H); if (r) return r; }   // the busy gauge: not AI use, sends nothing from the books
+    { const r = await payeeLookupUser(this, req, url, me, H); if (r) return r; }   // "Look up payees": internet look-up on the owner's Mac (payee-lookup.js)
     if (p === '/api/ai/status') {
-      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false } });
+      if (!this.aiSocket()) return json(200, { ok: false, reason: 'The AI PC is not connected.', gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
       const st = this.ai.status || { ok: true, hasText: true, hasVision: true };
-      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false } });
+      return json(200, { ...st, busy: this.ai.pending.size, gemini: { available: false, on: false }, payeeLookup: payeeReady(this).ok });
     }
     if (p === '/api/me/2fa') {
       const C = this.cfg();
@@ -782,7 +810,7 @@ export class Ledger extends DurableObject {
         const was = String(me.email || '').toLowerCase();
         const t = this.setup2fa[me.username + ':email']; if (t && this.emailTaken(t.to, me.username)) return json(400, { error: 'That email address belongs to another account. Use a different one.' });
         if (!t || !t.code || t.codeExp < now() || sha(String(b.code || '').replace(/\D/g, '') + '|' + t.id) !== t.code) return json(400, { error: 'That code isn\'t right.' });
-        me.email = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
+        me.email = t.to; me.emailProof = t.to; me.tfa = { method: 'email', trusted: (me.tfa && me.tfa.trusted) || [] }; delete this.setup2fa[me.username + ':email']; this.saveUser(me);
         if (was !== t.to.toLowerCase()) { dropResetLinks(this, me.username); note(this, me.username, 'Your e-mail address was set to ' + t.to + '.'); }
         return json(200, { ok: true });
       }
@@ -794,6 +822,7 @@ export class Ledger extends DurableObject {
       }
       return json(400, { error: 'Bad request' });
     }
+    if (p === '/api/ai/pdfstudio/ask') return pdfAsk(this, req, me, { json, jbody, now });   // "Ask AI" in PdfStudio (pdf-intent.js)
     if (p === '/api/ai/pdfstudio/status' || p === '/api/ai/pdfstudio/scan') {
       if (!me.admin) return json(403, { error: 'Only the owner can use the AI PC in PdfStudio.' });
       const scan = p.endsWith('/scan');
@@ -809,7 +838,7 @@ export class Ledger extends DurableObject {
         return json(400, { error: 'Send one JPEG page and choose cleanup or extraction.' });
       }
       if (this.ai.pending.size) return json(409, { error: 'The AI PC is busy. Try again when its current job finishes.' });
-      return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3));
+      return json(200, await this.aiCall(p, { task: b.task, image: b.image }, 100e3, { user: me.username, app: 'pdf' }));
     }
     if (p === '/api/me/ai' && req.method === 'POST') return json(200, { ok: true, provider: 'local' });
     // The owner (in the browser, with the books unlocked) sends his own categorized transactions to HIS AI PC so it can learn his bookkeeping.
@@ -825,7 +854,7 @@ export class Ledger extends DurableObject {
       const file = String(b.file || ''), no = trainAllowed(this, me, file);
       if (no) return json(403, { error: no });
       trained(this, file);
-      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3);
+      const out = await this.aiCall('/api/ai/train-collect', { company, file, categories: cats, pairs, reset: !!b.reset }, 90e3, { user: me.username });
       this.log(me.username, 'sent', pairs.length, 'categorized transactions to the AI PC for training (not kept on the website)');
       return json(200, { ok: true, saved: Number(out && out.saved) || 0, total: Number(out && out.total) || 0 });
     }
@@ -839,7 +868,7 @@ export class Ledger extends DurableObject {
     if (p.startsWith('/api/ai/') && req.method === 'POST') {
       const b = await jbody(p === '/api/ai/check' || p === '/api/ai/document' || p === '/api/ai/statement-page' ? 15e6 : 3e6);
       if (!['/api/ai/categorize', '/api/ai/ask', '/api/ai/check', '/api/ai/explain', '/api/ai/review', '/api/ai/document', '/api/ai/statement-page'].includes(p)) return json(404, { error: 'Not found' });
-      const out = await this.aiCall(p, b); out.by = 'local';
+      const out = await this.aiCall(p, b, undefined, { user: me.username }); out.by = 'local';
       return json(200, out);
     }
 
@@ -848,7 +877,7 @@ export class Ledger extends DurableObject {
       if (!me.admin) return json(403, { error: 'Only the owner can do this.' });
       { const r = await acctAdmin(this, req, p, me, { ...H, json, jbody }); if (r) return r; }   // approve / deny sign-ups, app switches
       const C = this.cfg();
-      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, apps: appsOf(u) })) });
+      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, wants: u.wants || '', apps: appsOf(u) })) });
       if (p === '/api/admin/invites') return json(200, { require2fa: !!C.require2fa, mailFrom: C.mail && C.mail.user ? C.mail.user : '', publicUrl: '', tailscaleInvite: '', aiPc: { connected: !!this.aiSocket(), hasKey: !!C.aiKeyHash, status: this.ai.status || null }, invites: this.invites().reverse().map(i => ({ id: i.id, name: i.name, note: i.note, sentTo: i.sentTo || '', shares: i.share ? i.share.files.length : 0, shareRole: i.share ? i.share.role : '', created: i.created, expires: i.expires, status: invStatus(i), usedBy: i.usedBy || '', usedAt: i.usedAt || '' })) });
       if (p === '/api/admin/invite' && req.method === 'POST') {
         const b = await jbody();

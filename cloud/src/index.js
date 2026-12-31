@@ -7,10 +7,15 @@ import { DurableObject } from 'cloudflare:workers';
 import { checkLicense, looksShort } from './poscode.js';
 export { Ledger } from './ledger.js';
 export { Hotel } from './hotel.js';
+export { NesRoom } from './nes.js';
+import { nesRoute } from './nes.js';
+export { NesShelf } from './nes-shelf.js';
+import { shelfRoute } from './nes-shelf.js';
 import { renderBookPage, BOOK_HEADERS } from './hotel-book.js';
 import { gather as gatherOverview } from './hotel-overview.js';
 import { workerIo, pollFeed, handleWebhook } from './hotel-channex-hub.js';
 import { configure as chxConfigure } from './hotel-ota-channex.js';
+import { houseRoute } from './house.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -59,6 +64,38 @@ async function hotelAppApk() {
   const h = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="HotelDesk.apk"', 'cache-control': 'no-store' };
   const len = r.headers.get('content-length'); if (len) h['content-length'] = len;
   return new Response(r.body, { headers: h });
+}
+// Restaurant Desk (trivedipos.com/restaurant/download): the Windows program for signed-in people who have it turned on (rest.js decides), the tablet app
+// for anyone (it does nothing without the restaurant PC). Both are built by GitHub Actions into releases and streamed from here.
+const RESTAURANT_REL = 'https://github.com/atrivedi85/storepos-updates/releases/download/';
+const REST_FILES = { windows: ['restaurant-windows-latest/', 'RestaurantDesk-Setup.exe', 'application/octet-stream', 'restaurant-windows.json'], tablet: ['restaurant-tablet-latest/', 'RestaurantDesk-tablet.apk', 'application/vnd.android.package-archive', 'restaurant-tablet.json'] };
+async function restaurantDownload(req, env, kind) {
+  if (req.method !== 'GET') return J({ error: 'Not allowed' }, 405);
+  const back = msg => new Response(null, { status: 303, headers: { Location: new URL('/restaurant/download?err=' + encodeURIComponent(msg), req.url).toString(), 'Cache-Control': 'no-store' } });
+  if (kind === 'windows') {
+    let r = null, d = {};
+    try { r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/rest/may-download', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); d = await r.json(); } catch (e) { r = null; }
+    if (!r || r.status >= 500) return back('The account server did not answer. Try again in a minute.');
+    if (r.status === 401) return back('Sign in with your Trivedi account first, then press Download again.');
+    if (!r.ok || d.ok !== true) return back(d.error || 'Restaurant Desk is not turned on for your account yet.');
+  }
+  const [rel, name, type] = REST_FILES[kind]; let f = null;
+  try { f = await fetch(RESTAURANT_REL + rel + name, { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' } }); } catch (e) { f = null; }
+  if (!f || !f.ok || !f.body) return back('The download is being updated. Try again in a few minutes.');
+  const h = { 'content-type': type, 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  const len = f.headers.get('content-length'); if (len) h['content-length'] = len;
+  return new Response(f.body, { headers: h });
+}
+async function restaurantInfo() {
+  const one = async kind => {
+    try {
+      const r = await fetch(RESTAURANT_REL + REST_FILES[kind][0] + REST_FILES[kind][3], { redirect: 'follow', headers: { 'user-agent': 'trivedipos.com' }, cf: { cacheTtl: 300 } });
+      const j = r.ok ? JSON.parse((await r.text()).replace(/^\uFEFF/, '')) : null;
+      return j && j.version ? { version: String(j.version), bytes: Number(j.bytes) || 0 } : null;
+    } catch (e) { return null; }
+  };
+  const [windows, tablet] = await Promise.all([one('windows'), one('tablet')]);
+  return new Response(JSON.stringify({ windows, tablet }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
 async function hotelAppInfo() {
   let r = null;
@@ -122,7 +159,7 @@ async function hotelLookup(env, origin, what) {   // -> the hotel (id, name, slu
   try { const r = await HOTEL_DIR(env).fetch(new Request(origin + '/hotel/api/internal/lookup?' + new URLSearchParams(what), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } })); if (!r.ok) return null; const h = (await r.json()).hotel; return h && h.status === 'active' ? h : null; } catch (e) { return null; }
 }
 function hotelPub(env, req, hotel, path, search, body) {   // send one public request to that hotel's own object (fresh headers: nothing from the browser is passed on, except Origin for the same-site check)
-  const h = new Headers({ 'x-hd-kind': 'pub', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz })), 'x-hd-ip': req.headers.get('cf-connecting-ip') || '', 'Content-Type': 'application/json' });
+  const h = new Headers({ 'x-hd-kind': 'pub', 'x-hd-hotel': encodeURIComponent(JSON.stringify({ id: hotel.id, name: hotel.name, slug: hotel.slug, tz: hotel.tz, ...(hotel.private ? { private: true } : {}) })), 'x-hd-ip': req.headers.get('cf-connecting-ip') || '', 'Content-Type': 'application/json' });
   if (req.headers.get('Origin')) h.set('Origin', req.headers.get('Origin'));
   return env.HOTEL.get(env.HOTEL.idFromName('h:' + hotel.id)).fetch(new Request(new URL('/hotel/api' + path + (search || ''), req.url), { method: req.method, headers: h, body: req.method === 'POST' ? body : undefined }));
 }
@@ -153,18 +190,41 @@ async function hotelCron(env) {
   for (const h of list) { try { await env.HOTEL.get(env.HOTEL.idFromName('h:' + h.id)).fetch(new Request('https://trivedipos.com/hotel/api/cron', { method: 'POST', headers: { 'x-hd-kind': 'cron', 'x-hd-hotel': encodeURIComponent(JSON.stringify(h)), 'Content-Type': 'application/json' }, body: '{}' })); } catch (e) { /* the next run tries again */ } }
 }
 
+async function kidClip(req, env, key) {
+  const r = await env.ASSETS.fetch(new Request(new URL('/math/voice/' + key + '.mp3', req.url), { method: 'GET' }));
+  if (r.status !== 200 || !/audio/.test(r.headers.get('content-type') || '')) return new Response('No such sound', { status: 404 });
+  const all = await r.arrayBuffer(), n = all.byteLength, h = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400' };
+  const send = (body, status) => new Response(req.method === 'HEAD' ? null : body, { status, headers: { ...h, 'content-length': String(body.byteLength) } });
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || ''); if (!m || !(m[1] || m[2])) return send(all, 200);
+  const from = m[1] ? +m[1] : Math.max(0, n - +m[2]), to = m[1] && m[2] ? Math.min(+m[2], n - 1) : n - 1;
+  if (from > to || from >= n) return new Response(null, { status: 416, headers: { ...h, 'content-range': 'bytes */' + n } });
+  h['content-range'] = `bytes ${from}-${to}/${n}`; return send(all.slice(from, to + 1), 206);
+}
+
 export default {
   // The timer (wrangler.toml [triggers] crons): Hotel Desk calendar imports. Add other timed jobs here, one after the other.
   // Channex (one account for every hotel): its booking feed is read ONCE for the whole account, then each hotel does its own timed work.
   async scheduled(event, env, ctx) { ctx.waitUntil((async () => { try { await env.LEDGER.get(env.LEDGER.idFromName('main')).schedTick(); } catch (e) { /* TrivediAI scheduled tasks: the object also wakes itself */ } try { chxConfigure(env); await pollFeed(workerIo(env, 'https://trivedipos.com')); } catch (e) { /* the hotels' own work must still run */ } await hotelCron(env); })()); },
   async fetch(req, env) {
+    if (req.method === 'OPTIONS' && new URL(req.url).pathname.startsWith('/api/tai/v1/')) return new Response(null, { status: 405, headers: { 'Cache-Control': 'no-store' } });   // TrivediAI for Restaurant Desk (ai-openai.js): a PC program, never a browser page, so no CORS answer at all
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const p = new URL(req.url).pathname.split('/').filter(Boolean);
     const path = new URL(req.url).pathname;
     if (path === '/dl/windows' && req.method === 'POST') return posDownload(req, env);
     if (path === '/dl/info') return posInfo();
+    if (path === '/restaurant/dl/windows' || path === '/restaurant/dl/tablet') return restaurantDownload(req, env, path.slice(15));
+    if (path === '/restaurant/dl/info') return restaurantInfo();
+    // Restaurant Desk pages are plain files in cloud/site/restaurant (served before this Worker). Only an address with a / too many or too few lands here: the ?c= code is kept.
+    { const m = /^\/restaurant\/(link|download|terms|office)(\/?)$/.exec(path), to = m && '/restaurant/' + m[1] + (m[1] === 'office' ? '/' : ''); if (m && to !== path && req.method === 'GET') return Response.redirect(new URL(to + new URL(req.url).search, req.url).toString(), 302); }
+    // My House (the owner's own app): his download page and the app's own update check. See house.js.
+    { const r = await houseRoute(req, env, path); if (r) return r; }
+    // Retro Duo (trivedipos.com/nes): the room where two phones find each other. See nes.js.
+    { const r = await nesRoute(req, env, path); if (r) return r; }
+    { const r = await shelfRoute(req, env, path); if (r) return r; }   // the owner's private family game, see nes-shelf.js
     // MD's IPTV download for anyone (owner's choice, Nov 27): trivedipos.com/iptv is short enough to type in Downloader on a TV.
     if (path === '/iptv' || path === '/iptv/') return iptvApk(env);
+    // Kid Quest's Gujarati clips: files in cloud/site/math/voice, asked for as /math/say/<key>.mp3 because iPhones only play sound that can be sent in parts
+    { const m = /^\/math\/say\/([0-9a-f-]{1,120})\.mp3$/.exec(path); if (m && (req.method === 'GET' || req.method === 'HEAD')) return kidClip(req, env, m[1]); }
     // What the app (7.9+) reads for "Check for updates": the newest version on trivedipos.com
     if (path === '/iptv/latest.json') {
       const m = await iptvMeta(env);
@@ -179,6 +239,7 @@ export default {
     if (path === '/iptv/demo.m3u') { const r = await env.ASSETS.fetch(new Request(new URL('/iptv-demo.m3u', req.url), { method: 'GET' })); return new Response(r.body, { status: r.status, headers: { 'content-type': 'audio/x-mpegurl; charset=utf-8', 'cache-control': 'public, max-age=300' } }); }
     if (path === '/iptv/privacy' || path === '/iptv/privacy/') { const r = await env.ASSETS.fetch(new Request(new URL('/iptv-privacy', req.url), { method: 'GET' })); if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/iptv-privacy.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); } return new Response(r.body, { status: r.status, headers: r.headers }); }
     // TrivediAI Android app (Dec 17 2026): the newest signed APK from the GitHub release made by android-trivediai.yml, and its privacy page
+    if (path === '/flyfast' || path.startsWith('/flyfast/')) return Response.redirect(new URL('/', req.url).toString(), 302);   // a removed program: old bookmarks go to the home page
     if (path === '/ai/android' || path === '/ai/android/') return Response.redirect('https://github.com/atrivedi85/storepos-updates/releases/download/trivediai-android-latest/TrivediAI.apk', 302);
     if (path === '/ai/privacy' || path === '/ai/privacy/') { const r = await env.ASSETS.fetch(new Request(new URL('/ai-privacy', req.url), { method: 'GET' })); if (r.status >= 300 && r.status < 400) { const r2 = await env.ASSETS.fetch(new Request(new URL(r.headers.get('Location') || '/ai-privacy.html', req.url), { method: 'GET' })); return new Response(r2.body, { status: 200, headers: r2.headers }); } return r; }
     if (path === '/pdfstudio-privacy' || path === '/posoffice-privacy' || path === '/trivedi-privacy' || path === '/delete-account') {
@@ -241,13 +302,17 @@ export default {
     if (path.startsWith('/hotel/api/')) {
       const sub = path.slice(10), h = new Headers(req.headers); for (const k of [...h.keys()]) if (k.toLowerCase().startsWith('x-hd-')) h.delete(k);
       const dir = env.HOTEL.get(env.HOTEL.idFromName('directory'));
-      if (sub === '/auth/sso' && req.method === 'POST') {   // Hotel Desk opened by someone signed in with their Trivedi account (one account, Dec 2026)
+      if ((sub === '/auth/sso' || sub === '/auth/own') && req.method === 'POST') {   // /auth/own: "Set up your hotel" (who may is asked of Ledger Desk every time, never taken from the browser)   // Hotel Desk opened by someone signed in with their Trivedi account (one account, Dec 2026)
         let me = null; try { const r = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/me', req.url), { headers: { cookie: req.headers.get('cookie') || '' } })); if (r.ok) me = await r.json(); } catch (e) { /* not signed in */ }
         if (!me) return J({ error: 'Sign in first.' }, 401);
         if (!me.apps || !me.apps.hotel) return J({ error: 'Hotel Desk is turned off for this Trivedi account. Ask the owner to turn it on.' }, 403);
         const email = String(me.email || (String(me.username).includes('@') ? me.username : '')).trim().toLowerCase();
         if (!email) return J({ error: 'Your Trivedi account has no e-mail address yet.' }, 403);
-        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email); return dir.fetch(new Request(req, { headers: h }));
+        h.set('x-hd-kind', 'dir'); h.set('x-hd-sso', email);
+        // for a private hotel: did this account prove the address itself, and which account is it (hotel-dir.js /auth/sso)
+        if (String(me.emailProved || '') === email) h.set('x-hd-sso-proved', '1'); h.set('x-hd-sso-id', encodeURIComponent(String(me.username || '') + '|' + String(me.created || '')));
+        if (me.canAddHotel) { h.set('x-hd-own', '1'); h.set('x-hd-sso-name', encodeURIComponent(String(me.name || ''))); }
+        return dir.fetch(new Request(req, { headers: h }));
       }
       if (sub === '/auth/join' && req.method === 'POST') {   // a Hotel Desk login gets a Trivedi account with the same e-mail and password (made in the browser)
         const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
@@ -264,6 +329,15 @@ export default {
         if (sub === '/auth/reset') { try { const w = await dir.fetch(new Request(new URL('/hotel/api/auth/whoami', req.url), { headers: { cookie: (r.headers.get('set-cookie') || '').split(';')[0], 'x-hd-kind': 'dir' } })); if (w.ok) email = String(((await w.json()).user || {}).email || '').toLowerCase(); } catch (e) { /* keep going */ } }
         if (email) { try { const a = await env.LEDGER.get(env.LEDGER.idFromName('main')).fetch(new Request(new URL('/api/hotel-allowed', req.url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-ld': '1', 'x-tp-hotel-email': email }, body: '{}' })); if (a.ok && (await a.json()).allowed === false) return J({ error: 'Hotel Desk is turned off for ' + email + '. Ask the owner to turn it on.' }, 403); } catch (e) { /* Ledger Desk unreachable: don't lock the front desk out */ } }
         return r;
+      }
+      // Setup help (private hotels): the master's set-up chat for a hotel he has NOT opened. The directory says yes or no for every request,
+      // and the hotel object gets it as kind 'setup', which allows the set-up chat and nothing else (hotel-setupvisit.js).
+      const sv = /^\/setupvisit\/([a-f0-9]{1,40})(\/.*)$/.exec(sub);
+      if (sv) {
+        const w = await dir.fetch(new Request(new URL('/hotel/api/master/setupVisit?hotel=' + sv[1], req.url), { headers: { cookie: req.headers.get('cookie') || '', 'x-hd-kind': 'dir' } }));
+        if (!w.ok) return w;
+        const who = await w.json(); h.set('x-hd-kind', 'setup'); h.set('x-hd-who', encodeURIComponent(JSON.stringify(who)));
+        return env.HOTEL.get(env.HOTEL.idFromName('h:' + who.hotel.id)).fetch(new Request(new URL('/hotel/api' + sv[2] + new URL(req.url).search, req.url), new Request(req, { headers: h })));
       }
       if (/^\/(auth|master|account)\//.test(sub)) {
         if (sub === '/master/setup' || sub === '/auth/setup-needed') {
@@ -426,13 +500,15 @@ async function myAccess(req, env) {
   const notes = [];
   if (a.companiesError) notes.push('Ledger Desk companies could not be read just now.');
   if (a.storesError) notes.push('Store POS stores could not be read just now.');
+  if (a.restError) notes.push('Restaurants could not be read just now.');
   let hotel = { allowed: !!(a.apps && a.apps.hotel), linked: false, master: false, hotels: [] };
   if (hotel.allowed && a.user.email) {
     try {
       const d = await env.HOTEL.get(env.HOTEL.idFromName('directory')).fetch(new Request(new URL('/hotel/api/internal/access?email=' + encodeURIComponent(a.user.email), req.url), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
       if (!d.ok) throw new Error('hotel ' + d.status);
       const j = await d.json(); hotel = { ...hotel, linked: !!j.linked, master: !!j.master, hotels: Array.isArray(j.hotels) ? j.hotels : [] };
+      if (a.canAddHotel && !j.linked && !j.made) hotel.canAddHotel = true;
     } catch (e) { hotel.error = true; notes.push('Hotel Desk could not be reached just now.'); }
   }
-  return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, notes });
+  return out({ user: a.user, apps: a.apps, hotel, books: { companies: a.companies || [], error: !!a.companiesError }, pos: { stores: a.stores || [], error: !!a.storesError }, rest: a.rest || { places: [] }, notes });
 }

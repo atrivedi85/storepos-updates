@@ -9,6 +9,7 @@
 // valid account session AND is a current member; removing a member closes their connections at once, and the store PC
 // only answers an account-made device token when the relay vouches for that same person on the same request.
 import * as SPEECH from './speech.js';
+import { posDeviceAI } from './pos-intent.js';   // Dec 22 2026: Ask Store POS from a register
 import { pushTables, validToken, cleanPrefs, prefsOf, pushReady, sendTo, widgetStore, pushAfterTotals, localParts, addDays } from './pos-push.js';
 const ROLES = ['owner', 'manager', 'cashier', 'reports'];
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -43,7 +44,7 @@ export function cleanDay(d) {
   if (!d || typeof d !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.day || '')) return null;
   const obj = (o, n, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, n).map(([k, v]) => [txt(k, 40).replace(/\d{6,}/g, '#'), f(v)]));
   return { day: d.day, sales: Math.max(0, Math.round(num(d.sales))), amount: num(d.amount), refunds: Math.max(0, Math.round(num(d.refunds))), refundAmt: num(d.refundAmt), tax: num(d.tax), discount: num(d.discount),
-    ...['noSale', 'lowStock'].reduce((o, k) => (d[k] == null ? o : { ...o, [k]: Math.max(0, Math.round(num(d[k]))) }), {}), ...(d.maxRefund == null ? {} : { maxRefund: Math.max(0, num(d.maxRefund)) }),
+    ...['noSale', 'lowStock'].reduce((o, k) => (d[k] == null ? o : { ...o, [k]: Math.max(0, Math.round(num(d[k]))) }), {}), ...(d.maxRefund == null ? {} : { maxRefund: Math.max(0, num(d.maxRefund)) }), ...(d.cashIn == null ? {} : { cashIn: num(d.cashIn) }), ...(d.payout == null ? {} : { payout: Math.max(0, num(d.payout)) }),
     ...(Array.isArray(d.lowItems) ? { lowItems: d.lowItems.filter(x => typeof x === 'string').slice(0, 20).map(x => txt(x, 60).replace(/\d{6,}/g, '#')) } : {}),
     pay: obj(d.pay, 12, num), hours: Array.from({ length: 24 }, (_, i) => Math.max(0, Math.round(num((d.hours || [])[i])))), cats: obj(d.cats, 40, v => ({ net: num(v && v.net), qty: num(v && v.qty) })),
     top: (Array.isArray(d.top) ? d.top : []).slice(0, 10).map(x => ({ name: txt(x && x.name, 60).replace(/\d{6,}/g, '#'), qty: num(x && x.qty), net: num(x && x.net) })) };
@@ -87,12 +88,14 @@ export async function posPublic(L, req, url, H) {
     return H.json(200, { ok: true, role: m.role });
   }
   // Hotel Desk's AI Check-in (hotel-ai.js) asks the owner's AI PC through here. Same rule as above: index.js refuses /api/pos/internal/* from the internet, so only the Hotel Desk object can call it.
-  // Two kinds only, both jobs the AI PC already has: 'vision' (read the fields of a picture) and 'text' (answer one question). The picture is passed on and forgotten; only who/when/what kind is logged.
+  // Everything here runs on the AI PC (the RTX graphics card), never on the Mac: 'vision' (read the fields of a picture), 'text' (answer one question),
+  // 'reply', 'transcribe' and 'list' (copy a photo of a room list; AI PC program version 4). The picture is passed on and forgotten; only who/when/what kind is logged.
   if (p === '/api/pos/internal/hotel-ai') {
     if (req.method !== 'POST') return H.json(405, { error: 'Method not allowed.' });
     const b = await H.jbody(SPEECH.BODY_LIMIT + 2e6), hotel = String(b.hotel || ''), kind = b.kind, inp = b.body || {};   // big enough for a 3-minute recording (kind 'transcribe')
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply', 'transcribe', 'transcribeStatus'].includes(kind)) return H.json(400, { error: 'Bad request.' });
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(hotel) || !['vision', 'text', 'reply', 'transcribe', 'transcribeStatus', 'list', 'listStatus'].includes(kind)) return H.json(400, { error: 'Bad request.' });
     if (kind === 'transcribeStatus') return H.json(200, { ok: true, result: { can: SPEECH.speechReady(L) } });   // the microphone button asks this; it is not counted below
+    if (kind === 'listStatus') { const w = L.aiSocket(); return H.json(200, { ok: true, result: { way: !w ? 'off' : w.deserializeAttachment()?.copyList === true ? 'copy' : 'strips' } }); }   // how a list photo can be read now; not counted
     const t = H.now(); L.hotelAi = L.hotelAi || {}; const hits = L.hotelAi[hotel] = (L.hotelAi[hotel] || []).filter(x => x > t - 60e3);
     if (hits.length >= 30) return H.json(429, { error: 'Too many AI requests from this hotel this minute. Wait a moment and try again.' });
     if (kind === 'transcribe') {   // Hotel Desk voice to text (hotel-voice.js): the desk's recording; the words come back and nothing is kept
@@ -105,16 +108,23 @@ export async function posPublic(L, req, url, H) {
       if (ai.deserializeAttachment()?.pdfstudioScan !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can read pictures.', update: true });
       const img = inp.image;
       if (typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
-      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3) });
+      L.log('hotel AI', hotel, 'vision'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/pdfstudio/scan', { task: 'extract', image: img, ...(typeof inp.hint === 'string' && inp.hint ? { hint: H.clip(inp.hint, 900) } : {}) }, 100e3, { app: 'hotel' }) });
+    }
+    if (kind === 'list') {   // a photo of a printed room list (hotel-setupchat.js), copied line by line on the AI PC. Version 3 has no such job: the page then sends strips as 'vision'.
+      if (ai.deserializeAttachment()?.copyList !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can copy a whole list.', update: true });
+      const img = inp.image, q = H.clip(inp.prompt, 1500);
+      if (!q || typeof img !== 'string' || img.length > 1_500_000 || !img.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length % 4) return H.json(400, { error: 'Send one JPEG picture.' });
+      L.log('hotel AI', hotel, 'list'); const r = await L.aiCall('/api/ai/copy-list', { image: img, prompt: q }, 120e3, { app: 'hotel' });
+      return H.json(200, { ok: true, result: { text: H.clip(r && r.text, 12000), cut: !!(r && r.cut) } });
     }
     if (kind === 'reply') {   // Guest Messages: Suggest reply (hotel-reply.js). An older AI PC program has no such job: say it needs updating.
       const convo = H.clip(inp.convo, 9000), facts = H.clip(inp.facts, 3000); if (!convo) return H.json(400, { error: 'Bad request.' });
       if (ai.deserializeAttachment()?.reply !== true) return H.json(503, { error: 'The AI PC needs its program updated before it can suggest replies.', update: true });
-      L.log('hotel AI', hotel, 'reply'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/reply', { convo, facts }, 100e3) });
+      L.log('hotel AI', hotel, 'reply'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/reply', { convo, facts }, 100e3, { app: 'hotel' }) });
     }
     // the context was cut at 6000 until Dec 9: the Ask Hotel Desk tool list grew past it and its end was lost
     const q = H.clip(inp.question, 2000), ctx = H.clip(inp.context, 12000); if (!q) return H.json(400, { error: 'Bad request.' });
-    L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3) });
+    L.log('hotel AI', hotel, 'text'); return H.json(200, { ok: true, result: await L.aiCall('/api/ai/ask', { question: q, context: ctx, history: [] }, 100e3, { app: 'hotel' }) });
   }
   // Hotel Desk's Learning Center asks for the daily totals of the stores this person (by the e-mail of their Hotel Desk login) owns or manages.
   if (p === '/api/pos/internal/store-totals') {
@@ -128,6 +138,7 @@ export async function posPublic(L, req, url, H) {
   const tok = req.headers.get('x-pos-device') || '';
   const st = /^[a-f0-9]{64}$/.test(tok) ? L.one('SELECT * FROM stores WHERE dev_hash=?', H.sha(tok)) : null;
   if (!st) return H.json(401, { error: 'This store PC is not linked to an account any more.' });
+  if (p === '/api/pos/device/ask' || p === '/api/pos/device/invoice' || p === '/api/pos/device/voice' || p === '/api/pos/device/load') return posDeviceAI(L, req, p, st, H);   // Ask Store POS on a register (pos-intent.js): reads its own, larger body
   const b = req.method === 'POST' ? await H.jbody(60000) : {};
   if (p === '/api/pos/device/pending') {
     const out = [];

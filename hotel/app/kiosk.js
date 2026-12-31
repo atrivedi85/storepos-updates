@@ -34,6 +34,7 @@ function kiArm() {   // 2 minutes without a touch: start over. Waiting for the c
   KI.tick = setInterval(() => {
     if (!kiOn()) return clearInterval(KI.tick);
     const quiet = (Date.now() - KI.idle) / 1000, d = KI.d || {}, busy = d.pay === 'waiting' || KI.scanning;
+    if ($('#ki_pin') && quiet < 60) return;   // staff are typing the PIN: this clock must not clear their window (it did, every second)
     if (KI.step === 'find' && !d.last && !d.key) { const o = $('#kiover'); if (o) o.innerHTML = ''; return; }
     if (busy) { KI.idle = Date.now(); return; }
     const left = Math.ceil(KI.idleSec - quiet), o = $('#kiover'); if (o) o.innerHTML = left <= 20 && KI.step !== 'done' ? '<div class="kiwarn">Still there? Touch the screen to keep going (' + left + ')</div>' : '';
@@ -172,7 +173,7 @@ function kwClose() { KI.win = false; clearTimeout(KI.timer); const w = $('#kiw')
 function kwCard(w) {
   const r = w.res, p = w.pay, warn = (w.warn || []).map(x => `<div class="kiwwarn">⚠ ${esc(x)}</div>`).join('');
   const payTxt = p ? (['approved', 'partial'].includes(p.status) ? `<span class="badge g">Paid $${money(p.approved)}${p.brand ? ' · ' + esc(p.brand) + (p.last4 ? ' …' + esc(p.last4) : '') : ''}</span>${p.status === 'partial' ? ' <span class="badge r">partial</span>' : ''}` : `<span class="badge r">Payment ${esc(p.status)}</span>`) : (w.due > 0 ? `<span class="badge a">Not paid: $${money(w.due)} due</span>` : '<span class="badge">Nothing due</span>');
-  const roomPick = r.room ? `Room <b>${esc(r.room)}</b>` : (w.rooms.length ? `<label>Room <select data-kiroom="${esc(w.id)}"><option value="">Pick a room…</option>${w.rooms.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>` : '<span class="err">No ready room of this type. Open the reservation to pick one.</span>');
+  const roomPick = r.room ? `Room <b>${esc(r.room)}</b>` : (w.rooms.length ? `<label>Room <select data-kiroom="${esc(w.id)}"><option value="">Pick a room…</option>${w.rooms.map(x => `<option value="${esc(x)}">${esc(x)}${otaTagC(x)}</option>`).join('')}</select></label>` : '<span class="err">No ready room of this type. Open the reservation to pick one.</span>');
   return `<div class="kiwc" data-kic="${esc(w.id)}"><div class="kiwtop"><b>${esc(kiWho(r))}</b> <span class="hint">conf ${esc(r.conf)} · ${esc(dshort(r.arrive))} to ${esc(dshort(r.depart))} · ${esc(r.type)}${w.later ? ' · <b>arrives later</b>' : ''}</span></div>
     <div class="kiwrow">${roomPick}${w.scan ? `<span class="badge g">ID scanned: ${esc(w.scan.name)} ${esc(w.scan.state || '')}</span>` : '<span class="badge a">ID not scanned</span>'}${w.photo ? `<a href="#" data-ki="pic" data-id="${esc(w.id)}" data-kind="id">ID photo</a>` : ''}${w.sig ? `<a href="#" data-ki="pic" data-id="${esc(w.id)}" data-kind="sig">Signature</a>` : '<span class="badge a">Not signed</span>'}${payTxt}</div>${warn}
     <div class="kiwpic" id="kipic_${esc(w.id)}"></div>

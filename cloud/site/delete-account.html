@@ -10,7 +10,7 @@
 <link rel="icon" href="/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/site.css?v=20261222b">
+<link rel="stylesheet" href="/site.css?v=20261222c">
 <style>
 .prose{max-width:760px}
 .prose h2{font-size:21px;letter-spacing:-.01em;margin:34px 0 8px}
@@ -46,11 +46,13 @@
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="34" height="34">Trivedi POS</a>
   <nav class="nav" aria-label="Main"><details class="dd"><summary>Products</summary><div class="ddm">
-    <a href="/download"><b>Store POS</b><span>Download for Windows</span></a>
-    <a href="/pos/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/pos/"><b>Store POS</b><span>The register, with AI built in</span></a>
+    <a href="/backoffice/"><b>Store POS back office</b><span>Reports, items and staff online</span></a>
+    <a href="/restaurant/"><b>Restaurant POS</b><span>Restaurant Desk, with AI built in</span></a>
     <a href="/books/"><b>Ledger Desk</b><span>Bookkeeping and accounts</span></a>
     <a href="/pdfstudio/"><b>PdfStudio</b><span>Edit and sign PDFs</span></a>
-    <a href="/hotel/"><b>Hotel Desk</b><span>Front desk for hotels</span></a>
+    <a href="/hotel-desk/"><b>Hotel Desk</b><span>Hotel front desk, with AI built in</span></a>
+    <a href="/hotel/"><b>Open Hotel Desk</b><span>Sign in to your hotel</span></a>
     <a class="all" href="/#products">See all products</a>
   </div></details><a href="/ai/">TrivediAI</a><a href="/download">Download</a><a href="/#contact">Contact</a></nav>
   <div id="acctSlot"></div>
@@ -79,7 +81,6 @@
 <li><b>Ledger Desk:</b> companies (books) that only you use, with the receipt photos kept in them, your access to books shared with you, and our locked copy of your unlocking key.</li>
 <li><b>TrivediAI:</b> saved chats, projects, memory, scheduled tasks and the reports you sent about answers.</li>
 <li><b>Files on our AI computers:</b> the pictures, videos, ads, documents and brand kit made for you, and the files you uploaded. These are removed when that computer is next online, so it can take longer if it is switched off.</li>
-<li><b>FlyFast:</b> your membership, and a company that only you work in.</li>
 <li><b>Kids Math:</b> the children's profiles and scores under your account.</li>
 </ul></div>
 
@@ -89,7 +90,7 @@
 <li>If you are the <b>only owner</b> of a store that other people use, make one of them an Owner first, or unlink the store on the store computer (Settings &rarr; Tablets &rarr; Unlink). We never delete other people's access without that step.</li>
 <li>Companies (books) in Ledger Desk that <b>only you</b> use are erased for good with your account. Save a backup first if you may need them.</li>
 <li>If other people use a company you own, give them a backup to open as their own company first. It is never taken away from them.</li>
-<li>If you are the owner of a hotel in Hotel Desk or of a FlyFast company that other people use, it has to be handed to someone else first. Your Hotel Desk sign-in is separate; ask the hotel owner to remove it.</li>
+<li>If you are the owner of a hotel in Hotel Desk that other people use, it has to be handed to someone else first. Your Hotel Desk sign-in is separate; ask the hotel owner to remove it.</li>
 <li>Records that belong to a business you work with (for example hotel guest and booking records in Hotel Desk) stay with that business.</li>
 </ul></div>
 
@@ -129,6 +130,7 @@
 <script>document.getElementById('y').textContent = new Date().getFullYear();</script>
 <script src="/books/vault.js"></script>
 <script src="/delete-account.js?v=20261222b"></script>
+<script src="/pweye.js?v=20261222p" defer></script>
 <script src="/account-bar.js" defer></script>
 </body>
 </html>

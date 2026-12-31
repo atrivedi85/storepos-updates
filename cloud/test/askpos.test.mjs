@@ -30,7 +30,9 @@ test('candidates are capped at 300, hold only id/name/price/stock/cat, and no sa
   for (const it of body.items) assert.deepEqual(Object.keys(it).sort(), ['cat', 'id', 'name', 'price', 'stock']);
   assert.deepEqual(Object.keys(body).sort(), ['cats', 'items', 'storeName', 'text']);
   const s = JSON.stringify(body); assert.ok(!/Secret Person|1234|Employee|secretNote|"cost"/.test(s));
-  assert.equal(p.calls.filter(c => c.url !== '/api/tai/pos-intent').length, 0, 'nothing else is sent anywhere');
+  // the AI busy chip (Dec 26 2026) asks the server how busy the AI computer is: a GET with nothing in it. Apart from that, nothing else is sent anywhere.
+  const load = p.calls.filter(c => c.url === '/api/tai/pos-load'); assert.ok(load.every(c => c.body === null), 'the busy chip sends nothing');
+  assert.equal(p.calls.filter(c => c.url !== '/api/tai/pos-intent' && c.url !== '/api/tai/pos-load').length, 0, 'nothing else is sent anywhere');
   await until(() => !p.w.document.querySelector('.ap-dots'));
   p.close();
 });

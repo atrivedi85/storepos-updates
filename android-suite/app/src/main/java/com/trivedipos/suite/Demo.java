@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 
 /**
  * Screens with made-up data for the pictures and the self-test on a test phone. Only debug builds can start this
- * (adb ... --ez demo true --es screen home|grey|ledger|pdf|ai|switch|quickask|quickscan|selftest|pdftest); the pages are in
+ * (adb ... --ez demo true --es screen home|grey|ledger|pdf|ai|aitabs|aitabs-apps|switch|quickask|quickscan|selftest|pdftest); the pages are in
  * src/debug/assets/demo. The three app pictures use the website's real stylesheets, copied in when the test build is made.
  */
 final class Demo {
@@ -27,6 +27,8 @@ final class Demo {
             case "next-ledger": case "next-apps": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, "next-ledger")); if (s.equals("next-apps")) a.demoApps(); break;
             case "next-ai": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); break;
             case "next-pdf": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); break;
+            // TrivediAI's own tabs with "Apps" at the end (the website since Dec 30 2026): the app shows no row of its own
+            case "aitabs": case "aitabs-apps": a.demoPage(SuiteLogic.Tool.AI, read(a, "aitabs")); if (s.equals("aitabs-apps")) a.demoPageApps(); break;
             case "ledger": case "selftest": a.demoPage(SuiteLogic.Tool.LEDGER, read(a, s)); break;
             case "pdf": case "pdftest": a.demoPage(SuiteLogic.Tool.PDF, read(a, s)); break;
             case "ai": case "aitest": a.demoPage(SuiteLogic.Tool.AI, read(a, s)); break;

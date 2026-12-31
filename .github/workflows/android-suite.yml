@@ -69,7 +69,7 @@ jobs:
             android-suite/app/build/outputs/apk/release/app-release.apk
             android-suite/app/build/outputs/bundle/release/app-release.aab
       - name: Test build to the trivedi-suite-android-test release (other branches)
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/suite-as-trivediai'   # so the owner can install the test copy on his phone before anything is published
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/suite-as-trivediai' && github.ref != 'refs/heads/play-upload-dec31'   # so the owner can install the test copy on his phone before anything is published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -283,7 +283,7 @@ jobs:
   #    here: it is put on the GitHub prerelease "trivedi-play-test" for a person (or Claude, with the owner) to upload in Play Console.
   play:
     needs: [build, upgrade]
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/suite-as-trivediai'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/suite-as-trivediai' || github.ref == 'refs/heads/play-upload-dec31'   # Dec 31: the bundle with app 1.0.1's changes is made on this branch; it still only goes to the GitHub prerelease, never to Google
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

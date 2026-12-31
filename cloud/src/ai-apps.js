@@ -4,6 +4,7 @@
 //   Store POS   (store_sales)                  the daily totals the store PC sends, for stores this person owns / manages / may see reports for
 //   Back Office (office_payouts)               cash paid out, expenses and cash on hand for the places this person may open
 // Ledger Desk is NOT connected: its books are locked in the browser with the person's password, so this server cannot read them.
+// (Dec 30 2026: the AI can ask the person's own open Ledger Desk tab one plain question, and the person presses Send first: ai-books.js. Still nothing here reads books.)
 //
 // How a question round-trips (same path as /api/tai/part for the other tools): the Mac's model asks for a tool -> the Mac's answer says "ask": {n, tool, args}
 // -> the page polls /api/tai/part -> THIS file runs the lookup with the person's own rights (never a public HTTP call with their cookie) -> the short text result
@@ -13,6 +14,7 @@
 // an ID, a phone number, an e-mail or a password (hotel-assist.js lookup blanks long digit runs and only sends the fields named there).
 import { appOn } from './accounts.js';
 import { boUser } from './office.js';
+import { BOOKS_TOOL, BOOKS_NA } from './ai-books.js';   // Dec 30 2026
 import { connected, connLookup, CONNECT_APPS, CONNECT_TOOLS } from './ai-connect.js';   // the person's own Gmail / calendar (read only)
 
 export const APP_NAMES = { hotel: 'Hotel Desk', pos: 'Store POS', office: 'Back Office' };
@@ -60,7 +62,7 @@ export async function access(L, me, H) {   // { hotel: [{id,name,role}], pos: [{
   if (appOn(me, 'hotel') && email) {
     try {
       const d = await L.env.HOTEL.get(L.env.HOTEL.idFromName('directory')).fetch(new Request('https://trivedipos.com/hotel/api/internal/access?email=' + encodeURIComponent(email), { headers: { 'x-hd-kind': 'dir', 'x-hd-internal': '1' } }));
-      if (d.ok) out.hotel = ((await d.json()).hotels || []).filter(h => h && h.id && h.status === 'active' && !['hk', 'hks'].includes(h.role)).slice(0, 20).map(h => ({ id: String(h.id), name: clean(h.name).slice(0, 80), role: String(h.role || '') }));
+      if (d.ok) out.hotel = ((await d.json()).hotels || []).filter(h => h && h.id && h.status === 'active' && !['hk', 'hks'].includes(h.role) && !(h.private && !h.aiOk)).slice(0, 20).map(h => ({ id: String(h.id), name: clean(h.name).slice(0, 80), role: String(h.role || '') }));
     } catch (e) { /* Hotel Desk did not answer: no hotels this time */ }
   }
   if (appOn(me, 'pos')) {
@@ -151,17 +153,18 @@ async function officeLookup(L, me, H, a) {
 }
 
 // One lookup for the person who asked. `enabled` = the apps the page left switched on for this question (stored when the question was asked).
-export async function runLookup(L, me, H, enabled, tool, args, tz, draft) {
+export async function runLookup(L, me, H, enabled, tool, args, tz, draft, act) {
+  if (tool === BOOKS_TOOL) return fail(BOOKS_NA.closed);   // Dec 30 2026: only the person's page can answer for their books, never this server (and never a scheduled task)
   const app = TOOL_APP[tool] || CONNECT_TOOLS[tool];
   if (!app) return fail('That lookup does not exist.');
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
-  if (!(enabled || []).includes(app)) return fail((APP_NAMES[app] || CONNECT_APPS[app]) + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Your apps.');
+  if (!(enabled || []).includes(app)) return fail((APP_NAMES[app] || CONNECT_APPS[app]) + ' is switched off for TrivediAI in this chat. Tell the person they can switch it on under Plugins.');
   if ((app === 'hotel' && !appOn(me, 'hotel')) || (app === 'pos' && !appOn(me, 'pos'))) return fail(APP_NAMES[app] + ' is not turned on for this login.');
   const t = H.now(), hits = (L.aiAppHits = L.aiAppHits || new Map()), mine = (hits.get(me.username) || []).filter(x => x > t - 60e3);
   if (mine.length >= 30) return fail('Too many lookups this minute. Wait a moment.');
   mine.push(t); hits.set(me.username, mine); if (hits.size > 300) hits.clear();
   try {
-    const r = CONNECT_TOOLS[tool] ? await connLookup(L, me, tool, a, tz, H.now(), draft) : tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
+    const r = CONNECT_TOOLS[tool] ? await connLookup(L, me, tool, a, tz, H.now(), draft, act === true) : tool === 'store_sales' ? await posLookup(L, me, H, a) : tool === 'office_payouts' ? await officeLookup(L, me, H, a) : await hotelLookup(L, me, H, tool, a);
     return r.ok ? { ...r, text: r.text.replace(CARDISH, '[removed]') } : r;
   } catch (e) { return fail('The lookup did not work just now.'); }
 }

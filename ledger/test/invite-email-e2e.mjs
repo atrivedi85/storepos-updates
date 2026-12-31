@@ -64,6 +64,7 @@ try {
   finally { globalThis.setTimeout = setTimer; silence = false; }
 
   await fs.cp(path.join(root, 'ledger/app'), path.join(dir, 'books'), { recursive: true });
+  await fs.copyFile(path.join(root, 'cloud/site/pweye.js'), path.join(dir, 'pweye.js'));   // the show-password eye, on every page since Dec 22
   h = await start({ publicDir: dir });
   await fetch(h.url + '/api/setup-needed');
   const ledger = h.inst('ledger|main');

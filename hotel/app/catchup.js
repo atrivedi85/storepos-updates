@@ -44,8 +44,8 @@ async function cuAdd() {
       if (!r.depart || r.depart <= B0) throw new Error('The leaving date must be after today.');
       const early = r.arrive && r.arrive < B0, arrive = early || !r.arrive ? B0 : r.arrive, rate = String(r.rate || '').trim() === '' ? '' : Math.round(parseFloat(r.rate) * 100);
       if (rate !== '' && !(rate >= 0)) throw new Error('Check the rate.');
-      const x = await op('resSave', { last: r.last.trim(), first: (r.first || '').trim(), arrive, depart: r.depart, type: room.type, room: room.no, source: 'Walk-In', ...(rate !== '' ? { rate } : {}), notes: 'Added from the old report' + (early ? '; arrived ' + r.arrive + ' in the old system' : '') });
-      if (arrive <= B0) await op('checkIn', { id: x.id, dirtyOk: true });
+      const x = await op('resSave', { otaOk: true, last: r.last.trim(), first: (r.first || '').trim(), arrive, depart: r.depart, type: room.type, room: room.no, source: 'Walk-In', ...(rate !== '' ? { rate } : {}), notes: 'Added from the old report' + (early ? '; arrived ' + r.arrive + ' in the old system' : '') });
+      if (arrive <= B0) await op('checkIn', { id: x.id, dirtyOk: true, otaOk: true });
       const paid = Math.round(parseFloat(r.paid || '0') * 100);
       if (paid > 0) { if (!r.method) throw new Error('Reservation made, but pick how it was paid to post the ' + money(paid) + ' (open the folio).'); await op('post', { res: x.id, kind: 'payment', code: r.method, amount: paid, comment: 'From the old report' + (r.arrive ? ' (stay from ' + r.arrive + ')' : '') }); }
       r.done = 'Added' + (arrive <= B0 ? ' and checked in' : '') + (paid > 0 ? ', paid ' + money(paid) : '');

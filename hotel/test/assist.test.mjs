@@ -252,6 +252,14 @@ await t('UniFi Wi-Fi: key saved but never shown; test lists consoles and sites; 
   r = await site.pub('/hotel/book/' + slug + '/api/wifiauth', { method: 'POST', body: { roomNumber: free[0], lastName: 'Wrong', mac: 'aa:bb:cc:dd:ee:01' } }); assert.equal(r.status, 403); assert.equal(r.json.success, false); assert.equal(r.json.approved, false);
   const lg = (await call('GET', '/unifi/authlog', null, { cookie: owner })).json.log; assert.ok(lg.length >= 2); assert.equal(lg[0].got.room, free[0]); assert.ok(!JSON.stringify(lg).includes(KEY));
   assert.equal((await call('GET', '/unifi/authlog', null, { cookie: desk })).status, 403);
+  // Dec 25 2026: extending the stay makes a new code by itself; the old one is left alone (nobody is cut off) and goes at check-out
+  const id1 = core().getRes(R.id).wifi.id; const ex = await okOp('resSave', { id: R.id, depart: addDays(D, 5) }, { cookie: desk }); assert.equal(ex.wifi.until, addDays(D, 5), JSON.stringify(ex));
+  let w1 = core().getRes(R.id).wifi; assert.notEqual(w1.id, id1); assert.deepEqual(w1.old, [id1]); assert.equal(vouchers.size, 2); assert.ok(vouchers.get(w1.id).timeLimitMinutes > 60 * 24 * 3);
+  const same = await okOp('resSave', { id: R.id, notes: 'no change of dates' }, { cookie: desk }); assert.equal(same.wifi, undefined, 'no new code without an extension');
+  // extended without saving the reservation (night audit): the 15-minute run does it, once; a UniFi that is down is not asked again right away
+  const UF = await import('../../cloud/src/hotel-unifi.js'); const rr = core().getRes(R.id); rr.depart = addDays(D, 7); core().putRes(rr);
+  let down = 0; assert.equal(await UF.renewDue(core(), async () => { down++; throw new Error('down'); }), 0); assert.equal(await UF.renewDue(core(), async () => { down++; throw new Error('down'); }), 0); assert.equal(down, 1); assert.equal(core().getRes(R.id).wifi.id, w1.id, 'the old code stays when UniFi does not answer');
+  core().wifiTried.clear(); assert.equal(await UF.renewDue(core(), site.fetchFn), 1); assert.equal(await UF.renewDue(core(), site.fetchFn), 0); w1 = core().getRes(R.id).wifi; assert.equal(w1.until, addDays(D, 7)); assert.equal(w1.old.length, 2); assert.equal(vouchers.size, 3);
   // check-out removes the code
   await okOp('checkOut', { id: R.id, force: true }, { cookie: gm }); assert.equal(vouchers.size, 0, 'the voucher was deleted'); assert.equal(core().getRes(R.id).wifi.id, undefined);
   await call('POST', '/unifi/save', { on: false }, { cookie: owner }); site.fetchFn = async () => { throw new Error('no network in tests'); };

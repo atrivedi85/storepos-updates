@@ -1013,6 +1013,14 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const XT = await import('./extra.test.mjs'); n += XT.count; }   // pre-check-in, backup and restore, import from another system (their own website stand-in and hotels)
 { const WX = await import('./weather.test.mjs'); n += WX.count; }   // the Home weather (stand-in services, no network)
 { const DT = await import('./dnr.test.mjs'); n += DT.count; }   // the shared Do Not Rent list: owner groups, move of old entries, warnings across hotels, who may remove (their own website stand-in and hotels)
+{ const RS = await import('./roomsetup.test.mjs'); n += RS.count; }   // setting up rooms and room types: numbers and codes typed over
+{ const SL = await import('./roomsell.test.mjs'); n += SL.count; }   // who may rent a room: OTA only, Walk-in only, Both
+{ const OT = await import('./otarooms.test.mjs'); n += OT.count; }   // the OTA page: counts for everything online, the desk's question, OTA price, stop for tonight, Channex
+
+{ const OC = await import('./otachat.test.mjs'); n += OC.count; }   // said to Ask Hotel Desk: who may rent a room, online prices, stop/start, undo, roles, private hotel, the AI (stand-in)
+{ const CB = await import('./chatboth.test.mjs'); n += CB.count; }   // desk work and online selling in one sentence, and an "OTA only" room
+{ const CN = await import('./chatnames.test.mjs'); n += CN.count; }   // orders that name the guest, and plain price / repair / towel sentences
+{ const SU = await import('./setupchat.test.mjs'); n += SU.count; }   // "Set up my hotel by chat": sentences, the card, undo, roles, private hotel, the AI
 { const AT = await import('./aicheckin.test.mjs'); n += AT.count; }   // AI Check-in: ID photo + sentence -> card, Check in now / Save for the desk, ID photo storage, who may look, backup, clean-up (stand-in AI PC)
 { const AS = await import('./assist.test.mjs'); n += AS.count; }   // Ask Hotel Desk: question -> one read-only lookup, roles, no card data, AI PC off (stand-in AI PC)
 { const CT = await import('./card.test.mjs'); n += CT.count; }   // card terminal (PAX A35): pairing, sale/void/refund, unknown, one at a time, no card data (fake Card Helper on the real POSLink driver + pretend terminal)
@@ -1031,4 +1039,12 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const WNT = await import('./whatsnew.test.mjs'); n += WNT.count; }   // the "What's new" box once per update, the bell entry and dot, no box on the kiosk (pretend browser)
 { const OVT = await import('./overview.test.mjs'); n += OVT.count; }   // Owner view across hotels + widget numbers: same figures as the reports, only hotels the login may open, housekeeping refused
 { const VT = await import('./voice.test.mjs'); n += VT.count; }   // voice to text on the AI PC: status flag, hint words, 3-minute limit, rate limit, off / old AI PC, nothing logged
+{ const PV = await import('./private.test.mjs'); n += PV.count; }   // private hotels: the seller cannot open or see them without the owner's OK; "add your own hotel" (its own website stand-in and hotels)
+{ const OM = await import('./ownmail.test.mjs'); n += OM.count; }   // a hotel that is not private can send from its own e-mail account (Dec 29 2026)
+{ const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)
+{ const SH = await import('./setuphelp.test.mjs'); n += SH.count; }   // setup help until a private hotel goes live: the master's set-up chat for a hotel he cannot open, and everything else refused
+{ const SGT = await import('./setupguide.test.mjs'); n += SGT.count; }   // the set-up guide from 0 to 100%: one calculation for every kind of new hotel, marks, who may save, private hotels, the time-zone change rules, old hotels get no card
+{ const CM = await import('./chatmore.test.mjs'); n += CM.count; }   // "do everything in the chat": sentences -> exact cards, things that must do nothing, talks, roles, private hotel, stand-in AI, Confirm changes the hotel
+{ const WS = await import('./website.test.mjs'); n += WS.count; }   // the Hotel website tab: the link and button, who may change what, only the website changes
+{ const SA = await import('./setupai.test.mjs'); n += SA.count; }   // set-up AI helpers: a photo of a price list or a tax notice, the hotel's website, help with an import (stand-in AI PC and website)
 console.log('\nALL ' + n + ' PASSED');

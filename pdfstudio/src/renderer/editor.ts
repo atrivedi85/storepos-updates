@@ -464,7 +464,7 @@ export class Editor {
       case 'text': {
         e.classList.add('movable');
         e.textContent = o.text;
-        e.style.cssText += `;font-family:${o.orig ? `"${o.orig.css}", ` : ''}${FONT_CSS[o.font]};font-size:${o.size}px;color:${o.color};font-weight:${o.bold ? 700 : 400};font-style:${o.italic ? 'italic' : 'normal'};width:auto;min-width:${o.w}px;height:auto;min-height:${o.h}px`;
+        e.style.cssText += `;font-family:${o.orig ? `"${o.orig.css}", ` : ''}${FONT_CSS[o.font]};font-size:${o.size}px;color:${o.color};font-weight:${o.bold ? 700 : 400};font-style:${o.italic ? 'italic' : 'normal'};width:auto;min-width:${o.w}px;height:auto;min-height:${o.h}px${o.opacity !== undefined ? `;opacity:${o.opacity}` : ''}`;
         e.ondblclick = (ev) => { ev.stopPropagation(); this.editText(pv, o, e); };
         break;
       }

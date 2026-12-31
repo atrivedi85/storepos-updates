@@ -22,7 +22,7 @@ object Demo {
         return Readers.shrunk(b, "math.jpg").thumb
     }
     private fun u(t: String) = JSONObject().put("role", "user").put("content", t)
-    private fun a(t: String, meta: String = "gpt-oss:120b · 6.2 s") = JSONObject().put("role", "assistant").put("content", t).put("meta", meta).put("at", System.nanoTime())
+    private fun a(t: String, meta: String = "gpt-oss:120b · 6.2 s") = JSONObject().put("role", "assistant").put("content", t).put("meta", meta).put("spd", "118 tokens a second · 262 tokens").put("at", System.nanoTime())
 
     /** spell1 / spell2: types "Please set an alaram " into the chat box through the real spelling code (made-up checker answers). spell1 has "Fix spelling as I type" off, so the suggestions line shows; spell2 has it on, so it fixes the word. */
     fun typeSpell() {
@@ -55,10 +55,10 @@ object Demo {
         val media = Chat("c3", "Hotel lobby picture", System.currentTimeMillis(), "", ArrayList(listOf(
             u("Make a video of rain falling on a hotel parking lot at dusk").put("ask", "video"),
             JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "video").put("job", "demo").put("state", "working").put("progress", 42).put("started", System.currentTimeMillis() - 95000).put("eta", 240).put("ask", JSONObject().put("shape", "wide"))),
-            u("FlyFast: same-day courier from Surat to Mumbai. Book on flyfast.in or call 98250 00000.").put("ask", "ad"),
+            u("Your Business: same-day courier from Surat to Mumbai. Book on yourbusiness.com or call 98250 00000.").put("ask", "ad"),
             JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "ad").put("job", "demo2").put("state", "review").put("ask", JSONObject().put("voice", "man").put("shape", "tall").put("length", 30))
                 .put("plan", JSONArray().put(JSONObject().put("show", "A delivery van driving fast on a highway at sunrise").put("say", "Need it in Mumbai today?").put("caption", "Same-day courier").put("seconds", 4))
-                    .put(JSONObject().put("show", "A smiling courier handing a parcel to a shop owner").put("say", "FlyFast picks up in Surat and delivers the same day.").put("caption", "Surat → Mumbai").put("seconds", 6)))))))
+                    .put(JSONObject().put("show", "A smiling courier handing a parcel to a shop owner").put("say", "Your Business picks up in Surat and delivers the same day.").put("caption", "Surat → Mumbai").put("seconds", 6)))))))
         val docs = Chat("c5", "Cleaning checklist", System.currentTimeMillis(), "", ArrayList(listOf(
             u("A weekly cleaning checklist for my hotel housekeeping").put("ask", "doc"),
             JSONObject().put("role", "assistant").put("content", "").put("media", JSONObject().put("mode", "doc").put("job", "demo3").put("state", "done").put("kind", "docx").put("title", "Weekly housekeeping checklist").put("took", 71000).put("hasPdf", true)
@@ -121,7 +121,8 @@ object Demo {
             "writing" -> writing
             "chart" -> chart
             "apps", "apps2" -> appsChat
-            "home", "drawer" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+            "home", "drawer", "plus", "projects", "settings", "myapps" -> null; "files" -> files; "media", "ad" -> media; "docs" -> docs; "math" -> math; else -> chat }
+        if (screen == "myapps") { MyApps.list.clear(); listOf("Tic Tac Toe", "Tip calculator", "Spelling quiz").forEachIndexed { i, n -> MyApps.list.add(MyApps.App("demo$i", n, "<html><body><h1>$n</h1></body></html>", 0L)) } }   // made-up apps for the screenshot
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
     }

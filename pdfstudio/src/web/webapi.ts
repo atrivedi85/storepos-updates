@@ -7,6 +7,7 @@ import {
   CloudConflict, CloudError, CloudOffline, type CloudEvent,
 } from '../shared/cloud';
 import { scanAiRequest, type ScanAiTask } from '../shared/scan-ai';
+import { askAiRequest, type AskBody } from '../shared/ask-ai';
 import { esignClient } from '../shared/esign';
 import { androidSave, androidToken, isAndroid } from '../renderer/native';
 
@@ -201,6 +202,7 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => any } = {
   onAuthChanged: (cb) => { authCb = cb; },
   initFiles: async () => [],
   scanAi: async (task?: ScanAiTask, image?: string) => { needAccount('use Scan AI'); return scanAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), task, image); },
+  askAi: async (body?: AskBody) => { needAccount('use Ask AI'); return askAiRequest((p, init) => af(`${SERVER}/api/${p}`, init as RequestInit), body); },
   // Web and Android print inside the page (hidden frame / Android print screen), see renderer/print.ts
   printPages: async () => ({ ok: false, error: 'web' }),
   esign: async (method: string, path: string, body?: unknown) => { needAccount('send PDFs for signature'); return esignApi.json(method, path, body); },

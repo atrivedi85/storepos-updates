@@ -11,7 +11,7 @@
   const MAX_PAGES = 6, LONG_SIDE = 1600;
   const BILL = '__bill', CASH = '__cash';
 
-  const fresh = () => ({ step: 'start', pages: [], form: null, flags: {}, how: '', ai: '', note: '', progress: '', dup: null, saved: null, saving: false, error: '', token: 0, adding: false });
+  const fresh = () => ({ snapId: '', dupTitle: '', ask: '', step: 'start', pages: [], form: null, flags: {}, how: '', ai: '', note: '', progress: '', dup: null, saved: null, saving: false, error: '', token: 0, adding: false });
   const ST = viewState.scan = fresh();
   const reset = () => { const token = ST.token + 1; Object.assign(ST, fresh(), { token }); };
   const show = () => { if (L.view === 'scan') render(); };
@@ -120,6 +120,7 @@
     return paidFromAccounts().some(a => a.id === id) ? id : '';
   }
 
+  const RC = () => window.LedgerReceipts;
   // ---------------- reading with the AI PC ----------------
   const cents = v => Math.round((Number(v) || 0) * 100);
   function merge(pages) {
@@ -131,12 +132,11 @@
       totals: [...new Set(pages.filter(p => Number(p.total) > 0).map(p => cents(p.total)))]
     };
   }
-  function fillForm(d) {
-    const flags = ST.flags = {};
+  function formOf(d) {   // what was read, as the form has it (receipts.js uses it without the screen)
+    const flags = {};
     const now = today(), old = new Date(); old.setFullYear(old.getFullYear() - 1);
     const items = d.items || [], sum = items.reduce((n, i) => n + cents(i.amount), 0), total = cents(d.total);
-    ST.ai = d.category || '';
-    ST.form = {
+    const form = {
       vendor: d.vendor || '', number: d.number || '', date: d.date || now, due: d.dueDate || '', total: d.total ? Number(d.total).toFixed(2) : '', tax: d.tax ? Number(d.tax).toFixed(2) : '',
       note: d.memo || items.map(i => i.description).filter(Boolean).slice(0, 3).join(', '), category: '', from: d.kind === 'receipt' ? lastFrom() : '', store: '', items
     };
@@ -148,6 +148,11 @@
     else if ((d.totals || []).length > 1) flags.total = 'Check this: the pages show different totals.';
     else if (items.length && items.length < 8 && Math.abs(sum - total) > 2 && Math.abs(sum + cents(d.tax) - total) > 2) flags.total = 'Check this: the lines on it do not add up to the total.';
     if (total && cents(d.tax) >= total) flags.tax = 'Check this: the tax is as large as the total.';
+    return { form, flags, ai: d.category || '' };
+  }
+  function fillForm(d) {
+    const r = formOf(d);
+    ST.form = r.form; ST.flags = r.flags; ST.ai = r.ai;
     useSuggestion();
   }
   function typeIt(note) {
@@ -176,7 +181,11 @@
         answers.push(await SV.post('/api/ai/document', { image: ST.pages[i], categories }));
         if (gone()) return;
       }
-      fillForm(merge(answers));
+      const d = merge(answers);
+      fillForm(d);
+      if (RC()) { ST.progress = 'Looking for the charge in your books…'; show(); }
+      if (RC() && await RC().now(d, gone)) return;   // receipts.js: sure of everything, so it is filed already
+      if (gone()) return;
       ST.step = 'review'; top();
     } catch (e) {
       if (gone() || e.message === 'signed out') return;
@@ -238,7 +247,7 @@
       modal('<h2>Photo</h2>' + pages.map((p, i) => `<img class="scan-full" src="${p}" alt="Page ${i + 1}">`).join('') + '<div class="actions"><button class="btn" id="phClose">Close</button></div>', card => { card.querySelector('#phClose').onclick = closeModal; });
     } catch (e) { toast('Could not open the photo: ' + e.message); closeModal(); }
   }
-  window.ledgerPhotos = { view: viewPhotos };
+  window.ledgerPhotos = { view: viewPhotos, store: storePhotos, open: openPhotos };
 
   // ---------------- saving ----------------
   function cashAccount() {
@@ -246,7 +255,7 @@
     if (!a) { a = { id: uid(), name: 'Cash', type: 'asset', detail: 'bank', sys: '' }; L.S.accounts.push(a); }
     return a.id;
   }
-  const scanDoc = f => ({ kind: 'receipt', vendor: f.vendor.trim(), date: f.date, total: Number(f.total), tax: Number(f.tax) || 0, number: f.number.trim() });
+  const scanDoc = f => ({ kind: 'receipt', vendor: f.vendor.trim(), date: f.date, total: Number(f.total), tax: Number(f.tax) || 0, number: f.number.trim(), items: (f.items || []).filter(i => i && i.description).slice(0, 30).map(i => ({ d: String(i.description).slice(0, 60), a: Number(i.amount) || 0 })) });
   function addExpense(f) {
     const from = f.from === CASH ? cashAccount() : f.from;
     const memo = [f.number.trim() && '#' + f.number.trim(), f.note.trim(), Number(f.tax) > 0 && 'tax ' + money(Number(f.tax))].filter(Boolean).join(' · ');
@@ -274,6 +283,7 @@
   }
   const record = ref => ref.txn ? L.S.txns.find(t => t.id === ref.txn) : ((L.S.business || {}).documents || []).find(d => d.id === ref.bill);
   async function keepPhoto(ref) {
+    if (ST.snapId) { const t = record(ref); if (t) t.snap = ST.snapId; }   // from "Snap receipt": it leaves the waiting list once the books are saved
     ST.saved.photo = 'saving'; show();
     const token = ST.token, pages = ST.pages.slice();
     try {
@@ -282,6 +292,7 @@
       if (!row) { if (window.ledgerPhotos.deleted) { window.ledgerPhotos.deleted([{ att }]); save(); } throw new Error('The entry is no longer in the books.'); }
       row.att = (row.att || []).concat(att);
       save();
+      if (ST.snapId && RC()) RC().filed(ST.snapId, ref);
       if (token === ST.token) ST.saved.photo = 'ok';
     } catch (e) { if (token === ST.token) { ST.saved.photo = 'failed'; ST.saved.photoError = e.message; } }
     show();
@@ -303,7 +314,7 @@
     if (ST.error) { show(); return; }
     if (!anyway) {
       const dup = duplicates(f);
-      if (dup.length) { ST.dup = dup; show(); document.getElementById('scanDup')?.scrollIntoView({ block: 'center' }); return; }
+      if (dup.length) { ST.dup = dup; ST.dupTitle = ''; ST.ask = ''; show(); document.getElementById('scanDup')?.scrollIntoView({ block: 'center' }); return; }
     }
     ST.saving = true;
     const ref = f.from === BILL ? addBill(f) : addExpense(f);
@@ -319,10 +330,11 @@
   function attachTo(id) {
     const t = L.S.txns.find(x => x.id === id), f = ST.form;
     if (!t || !canEdit() || ST.step !== 'review') return;
+    const had = (t.att || []).length;
     t.doc = scanDoc(f);
     if (L.isUncat(t) && expense(f.category) && L.allowedCat(t, f.category)) { t.categoryId = f.category; t.why = 'From the scanned receipt'; }
     save();
-    finish({ txn: id }, { what: 'attached', vendor: t.payee, total: -t.amount, category: (acc(t.categoryId) || {}).name });
+    finish({ txn: id }, { had, what: 'attached', vendor: t.payee, total: -t.amount, category: (acc(t.categoryId) || {}).name });
   }
 
   // ---------------- the screen ----------------
@@ -334,10 +346,10 @@
   views.scan = () => {
     if (!canEdit()) return head('Scan a bill or receipt', L.S.company) + '<div class="panel scan-box"><p>This company was shared with you to look at only, so nothing can be added.</p></div>';
     if (ST.step === 'start') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">
-      <p class="muted">Take a clear photo of the whole page. An AI computer run by the person who runs this website reads it, you check it, and then you save it.</p>
+      <p class="muted">Take a clear photo of the whole page. An AI computer run by the person who runs this website reads it. When it is sure, it finds the bank charge, picks the category and attaches the picture by itself. Otherwise it asks you.</p>
       <div class="scan-buttons"><button type="button" class="btn primary scan-big scan-cta" data-act="scanCamera">Take a photo</button>
       <button type="button" class="btn scan-big" data-act="scanChoose">Choose a photo or PDF</button></div>
-      ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}</div>`;
+      ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}</div>` + (RC() ? RC().panel() : '');
     if (ST.step === 'pages') return head('Scan a bill or receipt', 'Into ' + L.S.company) + `<div class="panel scan-box">${thumbs(true)}
       ${ST.adding ? '<p><span class="spin"></span>Opening…</p>' : ''}
       <div class="scan-buttons"><button type="button" class="btn primary scan-big" data-act="scanRead"${ST.adding || !ST.pages.length ? ' disabled' : ''}>Read it</button>
@@ -353,8 +365,13 @@
   function reviewCard() {
     const f = ST.form, cash = L.S.accounts.some(a => a.type === 'asset' && !a.archived && a.name.toLowerCase() === 'cash');
     const cats = L.catOptions(f.category, '', false, true);
+    const dupBox = ST.dup ? `<div class="scan-dup" id="scanDup" role="alert"><b>${esc(ST.dupTitle || 'This may already be in your books.')}</b>
+        ${ST.dup.map(d => `<div class="scan-dup-row"><div>${esc(d.title)}<div class="small muted">${usDate(d.date)} · ${money(d.amount)} · ${esc(d.why)}</div></div>${d.bank ? `<button type="button" class="btn primary" data-act="scanAttach" data-id="${d.txn}">Add the photo to this one</button>` : ''}</div>`).join('')}
+        <div class="scan-buttons"><button type="button" class="btn scan-big" data-act="scanAnyway">Save anyway</button><button type="button" class="btn scan-big" data-act="scanNotDup">Go back</button></div></div>` : '';   // a question about which charge it is comes first; a warning after Save sits next to the button
     return head('Check and save', 'Into ' + L.S.company) + `<div class="panel scan-box scan-review">
       ${thumbs(false)}
+      ${ST.ask ? dupBox : ''}
+      ${ST.ask && !ST.dup ? `<div class="scan-note" role="status"><b>${esc(ST.ask)}</b></div>` : ''}
       ${ST.note ? `<div class="scan-note" role="alert">${esc(ST.note)}<div><button type="button" class="btn" data-act="scanRead">Try the AI again</button></div></div>` : Object.keys(ST.flags).length ? '<p class="small muted">Compare these with the photo, especially the ones marked “Check this”.</p>' : '<p class="small muted">Compare these with the photo before you save.</p>'}
       <label class="${cls('vendor')}">Supplier<input type="text" data-scan="vendor" value="${esc(f.vendor)}" maxlength="100" autocomplete="off">${flag('vendor')}</label>
       <div class="scan-two">
@@ -372,15 +389,14 @@
       ${L.stores().length ? `<label class="field">Store<select data-scan="store">${L.storeOptions(f.store, 'The account’s store')}</select></label>` : ''}
       <label class="field">Description<input type="text" data-scan="note" value="${esc(f.note)}" maxlength="150"></label>
       ${f.items.length ? `<details class="scan-lines"><summary>${f.items.length} line${f.items.length === 1 ? '' : 's'} read</summary><ul>${f.items.map(i => `<li><span>${esc(i.description)}</span><span class="num">${money(i.amount)}</span></li>`).join('')}</ul></details>` : ''}
-      ${ST.dup ? `<div class="scan-dup" id="scanDup" role="alert"><b>This may already be in your books.</b>
-        ${ST.dup.map(d => `<div class="scan-dup-row"><div>${esc(d.title)}<div class="small muted">${usDate(d.date)} · ${money(d.amount)} · ${esc(d.why)}</div></div>${d.bank ? `<button type="button" class="btn primary" data-act="scanAttach" data-id="${d.txn}">Add the photo to this one</button>` : ''}</div>`).join('')}
-        <div class="scan-buttons"><button type="button" class="btn scan-big" data-act="scanAnyway">Save anyway</button><button type="button" class="btn scan-big" data-act="scanNotDup">Go back</button></div></div>` : ''}
+      ${ST.ask ? '' : dupBox}
       ${ST.error ? `<p class="neg" role="alert">${esc(ST.error)}</p>` : ''}
       <div class="scan-buttons">${ST.dup ? '' : `<button type="button" class="btn primary scan-big" data-act="scanSave">${f.from === BILL ? 'Save bill' : 'Save expense'}</button>`}
       <button type="button" class="link scan-link" data-act="scanRestart">Throw this one away</button></div></div>`;
   }
   function savedCard() {
     const s = ST.saved;
+    if (s.auto && RC()) return RC().savedCard(s, head);
     return head('Saved', 'In ' + L.S.company) + `<div class="panel scan-box scan-done">
       <div class="scan-tick" aria-hidden="true">✓</div>
       <p class="scan-done-title" role="status">${s.what === 'bill' ? 'Bill saved.' : s.what === 'attached' ? 'Photo added to what was already there.' : 'Expense saved.'}</p>
@@ -416,6 +432,8 @@
   main.addEventListener('input', typed);
   main.addEventListener('change', typed);
 
+  window.LedgerScan = { ST, formOf, suggest, sameName, expense, expenses, paidFromAccounts, addExpense, scanDoc, storePhotos, finish, record, fillForm, top, show, reset, duplicates, cents, dayGap, BILL, merge };
+
   Object.assign(acts, {
     scanCamera: () => camera.click(),
     scanChoose: () => chooser.click(),
@@ -426,7 +444,7 @@
     scanZoom: b => modal(`<img class="scan-full" src="${ST.pages[Number(b.dataset.i)]}" alt="Page"><div class="actions"><button class="btn" id="phClose">Close</button></div>`, card => { card.querySelector('#phClose').onclick = closeModal; }),
     scanSave: () => saveEntry(false),
     scanAnyway: () => saveEntry(true),
-    scanNotDup: () => { ST.dup = null; show(); },
+    scanNotDup: () => { ST.dup = null; ST.dupTitle = ''; show(); },
     scanAttach: b => attachTo(b.dataset.id),
     scanPhotoRetry: () => keepPhoto(ST.saved.ref),
     scanAnother: () => { reset(); top(); camera.click(); },

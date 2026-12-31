@@ -116,16 +116,29 @@ const exists = f => sh(`test -e ${f} && echo yes`).includes('yes');
 const read = f => sh(`cat ${f} 2>/dev/null`);
 const launcher = () => sh(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${P}`).trim().split('\n').pop();
 const icon = () => sh(`monkey -p ${P} -c android.intent.category.LAUNCHER 1`);   // like tapping the icon
+// Dec 30 2026: TrivediAI's own page greets the same way on a phone ("Good morning, Sam"), so the greeting alone no longer means Home (same as e2e.mjs).
+const atHome = (l = ui()) => l.some(n => says(n, HOME_WORDS)) && l.some(n => n['content-desc'] === 'Account, settings and sign out') && !l.some(n => n['content-desc'] === 'Home');
+// TrivediAI on a phone has its own tabs with "Apps" at the end, and the app then shows no row of its own.
+const AI_ANY = /trivedipos\.com\/ai\//, OWN_APPS = "!!document.querySelector('.lktabs [data-lkapps]')&&(document.documentElement.classList.contains('ph')||matchMedia('(max-width:600px)').matches)";
+async function pageApps() {
+  try {
+    if (!(await targets()).some(t => AI_ANY.test(t.url) && t.d.visible && t.d.attached !== false)) return null;
+    const p = await page(AI_ANY, 6000);
+    return await p.ev(OWN_APPS) ? p : null;
+  } catch (e) { return null; }
+}
 async function home() {
   for (let i = 0; i < 6; i++) {
     if (!inFront()) { icon(); await sleep(2500); }
     const l = ui();
-    if (l.some(n => says(n, HOME_WORDS))) return;
+    if (atHome(l)) return;
     const row = l.find(n => says(n, /^Apps\. Switch to Home/));
     if (row) { tapNode(row); await sleep(900); const h = find('Home'); if (h) { tapNode(h); await sleep(900); continue; } }
+    const own = await pageApps();   // TrivediAI's own "Apps" button, when the app shows no row
+    if (own) { await own.tap('.lktabs [data-lkapps]'); const h = find('Home'); if (h) { tapNode(h); await sleep(900); continue; } }
     sh('input keyevent 4'); await sleep(1200);
   }
-  await see(HOME_WORDS, 3000);
+  await wait(() => atHome(), 'Home', 3000);
 }
 /** Put a file into the app's own folder (test phone is rooted), owned by the app. */
 function seed(path, content) {

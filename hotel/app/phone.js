@@ -93,6 +93,7 @@ function phBody() {
   if (n === 'arr') return `<h1>Arrivals today</h1>${phList(arr, phCiBtn, 'Nobody is due to arrive today.')}`;
   if (n === 'in') return `<h1>In house</h1>${phList(inn, phCoBtn, 'Nobody is checked in.')}`;
   if (n === 'out') { const rest = inn.filter(r => r.depart > d); return `<h1>Check out</h1><h2>Leaving today</h2>${phList(out, phCoBtn, 'Nobody is due out today.')}<h2>Staying longer</h2>${phList(rest, phCoBtn, 'Nobody else is in house.')}`; }
+  if (n === 'ota') return vChannels();
   if (n === 'owner') return typeof ownScreen === 'function' ? ownScreen() : '';
   if (n === 'find') {
     const l = PH.found;
@@ -104,22 +105,26 @@ function phBody() {
   <div class="phgrid">${aiOn() ? tile('data-aa="open"', '📷', 'AI Check-in', 'photo of the ID', 'ph-blue') : ''}${tile('data-ph="walk"', '🚶', 'Walk-in', 'new guest, no booking', 'ph-teal')}
   ${tile('data-ph="out"', '🚗', 'Check out', out.length + ' leaving today', 'ph-red')}${tile('data-ph="scan"', '🪪', 'Scan ID', 'barcode on the back', 'ph-green')}
   ${tile('data-ph="arr"', '🛎', 'Arrivals', arr.length + ' today')}${tile('data-ph="in"', '🧳', 'In house', inn.length + ' guests')}
-  ${typeof ownCan === 'function' && ownCan() ? tile('data-ow="go"', '🏨', 'All my hotels', 'owner view') : ''}${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
+  ${typeof ownCan === 'function' && ownCan() ? tile('data-ow="go"', '🏨', 'All my hotels', 'owner view') : ''}${tile('data-ph="find"', '🔎', 'Find guest', '')}${asOn() ? tile('data-as="open"', '💬', 'Ask', 'ask in plain words') : ''}${tile('data-as="help"', '❓', 'Help', 'how do I…?')}${typeof chTileSub === 'function' ? tile('data-ch="open"', '👥', 'Staff Chat', `<span data-chsub>${chTileSub()}</span>`) : ''}</div>
   <p class="phfull"><a href="#" data-ph="full">Full Hotel Desk</a></p>`;
 }
 function phPaint() {
+  if (view.name === 'channels') PH.screen = 'ota'; else if (PH.screen === 'ota') PH.screen = 'home';   // the OTA page (ota.js) on the phone
   const home = PH.screen === 'home';
   $('#app').innerHTML = `<header class="phhead">${home ? '' : '<button type="button" class="btn sm" data-ph="home">◀ Home</button>'}<div class="brand"><img src="icon.png" alt=""><span>${esc(S.config.name)}</span></div>${S.me.master ? '<button type="button" class="btn sm amber" data-act="mClose" title="All hotels">◀ Hotels</button>' : (S.me.hotels || []).length > 1 ? '<button type="button" class="btn sm" data-ph="more" title="Switch hotel">⇄</button>' : ''}${typeof chBtn === 'function' ? chBtn() : ''}${typeof nfBell === 'function' ? nfBell() : ''}<button type="button" class="btn sm" data-ph="more" aria-label="Menu">☰ Menu</button></header>
-  <main class="phmain">${typeof trialBanner === 'function' ? trialBanner() : ''}${rcBanner()}${phBody()}</main>`;
+  <main class="phmain">${typeof pvStrip === 'function' ? pvStrip() : ''}${typeof trialBanner === 'function' ? trialBanner() : ''}${rcBanner()}${PH.screen === 'home' && typeof sgCard === 'function' ? sgCard() : PH.screen === 'home' && typeof pvSteps === 'function' ? pvSteps() : ''}${phBody()}</main>`;
 }
 function phMore() {
   const lock = phApp() && phCall('biometricStatus') !== 'unavailable';
   $('#modal').innerHTML = `<div class="mback"><div class="mbox sm"><div class="mtitle">${esc(S.me.name)}</div><div class="phmenu">
     ${phHotelItems()}
+    ${boss() ? '<button type="button" class="btn" data-ca="chGo" data-tab="rooms">Online (OTA &amp; Website)</button>' : ''}
+    <button type="button" class="btn" data-as="help">❓ Help</button>
     <button type="button" class="btn" data-ph="full">Full Hotel Desk</button>
     ${lock ? `<button type="button" class="btn" data-ph="lock2">${phLockOn() ? 'Turn off the fingerprint / face lock' : 'Lock the app with fingerprint / face'}</button>` : ''}
     ${typeof pnPhoneBtn === 'function' ? pnPhoneBtn() : ''}
     <button type="button" class="btn" data-act="myPw">My password</button>
+    ${typeof pvPhoneBtn === 'function' ? pvPhoneBtn() : ''}
     ${phApp() || /iPhone|iPad|iPod/.test(navigator.userAgent) ? '' : '<a class="btn" href="/hotel/app" download>Get the Android app</a>'}
     <button type="button" class="btn red" data-act="logout">Sign out</button>
     <button type="button" class="btn" data-act="closeModal">Close</button></div></div></div>`;

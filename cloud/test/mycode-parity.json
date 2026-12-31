@@ -1,0 +1,408 @@
+{
+"about": "Made-up actions for the test that the page (logic.js) and the Mac (trivedi_home.py mb_apply) give the same answers. {repeat,times} is a long text; {many:N} is N small files.",
+"actions": [
+{
+"do": "write",
+"path": "index.html",
+"content": "<!DOCTYPE html><html><head><link rel=\"stylesheet\" href=\"css/style.css\"></head><body><h1>Hello</h1><p>one</p><p>one</p></body></html>",
+"say": "Making the page."
+},
+{
+"do": "write",
+"path": "css/style.css",
+"content": "h1{color:teal}",
+"say": "Making it look nice."
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": "not in the page",
+"replace": "x",
+"say": "Changing a word."
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": "Hello",
+"replace": "Hi there",
+"say": "Changing a word."
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": "<p>one</p>",
+"replace": "<p>two</p>"
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": "",
+"replace": "x"
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": 5,
+"replace": "x"
+},
+{
+"do": "edit",
+"path": "index.html",
+"find": "Hi there"
+},
+{
+"do": "edit",
+"path": "none.js",
+"find": "a",
+"replace": "b"
+},
+{
+"do": "write",
+"path": "../x.html",
+"content": "x"
+},
+{
+"do": "write",
+"path": "/etc/passwd.txt",
+"content": "x"
+},
+{
+"do": "write",
+"path": "C:/x.html",
+"content": "x"
+},
+{
+"do": "write",
+"path": ".env",
+"content": "x"
+},
+{
+"do": "write",
+"path": "tool.sh",
+"content": "x"
+},
+{
+"do": "write",
+"path": "a//b.html",
+"content": "x"
+},
+{
+"do": "write",
+"path": "js\\app.js",
+"content": "let a = 1;",
+"say": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+},
+{
+"do": "write",
+"path": "  notes.txt  ",
+"content": "trimmed name"
+},
+{
+"do": "write",
+"path": "\u00a0nb.txt\ufeff",
+"content": "odd spaces around the name"
+},
+{
+"do": "write",
+"path": "\u001fctl.txt",
+"content": "x"
+},
+{
+"do": "write",
+"path": "\u00fcn\u00ef/\u00e7ode.js",
+"content": "// \u00fcn\u00ef"
+},
+{
+"do": "write",
+"path": "UP.HTML",
+"content": "<p>upper</p>"
+},
+{
+"do": "write",
+"path": "a.html"
+},
+{
+"do": "write",
+"path": "a.html",
+"content": 7
+},
+{
+"do": "write",
+"path": 5,
+"content": "x"
+},
+{
+"do": "write",
+"path": [
+"list.txt"
+],
+"content": "from a list"
+},
+{
+"do": "write",
+"path": null,
+"content": "x"
+},
+{
+"do": "write",
+"path": "e.txt",
+"content": "\ud83d\ude00\ud83d\ude00 ok"
+},
+{
+"do": "read",
+"path": "css/style.css"
+},
+{
+"do": "read",
+"path": "js/app.js"
+},
+{
+"do": "read",
+"path": "css/style.css"
+},
+{
+"do": "read",
+"path": "missing.txt"
+},
+{
+"do": "preview",
+"path": "index.html"
+},
+{
+"do": "preview",
+"path": "UP.HTML"
+},
+{
+"do": "preview",
+"path": "css/style.css"
+},
+{
+"do": "preview",
+"url": "http://localhost:3000"
+},
+{
+"do": "preview",
+"path": "index.html",
+"url": ""
+},
+{
+"do": "preview"
+},
+{
+"do": "delete",
+"path": "UP.HTML"
+},
+{
+"do": "delete",
+"path": "index.html"
+},
+{
+"do": "delete",
+"path": "index.html"
+},
+{
+"do": "delete",
+"path": "js/app.js"
+},
+{
+"do": "run",
+"cmd": "npm install",
+"say": "Getting ready."
+},
+{
+"do": "run"
+},
+{
+"do": "format_disk",
+"path": "a.js"
+},
+{
+"say": "no action named"
+},
+{
+"do": 0
+},
+{
+"do": "write",
+"path": "big.js",
+"content": {
+"repeat": "x",
+"times": 400001
+}
+},
+{
+"do": "write",
+"path": "big.js",
+"content": {
+"repeat": "x",
+"times": 400000
+}
+},
+{
+"do": "write",
+"path": "big2.js",
+"content": {
+"repeat": "y",
+"times": 400000
+}
+},
+{
+"do": "write",
+"path": "big3.js",
+"content": {
+"repeat": "A",
+"times": 1,
+"then": {
+"repeat": "z",
+"times": 399998
+}
+}
+},
+{
+"do": "edit",
+"path": "big3.js",
+"find": "A",
+"replace": "AAAA"
+},
+{
+"do": "edit",
+"path": "big3.js",
+"find": "A",
+"replace": "AA"
+},
+{
+"do": "write",
+"path": "big4.js",
+"content": {
+"repeat": "w",
+"times": 300001
+}
+},
+{
+"do": "write",
+"path": "moji.txt",
+"content": {
+"repeat": "\ud83d\ude00",
+"times": 200001
+}
+},
+{
+"do": "edit",
+"path": "big2.js",
+"find": "nothing",
+"replace": "x"
+},
+{
+"do": "delete",
+"path": "big.js"
+},
+{
+"do": "delete",
+"path": "big2.js"
+},
+{
+"do": "delete",
+"path": "big3.js"
+},
+{
+"many": 200
+},
+{
+"do": "write",
+"path": "f0.txt",
+"content": "changed, not new"
+},
+{
+"do": "ask_user",
+"say": "A question",
+"answer": "Which colours do you want?"
+},
+{
+"do": "ask_user",
+"say": "Only said"
+},
+{
+"do": "ask_user"
+},
+{
+"do": "done",
+"say": "Finished",
+"answer": "Your app is ready."
+},
+{
+"do": "done",
+"say": "Only said"
+},
+{
+"do": "done"
+},
+{
+"do": "done",
+"answer": 42
+}
+],
+"paths": [
+"index.html",
+"css/style.css",
+"js/app.js",
+"data/list.json",
+"a\\b.js",
+"",
+"/etc/passwd",
+"../x.html",
+"a/../b.html",
+"./a.html",
+".env",
+"a/.hidden.js",
+"C:/x.html",
+"run.sh",
+"app.exe",
+"photo.png",
+"noending",
+"a//b.html",
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.js",
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.js",
+"1/2/3/4/5/6/7/8/a.js",
+"1/2/3/4/5/6/7/8/9/a.js",
+"a\u0000.js",
+"a\u007f.js",
+" a.html ",
+"\ta.html\n",
+"a.HTML",
+"a.Js",
+"a.webmanifest",
+"a.html5",
+"a.h tml",
+"a b/c d.css",
+"a<b.js",
+"a:b.js",
+"a|b.js",
+"a?.js",
+"a*.js",
+"a\".js",
+"a.html\n",
+"\u2028a.txt",
+"\u00a0a.txt",
+"\ufeffa.txt",
+"\u001ca.txt",
+"\u3000a.txt\u3000",
+"a.\u017ftml",
+"a.\u212as",
+"\ud83d\ude00.txt",
+"\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00.txt",
+"\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00.txt",
+"name.",
+"name..txt",
+"..txt",
+"a.txt.",
+"CON.txt",
+"~a.txt",
+"a/b/c.d/e.md"
+],
+"reads": [
+"notes.txt",
+"gone.txt",
+"css/style.css",
+"e.txt"
+]
+}

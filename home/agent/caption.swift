@@ -31,7 +31,7 @@ func drawText(_ c: CGContext, _ t: String, size: CGFloat, bold: Bool, color: CGC
   CTFrameDraw(CTFramesetterCreateFrame(fs, CFRange(location: 0, length: 0), CGPath(rect: r, transform: nil), nil), c)
 }
 
-// Ending card mode (--end 1): white card, logo on top, name, address, website, phone on an orange band (like FlyFast's).
+// Ending card mode (--end 1): white card, logo on top, name, address, website, phone on an orange band.
 if args["end"] != nil {
   guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { exit(3) }
   let W = CGFloat(w), H = CGFloat(h), side = min(W, H)
@@ -58,7 +58,7 @@ if args["end"] != nil {
 guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { exit(3) }
 ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
 
-// Big, bold, white text in a dark rounded band, in the lower third (like the FlyFast examples).
+// Big, bold, white text in a dark rounded band, in the lower third.
 let side = CGFloat(min(w, h))
 let size = side * 0.075
 let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString, size, nil)   // Core Text falls back to a Gujarati / Hindi font by itself

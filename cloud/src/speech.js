@@ -29,7 +29,7 @@ export async function transcribe(L, who, b) {
   if (!speechReady(L)) throw err(503, NEEDS_UPDATE, { update: true });
   const hint = String(b.hint || '').replace(/[\r\n]+/g, ' ').slice(0, 400), lang = /^[a-z]{2,3}$/.test(String(b.lang || '')) ? b.lang : 'en';
   const t0 = Date.now();
-  const out = await L.aiCall('/api/ai/transcribe', { audio, hint, lang }, 130e3);
+  const out = await L.aiCall('/api/ai/transcribe', { audio, hint, lang }, 130e3, /^hotel /.test(who) ? { app: 'hotel' } : { user: who });
   L.log(who, 'voice to text on the AI PC: ' + Math.round(audio.length * 0.75 / 32000) + ' s of audio, ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s (nothing kept)');
   return { text: String((out && out.text) || '').slice(0, 20000) };
 }
