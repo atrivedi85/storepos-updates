@@ -23,7 +23,6 @@ import { aiOpenAI } from './ai-openai.js';   // Dec 22 2026: TrivediAI for Resta
 import * as SPEECH from './speech.js';
 import { schedTick } from './ai-sched.js';
 import { acctInit, migrateMedia, acctPublic, acctUser, acctAdmin, appsOf, appOn, canAddHotel, escrowDekOf } from './accounts.js';
-import { saved, booksPrivacyOf, waitingCount, ownKeyUser, startOver, askForCode, codeId, setAsideCount, otherCopiesCount } from './own-key.js';   // the website keeps no copy of books keys (Dec 22 2026)
 import { poscodeInit, poscodePublic, poscodeAdmin } from './poscode.js';
 import { myMenu } from './my-menu.js';
 import { aiLoadUser, loadAnswer } from './ledger-load.js';   // "How busy is the AI computer?" (Dec 23 2026)
@@ -327,7 +326,7 @@ export class Ledger extends DurableObject {
     if (c.owner === me.username) return { file: f, owner: c.owner, role: 'owner', keys, version: c.version };
     const m = keys.members[me.username];
     if (!m || m.role === 'owner') throw httpErr(403, 'You don\'t have access to this company (any more).');
-    if (!m.key) { const ou = this.findUser(c.owner) || {}; throw httpErr(403, 'This company is still being shared with you. It opens after ' + (ou.name || c.owner) + (m.again ? ' gives you access again in Ledger Desk.' : ' next opens Ledger Desk.')); }
+    if (!m.key) { const ou = this.findUser(c.owner) || {}; throw httpErr(403, 'This company is still being shared with you. It opens after ' + (ou.name || c.owner) + ' next opens Ledger Desk.'); }
     return { file: f, owner: c.owner, role: m.role, keys, version: c.version };
   }
   entryFor(me, c) {
@@ -460,10 +459,9 @@ export class Ledger extends DurableObject {
       let username = normUser(id);
       if (id.includes('@')) { const m = this.usersWithEmail(id); if (m.length === 1) username = m[0].username; }
       else if (!this.findUser(username)) { const m = this.users().filter(u => (u.formerUsernames || []).includes(username)); if (m.length === 1) username = m[0].username; }   // moved to an email sign-in name
-      const found = this.findUser(username);
-      return json(200, { username, recName: (found && found.recName) || undefined });   // recName: after a sign-in name change, the name the recovery code's check was made with
+      return json(200, { username });
     }
-    if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1'), keyCopy: true });   // keyCopy: this is the website (the recovery code is asked for when books are opened, keys.js; the Windows Ledger Desk Server shows it at sign-up)
+    if (p === '/api/setup-needed') return json(200, { needed: !this.one('SELECT 1 x FROM users LIMIT 1'), keyCopy: true });   // keyCopy: this website keeps a copy of each books key, so the sign-in page does not use recovery codes (the Windows Ledger Desk Server does not, and still does)
     if (p === '/api/invite/check' && req.method === 'POST') {
       const b = await jbody(); const locked = this.lockedFor('#invite'); if (locked) return json(429, { error: locked });
       const inv0 = this.findInvite(b.code), inv = inv0 && !inv0.friend ? inv0 : null;   // a friend's PdfStudio invite opens the sign-up page, not this one
@@ -536,7 +534,7 @@ export class Ledger extends DurableObject {
         return json(200, { need2fa: method, ticket: id, to: method === 'email' ? maskEmail(u.email) : '', canEmail: !!u.email });
       }
       u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in:', username);
-      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow, needsCode: askForCode(this, u) && this.hasBooks(u.username) }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
+      return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': cookie(this.newSession(username, req), SESSION_DAYS * 86400) });
     }
     if (p.startsWith('/api/login/2fa') && req.method === 'POST') {
       const b = await jbody(); const ipl = this.ipLocked(ip); if (ipl) return json(429, { error: ipl });
@@ -566,7 +564,7 @@ export class Ledger extends DurableObject {
           const old = /(?:^|;\s*)ld_t=([a-f0-9]{64})/.exec(req.headers.get('cookie') || ''); if (old) { const oh = sha(old[1]); u.tfa.trusted = u.tfa.trusted.filter(x => x.h !== oh); }
           const tok = rnd(32).toString('hex'); u.tfa.trusted.push({ h: sha(tok), exp: now() + TRUST_DAYS * 864e5, at: new Date().toISOString() }); u.tfa.trusted = u.tfa.trusted.slice(-TRUST_MAX); heads.push(trustedCookie(tok, TRUST_DAYS * 86400)); }
         u.lastLogin = new Date().toISOString(); this.saveUser(u); this.log('signed in (two-step):', u.username);
-        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow, needsCode: askForCode(this, u) && this.hasBooks(u.username) }, { 'Set-Cookie': heads });
+        return json(200, { ok: true, vault: u.vault, needRecovery: !!u.needRecovery, noBooks: !!u.needRecovery && !this.hasBooks(u.username), escrow: !!u.escrow }, { 'Set-Cookie': heads });
       }
       return json(404, { error: 'Not found' });
     }
@@ -577,23 +575,24 @@ export class Ledger extends DurableObject {
 
     if (p === '/api/logout' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE h=?', s.key); this.ctx.waitUntil(posKick(this, me.username).catch(() => {})); return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) }); }
     { const r = await privacyUser(this, req, p, me, H); if (r) return r; }   // activity list, and books locked until a password confirm (privacy.js)
-    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', emailProved: emailProved(me), canAddHotel: canAddHotel(me), posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, needsCode: askForCode(this, me), ownKey: saved(me), codeId: codeId(me), renewCode: !!me.renewCode, setAside: me.setAside ? setAsideCount(this, me) : 0, booksPrivacy: booksPrivacyOf(this, me).state, booksPrivacyUntil: booksPrivacyOf(this, me).until, formerUsernames: me.formerUsernames || [] });
+    if (p === '/api/me') return json(200, { booksHold: !!me.booksHold, ...publicUser(me), version: VERSION, vault: me.vault, needRecovery: !!me.needRecovery, pub: me.pub || null, priv: me.priv || null, web: true, email: me.email || '', emailProved: emailProved(me), canAddHotel: canAddHotel(me), posOnly: !!me.posOnly, apps: appsOf(me), escrow: !!me.escrow, formerUsernames: me.formerUsernames || [] });
     if (p === '/api/password' && req.method === 'POST') {
       const b = await jbody();
       if (!this.checkPw(me, b.old)) return json(400, { error: 'Your current password is not right.' });
       const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
       if (!validWrap(b.vaultPw)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
       if (b.vaultRec && !validWrap(b.vaultRec)) return json(400, { error: 'Bad key data.' });
-      if (b.vaultRec && me.needRecovery) return json(403, { error: 'Unlock your books with your recovery code first.' });   // a reset link alone must not replace the code
-      if (b.vaultRec) return json(410, { error: 'Reload this page, then try again.' });   // a recovery code is only replaced after it is typed back (own-key.js)
-      this.setPw(me, b.auth); me.vault = { pw: cleanWrap(b.vaultPw), rec: me.vault.rec };
+      this.setPw(me, b.auth); me.vault = { pw: cleanWrap(b.vaultPw), rec: b.vaultRec ? cleanWrap(b.vaultRec) : me.vault.rec };
       delete me.mustChange; delete me.needRecovery; this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'changed password');
       dropResetLinks(this, me.username); note(this, me.username, 'You changed your password.');
       return json(200, { ok: true });
     }
-    if (p === '/api/recovery/new' && req.method === 'POST') {   // old pages only: this replaced the code before the new one was saved
-      if (me.needRecovery) return json(403, { error: 'Unlock your books with your recovery code first.' });
-      return json(410, { error: 'Reload this page, then make the new code again.' });
+    if (p === '/api/recovery/new' && req.method === 'POST') {
+      const b = await jbody();
+      if (!this.checkPw(me, b.auth)) return json(400, { error: 'Your password is not right.' });
+      if (pwProblem(b.recAuth) || !validWrap(b.vaultRec)) return json(400, { error: 'Bad key data. Reload the page and try again.' });
+      this.setRec(me, b.recAuth); me.vault = { pw: me.vault.pw, rec: cleanWrap(b.vaultRec) }; this.saveUser(me); this.log(me.username, 'made a new recovery code');
+      return json(200, { ok: true });
     }
     if (p === '/api/vault/reopen' && req.method === 'POST') {   // after a reset: hand this signed-in person their own books key back, so the new password opens the books (no recovery code)
       if (!me.needRecovery) return json(400, { error: 'Not needed' });
@@ -607,18 +606,15 @@ export class Ledger extends DurableObject {
       const bad = pwProblem(b.auth); if (bad) return json(400, { error: bad });
       if (!validVault(b.vault) || pwProblem(b.recAuth)) return json(400, { error: 'Bad key data.' });
       // old books can't be opened any more: set them aside (renamed owner), not deleted
-      const aside = stamp();
-      this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", aside, me.username);
-      startOver(this, me, aside);
+      this.sql.exec("UPDATE companies SET owner = '#locked:' || owner || ':' || ? WHERE owner=?", stamp(), me.username);
       this.setPw(me, b.auth); this.setRec(me, b.recAuth); me.vault = { pw: cleanWrap(b.vault.pw), rec: cleanWrap(b.vault.rec) };
-      delete me.mustChange; delete me.needRecovery; dropResetLinks(this, me.username); dropSnapsOfUser(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
+      delete me.mustChange; delete me.needRecovery; delete me.escrow; dropResetLinks(this, me.username); dropSnapsOfUser(this, me.username); note(this, me.username, 'You started over with a new password and a new key.'); this.saveUser(me); this.dropSessionsOf(me.username, s.key); this.log(me.username, 'started over with a new key (lost recovery code)');
       return json(200, { ok: true });
     }
     { const r = await delUser(this, req, p, me, H); if (r) return r; }   // "Delete my account" (account-delete.js)
     if (me.needRecovery && p !== '/api/ai/status') return json(403, { error: 'Unlock your books with your recovery code first.' });
     { const r = await poscodeAdmin(this, req, p, me, H); if (r) return r; }   // the site owner makes Store POS short codes (poscode.js)
-    { const r = await ownKeyUser(this, req, p, me, H); if (r) return r; }   // recovery code saved -> the website's copy of the key is erased (own-key.js)
-    { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // app switches, sign-in name (accounts.js)
+    { const r = await acctUser(this, req, p, me, H); if (r) return r; }   // books-key copy, app switches (accounts.js)
     { const r = await posUser(this, req, url, me, s, H); if (r) return r; }
     { const r = await mathUser(this, req, p, me, H); if (r) return r; }   // Number Hop Math (trivedipos.com/math)
     { const r = await restUser(this, req, url, me, H, ip); if (r) return r; }   // Restaurant Desk: places, people, daily totals, connecting a PC (rest.js)
@@ -725,12 +721,12 @@ export class Ledger extends DurableObject {
       return json(200, { ok: true });
     }
     if (p === '/api/share/pending') {
-      const out = [], approvals = [];
+      const out = [];
       for (const r of this.rows('SELECT file, keys FROM companies WHERE owner=?', me.username)) {
         const k = JSON.parse(r.keys);
-        Object.entries(k.members || {}).forEach(([n, m]) => { const u = this.findUser(n); if (!m.key && n !== me.username && u && u.pub && !u.disabled) (m.again ? approvals : out).push({ file: r.file, username: n, name: u.name || n, role: m.role, at: m.again || '' }); });
+        Object.entries(k.members || {}).forEach(([n, m]) => { const u = this.findUser(n); if (!m.key && n !== me.username && u && u.pub && !u.disabled) out.push({ file: r.file, username: n, role: m.role }); });
       }
-      return json(200, { pending: out, approvals });   // approvals: they started over, so the owner is asked first
+      return json(200, { pending: out });
     }
     if (p === '/api/users/lookup') {
       const u = this.findUser(q('username'));
@@ -741,7 +737,7 @@ export class Ledger extends DurableObject {
     if (p === '/api/share/list') {
       const a = this.access(me, q('file'));
       if (a.role !== 'owner') return json(403, { error: 'Only the owner can see who has access.' });
-      const members = Object.entries(a.keys.members).filter(([n, m]) => n !== a.owner && m.role !== 'owner').map(([n, m]) => { const u = this.findUser(n) || {}; return { username: n, name: u.name || n, role: m.role, added: m.added || '', disabled: !!u.disabled, pending: !m.key, again: !!m.again }; });
+      const members = Object.entries(a.keys.members).filter(([n, m]) => n !== a.owner && m.role !== 'owner').map(([n, m]) => { const u = this.findUser(n) || {}; return { username: n, name: u.name || n, role: m.role, added: m.added || '', disabled: !!u.disabled, pending: !m.key }; });
       return json(200, { members });
     }
     if (p.startsWith('/api/share/') && req.method === 'POST') {
@@ -755,7 +751,6 @@ export class Ledger extends DurableObject {
         const u = this.findUser(b.username);
         if (!u || u.username === me.username || u.disabled) return json(404, { error: 'There is no other login with that user name.' });
         if (!ROLES.includes(b.role) || !validKey(b.key)) return json(400, { error: 'Bad sharing data' });
-        if ((a.keys.members[u.username] || {}).again && b.approve !== true) return json(409, { error: (u.name || u.username) + ' reset their password and started over. Use “Give access again” after you have checked it was really them.' });
         a.keys.members[u.username] = { key: b.key, role: b.role, added: new Date().toISOString(), by: me.username };
         this.writeKeys(a.file, a.keys); this.log(me.username, 'shared a company with', u.username, '(' + b.role + ')');
         return json(200, { ok: true });
@@ -776,9 +771,7 @@ export class Ledger extends DurableObject {
         const keys = b.keys || {}, allowed = new Set([a.owner].concat(Object.keys(a.keys.members)));
         if (!validKey(keys[a.owner]) || Object.keys(keys).some(n => !allowed.has(n) || !validKey(keys[n]))) return json(400, { error: 'Bad key data' });
         const members = {};
-        // someone waiting for the owner's OK (they started over) never gets the key by way of a re-key, and stays on the list
-        Object.keys(keys).forEach(n => { const old = a.keys.members[n] || {}; members[n] = old.again ? { ...old, key: null } : { key: keys[n], role: n === a.owner ? 'owner' : (old.role || 'view'), added: old.added || new Date().toISOString(), by: old.by }; });
-        for (const [n, m] of Object.entries(a.keys.members)) if (m.again && !members[n]) members[n] = m;
+        Object.keys(keys).forEach(n => { const old = a.keys.members[n] || {}; members[n] = { key: keys[n], role: n === a.owner ? 'owner' : (old.role || 'view'), added: old.added || new Date().toISOString(), by: old.by }; });
         keepCopy(this, a, 'rekey');   // locked with the old key, which the new record still holds
         this.writeKeys(a.file, { owner: a.owner, members, ...nextKeys(a.keys, b.old) }); const version = this.saveBooks(a.file, b.env);
         this.log(me.username, 'gave a company a new key');
@@ -884,7 +877,7 @@ export class Ledger extends DurableObject {
       if (!me.admin) return json(403, { error: 'Only the owner can do this.' });
       { const r = await acctAdmin(this, req, p, me, { ...H, json, jbody }); if (r) return r; }   // approve / deny sign-ups, app switches
       const C = this.cfg();
-      if (p === '/api/admin/users') return json(200, { waitingForCode: waitingCount(this), otherCopies: otherCopiesCount(this), users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, wants: u.wants || '', apps: appsOf(u) })) });
+      if (p === '/api/admin/users') return json(200, { users: this.users().map(u => ({ ...publicUser(u), companies: this.one('SELECT COUNT(*) n FROM companies WHERE owner=?', u.username).n, posOnly: !!u.posOnly, email: u.email || '', tfa: u.tfa && u.tfa.method || '', pending: !!u.pending, emailVerified: !!u.emailVerified, wants: u.wants || '', apps: appsOf(u) })) });
       if (p === '/api/admin/invites') return json(200, { require2fa: !!C.require2fa, mailFrom: C.mail && C.mail.user ? C.mail.user : '', publicUrl: '', tailscaleInvite: '', aiPc: { connected: !!this.aiSocket(), hasKey: !!C.aiKeyHash, status: this.ai.status || null }, invites: this.invites().reverse().map(i => ({ id: i.id, name: i.name, note: i.note, sentTo: i.sentTo || '', shares: i.share ? i.share.files.length : 0, shareRole: i.share ? i.share.role : '', created: i.created, expires: i.expires, status: invStatus(i), usedBy: i.usedBy || '', usedAt: i.usedAt || '' })) });
       if (p === '/api/admin/invite' && req.method === 'POST') {
         const b = await jbody();
