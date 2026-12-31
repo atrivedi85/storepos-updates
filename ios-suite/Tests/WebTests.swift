@@ -32,12 +32,13 @@ final class WebTests: XCTestCase {
         w.makeKeyAndVisible()
         window = w
         p.web.loadHTMLString("<!doctype html><meta charset=utf-8><body>\(body)", baseURL: URL(string: "https://trivedipos.com/\(path ?? (kind == .pdf ? "pdfstudio/app/" : kind == .ai ? "ai/" : "books/"))")!)
-        try await until { p.loadedOnce && !p.web.isLoading }
+        // the first page of a run also starts the simulator's web engine, which took over 15 seconds on a busy GitHub Mac (Dec 31 2026)
+        try await until("page", seconds: 60) { p.loadedOnce && !p.web.isLoading }
         return p
     }
 
-    private func until(_ what: String = "", _ ok: () -> Bool) async throws {
-        for _ in 0..<150 {
+    private func until(_ what: String = "", seconds: Int = 15, _ ok: () -> Bool) async throws {
+        for _ in 0..<(seconds * 10) {
             if ok() { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
