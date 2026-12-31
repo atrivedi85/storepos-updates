@@ -28,7 +28,11 @@ ready() {
   xcrun simctl launch "$1" $BID -demo home >/dev/null; sleep 12; xcrun simctl terminate "$1" $BID || true   # first start is slow
 }
 ready "$PHONE"
-for s in home off profile ledger pdf ai aitabs aitabs-apps aitabs-offline saved offline one quickask quickscan quickreceipt; do shot "$PHONE" "phone-$s" "$s"; done
+for s in home off profile ledger pdf ai aitabs aitabs-apps aitabs-offline saved offline one quickask quickscan quickreceipt; do
+  # these press something in the page after it has opened, which takes longer on GitHub's Mac
+  case "$s" in aitabs-*|quick*|profile) WAIT=16 ;; *) WAIT=7 ;; esac
+  shot "$PHONE" "phone-$s" "$s"
+done
 WAIT=18 shot "$PHONE" phone-signin signin
 xcrun simctl ui "$PHONE" content_size extra-large; shot "$PHONE" phone-home-textXL home
 xcrun simctl ui "$PHONE" content_size accessibility-large; shot "$PHONE" phone-home-textAX home

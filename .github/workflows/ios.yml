@@ -41,11 +41,6 @@ jobs:
           xcodebuild build -project ${{ matrix.scheme }}.xcodeproj -scheme ${{ matrix.scheme }} \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.scheme }}.log"
-      # Trivedi (all-in-one): unit and web-view tests, then pictures of made-up screens, on a 6.9" iPhone and a 13" iPad
-      - name: Test and take screenshots (Trivedi)
-        if: matrix.app == 'ios-suite'
-        timeout-minutes: 45
-        run: bash ios-suite/ci.sh "$RUNNER_TEMP/dd-test" "$RUNNER_TEMP/suite"
       - uses: actions/setup-node@v4   # runs this branch's website on the Mac for the next step
         if: matrix.app == 'ios-suite' && github.ref != 'refs/heads/main'
         with:
@@ -58,7 +53,12 @@ jobs:
           sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
           npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
           bash cloud/build-public.sh
-          bash ios-suite/duo-ci.sh "$RUNNER_TEMP/dd-test/Build/Products/Debug-iphonesimulator/Trivedi.app" "$RUNNER_TEMP/suite"
+          bash ios-suite/duo-ci.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Trivedi.app" "$RUNNER_TEMP/suite"
+      # Trivedi (all-in-one): unit and web-view tests, then pictures of made-up screens, on a 6.9" iPhone and a 13" iPad
+      - name: Test and take screenshots (Trivedi)
+        if: matrix.app == 'ios-suite' && !cancelled()   # also when the iPhone Duo look before it failed
+        timeout-minutes: 45
+        run: bash ios-suite/ci.sh "$RUNNER_TEMP/dd-test" "$RUNNER_TEMP/suite"
       # The other apps: only their first screen, on a folding iPhone (closed, open) and a normal one, to see that nothing is broken there
       - name: Look at it on an iPhone Duo (test branches)
         if: matrix.app != 'ios-suite' && github.ref != 'refs/heads/main'

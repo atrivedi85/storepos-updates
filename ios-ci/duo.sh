@@ -26,7 +26,7 @@ duo_screen() {
   xcrun devicectl device info displays -d "$1" -q -j - 2>/dev/null | python3 -c '
 import json, sys
 for d in json.load(sys.stdin)["result"]["displays"]:
-    if "integrated" in (d.get("type") or {}) and d.get("active") and d.get("backlightState") != "off":
+    if "integrated" in (d.get("type") or {}) and d.get("active"):
         s = d.get("nativeSize") or [0, 0]
         print(d["name"].replace(" ", "_"), "outer" if d.get("primary") else "inner", "%sx%s" % (s[0], s[1]), d.get("currentOrientation")); break' 2>/dev/null || true
 }
@@ -48,7 +48,13 @@ duo_pose() {
   echo "iPhone Duo $2 ${3:-}: $(duo_screen "$1")"
 }
 
-duo_shot() { # <simulator> <file.png>
-  local s; s=$(duo_screen "$1" | cut -d' ' -f1 | tr '_' ' ')
-  xcrun simctl io "$1" screenshot ${s:+--display="$s"} "$2" >/dev/null
+duo_shot() { # <simulator> <file.png>   (right after opening, the inner screen can still be dark for a while: then again)
+  local s i
+  for i in $(seq 30); do
+    s=$(duo_screen "$1" | cut -d' ' -f1 | tr '_' ' ')
+  xcrun simctl io "$1" screenshot ${s:+--display="$s"} "$2" >/dev/null 2>&1
+    [ "$(stat -f %z "$2")" -gt 60000 ] && { echo "picture $(basename "$2") ($s)"; return; }
+    sleep 4
+  done
+  echo "picture $(basename "$2") stayed dark"; return 1
 }
