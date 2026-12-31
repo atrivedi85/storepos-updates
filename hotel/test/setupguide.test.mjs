@@ -69,10 +69,46 @@ await t('the three kinds of new hotel all start with the guide on their Home, at
   assert.equal(stepOf(await guide(N), 'prices').detail, 'Do your rooms first.');
 });
 
-await t('a hotel the master added from the template: rooms, prices and taxes count at once, the rest still has to be said', async () => {
-  const g = await guide(K); assert.equal(doneIds(g), 'rooms,prices,taxes'); assert.equal(g.pct, 43); assert.equal(g.next, 'hotel'); assert.equal(g.card, true); assert.equal(g.private, false);
+await t('a hotel the master added from the template starts at 0%: its rooms, prices and taxes are filled in, and each counts only after "Yes, these are right"', async () => {
+  // (owner, Dec 31 2026; before that the three counted at once and the hotel started at 43%)
+  let g = await guide(K); assert.equal(doneIds(g), ''); assert.equal(g.pct, 0); assert.equal(g.next, 'hotel'); assert.equal(g.card, true); assert.equal(g.private, false);
+  assert.deepEqual([g.tpl, g.askRooms, g.askTaxes, g.fresh], [true, true, true, false]); assert.equal(site.coreOf(KID).kv('setupguide', null).tpl, true, 'marked when the hotel was made');
+  // what is filled in is shown, so a person can check it
+  assert.match(stepOf(g, 'rooms').detail, /^55 rooms: .*\d+ King.* \(ready-made rooms: say they are right, or change them\)$/);
+  assert.equal(g.roomList.reduce((a, t) => a + t.n, 0), 55); assert.match(g.roomList.find(t => t.name === 'King').nos, /^102, 107, /); assert.ok(g.roomList.every(t => t.nos.split(', ').length === t.n));
+  assert.equal(stepOf(g, 'prices').detail, 'Check your rooms first (step 3).');
+  assert.equal(stepOf(g, 'taxes').detail, 'State Tax 6.24% · City / County Tax 3% · Occupancy Tax 1% (ready-made taxes: say they are right, or change them)');
+  assert.ok(g.priceTypes.length > 0 && g.priceTypes.every(t => t.sample && t.rate > 0), 'every ready-made price waits for a yes');
   await ok(M, '/master/open', { id: KID });
-  const gm = await guide(M); assert.equal(gm.pct, 43, 'a hotel that is not private: the master sees the same guide'); await ok(M, '/master/close');
+  const gm = await guide(M); assert.equal(gm.pct, 0, 'a hotel that is not private: the master sees the same guide'); await ok(M, '/master/close');
+  // the three confirms, each its own step; the prices wait for the rooms
+  await refused(op(K, 'setupGuide', { act: 'mark', key: 'prices' }), 400, /Check your rooms first \(step 3\)\. Then check the prices\./);
+  await refused(op(K, 'setupGuide', { act: 'mark', key: 'nothing' }), 400, /Unknown step/);
+  g = await mark(K, 'rooms'); assert.equal(doneIds(g), 'rooms'); assert.equal(g.pct, 14); assert.equal(g.askRooms, false); assert.match(stepOf(g, 'rooms').detail, /^55 rooms: 19 King, .* 3 Two Queens Suite$/);
+  assert.equal(site.coreOf(KID).kv('setupguide', null).rooms.by, 'Kit Owner');
+  assert.match(stepOf(g, 'prices').detail, /King \$80\.00 · .*Two Queens \$85\.00.* \(ready-made prices: say they are right, or change them\)$/);
+  g = await mark(K, 'prices'); assert.equal(doneIds(g), 'rooms,prices'); assert.equal(g.pct, 29); assert.ok(g.priceTypes.every(t => !t.sample));
+  await refused(op(K, 'setupGuide', { act: 'mark', key: 'noTax' }), 400, /Your hotel has a tax above 0 now/);
+  g = await mark(K, 'taxes'); assert.equal(doneIds(g), 'rooms,prices,taxes'); assert.equal(g.pct, 43); assert.equal(g.askTaxes, false);
+  assert.equal(stepOf(g, 'taxes').detail, 'State Tax 6.24% · City / County Tax 3% · Occupancy Tax 1%');
+  // a "yes" can be taken back; a price they change later for a kind of room they already said yes to still counts
+  g = await mark(K, 'rooms', false); assert.equal(doneIds(g), 'taxes', 'without the rooms the prices wait again'); g = await mark(K, 'rooms'); assert.equal(g.pct, 43);
+  // only a login that may change Setup can say it; a hotel NOT made from the template is never asked and cannot save these marks
+  for (const key of ['rooms', 'taxes']) await refused(op(N, 'setupGuide', { act: 'mark', key }), 400, /Unknown step/, 'not a template hotel: ' + key);
+  const gn = await guide(N); assert.deepEqual([gn.tpl, gn.askRooms, gn.roomList], [false, undefined, undefined]);
+  // the taxes of a template hotel all set to 0: "We charge no tax" is the way, the yes is refused
+  const c0 = cfg(KID); await okOp(K, 'configSave', { config: { taxes: c0.taxes.map(x => ({ ...x, pct: 0 })) } }); await mark(K, 'taxes', false);
+  await refused(op(K, 'setupGuide', { act: 'mark', key: 'taxes' }), 400, /All taxes are at 0% now\. Type your taxes, or press "We charge no tax"\./);
+  g = await mark(K, 'noTax'); assert.equal(stepOf(g, 'taxes').done, true); assert.equal(stepOf(g, 'taxes').detail, 'No tax (you said so).');
+  await mark(K, 'noTax', false); await okOp(K, 'configSave', { config: { taxes: c0.taxes } }); g = await mark(K, 'taxes'); assert.equal(g.pct, 43);
+});
+
+await t('a template hotel made BEFORE Dec 31 2026 (no template mark) keeps the old rule: its rooms, prices and taxes count at once', async () => {
+  const [OID, O] = await addHotel('Older Inn', 'Ola Owner', 'ola@older.example', { template: 'ky55', own: true });
+  await guide(O); const core = site.coreOf(OID), m = core.kv('setupguide', null); assert.equal(m.tpl, true); delete m.tpl; core.setKv('setupguide', m);   // as it was saved before this change
+  const g = await guide(O); assert.equal(doneIds(g), 'rooms,prices,taxes'); assert.equal(g.pct, 43); assert.deepEqual([g.tpl, g.askRooms, g.askTaxes], [false, undefined, undefined]);
+  assert.ok(g.priceTypes.every(t => !t.sample)); assert.match(stepOf(g, 'rooms').detail, /^55 rooms: 19 King, .* 3 Two Queens Suite$/);
+  for (const key of ['rooms', 'taxes']) await refused(op(O, 'setupGuide', { act: 'mark', key }), 400, /Unknown step/);
 });
 
 await t('starter rooms and sample prices do not count; each step turns done only for the real thing', async () => {
@@ -193,12 +229,24 @@ await t('a hotel made before the guide existed: no card once it has had a guest,
   g = await guide(T); assert.equal(g.card, true); assert.equal(g.live, true, 'the first reservation made the private hotel live');
 });
 
-await t('time zone: only the owner; a hotel with no guests yet may change it, and it is saved for the whole hotel', async () => {
+await t('time zone: the owner and managers, nobody else; a hotel with no guests yet may change it, and it is saved for the whole hotel', async () => {
   [AID, A] = await addHotel('Birch Motel', 'Bea Owner', 'bea@birch.example'); MGR = await staff(A, 'max@birch.example', 'Max Manager', 'manager');
+  // a front desk login the owner let change Setup sees the guide, but not the time zone; night auditor and plain front desk get nothing at all
+  const SET = await staff(A, 'sid@birch.example', 'Sid Setup', 'desk'), NIGHT = await staff(A, 'nia@birch.example', 'Nia Night', 'night'), PLAIN = await staff(A, 'pia@birch.example', 'Pia Plain', 'desk');
+  await okOp(A, 'permsSave', { email: 'sid@birch.example', role: 'desk', can: { setup: true } }); await okOp(A, 'permsSave', { email: 'nia@birch.example', role: 'night', can: { setup: true } });
   const core = site.coreOf(AID); await guide(A); core.clock = () => at('2026-12-30', 18);   // 1 PM Eastern, 8 AM Hawaii, all Dec 30
   core.setKv('config', { ...core.cfg(), bdate: '2026-12-30' });
-  await refused(op(MGR, 'setupGuide', { act: 'tz', tz: 'America/Chicago' }), 403, /Only the owner can change the time zone/);
-  assert.equal((await guide(MGR)).tzBlock, 'Only the owner can change the time zone.'); assert.equal((await guide(A)).tzBlock, '');
+  for (const c of [SET, NIGHT]) { for (const dry of [true, false]) await refused(op(c, 'setupGuide', { act: 'tz', tz: 'America/Chicago', dry }), 403, /^Only the owner or a manager can change the time zone\.$/); assert.equal((await guide(c)).tzBlock, 'Only the owner or a manager can change the time zone.'); }
+  await refused(op(PLAIN, 'setupGuide', { act: 'tz', tz: 'America/Chicago' }), 403); assert.equal(rec(AID).tz, 'America/New_York', 'nothing changed');
+  assert.equal((await guide(MGR)).tzBlock, '', 'a manager may'); assert.equal((await guide(A)).tzBlock, '');
+  // the manager gets the same checks as the owner, and his change is saved and written down under his name
+  await refused(op(MGR, 'setupGuide', { act: 'tz', tz: 'Mars/Olympus' }), 400, /Pick a time zone from the list/);
+  await refused(op(MGR, 'setupGuide', { act: 'tz', tz: 'America/New_York' }), 400, /already your hotel/);
+  assert.equal((await okOp(MGR, 'setupGuide', { act: 'tz', tz: 'America/Denver', dry: true })).can, true); assert.equal(rec(AID).tz, 'America/New_York', 'a look changes nothing');
+  const rm = await okOp(MGR, 'setupGuide', { act: 'tz', tz: 'America/Denver' }); assert.equal(rm.tz, 'America/Denver'); assert.equal(rec(AID).tz, 'America/Denver'); assert.equal((await whoami(A)).hotel.tz, 'America/Denver');
+  assert.ok(core.rows('SELECT line FROM log ORDER BY id DESC LIMIT 5').some(x => /Time zone changed from Eastern time to Mountain time by Max Manager/.test(x.line)), 'written in the log with the manager\'s name');
+  assert.ok((await okGet(A, '/account/privacy')).visits.some(v => /time zone was changed to America\/Denver by Max Manager/.test(v.text)), 'the owner sees who did it');
+  await okOp(A, 'setupGuide', { act: 'tz', tz: 'America/New_York' }); assert.equal(rec(AID).tz, 'America/New_York');
   await refused(op(A, 'setupGuide', { act: 'tz', tz: 'Mars/Olympus' }), 400, /Pick a time zone from the list/);
   await refused(op(A, 'setupGuide', { act: 'tz', tz: '' }), 400, /Pick a time zone/);
   await refused(op(A, 'setupGuide', { act: 'tz', tz: 'America/New_York' }), 400, /already your hotel/);

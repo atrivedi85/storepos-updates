@@ -15,7 +15,8 @@ try {
   const p = await (await b.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })).newPage(); p.on('dialog', d => d.accept(''));
   await p.goto(link); await p.waitForSelector('#lp2'); await p.fill('#lp', 'ownerpassword1'); await p.fill('#lp2', 'ownerpassword1'); await p.click('#lf button[type=submit]'); await p.waitForSelector('main, #rcCode');
   if (await p.$('#rcOk')) { await p.check('#rcOk'); await p.click('#rcGo'); await p.waitForSelector('main'); }
-  const step2 = async () => { await p.evaluate(() => openNew('walkin')); await p.click('[data-act=wizNext]'); };
+  // a new private hotel that is not live yet is asked first ("This makes your hotel live", setupguide.js, Dec 31 2026): its owner says yes
+  const step2 = async () => { await p.evaluate(() => openNew('walkin')); if (await p.evaluate(() => typeof lvSoon === 'function' && lvSoon() && !ED)) { await p.waitForSelector('#lvBox'); await p.click('#lvYes'); } await p.click('[data-act=wizNext]'); };
 
   let asked = 0; await p.route('**/hotel/ota.js*', r => ++asked === 1 ? r.abort() : r.continue());
   await p.reload(); await p.waitForSelector('main'); await p.waitForFunction(() => typeof otaOnlyLeft === 'function');

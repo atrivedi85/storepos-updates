@@ -14,6 +14,9 @@ import org.json.JSONObject
 object Demo {
     var screen = "chat"   // home, chat, files, media, ad, drawer, signin, kit
 
+    val jobs get() = screen == "mycodejob" || screen == "mycodeback"      // My code with the pretend Mac below, really kept on the test phone
+    val letters get() = when (screen) { "mycodesize" -> 1_240_000L; "mycodefull" -> 1_500_000L; else -> 0L }
+
     private fun photo(): String {
         val b = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFFF7F3E8.toInt())
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1C2B6B.toInt(); textSize = 46f; typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC) }
@@ -125,5 +128,36 @@ object Demo {
         if (screen == "myapps") { MyApps.list.clear(); listOf("Tic Tac Toe", "Tip calculator", "Spelling quiz").forEachIndexed { i, n -> MyApps.list.add(MyApps.App("demo$i", n, "<html><body><h1>$n</h1></body></html>", 0L)) } }   // made-up apps for the screenshot
         if (screen == "home") S.input = ""
         if (screen == "drawer") S.cur = math
+    }
+}
+
+/**
+ * Test builds only: a pretend Mac for My code, so the test phone can really close the app in the middle of a build and open it again.
+ * It answers like build/job in cloud/src/ai.js; what it "did" depends only on how long ago the build was started (kept in a small file).
+ */
+object DemoMac : BuildJobs.Net {
+    private const val STEP_MS = 9000L
+    private val file get() = java.io.File(S.app.filesDir, "demo-mac.json")
+    private val page = "<!doctype html>\n<html><head><meta name=\"viewport\" content=\"width=device-width\"><link rel=\"stylesheet\" href=\"style.css\"></head>\n<body><h1>Tip helper</h1><p>Bill, tip and people.</p><script src=\"app.js\"></script></body></html>"
+    private val plan = listOf("index.html" to page, "style.css" to "body{font-family:sans-serif;padding:24px}", "app.js" to "document.title='Tip helper'")
+    fun clear(ctx: android.content.Context) { java.io.File(ctx.filesDir, "demo-mac.json").delete(); java.io.File(ctx.filesDir, "mycode-demo").deleteRecursively() }
+    override suspend fun post(path: String, body: JSONObject): JSONObject {
+        when (path) {
+            "build/job" -> file.writeText(JSONObject().put("id", body.optString("id")).put("t", System.currentTimeMillis()).toString())
+            "build/job/have" -> file.delete()
+        }
+        return JSONObject().put("id", body.optString("id")).put("ok", true)
+    }
+    override suspend fun get(path: String): JSONObject {
+        if (path == "apps") return JSONObject().put("books", JSONObject().put("user", "demo"))
+        val o = try { JSONObject(file.readText()) } catch (e: Exception) { throw ApiError(404, "This build is no longer on the AI computer.") }
+        val from = Regex("from=(\\d+)\\.(\\d+)").find(path)!!.groupValues
+        val n = from[1].toInt(); val f = from[2].toInt(); val did = ((System.currentTimeMillis() - o.optLong("t")) / STEP_MS).toInt().coerceAtMost(plan.size + 1)
+        val steps = JSONArray(); val files = JSONObject()
+        for (i in n until did) steps.put(if (i < plan.size) JSONObject().put("kind", "did").put("text", "Wrote " + plan[i].first) else JSONObject().put("kind", "ai").put("text", "Your tip helper is ready. Type the bill, pick the tip and say how many people pay."))
+        for (i in f until minOf(did, plan.size)) files.put(plan[i].first, plan[i].second)
+        val live = did <= plan.size
+        return JSONObject().put("state", if (live) "working" else "done").put("step", did + 1).put("status", if (live) "Step " + (did + 1) + ": thinking" else "").put("steps", steps).put("n", maxOf(n, did))
+            .put("files", files).put("gone", JSONArray()).put("f", maxOf(f, minOf(did, plan.size))).put("more", false).put("history", JSONArray()).put("st", JSONObject().put("reads", JSONArray()).put("preview", JSONObject.NULL))
     }
 }

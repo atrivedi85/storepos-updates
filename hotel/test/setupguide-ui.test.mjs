@@ -28,7 +28,8 @@ const tall = async (p, sel, where, min = 40) => { await sleep(300);
 const choosePassword = async (p, link, pw) => { await p.goto(link); await p.waitForSelector('#lp2'); await p.fill('#lp', pw); await p.fill('#lp2', pw); await p.click('#lf button[type=submit]'); await p.waitForSelector('main, #rcCode'); if (await p.$('#rcCode')) { await p.check('#rcOk'); await p.click('#rcGo'); await p.waitForSelector('main'); } };
 const pct = p => p.evaluate(() => SG.g && SG.g.pct);
 const waitPct = (p, v) => p.waitForFunction(x => SG.g && SG.g.pct === x && !SG.busy, v);
-const openStep = async (p, id) => { if (!(await p.$(`.sgstep.on[data-step=${id}]`))) await p.click(`.sgstep[data-step=${id}] .sgsh`); await p.waitForSelector(`.sgstep.on[data-step=${id}] .sgbody`); };
+// (the guide may open the next step by itself at the same moment: a click that landed on an already open step folds it, so look again)
+const openStep = async (p, id) => { for (let i = 0; i < 3; i++) { if (await p.$(`.sgstep.on[data-step=${id}]`)) break; await p.click(`.sgstep[data-step=${id}] .sgsh`); await sleep(200); } await p.waitForSelector(`.sgstep.on[data-step=${id}] .sgbody`); };
 // say one thing in the set-up chat, press "Yes, do it", close: the guide comes back by itself
 async function inChat(p, sentence) {
   await p.waitForSelector('#scBox #scQ'); await p.waitForFunction(() => !SC.busy);
@@ -43,8 +44,8 @@ try {
   await t('the seller adds three new hotels: two for other owners (private) and one of his own', async () => {
     await seller.goto(base); await seller.fill('#ln', 'Arpit'); await seller.fill('#lu', 'seller@example.com'); await seller.fill('#lp', 'masterpassword1'); await seller.click('#lf button[type=submit]'); await seller.waitForSelector('[data-act=mHotelNew]');
     await seller.click('[data-act=mMail]'); await seller.fill('#mm_user', 's@example.com'); await seller.fill('#mm_pass', 'app pass word'); await seller.click('[data-act=mMailSave]'); await seller.waitForSelector('#toast:has-text("Saved")');
-    const add = async (name, owner, email, own) => {
-      await seller.click('[data-act=mHotelNew]'); await seller.fill('#mh_name', name); if (await seller.$('#mh_owner')) await seller.selectOption('#mh_owner', ''); await seller.fill('#mh_ownerName', owner); await seller.fill('#mh_ownerEmail', email); await seller.selectOption('#mh_template', 'blank');
+    const add = async (name, owner, email, own, template) => {
+      await seller.click('[data-act=mHotelNew]'); await seller.fill('#mh_name', name); if (await seller.$('#mh_owner')) await seller.selectOption('#mh_owner', ''); await seller.fill('#mh_ownerName', owner); await seller.fill('#mh_ownerEmail', email); await seller.selectOption('#mh_template', template || 'blank');
       if (own) await seller.check('#mh_own');
       await seller.click('[data-act=mHotelSave]'); await seller.waitForSelector('#linkTxt, #modal .mbox:has-text("link is not shown")');
       let link = (await seller.$('#linkTxt')) ? await seller.inputValue('#linkTxt') : '';
@@ -54,6 +55,7 @@ try {
     links.big = await add('Maple Inn', 'Olive Owner', 'olive@maple.example', false);
     links.phone = await add('Pine Motel', 'Pat Owner', 'pat@pine.example', false);
     links.own = await add('Cedar Lodge', 'Arpit', 'me@cedar.example', true);
+    links.tpl = await add('Birch Inn', 'Bea Owner', 'bea@birch.example', false, 'ky55');   // from the ready-made template, for another owner (private)
   });
 
   // the whole walk, once on a computer and once on a phone
@@ -115,6 +117,41 @@ try {
       await p.click('.sgm[data-more=logins] [data-key=alone]'); await p.waitForSelector('.sgm.done[data-more=logins]'); assert.equal(await pct(p), 86);
       await p.locator('.sgmore').scrollIntoViewIfNeeded(); await noSideways(p, kind + ' more'); await tall(p, '.sgmore button', kind + ' more', phone ? 44 : 40); await S('05-more');
     });
+    await t(kind + ': WARN FIRST: Walk-In and Create Reservation ask "This makes your hotel live" before the first one; "Not yet" opens nothing', async () => {
+      await p.click('.sgend [data-sg=close]'); await p.waitForSelector('.sgcard'); await p.evaluate(() => window.scrollTo(0, 0));
+      const live = () => p.evaluate(async () => (await api('/account/privacy')).setup.live), wiz = () => p.evaluate(() => !!ED), noWiz = () => p.evaluate(() => { document.getElementById('modal').innerHTML = ''; ED = null; });
+      const walkBtn = phone ? '.phgrid [data-ph=walk]' : 'main [data-act=walkIn]';
+      // 1. Walk-In on Home
+      await p.click(walkBtn); await p.waitForSelector('#lvBox');
+      assert.equal(await text(p, '#lvBox .lvbox'), 'This makes your hotel live Going live ends set-up help: support can no longer set up your rooms and prices for you. Your first reservation or check-in makes the hotel live for good. Continue? Not yet Yes, go live and continue ◀ Back to the set-up guide');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'lvNo', 'the safe button has the focus'); assert.equal(await wiz(), false, 'nothing opened behind it');
+      const look = await p.evaluate(() => { const b = document.querySelector('#lvBox .lvbox'), r = b.getBoundingClientRect(); return { bg: getComputedStyle(b).backgroundColor, in: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 }; });
+      assert.deepEqual(look, { bg: 'rgb(255, 255, 255)', in: true }, 'a white pop-up that fits the screen'); await tall(p, '#lvBox button', kind + ' warning', phone ? 44 : 40); await S('09-warn-before-first-walk-in');
+      await p.click('#lvNo'); await sleep(200); assert.equal(await p.locator('#lvBox').count(), 0); assert.equal(await wiz(), false, '"Not yet": no Walk-In form'); assert.equal(await live(), false);
+      // 2. Create Reservation (computer: the Home button and the Create menu; phone: the full screens' own button, pressed for the person). Escape = "Not yet".
+      if (!phone) {
+        await p.click('main [data-act=newRes]'); await p.waitForSelector('#lvBox'); await p.keyboard.press('Escape'); await sleep(200); assert.equal(await p.locator('#lvBox').count(), 0); assert.equal(await wiz(), false);
+        assert.ok(await p.locator('.menu .drop [data-act=walkIn]').count() >= 1 && await p.locator('.menu .drop [data-act=newRes]').count() >= 1, 'the Create menu has both');
+        for (const a of ['walkIn', 'newRes']) { await p.evaluate(a => document.querySelector('.menu .drop [data-act=' + a + ']').click(), a); await p.waitForSelector('#lvBox'); await p.click('#lvNo'); await sleep(150); assert.equal(await wiz(), false, 'Create menu, ' + a); }
+      }
+      // 3. the link back to the set-up guide
+      await p.evaluate(() => sgPress('act:newRes')); await p.waitForSelector('#lvBox'); await p.click('#lvGuide'); await p.waitForSelector('#sgBox .sgsteps'); assert.equal(await p.locator('#lvBox').count(), 0); assert.equal(await wiz(), false);
+      await p.waitForSelector('.sgstep.on[data-step=final]'); await p.click('.sgend [data-sg=close]'); await p.waitForSelector('.sgcard');
+      // 4. every other way in passes the same two places: a room on the Tape Chart, the scan-ID walk-in, the guide's practice reservation, and a request that would save one
+      for (const [name, press] of [['openNew (Tape Chart cell, room list)', () => openNew('new', '101', B())], ['phone scan-ID walk-in', () => phScanNew()], ['group "+ reservation" / copy', () => startWiz('new', { id: 0, status: 'reserved', arrive: B(), depart: addDays(B(), 1), type: S.config.types[0].code, room: '' }, true)], ['AI Check-in', () => lvGate(() => { window.__went = 1; })]]) {
+        await p.evaluate('(' + press + ')()'); await p.waitForSelector('#lvBox'); await p.click('#lvNo'); await sleep(150); assert.equal(await wiz(), false, name); assert.equal(await p.locator('#scan').count(), 0, name);
+      }
+      assert.equal(await p.evaluate(() => window.__went), undefined);
+      const saved = await p.evaluate(() => { const r = S.config.rooms[0]; const q = op('resSave', { otaOk: true, last: 'Sample', first: 'Sam', arrive: B(), depart: addDays(B(), 1), type: r.type, room: r.no, source: 'Phone' }).then(() => 'saved', e => (e.cancelled ? 'cancelled: ' : 'error: ') + e.message); window.__q = q; return 1; });
+      await p.waitForSelector('#lvBox'); await p.click('#lvNo'); assert.equal(await p.evaluate(() => window.__q), 'cancelled: Not saved. Your hotel is not live yet.', 'the last net: the request itself is not sent');
+      assert.equal(await p.evaluate(async () => { await refresh(); return S.res.length; }), 0, 'no reservation was saved'); assert.equal(await live(), false, 'still not live');
+      // 5. "Yes, go live and continue" goes on to what was pressed; the server alone decides when the hotel is live (only when one is saved)
+      await p.click(walkBtn); await p.waitForSelector('#lvBox'); await p.click('#lvYes'); await p.waitForSelector('#modal .pgback'); assert.match(await text(p, '#modal .pgback'), /Stay Information/, 'the Walk-In form opened'); assert.equal(await p.evaluate(() => ED.mode + '/' + ED.lvYes), 'walkin/true');
+      assert.equal(await live(), false, 'opening the form saves nothing'); await noWiz();
+      await p.evaluate(() => sgPress('act:newRes')); await p.waitForSelector('#modal .pgback'); assert.equal(await p.locator('#lvBox').count(), 0, 'not asked twice within a few minutes'); await noWiz();
+      await p.evaluate(() => { LV.at = 0; sgPress('act:newRes'); }); await p.waitForSelector('#lvBox'); await p.click('#lvNo'); await sleep(150);   // later, still not live: asked again
+      await p.click('.sgcard [data-sg=open]'); await p.waitForSelector('#sgBox .sgsteps');
+    });
     await t(kind + ': the final check warns that going live (and the first reservation) ends set-up help; then 100%', async () => {
       await openStep(p, 'final'); const f = await text(p, '.sgstep.on');
       assert.match(f, /Going live ends set-up help/); assert.match(f, /My hotel is ready, go live/); assert.match(f, /Careful: the first reservation or check-in makes your hotel live and ends set-up help, even a practice one/);
@@ -124,6 +161,9 @@ try {
       await p.evaluate(() => { document.getElementById('sgBox').scrollTop = 0; }); await noSideways(p, kind + ' ready'); await S('07-ready-100');
       await p.click('.sgend [data-sg=close]'); await p.waitForSelector(phone ? '.phgrid' : '.hline'); await sleep(600); assert.equal(await p.locator('.sgcard').count(), 0, 'the Home card is gone at 100%');
       assert.equal((await p.evaluate(() => api('/account/privacy'))).setup.live, true, hotel + ' is live');
+      // a hotel that is live: no warning any more, Walk-In opens at once
+      await p.evaluate(() => { LV.at = 0; }); await p.click(phone ? '.phgrid [data-ph=walk]' : 'main [data-act=walkIn]'); await p.waitForSelector('#modal .pgback'); assert.equal(await p.locator('#lvBox').count(), 0, 'live: no warning');
+      assert.equal(await p.evaluate(() => lvSoon()), false); await p.evaluate(() => { document.getElementById('modal').innerHTML = ''; ED = null; });
     });
     return p;
   };
@@ -156,6 +196,79 @@ try {
     await p.context().setOffline(true); await p.click('.sgcard [data-sg=open]'); await p.waitForSelector('#sgBox .sgwarn');
     assert.match(await text(p, '#sgBox .sgwarn'), /No internet connection\. The set-up guide needs the internet\. Nothing was changed\./);
     await p.context().setOffline(false);
+    // WARN FIRST never shows in a hotel that is not private
+    await p.reload(); await p.waitForSelector('.sgcard'); assert.equal(await p.evaluate(() => lvSoon() || lvNeed()), false);
+    await p.evaluate(async () => { const c = JSON.parse(JSON.stringify(S.config)); c.rooms = [{ no: '101', type: c.types[0].code, floor: '1' }]; await op('configSave', { config: { rooms: c.rooms } }); await refresh(); });
+    await p.click('main [data-act=walkIn]'); await p.waitForSelector('#modal .pgback'); assert.equal(await p.locator('#lvBox').count(), 0, 'not private: no warning');
+  });
+
+  // ---- a hotel made from the ready-made template (private, another owner): 0% until each of rooms, prices and taxes got its "Yes" ----
+  let tplBig, tplId;
+  const signIn = async (viewport, phone, email, pw) => { const p = await person(viewport, phone); await p.goto(base); await p.fill('#lu', email); await p.fill('#lp', pw); await p.click('#lf button[type=submit]'); await p.waitForSelector(phone ? '.phgrid' : 'main .hline, main .sgcard'); return p; };
+  await t('TEMPLATE: a hotel from the ready-made template starts at 0%, shows what is filled in, and each step counts after its "Yes, these ... are right"', async () => {
+    const p = tplBig = await person(BIG); await choosePassword(p, links.tpl, 'ownerpassword1'); await p.waitForSelector('#pvAsk [data-pv=ack]'); await p.click('#pvAsk [data-pv=ack]'); await p.waitForSelector('.sgcard');
+    tplId = await p.evaluate(() => PV.h.id);
+    assert.match(await text(p, '.sgcard'), /Set up your hotel 0%/); assert.equal(await p.locator('.sgcard .sgdot.done').count(), 0); await shot(p, 'computer-10-template-home-0');
+    const ph = await signIn(PHONE, true, 'bea@birch.example', 'ownerpassword1'); await ph.waitForSelector('.sgcard'); assert.match(await text(ph, '.sgcard'), /Set up your hotel 0%/); await noSideways(ph, 'phone template Home'); await shot(ph, 'phone-10-template-home-0');
+    // the phone: the rooms step lists every room number and has the Yes button
+    await ph.click('.sgcard [data-sg=open]'); await ph.waitForSelector('#sgBox .sgsteps'); await openStep(ph, 'rooms');
+    assert.match(await text(ph, '.sgstep.on'), /55 rooms: 19 King.*\(ready-made rooms: say they are right, or change them\).*Yes, these rooms are right.*These rooms came ready-made with your hotel\. Are they your real rooms\?.*King \(19\): 102, 107, /);
+    await ph.locator('.sgstep.on').scrollIntoViewIfNeeded(); await noSideways(ph, 'phone template rooms'); await tall(ph, '.sgstep.on button', 'phone template rooms', 44); await shot(ph, 'phone-11-template-confirm-rooms');
+    // the computer: say the address, then the three confirms one after the other
+    await p.evaluate(() => op('configSave', { config: { address: '7 Birch Road', phone: '555-0166' } })); await p.click('.sgcard [data-sg=open]'); await p.waitForSelector('#sgBox .sgsteps'); await waitPct(p, 14);
+    await openStep(p, 'prices'); assert.match(await text(p, '.sgstep.on .sgnow'), /Check your rooms first \(step 3\)\./); assert.equal(await p.locator('.sgstep.on [data-key=prices]').count(), 0, 'prices wait for the rooms');
+    await openStep(p, 'rooms'); assert.equal(await p.locator('.sgrooms li').count(), 9); assert.match(await text(p, '.sgrooms'), /King \(19\): 102, 107, .*Two Queens Suite \(3\): 104, 106, 206/);
+    await noSideways(p, 'template rooms'); await shot(p, 'computer-11-template-confirm-rooms');
+    await p.click('.sgstep.on [data-sg=mark][data-key=rooms]'); await waitPct(p, 29); assert.equal(await p.locator('.sgstep.done[data-step=rooms]').count(), 1);
+    await openStep(p, 'prices'); assert.match(await text(p, '.sgstep.on .sgnow'), /King \$80\.00 · .*\(ready-made prices: say they are right, or change them\)/); await shot(p, 'computer-12-template-confirm-prices');
+    await p.click('.sgstep.on [data-sg=mark][data-key=prices]'); await waitPct(p, 43);
+    await openStep(p, 'taxes'); const tx = await text(p, '.sgstep.on');
+    assert.match(tx, /State Tax 6\.24% · City \/ County Tax 3% · Occupancy Tax 1% \(ready-made taxes: say they are right, or change them\)/); assert.match(tx, /Yes, these taxes are right/); assert.match(tx, /These taxes came ready-made with your hotel\. Check each percent against your tax notice\. You are responsible for the right tax\./);
+    assert.ok(!/We charge no tax/.test(tx), 'no "no tax" button while a tax above 0 is filled in'); await shot(p, 'computer-13-template-confirm-taxes');
+    await p.click('.sgstep.on [data-sg=mark][data-key=taxes]'); await waitPct(p, 57); assert.equal(await p.locator('.sgstep.on [data-key=taxes]').count(), 0);
+    // the phone sees the same percent (one calculation on the server)
+    await ph.click('.sgend [data-sg=close]'); await ph.waitForSelector('.sgcard'); await ph.evaluate(() => sgLoad(true)); await ph.waitForFunction(() => SG.g && SG.g.pct === 57); await ph.close();
+  });
+
+  // ---- TIME ZONE: a manager may change it now; a front desk login with the Setup switch may not ----
+  await t('TIME ZONE: a manager changes the time zone (computer and phone); a login that only has the Setup switch is told who can', async () => {
+    const o = tplBig; await o.click('.sgend [data-sg=close]'); await o.waitForSelector('.sgcard');
+    const mk = async (email, name, role) => { const r = await o.evaluate(([email, name, role]) => api('/account/userSave', { email, name, role }), [email, name, role]); return r.link; };
+    const mlink = await mk('max@birch.example', 'Max Manager', 'manager'), dlink = await mk('dee@birch.example', 'Dee Desk', 'desk');
+    await o.evaluate(() => op('permsSave', { email: 'dee@birch.example', role: 'desk', can: { setup: true } }));
+    const m = await person(BIG); await choosePassword(m, mlink, 'managerpassword1'); await m.waitForSelector('.sgcard'); assert.equal(await m.evaluate(() => S.me.role), 'manager');
+    await m.click('.sgcard [data-sg=open]'); await m.waitForSelector('#sgBox .sgsteps'); await openStep(m, 'times'); assert.match(await text(m, '.sgstep.on .sgnow'), /Eastern time/);
+    await m.click('[data-sg=tzopen]'); await m.waitForSelector('#sgTz'); assert.equal(await m.locator('.sgtz .sgwarn').count(), 0, 'no refusal for a manager'); await m.selectOption('#sgTz', 'America/Chicago');
+    await noSideways(m, 'manager time zone'); await shot(m, 'computer-14-manager-time-zone');
+    await m.click('[data-sg=tz]'); await m.waitForSelector('#toast:has-text("Central time now")'); await m.waitForFunction(() => SG.g && SG.g.tz === 'America/Chicago' && S.tz === 'America/Chicago');
+    assert.match(await text(m, '.sgstep.on .sgnow'), /Central time/); await shot(m, 'computer-15-manager-time-zone-changed');
+    assert.equal(await o.evaluate(async () => (await api('/auth/whoami')).hotel.tz), 'America/Chicago', 'saved for the whole hotel');
+    assert.ok((await o.evaluate(() => api('/account/privacy'))).visits.some(v => /time zone was changed to America\/Chicago by Max Manager/.test(v.text)), 'the owner sees that the manager did it');
+    // the same manager on a phone
+    const mp = await signIn(PHONE, true, 'max@birch.example', 'managerpassword1'); await mp.waitForSelector('.sgcard'); await mp.click('.sgcard [data-sg=open]'); await mp.waitForSelector('#sgBox .sgsteps'); await openStep(mp, 'times');
+    await mp.click('[data-sg=tzopen]'); await mp.waitForSelector('#sgTz'); await mp.selectOption('#sgTz', 'America/Denver'); await mp.locator('.sgtz').scrollIntoViewIfNeeded(); await noSideways(mp, 'phone manager time zone'); await tall(mp, '.sgtz button, .sgtz select', 'phone manager time zone', 44); await shot(mp, 'phone-14-manager-time-zone');
+    await mp.click('[data-sg=tz]'); await mp.waitForSelector('#toast:has-text("Mountain time now")'); await mp.waitForFunction(() => SG.g && SG.g.tz === 'America/Denver'); await mp.close();
+    // front desk with the Setup switch: sees the guide, and a plain sentence instead of the list
+    const d = await person(BIG); await choosePassword(d, dlink, 'deskpassword12'); await d.waitForSelector('main'); await d.evaluate(() => sgOpen('times')); await d.waitForSelector('#sgBox .sgsteps'); await openStep(d, 'times');
+    await d.click('[data-sg=tzopen]'); await d.waitForSelector('.sgtz .sgwarn'); assert.equal(await text(d, '.sgtz .sgwarn'), 'Only the owner or a manager can change the time zone.'); assert.equal(await d.locator('#sgTz').count(), 0);
+    assert.match(await d.evaluate(() => op('setupGuide', { act: 'tz', tz: 'America/Chicago' }).then(() => 'changed', e => e.status + ' ' + e.message)), /^403 Only the owner or a manager can change the time zone\.$/);
+    await shot(d, 'computer-16-desk-cannot-change-time-zone'); await d.close(); await m.close();
+  });
+
+  await t('WARN FIRST: after "Yes, go live and continue" the first reservation is saved, the hotel is live, and nobody is asked again', async () => {
+    const o = tplBig; assert.equal(await o.evaluate(() => lvSoon()), true); assert.equal(await o.evaluate(async () => (await api('/account/privacy')).setup.live), false);
+    await o.evaluate(() => { const r = S.config.rooms[0]; window.__q = op('resSave', { otaOk: true, last: 'Sample', first: 'Sam', arrive: B(), depart: addDays(B(), 1), type: r.type, room: r.no, source: 'Phone' }).then(x => 'saved ' + (x.conf ? 'with a confirmation number' : ''), e => 'error: ' + e.message); });
+    await o.waitForSelector('#lvBox'); await o.click('#lvYes'); assert.equal(await o.evaluate(() => window.__q), 'saved with a confirmation number');
+    assert.equal(await o.evaluate(() => PV.h.setup.live), true, 'the page knows at once'); assert.equal(await o.evaluate(async () => (await api('/account/privacy')).setup.live), true, 'the server made it live, as before');
+    await o.evaluate(async () => { LV.at = 0; await refresh(); }); assert.equal(await o.evaluate(() => S.res.length), 1);
+    await o.click('main [data-act=walkIn]'); await o.waitForSelector('#modal .pgback'); assert.equal(await o.locator('#lvBox').count(), 0);
+  });
+
+  await t('WARN FIRST: the seller inside a private hotel that is not live (support visit) is never asked', async () => {
+    const o = await signIn(BIG, false, 'pat@pine.example', 'ownerpassword1'); await o.close();   // Pine Motel is live by now; a fresh private hotel is needed: Birch Inn is live too, so the rule itself is checked on the page
+    assert.equal(await seller.evaluate(() => typeof lvSoon === 'function' && lvSoon()), false, 'the master: never');
+    const r = await seller.evaluate(() => { const keepS = S, keepH = PV.h; try { S = { me: { master: true, role: 'owner' }, config: {} }; PV.h = { id: 'x', private: true, setup: { live: false, on: true } }; return [lvSoon(), lvNeed()]; } finally { S = keepS; PV.h = keepH; } });
+    assert.deepEqual(r, [false, false], 'the master in a private hotel that is not live: no warning');
   });
 
   await t('the seller in a private hotel during a support visit gets no card and no guide', async () => {

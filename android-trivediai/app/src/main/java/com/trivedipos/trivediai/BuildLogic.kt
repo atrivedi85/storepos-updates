@@ -10,7 +10,8 @@ import java.io.File
  */
 object BuildLogic {
     const val MAX_FILE = 400_000        // letters in one file
-    const val MAX_PROJECT = 3_000_000   // letters in the whole project
+    const val MAX_PROJECT = 1_500_000   // letters in the whole project. 1.1.3: the website's limit (logic.js MAX_PROJECT); it was 3,000,000 and then "Save to My apps" said no
+    const val NEAR_PROJECT = 1_200_000  // from here on the person is told that the app is getting full
     const val MAX_FILES = 200           // files in one project
     const val MAX_STEPS = 40            // steps for one request
     const val MAX_LIST = 400            // files listed to the server (its own limit)
@@ -123,6 +124,35 @@ object BuildLogic {
         return open
     }
 
+    // ---------- how big a project may be (1.1.3: one limit, the website's, and said early) ----------
+    const val TOO_BIG = "The project would be too big (over 1,500,000 letters). Make the files smaller."
+    const val NOT_ADDED = "The last change was not made: it would take this app over 1,500,000 letters, the most one app can hold. What you had is kept. Ask the AI to make the app smaller first."
+
+    private fun letters(f: File): Long = try { if (f.length() > MAX_FILE.toLong() * 16L) f.length() else f.readText().length.toLong() } catch (e: Exception) { f.length() }
+    /** Letters in the whole project, counted as the website counts them (a Gujarati letter is 3 bytes but 1 letter). A small project is not read: its bytes are enough to know. */
+    fun projectLetters(root: File, skip: String? = null, enough: Long = NEAR_PROJECT.toLong()): Long {
+        val files = all(root).filter { it.first != skip }
+        val bytes = files.sumOf { it.second.length() }
+        return if (bytes < enough) bytes else files.sumOf { letters(it.second) }
+    }
+    /** May this text be put in rel? Not over the limit; a project that is already over it (made before 1.1.3) may still be changed as long as it does not grow. */
+    private fun fits(root: File, rel: String, text: String): Boolean {
+        val rest = projectLetters(root, rel, MAX_PROJECT.toLong() - text.length + 1)
+        if (rest + text.length <= MAX_PROJECT) return true
+        val old = resolve(root, rel)
+        return old != null && old.isFile && text.length <= letters(old)
+    }
+    private fun commas(n: Long): String = String.format(java.util.Locale.US, "%,d", n)
+    /** What to tell the person about the size of the app, or null while there is plenty of room. */
+    fun sizeNote(letters: Long): String? = when {
+        letters < NEAR_PROJECT -> null
+        letters < MAX_PROJECT -> "This app is getting full: about " + commas(letters) + " of the 1,500,000 letters it can hold. Ask for small changes only, or start a new app for a new idea."
+        letters == MAX_PROJECT.toLong() -> "This app is full: 1,500,000 letters is the most one app can hold. It still opens and nothing is lost. Ask the AI to make it smaller before you add more."
+        else -> "This app is over the limit: it has " + commas(letters) + " letters and 1,500,000 is the most. It still opens and nothing is lost, but it cannot grow, and it may be too big to save to My apps. Ask the AI to make it smaller."
+    }
+    /** Was a step refused because of the size? The words of this phone and of the AI computer (mb_apply in trivedi_home.py). */
+    fun isTooBig(result: String): Boolean = result.contains("The project would be too big") || result.contains("That would make the project too big")
+
     // ---------- the actions ----------
     private fun ok(text: String, reply: String) = Outcome("did", text, reply, false, false)
     private fun fail(msg: String) = Outcome("error", msg, "That did not work: $msg", true, false)
@@ -149,9 +179,7 @@ object BuildLogic {
         if (f.isDirectory) return fail("$rel is a folder.")
         val others = all(root).filter { it.first != rel }
         if (!f.exists() && others.size >= MAX_FILES) return fail("This project already has $MAX_FILES files, the most a project on a phone can hold. Change or delete a file instead.")
-        var total = text.length.toLong()
-        for (o in others) total += o.second.length()
-        if (total > MAX_PROJECT) return fail("The project would be too big for a phone (over 3,000,000 letters). Make the files smaller.")
+        if (!fits(root, rel, text)) return fail(TOO_BIG)
         val dir = f.parentFile
         if (dir != null && !dir.isDirectory && !dir.mkdirs()) return fail("The folder for $rel could not be made.")
         f.writeText(text)
@@ -169,9 +197,7 @@ object BuildLogic {
         if (text.indexOf(find, first + find.length) >= 0) return fail("That text appears more than once in $rel. Include more around it so it is unique.")
         val next = text.substring(0, first) + replace + text.substring(first + find.length)
         if (next.length > MAX_FILE) return fail("That would make $rel too big for a phone (over 400,000 letters).")
-        var total = next.length.toLong()
-        for (o in all(root)) { if (o.first != rel) total += o.second.length() }
-        if (total > MAX_PROJECT) return fail("The project would be too big for a phone (over 3,000,000 letters). Make the files smaller.")
+        if (!fits(root, rel, next)) return fail(TOO_BIG)
         f.writeText(next)
         return ok("Changed $rel", "Edited $rel")
     }

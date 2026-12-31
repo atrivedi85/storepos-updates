@@ -61,7 +61,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.cui != null && t.type !== 'checkbox') { const r = CU.rows[+t.dataset.cui]; if (r) r[t.dataset.cuk] = t.value; } });
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-cu]'); if (!el) return; e.preventDefault(); const a = el.dataset.cu;
-  if (a === 'open') return cuOpen();
+  if (a === 'open') return typeof lvGate === 'function' ? lvGate(cuOpen) : cuOpen();   // setupguide.js: a private hotel that is not live is warned before its first check-in
   if (a === 'read') return run(cuRead);
   if (a === 'add') return run(cuAdd);
   if (a === 'back') { CU.rows = []; CU.img = ''; $('#cuBody').innerHTML = cuStep1(); }
