@@ -8,7 +8,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
   const { HotelCore, addDays } = await import(path.join(repo, 'cloud/src/hotel-core.js')); const { DirectoryCore } = await import(path.join(repo, 'cloud/src/hotel-dir.js'));
   const { dnrPrepare, dnrFinish } = await import(path.join(repo, 'cloud/src/hotel-dnr.js')); const PUSH = await import(path.join(repo, 'cloud/src/hotel-push.js')); const AL = await import(path.join(repo, 'cloud/src/hotel-alerts.js'));
   const { publicHandle, renderBookPage, BOOK_HEADERS } = await import(path.join(repo, 'cloud/src/hotel-book.js')); const { runAny } = await import(path.join(repo, 'cloud/src/hotel-ai.js')); const { syncAllFeeds } = await import(path.join(repo, 'cloud/src/hotel-channels.js'));
-  const HP = await import(path.join(repo, 'cloud/src/hotel-private.js')), SV = await import(path.join(repo, 'cloud/src/hotel-setupvisit.js'));
+  const HP = await import(path.join(repo, 'cloud/src/hotel-private.js')), SV = await import(path.join(repo, 'cloud/src/hotel-setupvisit.js')), SG = await import(path.join(repo, 'cloud/src/hotel-setupguide.js'));
   const CX = await import(path.join(repo, 'cloud/src/hotel-channex.js')), CXO = await import(path.join(repo, 'cloud/src/hotel-ota-channex.js')), HUB = await import(path.join(repo, 'cloud/src/hotel-channex-hub.js'));
   // like the website (Cloudflare Durable Object SQLite): at most 100 values in one question, so a report that asks about many guests at once fails here too
   const sqlOf = db => ({ exec(q, ...p) { if (p.length > 100) throw new Error('too many SQL variables (' + p.length + '; the website allows 100)'); const rows = db.prepare(q).all(...p); return { toArray: () => rows }; } });
@@ -61,6 +61,7 @@ export async function makeSite(repo, { privateByDefault = false } = {}) {
     if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: site.posTotals ? await site.posTotals(em) : [] }; }   // same as hotel.js (tests give a stand-in Ledger Desk)
     if (r.task && r.status === 200 && r.task.kind === 'push') await PUSH.prepare(core, dirOf(origin));   // same as hotel.js
     if (r.task && r.task.kind === 'push') core.fcmKey = site.fcmKey || '';
+    if (r.tzWrite) { const w = r.tzWrite; delete r.tzWrite; if (r.status === 200) { const x = await dirOf(origin)('/internal/hotelTz', 'POST', { hotel: id, tz: w.tz, by: w.by }); if (x.status !== 200) return x; r.json = { ...r.json, ...SG.tzDone(core, w, w.by) }; } }   // same as hotel.js
     if (r.privWrite && r.status === 200) { const x = await dirOf(origin)('/internal/private/consent', 'POST', { hotel: id, ...r.privWrite }); delete r.privWrite; if (x.status !== 200) return x; }   // same as hotel.js
     if (r.task && r.task.kind === 'ownMailTest') { const to = r.task.to; delete r.task; const x = await HP.sendOwn(core, sendOwnAccount, { to, subject: 'Hotel Desk test e-mail', text: 'This is a test from Hotel Desk. Your hotel\'s own e-mail account is working.\n' }); if (!x.sent) return { status: 400, json: { error: x.error || 'The e-mail could not be sent.' } }; }
     const who = w.json, noAi = who.hotel.private && (who.user.master || !who.hotel.aiOk);

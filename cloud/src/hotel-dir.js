@@ -170,7 +170,7 @@ export class DirectoryCore {
   // What the screens and the hotel object are told about privacy (beside hotelPub).
   privPub(h, u) {
     const p = this.isPrivate(h), g = p ? this.grantOf(h) : null;
-    return { private: p, ...(p ? { setup: this.helpOf(h) } : {}), support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email, ...(h.selfMade && !h.setupHidden && !!u && normEmail(h.ownerEmail) === u.email ? { setupCard: true } : {}) };
+    return { private: p, ...(p ? { setup: this.helpOf(h) } : {}), support: g ? { until: g.until } : null, privacyAck: !!h.privacyAck, aiOk: !p || !!h.aiOk, chxOk: !p || !!h.chxOk, mine: !!u && u.role !== 'master' && normEmail(h.ownerEmail) === u.email, ...(h.selfMade && !h.setupHidden && !!u && normEmail(h.ownerEmail) === u.email ? { setupCard: true } : {}) , made: h.created || 0, staff: this.one('SELECT COUNT(*) AS n FROM d_users WHERE hotel=?', h.id).n, ...(h.setupHidden ? { oldHide: true } : {}) };   // made / staff / oldHide: for the set-up guide (hotel-setupguide.js)
   }
   // Sends a sign-in e-mail (invite, reset). A private hotel's own e-mail account is used when it has one.
   async loginMail(u, subject, text) {
@@ -383,6 +383,14 @@ export class DirectoryCore {
       if (!req.internal || !POST) throw err(404, 'Not found.'); const h = this.hotel(b.hotel); if (!this.isPrivate(h) || !['ai', 'channex'].includes(b.key)) throw err(404, 'Not found.');
       const f = b.key === 'ai' ? 'aiOk' : 'chxOk'; h[f] = !!b.on; this.saveHotel(h);
       this.visit(h.id, b.key, (b.key === 'ai' ? 'The AI was turned ' + (h[f] ? 'on' : 'off') : 'Booking.com / Expedia through the provider was ' + (h[f] ? 'allowed' : 'stopped')) + ' by ' + clip(b.by, 80) + '.'); return ok();
+    }
+    if (p === '/internal/hotelTz') {   // the hotel's own object checked that a new time zone is safe (hotel-setupguide.js act 'tz'); only it can ask
+      if (!req.internal || !POST) throw err(404, 'Not found.'); const h = this.hotel(b.hotel); if (!h || h.status === 'deleted') throw err(404, 'Not found.');
+      const tz = clip(b.tz, 40); try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { throw err(400, 'Pick a time zone from the list.'); }
+      if (!tz) throw err(400, 'Pick a time zone from the list.');
+      const was = h.tz || ''; h.tz = tz; this.saveHotel(h); this.log(clip(b.by, 80) || 'hotel', 'time zone of ' + h.id + ': ' + was + ' -> ' + tz);
+      if (this.isPrivate(h)) this.visit(h.id, 'setup', 'The time zone was changed to ' + tz + ' by ' + (clip(b.by, 80) || 'the hotel') + '.');
+      return ok();
     }
     if (p === '/internal/private/live' || p === '/internal/private/setupchange') {   // from the hotel's own object (hotel-setupvisit.js)
       if (!req.internal || !POST) throw err(404, 'Not found.'); const h = this.hotel(b.hotel); if (!this.isPrivate(h)) return ok();

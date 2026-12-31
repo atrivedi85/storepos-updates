@@ -18,7 +18,7 @@ const off = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'
 const setOff = a => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* private mode: the switch lasts until the page closes */ } };
 const isOn = id => !off().includes(id);
 const personal = () => (conn ? [].concat(conn.gmail || conn.imap ? ['mail'] : [], conn.cal ? ['calendar'] : [], conn.github ? ['github'] : [], conn.gdrive ? ['drive'] : [], conn.sonos ? ['sonos'] : [], conn.spotify ? ['spotify'] : []).filter(isOn) : []);   // connected = switched on, until "Turn off" in its menu
-function wanted() { return list.filter(a => isOn(a.id)).map(a => a.id).concat(personal()); }   // the apps left switched on (the website still checks what this login really has)
+function wanted() { return list.filter(a => isOn(a.id)).map(a => a.id).concat(personal(), window.TaiBooks && window.TaiBooks.wanted() ? ['books'] : []); }   // (Dec 30 2026: Ledger Desk, only while its tab is open with unlocked books: books.js)   // the apps left switched on (the website still checks what this login really has)
 /* ---------- an e-mail draft TrivediAI wrote: the person sends it themselves ---------- */
 const edits = new Map();   // draft id -> what was typed into its card (the chat is redrawn often)
 const URL_MAX = 1900;
@@ -76,6 +76,7 @@ const ICON = {
 ICON.sonos = ['#e8e6df', svg('<rect x="7" y="3" width="10" height="18" rx="2"/><circle cx="12" cy="14.5" r="3"/><path d="M12 7.2h.01"/>')];
 ICON.spotify = ['#62d98a', svg('<circle cx="12" cy="12" r="9"/><path d="M8 9.8c2.8-.8 5.6-.5 8 .9M8.6 12.7c2.2-.6 4.4-.3 6.3.8M9.2 15.4c1.6-.4 3.1-.2 4.5.6"/>')];
 ICON.gdrive = ['#f0c14b', svg('<path d="M9 4h6l6 10.5-3 5H6l-3-5L9 4zM9 4l6 10.5M3 14.5h18M15 4L9 14.5"/>')];
+ICON.books = ['#9fd3a8', svg('<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4zM5 17a3 3 0 013-3h11M9 8h6"/>')];   // Dec 30 2026: Ledger Desk (books.js)
 const ico = k => '<span class="pg-ico" style="color:' + ICON[k][0] + '">' + ICON[k][1] + '</span>';
 const CARDS = [
   { kind: 'gmail', app: 'mail', title: 'Gmail', what: 'Read your e-mail to tell you what needs an answer, and write drafts for you.', who: c => 'Connected as ' + c.user },
@@ -126,6 +127,12 @@ function ownRow(a) {
   const on = isOn(a.id);
   return row('data-own="' + esc(a.id) + '"', a.id, a.name, on ? '' : offTag, 'Included \u00b7 ' + esc(a.places.join(' \u00b7 ')), '<label class="psw"><input type="checkbox" role="switch" data-app="' + esc(a.id) + '" aria-label="Use ' + esc(a.name) + '"' + (on ? ' checked' : '') + '></label>');
 }
+// Dec 30 2026: Ledger Desk. Off until switched on; it works through the person's own Ledger Desk tab in this browser (books.js), never through the website.
+function booksRow() {
+  const B = window.TaiBooks, on = B.isOn();
+  return row('data-own="books"', 'books', 'Ledger Desk', on ? '' : offTag, esc(B.status()), '<label class="psw"><input type="checkbox" role="switch" data-books="1" aria-label="Use Ledger Desk"' + (on ? ' checked' : '') + '></label>');
+}
+const booksHere = () => !!(window.TaiBooks && window.TaiBooks.has());
 function connRow(card, add) {   // one connector: connected (menu) or not yet (Connect)
   const k = card.kind, c = conn[k], r = shown[k], why = trouble(c), on = isOn(card.app);
   if (form === k) return '<li class="pg-form" data-card="' + k + '"><div class="pfhead">' + ico(k) + '<div class="pg-txt"><h4>' + card.title + '</h4><p>' + card.what + '</p></div></div>' + (cmsg[k] ? '<p class="err" role="alert">' + esc(cmsg[k]) + '</p>' : '') + formHtml(k) + '</li>';
@@ -149,10 +156,11 @@ function listView() {
   const bad = con ? mine.filter(c => trouble(conn[c.kind]) && show(c)) : [], good = con ? mine.filter(c => !trouble(conn[c.kind]) && show(c)) : [];
   const apps = con ? list.filter(a => fits(a.name, a.places.join(' '))) : [], sks = ski ? skills.filter(s => fits(s.name, s.say)) : [];
   const left = con && canConnect() ? CARDS.filter(c => !conn[c.kind] && show(c)) : [];
-  let h = sect('Needs attention', bad.map(c => connRow(c))) + sect('Connectors', apps.map(ownRow).concat(good.map(c => connRow(c)))) + sect('Skills', sks.map(skillRow));
+  const bk = con && booksHere() && fits('Ledger Desk', 'books bookkeeping') ? [booksRow()] : [];   // Dec 30 2026
+  let h = sect('Needs attention', bad.map(c => connRow(c))) + sect('Connectors', apps.map(ownRow).concat(bk, good.map(c => connRow(c)))) + sect('Skills', sks.map(skillRow));
   if (!find || left.length) h += sect(mine.length ? 'More you can connect' : 'Connect your own', left.map(c => connRow(c)));
   if (!h) h = '<p class="memnone">' + (!loaded ? 'Loading\u2026' : find ? 'Nothing here matches "' + esc(find) + '".' : tab === 'skills' ? 'No skills yet. A skill is a set of instructions you write once, like "how we answer reviews". TrivediAI follows it when it fits.' : 'No apps are connected to your login yet. Ask the owner to turn on Hotel Desk, Store POS or the Back Office for you.') + '</p>';
-  return h + '<div class="pg-foot"><button type="button" class="plink" data-pview="add">Find and add more</button><button type="button" class="plink" data-sact="new">Write a skill</button></div>' + FACTS;
+  return h + '<div class="pg-foot"><button type="button" class="plink" data-pview="add">Find and add more</button><button type="button" class="plink" data-sact="new">Write a skill</button></div>' + (booksHere() ? FACTS.replace('</details>', window.TaiBooks.FACT + '</details>') : FACTS);
 }
 function addView() {
   const left = canConnect() ? CARDS.filter(c => !conn[c.kind] || form === c.kind) : [], rd = READY.map((r, i) => [r, i]).filter(([r]) => !skills.some(s => s.name === r.name));
@@ -168,7 +176,7 @@ function skillView() {
     '<div class="acts"><button type="submit" class="btn sun"' + (working ? ' disabled' : '') + '>Save skill</button><button type="button" class="btn line" data-pview="list">Cancel</button></div></form>';
 }
 const redraw = () => { const d = $('#appsdlg'); if (!d || !d.hasAttribute('open')) return; const b = d.querySelector('.pg-body'), y = b ? b.scrollTop : 0; draw(); const n = d.querySelector('.pg-body'); if (n) n.scrollTop = y; };
-const setBtn = () => { const b = $('#appsBtn'); if (b) b.hidden = !(list.length || canConnect()); };
+const setBtn = () => { const b = $('#appsBtn'); if (b) b.hidden = !(list.length || canConnect() || booksHere()); };
 async function loadConn() { try { const r = await call('GET', 'connect'); conn = r && 'gmail' in r ? r : null; } catch (e) { conn = null; } setBtn(); redraw(); }
 async function loadSkills() { try { const r = await call('GET', 'skills'); skills = Array.isArray(r.skills) ? r.skills : []; } catch (e) { skills = []; } redraw(); }
 async function cact(act, kind) {
@@ -221,13 +229,14 @@ function draw() {
     (view === 'list' ? '<div class="pg-bar"><input type="search" id="pfind" placeholder="Search your plugins" aria-label="Search your plugins" value="' + esc(find) + '"><div class="pg-seg" role="group" aria-label="Show">' + seg + '</div></div>' : '') +
     '<div class="pg-body">' + (msg ? '<p class="err" role="alert">' + esc(msg) + '</p>' : '') + (view === 'add' ? addView() : view === 'skill' ? skillView() : listView()) + '</div>';
 }
-async function load() { try { const r = await call('GET', 'apps'); list = (Array.isArray(r.apps) ? r.apps : []).filter(a => OWN[a.id]); msg = ''; } catch (e) { msg = e.message; } loaded = true; setBtn(); draw(); }
+async function load() { try { const r = await call('GET', 'apps'); list = (Array.isArray(r.apps) ? r.apps : []).filter(a => OWN[a.id]); msg = ''; if (window.TaiBooks) window.TaiBooks.login(r.books); } catch (e) { msg = e.message; } loaded = true; setBtn(); draw(); }
 function mount(o) {
   call = o.api; if ($('#appsBtn')) return;
   const side = o.side || $('.side'), foot = side && side.querySelector('.sfoot'); if (!side) return;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'snew'; b.id = 'appsBtn'; b.hidden = true; b.innerHTML = PLUG + '<span>Plugins</span>'; side.insertBefore(b, foot || null);
   const d = document.createElement('dialog'); d.className = 'kit'; d.id = 'appsdlg'; d.setAttribute('aria-labelledby', 'appsT'); d.innerHTML = '<div class="kitbox"></div>'; (side.closest('.shell') || document.body).appendChild(d);
-  b.onclick = () => { const sh = $('#sh'); if (sh) sh.classList.remove('open'); form = ''; typed = {}; cmsg = {}; shown = {}; find = ''; tab = 'all'; view = 'list'; sk = null; draw(); d.showModal(); loadConn(); loadSkills(); };
+  if (window.TaiBooks) window.TaiBooks.onChange(() => { setBtn(); redraw(); });   // Dec 30 2026: the Ledger Desk row follows its tab opening and closing
+  b.onclick = () => { if (window.TaiBooks) window.TaiBooks.ping(); const sh = $('#sh'); if (sh) sh.classList.remove('open'); form = ''; typed = {}; cmsg = {}; shown = {}; find = ''; tab = 'all'; view = 'list'; sk = null; draw(); d.showModal(); loadConn(); loadSkills(); };
   d.addEventListener('click', e => {
     const t = e.target; for (const m of d.querySelectorAll('.pg-more[open]')) if (!m.contains(t) || t.closest('.pg-menu')) m.removeAttribute('open');
     if (t.closest('#appsClose')) { typed = {}; form = ''; return d.close(); }
@@ -239,7 +248,8 @@ function mount(o) {
   d.addEventListener('toggle', e => { const m = e.target; if (m.open && m.classList.contains('pg-more')) { const x = m.querySelector('.pg-menu'); if (x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); } }, true);
   d.addEventListener('input', e => { if (e.target.id !== 'pfind') return; find = e.target.value.trim(); const p = d.querySelector('.pg-body'); p.innerHTML = listView(); });
   d.addEventListener('submit', e => { const f = e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.dataset.form) submit(f); else if (f.dataset.skillform) saveSkill(f); });
-  d.addEventListener('change', e => { const id = e.target && e.target.dataset && e.target.dataset.app; if (!id) return; const o2 = off().filter(x => x !== id); if (!e.target.checked) o2.push(id); setOff(o2); redraw(); });
+  d.addEventListener('change', e => { if (e.target && e.target.dataset && e.target.dataset.books) { window.TaiBooks.setOn(e.target.checked); return redraw(); }   // Dec 30 2026: Ledger Desk has its own switch (off until switched on)
+    const id = e.target && e.target.dataset && e.target.dataset.app; if (!id) return; const o2 = off().filter(x => x !== id); if (!e.target.checked) o2.push(id); setOff(o2); redraw(); });
   load(); loadConn().then(() => {
     let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
     const plug = q.get('plug'); if (!plug) return;

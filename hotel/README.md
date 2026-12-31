@@ -1059,3 +1059,56 @@ Owner's report: guests got reservation e-mails from the shared account, which wa
 - Sign-in e-mails (invite, forgot password) and the master's own e-mails still come from the shared account (Hotels > E-mail settings).
 - Test: `hotel/test/ownmail.test.mjs` (5 groups, also run at the end of `api.test.mjs`). Not tried with a real Gmail account.
 
+
+## Set-up guide from 0 to 100% (Dec 30 2026, branch `hotel-setup-guide`, NOT live)
+
+Every new hotel (owner sign-up, free trial, or added by the master) gets a Home card "Set up your hotel" with a percent, and a guide page.
+
+- **One calculation:** `cloud/src/hotel-setupguide.js`, op `setupGuide` (`get`, `mark`, `hide`, `show`, `tz`). It asks the set-up chat's own `status()` for
+  rooms, prices, address and taxes, so the card and the chat cannot disagree. Screens: `hotel/app/setupguide.js` + `setupguide.css` (card on the computer
+  Home and the simple phone Home, the page as a white pop-up; opened again from Help and from Hotel Configuration).
+- **Seven steps, each 1/7:** hotel name, address and phone · time zone and check-in / check-out times ("looks right") · room types and rooms (the untouched
+  starter rooms do not count) · prices (sample prices count only after "Yes, these prices are right") · taxes (above 0, or "We charge no tax") ·
+  ways to pay ("looks right") · final check ("My hotel is ready"; a private hotel: "My hotel is ready, go live"). "More you can set up" never counts.
+- **Marks** (only what a person can say) are in the hotel's own data, kv `setupguide`; saved by people who may change Setup. Ticks are not written in the hotel's log.
+- **Private hotels:** `setupGuide` is in no allow list, so a support visit and setup help are refused (`docs/hotel-private-locks.md`). Keep it that way.
+- **Which hotels get the card:** a hotel made after this (kv `setupguide.born`, set in `firstConfig`) until 100% or "Hide this". A hotel made before: only if it
+  never had a reservation or a folio line, and is younger than 30 days or still has no real rooms. "Show the guide on Home" always brings it back.
+- **Time zone change** (step 2, owner only): the hotel checks it (`tzPlan`), the directory saves it (`/internal/hotelTz`, only from the hotel's object), then
+  `tzDone`. Refused with a guest checked in, an arrival due today, a held audit, Booking.com / Expedia connected; for a hotel that has had guests also before
+  the night audit has run, when the audit would run at once in the new zone, or when the new zone is still on the day before. A hotel that never did
+  business and is a day ahead of the new zone starts on that zone's day. It never posts money and never runs an audit.
+- **The end of the set-up chat** no longer offers Walk-In / Create Reservation in a private hotel that is not live (one marked line in `setupchat.js`):
+  the practice reservation, with its warning, is only in the guide's last step.
+- **`window.SetupAI`** (another branch): its four extra buttons are drawn only when `SetupAI.can.<x>` is true.
+- Tests: `hotel/test/setupguide.test.mjs` (14 groups, inside `api.test.mjs`), `cloud/test/hotel-setupguide.test.mjs` (real Worker),
+  `hotel/test/setupguide-ui.test.mjs` (real browser, computer and phone, 0% to 100%; `SHOTS=folder` saves pictures).
+## Set-up AI helpers: price list photo, tax notice photo, website, import help (Dec 30 2026, branch `hotel-setup-ai`, NOT live)
+
+Four ways to fill in set-up values with less typing. They only PROPOSE: the three that change set-up end in the set-up chat's own
+"Here is what I will do" card (Yes / Change something / No) and its 24-hour Undo. They change nothing about how money, tax or the night audit are worked out.
+
+- Screen: `hotel/app/setupai.js` (`window.SetupAI = { can: { rates, taxes, site, importHelp }, photo(kind), site(), importHelp() }`; the guided
+  set-up page calls only this). Inside "Set it up by chat" the button **More ways** opens all four, and the price, tax and address questions have their own button.
+  Small marked hooks ("SET-UP AI HELPERS") in `setupchat.js` and `extra.js`.
+- Server: `cloud/src/hotel-setupread.js` (op `setupChat`, acts `helpState`, `sheet`, `sheetRead`, `site`, `importHelp`) and `cloud/src/hotel-setupsite.js` (the website).
+  Marked hooks in `hotel-setupchat.js`: `kindOfName`, the change `{ do: 'type' }` (a room type by name, its price is asked), the hand-over in `op` and `run`.
+- **Photo of a price list / a tax notice:** the AI PC only copies the photo to plain lines (the existing "copy a list" job with a new fixed request; an AI PC
+  that still has program 3 uses its ordinary picture job). `readRates` / `readTaxes` are OUR code: a price a night is $1 to $5,000, a weekly price is always asked
+  ("the whole week or each night"), a tax is a percent up to 50 that stands in the copied text. A room type we do not know, a line with a "?", two prices for one
+  room type, a percent with no clear name (asked: "Which tax is ...?"), a fee in dollars per night (said, never set) are left out and listed under "I could not read:".
+  Every tax card says "Please check these against your tax notice. You are responsible for the right tax."
+- **Copy from my website:** see the top of `hotel-setupsite.js` for the safety rules of the fetch (https and public names only, redirects by hand, 600 KB, 8 seconds,
+  no cookies, 3 pages, 3 a minute and 20 a day for one hotel). Our own rules first (schema.org JSON-LD, tel: links, an address pattern); the AI PC only for what is
+  missing, with the page text as quoted data, and its answer must stand on the page letter for letter. It proposes hotel name, address, phone and room type NAMES.
+  **Never a price.**
+- **Import help:** the wizard (Setup > Import Data) gets a guide for getting a CSV out of the old system (and "Save As CSV" for Excel; an .xlsx or a PDF is refused
+  in plain words, there is no Excel reader), "Help with matching" (our own looser rules, a warning for a doubtful match, and "Ask the AI to suggest a match"), and
+  "What will come over / What will not come over" before the Import button. A suggestion is only applied by "Use this". The AI gets column HEADINGS and the SHAPE of
+  the values ("date like 2026-01-05"), never a row, and nothing at all when the first line of the file looks like a guest. What the import writes is unchanged.
+- **Who:** a login that may change Setup (import help: owner and manager). A private hotel: the photo helpers and the AI suggestions only when the owner turned
+  the AI on; the website and the import guide work without the AI. **Not in the master's setup visit and not in a support visit:** `hotel-setupvisit.js` `ALLOW` is unchanged.
+- Also fixed on the way (both were in the set-up chat before): a city tax and a county tax in one card no longer land on the same tax line; Undo now also takes
+  back a weekly price that was added to a room type that had none.
+- Tests: `hotel/test/setupai.test.mjs` (runs with `api.test.mjs`), `hotel/test/setupai-ui.test.mjs` (real browser, `SHOTS=folder` saves pictures),
+  `cloud/test/hotel-nomac.test.mjs` (real Worker, a stand-in Mac that must get nothing). **Not tried:** the real AI PC, a real photo, a real hotel website.

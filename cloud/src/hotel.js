@@ -25,6 +25,7 @@ import * as CXO from './hotel-ota-channex.js';
 import * as AL from './hotel-alerts.js';
 import * as HP from './hotel-private.js';
 import * as SV from './hotel-setupvisit.js';
+import * as SG from './hotel-setupguide.js';
 
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' };
 const RAW_SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -174,6 +175,7 @@ export class Hotel extends DurableObject {
     if (r.task && r.task.kind === 'posTotals') { const em = r.task.email; delete r.task; if (r.status === 200) r.json = { ...r.json, pos: await this.posTotals(em) }; }   // Learning Center: Store POS daily totals (pos.js store-totals)
     if (r.task && r.status === 200 && r.task.kind === 'push') { try { await pushPrepare(this.core, this.dirCall(u)); } catch (e) { /* no notifications this time */ } }
     if (r.task && r.task.kind === 'push') this.core.fcmKey = (this.env && this.env.HOTEL_FCM_KEY) || '';   // phone/tablet apps (Firebase); read for this request only   // Staff Chat notifications: the shared sending key (hotel-push.js)
+    if (r.tzWrite) { const w = r.tzWrite; delete r.tzWrite; if (r.status === 200) { const x = await this.dirCall(u)('/internal/hotelTz', 'POST', { hotel: who.hotel.id, tz: w.tz, by: w.by }); if (x.status !== 200) return out(x.status, x.json); r.json = { ...r.json, ...SG.tzDone(this.core, w, w.by) }; } }   // set-up guide: a new time zone, checked by the hotel first (hotel-setupguide.js)
     if (r.privWrite && r.status === 200) { const x = await this.dirCall(u)('/internal/private/consent', 'POST', { hotel: who.hotel.id, ...r.privWrite }); delete r.privWrite; if (x.status !== 200) return out(x.status, x.json); }
     if (r.task && r.task.kind === 'ownMailTest') { const to = r.task.to; delete r.task; const x = await HP.sendOwn(this.core, sendMail, { to, subject: 'Hotel Desk test e-mail', text: 'This is a test from Hotel Desk. Your hotel\'s own e-mail account is working.\n' }); if (!x.sent) return out(400, { error: x.error || 'The e-mail could not be sent.' }); }
     // a private hotel without the owner's OK never reaches the AI PC, whatever route asked (hotel-private.js refuses the known ones first)

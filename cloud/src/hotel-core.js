@@ -14,6 +14,7 @@ import { offer as ariOffer, ctxFor as ariCtx, PLACES, placesOf, sellKey, sellWor
 import * as RW from './hotel-rulesrun.js';
 import * as RP from './hotel-reports.js';
 import { noteSignin } from './hotel-reports2.js';
+import * as SG from './hotel-setupguide.js';   // the set-up guide from 0 to 100 percent (Dec 30 2026)
 import * as PC from './hotel-precheck.js';
 import { recheck as recheckIn } from './hotel-recheck.js';
 import * as BK from './hotel-backup.js';
@@ -1103,6 +1104,7 @@ export class HotelCore {
       if (n0 > 0 && !c0.rooms.length) for (let i = 0; i < n0; i++) { const fl = 1 + Math.floor(i / 30), no = String(fl * 100 + (i % 30) + 1); c0.rooms.push({ no, type: (c0.types[0] || {}).code || 'K', floor: String(fl), nosmoke: false, accessible: false, rentLast: false }); }
       try { c0.bdate = new Intl.DateTimeFormat('en-CA', { timeZone: h.tz || 'America/New_York' }).format(new Date()); } catch (e) { c0.bdate = new Date().toISOString().slice(0, 10); }
       this.setKv('config', c0);
+      SG.born(this);   // set-up guide: a hotel made from now on gets its guide from the first minute (hotel-setupguide.js)
     }
   }
   route(req) {
@@ -1536,6 +1538,7 @@ export class HotelCore {
     if (KI.isOp(b.op)) return KI.op(this, b.op, a, me, c);
     if (b.op === 'otaChat') return OC.op(this, a, req, c);   // "sell 105 online only" said in Ask Hotel Desk: the card's Yes, and Undo (hotel-otachat.js)
     if (b.op === 'setupChat') return SC.op(this, a, req, c, { stp });   // "Set up my hotel by chat" (hotel-setupchat.js)
+    if (b.op === 'setupGuide') return SG.op(this, a, req, c, { stp });   // the set-up guide: steps, percent, "looks right" marks, time zone (hotel-setupguide.js)
     if (HP.isOp(b.op)) return HP.op(this, b.op, a, req);
     if (/^(restore|import)/.test(b.op)) return this.extraOp(b.op, a, me, c, { boss, mgr });
     if (CARD.isOp(b.op)) { desk(); return CARD.op(this, b.op, a, me, c, { boss }); }

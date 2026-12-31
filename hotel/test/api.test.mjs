@@ -1043,6 +1043,8 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const OM = await import('./ownmail.test.mjs'); n += OM.count; }   // a hotel that is not private can send from its own e-mail account (Dec 29 2026)
 { const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)
 { const SH = await import('./setuphelp.test.mjs'); n += SH.count; }   // setup help until a private hotel goes live: the master's set-up chat for a hotel he cannot open, and everything else refused
+{ const SGT = await import('./setupguide.test.mjs'); n += SGT.count; }   // the set-up guide from 0 to 100%: one calculation for every kind of new hotel, marks, who may save, private hotels, the time-zone change rules, old hotels get no card
 { const CM = await import('./chatmore.test.mjs'); n += CM.count; }   // "do everything in the chat": sentences -> exact cards, things that must do nothing, talks, roles, private hotel, stand-in AI, Confirm changes the hotel
 { const WS = await import('./website.test.mjs'); n += WS.count; }   // the Hotel website tab: the link and button, who may change what, only the website changes
+{ const SA = await import('./setupai.test.mjs'); n += SA.count; }   // set-up AI helpers: a photo of a price list or a tax notice, the hotel's website, help with an import (stand-in AI PC and website)
 console.log('\nALL ' + n + ' PASSED');

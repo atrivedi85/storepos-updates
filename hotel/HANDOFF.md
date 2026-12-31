@@ -142,6 +142,8 @@ node --import ./cloud/test/hooks.mjs --test cloud/test/*.test.mjs        # websi
 
 ## 9. Recent changes (newest first, all live)
 
+- **Dec 31: set-up guide 0 to 100 percent + four set-up AI helpers.** `setupguide.js`, `setupai.js`, server `hotel-setupguide.js`, `hotel-setupread.js`, `hotel-setupsite.js`. One percent calculation on the server (op `setupGuide`); never copy its rules into the page. Not allowed in support or set-up visits. Details in the top-level `HANDOFF.md` log and the last sections of `hotel/README.md`.
+
 - Dec 20: the master's per-hotel switch for the DELETE button on Payments by Type is live (master's Hotels → Edit hotel; only the master; new hotels OFF, existing hotels ON; OFF hides the button and the server refuses it; nothing saved is deleted). Changing the switch asks for the master's **Master key** (made at the top of the master's Hotels page; stored hashed). **Protected code — do not change it or the Master key without the owner's OK (rule 8).**
 - Dec 13: DELETE beside VOID on Payments by Type deletes a stay, its charges, taxes, payments and guest details for good (live since Dec 13).
 - Dec 12: Miscellaneous (MS) no tax at all hotels and for new hotels.

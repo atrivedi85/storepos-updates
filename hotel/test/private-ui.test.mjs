@@ -62,7 +62,8 @@ try {
     await friend.click('#pvOk'); await friend.waitForSelector('#pvAsk', { state: 'detached' });
     await friend.reload(); await friend.waitForSelector('main'); await sleep(1500); assert.equal(await count(friend, '#pvAsk'), 0);
     assert.equal(await count(friend, '.pvstrip'), 0, 'no strip while nobody is let in');
-    assert.equal(await count(friend, '.pvsteps'), 0, 'a hotel the seller added gets no setup card');
+    assert.equal(await count(friend, '.pvsteps'), 0, 'the old five-tick card is gone');
+    await friend.waitForSelector('.sgcard'); assert.equal(await count(friend, '.sgcard'), 1, 'since Dec 30 2026 every new hotel gets the set-up guide card, also one the seller added');
   });
 
   const row = () => seller.locator('.mtab tr', { hasText: "Friend's Hotel" });
@@ -139,17 +140,19 @@ try {
     await p.fill('#pvn_name', 'Sunrise Inn'); await p.fill('#pvn_rooms', '40'); await shot(p, 'create');
     await p.setViewportSize(PHONE); await sleep(300); await noSideways(p, 'Set up your hotel on a phone'); await tall(p, '#pvNew button', 'create'); await shot(p, 'create-phone'); await p.setViewportSize({ width: 1180, height: 760 });
     await p.click('#pvn_go'); await p.waitForSelector('#pvAsk'); assert.equal(await count(p, '#rcCode'), 0, 'no recovery code step');
-    await p.click('#pvOk'); await p.waitForSelector('#pvAsk', { state: 'detached' }); await p.waitForSelector('.pvsteps'); await sleep(2800);
+    await p.click('#pvOk'); await p.waitForSelector('#pvAsk', { state: 'detached' }); await p.waitForSelector('.sgcard'); await sleep(2800);
     assert.equal(await count(p, '#wnPop'), 0);
-    assert.equal(await count(p, '.pvstep'), 5);
-    const done = () => p.locator('.pvstep.done b').allInnerTexts();
-    assert.deepEqual(await done(), ['Rooms'], '40 rooms were made; the rest is still to do');
-    await shot(p, 'steps'); await tall(p, '.pvsteps button', 'steps');
-    await p.setViewportSize(PHONE); await sleep(400); await noSideways(p, 'steps on a phone'); await tall(p, '.pvsteps button', 'steps on a phone'); await shot(p, 'steps-phone'); await p.setViewportSize({ width: 1180, height: 760 });
+    // the set-up guide card (Dec 30 2026, setupguide.js) took the place of the five ticks: seven steps and a percent
+    assert.equal(await count(p, '.pvsteps'), 0); assert.equal(await count(p, '.sgcard .sgdot'), 7);
+    assert.equal(await count(p, '.sgcard .sgdot.done'), 0, '40 made-up rooms were made, but they are not the real rooms yet: nothing is done');
+    assert.match(await text(p, '.sgcard'), /Set up your hotel 0%/); assert.match(await text(p, '.sgcard .sgnext'), /Step 1 of 7 Hotel name, address and phone/);
+    await shot(p, 'steps'); await tall(p, '.sgcard button', 'steps');
+    await p.setViewportSize(PHONE); await sleep(400); await noSideways(p, 'steps on a phone'); await tall(p, '.sgcard button', 'steps on a phone'); await shot(p, 'steps-phone'); await p.setViewportSize({ width: 1180, height: 760 });
     // a step ticks itself when the setting is really made
-    await p.locator('.pvstep', { hasText: 'Address and phone' }).locator('button').click(); await p.fill('#s_address', '100 Test Street'); await p.fill('#s_phone', '555 0100'); await p.click('main [data-act=setupSave]'); await p.waitForSelector('#toast:has-text("Saved")');
-    await nav(p, 'home'); await p.waitForSelector('.pvstep.done:has-text("Address and phone")');
-    await p.click('.pvhide'); await p.waitForSelector('.pvsteps', { state: 'detached' }); await p.reload(); await p.waitForSelector('main'); await sleep(1200); assert.equal(await count(p, '.pvsteps'), 0, 'hidden for good');
+    await p.click('.sgcard [data-sg=open]'); await p.waitForSelector('#sgBox .sgstep.on[data-step=hotel]'); await p.click('.sgstep.on .sgself[data-sg=self]');
+    await p.fill('#s_address', '100 Test Street'); await p.fill('#s_phone', '555 0100'); await p.click('main [data-act=setupSave]'); await p.waitForSelector('#toast:has-text("Saved")');
+    await nav(p, 'home'); await p.waitForSelector('.sgcard .sgdot.done'); assert.equal(await count(p, '.sgcard .sgdot.done'), 1); assert.match(await text(p, '.sgcard'), /14%/); assert.match(await text(p, '.sgcard .sgnext'), /Step 2 of 7/);
+    await p.click('.sgcard [data-sg=hide]'); await p.waitForSelector('.sgcard', { state: 'detached' }); await p.reload(); await p.waitForSelector('main'); await sleep(1200); assert.equal(await count(p, '.sgcard'), 0, 'hidden until it is brought back from Help');
     assert.equal(await count(p, '#pvAsk'), 0);
   });
   await t('no errors on any page', async () => assert.deepEqual(errors, []));

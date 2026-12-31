@@ -36,12 +36,14 @@ try {
     const mails = await (await fetch(`http://localhost:${port}/_mails`)).json(), m = mails.filter(x => x.to === 'friend@example.com').pop(); friendLink = /https?:\/\/\S+\?t=[a-f0-9]{64}/.exec(m.text || m.html)[0];
   });
   const o = await person();
-  await t('Help is on Home, in the menu and on the "Finish setting up" card', async () => {
+  await t('Help is on Home, in the menu, on the "Set up your hotel" card and in each step of the set-up guide', async () => {
     await choosePassword(o, friendLink, 'ownerpassword1'); await calm(o);
-    await o.evaluate(() => { PV.h.setupCard = true; render(); }); await o.waitForSelector('.pvsteps');   // the card shows for a hotel its owner made himself
+    await o.waitForSelector('.sgcard');   // every new hotel gets the set-up guide card (setupguide.js)
     PIC = await o.screenshot();
-    for (const sel of ['.hline [data-as=help]', 'header nav > [data-as=help]', '.pvsteps .pvhelp', '.pvsteps .pvhow']) assert.ok(await o.locator(sel).first().isVisible(), sel);
-    await o.locator('.pvsteps .pvhow[data-id=rooms-add]').click(); await o.waitForSelector('#asBox ol.ashelp li:has-text("Add Room")'); await close(o);
+    for (const sel of ['.hline [data-as=help]', 'header nav > [data-as=help]', '.sgcard .sghelp']) assert.ok(await o.locator(sel).first().isVisible(), sel);
+    await o.click('.sgcard [data-sg=open]'); await o.waitForSelector('#sgBox .sgsteps'); await o.click('.sgstep[data-step=rooms] .sgsh'); await o.waitForSelector('.sgstep.on[data-step=rooms] .sghow');
+    await o.locator('.sgstep.on .sghow[data-id=rooms-add]').click(); await o.waitForSelector('#asBox ol.ashelp li:has-text("Add Room")'); await close(o);
+    await o.click('.sgend [data-sg=close]'); await o.waitForSelector('#sgBox', { state: 'detached' });
   });
   await t('"how i add room" is answered from the guide, nothing goes to Ask Hotel Desk, and Take me there opens Rooms', async () => {
     o.sent.length = 0; await o.click('header nav > [data-as=help]'); await o.waitForSelector('#asBox'); await o.evaluate(() => { ASK.items = []; ASK.start = false; asDraw(); }); await o.waitForSelector('#asBox .hlpbig'); await shot(o, 'hdhelp-0-start'); await askBox(o, 'how i add room');

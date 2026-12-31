@@ -20,6 +20,7 @@ import { appsList, allowedFor, runLookup, MAX_LOOKUPS } from './ai-apps.js';   /
 import { pendingFor } from './account-delete.js';
 import { connectRoutes, connInit, draftAsked, addressesIn, CONNECT_APPS, CONNECT_TOOLS, MAX_DRAFTS } from './ai-connect.js';
 import { playAsked, OAUTH_APPS } from './ai-oauth.js';   // Sonos / Spotify: music is only changed when the person's own message asks (Dec 30 2026)   // Gmail (read + drafts) and Calendar, per person
+import { BOOKS_TOOL, BOOKS_APP, BOOKS_PLACE, booksOffer, booksAsked, booksPending, booksTool } from './ai-books.js';   // Dec 30 2026: Ledger Desk answers in the person's own browser; this server never reads books
 import { privInit, markPriv, isGone, usedPrivate } from './ai-private.js';   // chats that used e-mail / calendar: marked, erased by a reset
 import { keysInit, keyRoutes } from './ai-keys.js';   // Dec 22 2026: Restaurant Desk AI keys (My account)
 import { posIntent } from './pos-intent.js';   // Dec 21 2026: "Ask Store POS" (docs/ask-store-pos.md)
@@ -176,6 +177,20 @@ function refused(L, me, H, no, what) {   // the words themselves are never logge
 }
 const fail = (H, e) => H.json(typeof e.code === 'number' ? e.code : 502, { error: e.message || 'Something went wrong.' });
 
+// My code jobs (Dec 30 2026): the same file-name rule and the same caps as the page (cloud/site/ai/mycode/logic.js safeRel) and the Mac (mb_safe_rel).
+// cloud/test/ai-mycode-job.test.mjs checks that the three agree.
+const JOB_ENDINGS = ['html', 'htm', 'css', 'js', 'mjs', 'json', 'txt', 'md', 'svg', 'csv', 'xml', 'webmanifest'], JOB_FILE = 400000, JOB_PROJECT = 1500000, JOB_FILES = 200, JOB_STATES = ['working', 'waiting', 'asking', 'done', 'failed', 'stopped'];
+export function jobPath(p) {
+  if (typeof p !== 'string') return null;
+  const s = p.trim().replace(/\\/g, '/');
+  if (!s || s.length > 200 || /[\u0000-\u001f\u007f]/.test(s) || s.startsWith('/') || /^[a-zA-Z]:/.test(s)) return null;
+  const parts = s.split('/');
+  if (parts.length > 9) return null;
+  for (const x of parts) if (!x || x === '.' || x === '..' || x.startsWith('.') || /[<>:"|?*]/.test(x)) return null;
+  const m = /\.([a-z0-9]+)$/i.exec(parts[parts.length - 1]);
+  return m && JOB_ENDINGS.includes(m[1].toLowerCase()) ? parts.join('/') : null;
+}
+
 export async function aiUser(L, req, p, me, H) {
   if (!p.startsWith('/api/tai/')) return null;
   if (p === '/api/tai/keys' || p.startsWith('/api/tai/keys/')) return keyRoutes(L, req, p, me, H);   // Dec 22 2026: Restaurant Desk AI keys (ai-keys.js)
@@ -278,6 +293,61 @@ export async function aiUser(L, req, p, me, H) {
       return H.json(200, o);
     }
     return H.json(404, { error: 'Not found' });
+    } catch (e) { return fail(H, e); }
+  }
+  // My code keeps building on the Mac (Dec 30 2026). Owner: his son builds on a phone and leaves the browser; the page drove every step, so nothing moved
+  // while it was closed. Here the page hands the whole small project to the Mac once ("job"), the Mac runs the steps by itself (trivedi_home.py, the
+  // "mybuild" block) and the page only asks what is new. Whose job it is: the Mac's id for a job is made HERE from the signed-in person's name and the
+  // page's own secret id, so no login (the owner's too) can even name another person's job, and the Mac checks the name again. Nothing is kept here.
+  // A Mac program older than this does not know the request: start then answers { available: false } and the page builds the old way, step by step.
+  if (p === '/api/tai/build/job' || p === '/api/tai/build/job/stop' || p === '/api/tai/build/job/have') {
+    if (!codeOk) return H.json(403, { error: 'Building apps is not turned on for your login. Ask the owner to turn it on.' });
+    try {
+      const ME = { who: me.username }, GONE = 'This build is no longer on the AI computer.';   // never the admin flag: the owner gets no extra right here
+      const macId = v => (/^[a-f0-9]{32}$/.test(String(v || '')) ? H.sha('mybuild|' + (me.aiName || me.username) + '|' + v).slice(0, 32) : '');
+      const oldMac = e => /^Unknown request/.test((e && e.message) || ''), gone = e => /no longer on the Mac/.test((e && e.message) || '');
+      const s = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+      if (p === '/api/tai/build/job' && req.method === 'POST') {
+        const b = await H.jbody(6000000), id = macId(b.id), task = typeof b.task === 'string' ? b.task.trim() : '';
+        if (!id) return H.json(400, { error: 'The build has no id. Open the page again and try once more.' });
+        if (!task) return H.json(400, { error: 'Say what you want built.' });
+        if (task.length > 4000) return H.json(400, { error: 'The task is too long. Keep it under 4,000 letters.' });
+        if (b.history !== undefined && !Array.isArray(b.history)) return H.json(400, { error: 'The history must be a list.' });
+        const pr = b.project;
+        if (!pr || typeof pr !== 'object' || Array.isArray(pr)) return H.json(400, { error: 'The project information is missing.' });
+        if (typeof pr.name !== 'string' || pr.name.length > 60) return H.json(400, { error: 'The project name must be text of 60 letters or less.' });
+        const files = pr.files, names = files && typeof files === 'object' && !Array.isArray(files) ? Object.keys(files) : null;
+        if (!names) return H.json(400, { error: 'The project files are missing.' });
+        if (names.length > JOB_FILES) return H.json(400, { error: 'This project has too many files (the most is ' + JOB_FILES + '). Delete some, then ask again.' });
+        if (names.some(k => jobPath(k) !== k)) return H.json(400, { error: 'A file name is not allowed. Use simple names like index.html, style.css or js/app.js (web page files only).' });
+        if (names.some(k => typeof files[k] !== 'string' || files[k].length > JOB_FILE)) return H.json(400, { error: 'A file in this project is too big (over 400,000 letters). Make it smaller, then ask again.' });
+        if (names.reduce((n, k) => n + files[k].length, 0) > JOB_PROJECT) return H.json(400, { error: 'This project is too big (over 1,500,000 letters). Make the files smaller, then ask again.' });
+        const st = b.state && typeof b.state === 'object' && !Array.isArray(b.state) ? b.state : {};
+        const out = { task, project: { name: pr.name, files: Object.fromEntries(names.map(k => [k, files[k]])) },
+          history: (b.history || []).filter(h => h && typeof h === 'object').slice(-30).map(h => ({ do: s(h.do, 20), say: s(h.say, 200), result: s(h.result, 300), ...(h.path ? { path: s(h.path, 300) } : {}), ...(h.cmd ? { cmd: s(h.cmd, 400) } : {}) })),
+          state: { reads: (Array.isArray(st.reads) ? st.reads : []).filter(x => typeof x === 'string' && jobPath(x) === x).slice(0, 40), preview: typeof st.preview === 'string' && jobPath(st.preview) === st.preview ? st.preview : null } };
+        try { await studioRpc(L, 'mybuild_start', { ...ME, id }, new TextEncoder().encode(JSON.stringify(out))); }
+        catch (e) { if (oldMac(e)) return H.json(200, { available: false }); throw e; }
+        return H.json(200, { id: String(b.id) });
+      }
+      if (p === '/api/tai/build/job' && req.method === 'GET') {
+        const q = new URL(req.url).searchParams, id = macId(q.get('id')), from = /^(\d{1,6})\.(\d{1,9})$/.exec(q.get('from') || '0.0');
+        if (!id || !from) return H.json(404, { error: GONE });
+        let r; try { r = (await studioRpc(L, 'mybuild_read', { ...ME, id, n: Number(from[1]), f: Number(from[2]) })).data; } catch (e) { if (gone(e) || oldMac(e)) return H.json(404, { error: GONE }); throw e; }
+        const fl = r.files && typeof r.files === 'object' && !Array.isArray(r.files) ? r.files : {}, st = r.st && typeof r.st === 'object' ? r.st : {}, int = v => (Number.isInteger(v) && v >= 0 ? v : 0);
+        return H.json(200, { state: JOB_STATES.includes(r.state) ? r.state : 'failed', step: int(r.step), status: s(r.status, 80), secs: int(r.secs),
+          steps: (Array.isArray(r.steps) ? r.steps : []).filter(x => x && typeof x === 'object').slice(0, 200).map(x => ({ kind: ['did', 'ai', 'ask', 'error'].includes(x.kind) ? x.kind : 'ai', text: s(x.text, 4000) })), n: int(r.n),
+          files: Object.fromEntries(Object.keys(fl).filter(k => jobPath(k) === k && typeof fl[k] === 'string').map(k => [k, fl[k]])), gone: (Array.isArray(r.gone) ? r.gone : []).filter(k => jobPath(k) === k), f: int(r.f), more: !!r.more,
+          history: (Array.isArray(r.history) ? r.history : []).filter(h => h && typeof h === 'object').slice(-30),
+          st: { reads: (Array.isArray(st.reads) ? st.reads : []).filter(x => jobPath(x) === x), preview: jobPath(st.preview) === st.preview ? st.preview : null } });
+      }
+      if ((p === '/api/tai/build/job/stop' || p === '/api/tai/build/job/have') && req.method === 'POST') {
+        const b = await H.jbody(), id = macId(b.id), have = p.endsWith('/have');
+        if (!id) return H.json(404, { error: GONE });
+        try { const r = (await studioRpc(L, have ? 'mybuild_done' : 'mybuild_stop', { ...ME, id })).data; return H.json(200, have ? { ok: !!r.ok } : { state: JOB_STATES.includes(r.state) ? r.state : 'stopped' }); }
+        catch (e) { if (gone(e) || oldMac(e)) return have ? H.json(200, { ok: true }) : H.json(404, { error: GONE }); throw e; }
+      }
+      return H.json(404, { error: 'Not found' });
     } catch (e) { return fail(H, e); }
   }
   // Files mode (Dec 19 2026): the TrivediAI Desktop app works with files and folders on the person's PC, only inside the folders they chose. The app sends the task,
@@ -383,7 +453,7 @@ export async function aiUser(L, req, p, me, H) {
   }
   const M = mem(L), url = new URL(req.url);
   try {
-    if (p === '/api/tai/apps' && req.method === 'GET') return H.json(200, { apps: await appsList(L, me, H) });   // "Your apps": which apps TrivediAI may look at for this login (names only)
+    if (p === '/api/tai/apps' && req.method === 'GET') return H.json(200, { apps: await appsList(L, me, H), books: { on: appOn(me, 'books'), user: me.username } });   // "Your apps": which apps TrivediAI may look at for this login (names only)
     if (p === '/api/tai/ask' && req.method === 'POST') {
       const b = await H.jbody(MAX_CHARS * 4 + IMG_ALL + 8000), list = Array.isArray(b.messages) ? b.messages : [];
       const msgs = list.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (m.content.trim() || (m.role === 'user' && Array.isArray(m.images) && m.images.length)))
@@ -420,6 +490,7 @@ export async function aiUser(L, req, p, me, H) {
       notes += pageNote(b.page, b.desktop === true, b.surface === 'android');
       const canDesk = b.desktop === true && deskOk && b.desk === true, canComp = b.desktop === true && deskOk && b.comp === true;   // Dec 19 2026: plain Chat takes over the browser / the PC in TrivediAI Desktop (only for logins with the desktop helpers)
       const apps = wants ? await allowedFor(L, me, H, b.apps) : { apps: [], places: {} };   // Dec 20 2026: only apps this login has AND the person left switched on
+      if (wants && booksOffer(me, b.apps)) { apps.apps.push(BOOKS_APP); apps.places[BOOKS_APP] = BOOKS_PLACE; }   // Dec 30 2026: the tool books_ask, answered by the page after the person presses Send (ai-books.js)
       const said = msgs.filter(m => m.role === 'user').map(m => m.content), draftOk = apps.apps.includes('mail') && draftAsked(said);   // e-mail drafts only when the person asks in chat
       const playOk = apps.apps.some(x => x === 'sonos' || x === 'spotify') && playAsked(said);   // the same rule again on the AI computer
       const prevD = draftOk && M.lastDraft.get(me.username);   // "make it shorter": the AI is told what its draft said (the page's history only holds the answer line)
@@ -514,15 +585,23 @@ export async function aiUser(L, req, p, me, H) {
           if (CONNECT_TOOLS[tool]) markPriv(L, me.username, M.chatOf.get(id));
           const on = M.appsOn.get(id) || [], max = on.some(x => CONNECT_APPS[x]) ? MAX_LOOKUPS + 2 : MAX_LOOKUPS;   // "how's my day" needs the calendar, the unread list and then a message or two
           let res;
-          if (isDraft && (M.drafted.get(id) || 0) >= MAX_DRAFTS) res = { ok: false, text: 'No more drafts are allowed for this answer.' };
+          if (tool === BOOKS_TOOL) res = booksAsked(M, me, id, r.ask, on, done > max);   // Dec 30 2026: null = the person's page answers it (POST /api/tai/tool), not this server
+          else if (isDraft && (M.drafted.get(id) || 0) >= MAX_DRAFTS) res = { ok: false, text: 'No more drafts are allowed for this answer.' };
           else if (!isDraft && done > max) res = { ok: false, text: 'No more lookups are allowed for this answer. Answer now with what you have.' };
           else { if (isDraft) M.drafted.set(id, (M.drafted.get(id) || 0) + 1); res = await runLookup(L, me, H, on, tool, r.ask.args, M.tz.get(id), M.draft.get(id), M.act.get(id) === true); }
+          if (res) {   // (Dec 30 2026: a books question has no result yet)
           if (res.draft) M.lastDraft.set(me.username, { at: Date.now(), d: res.draft });
           try { await rpcOn(L, W(id), 'ai_tool', { id: bare(id), n: r.ask.n, result: res.text.slice(0, 6000) }); } catch (e) { /* the Mac stopped waiting */ }
           if (res.ok && res.src) src = res.src;
+          }
         }
       }
-      return H.json(200, { ...(src ? { src } : {}), text: (r.text || '') + offNote, next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+      const bk = r.done ? null : booksPending(M, id, me);   // Dec 30 2026: a books question waits for the person's page
+      return H.json(200, { ...(src ? { src } : {}), ...(bk ? { ask: bk } : {}), text: (r.text || '') + offNote, next: r.next || 0, done: !!r.done, ...(r.error ? { error: r.error } : {}), ...(make ? { make } : {}), ...(build ? { build } : {}), ...(use ? { use } : {}), ...(schedule ? { schedule } : {}), ...(memChips.length ? { mem: memChips } : {}), stats: r.stats || {}, thinking: !!r.thinking, ...(r.status ? { status: String(r.status).slice(0, 200) } : {}) });   // no empty "error": the Android app treats any "error" key as a failure ("Error 200", Dec 19 2026)
+    }
+    if (p === '/api/tai/tool' && req.method === 'POST') {   // Dec 30 2026: the page's answer to a waiting books question (only that tool; ai-books.js)
+      const b = await H.jbody(20000), id = String(b.id || '');
+      return booksTool(M, me, H, b, () => markPriv(L, me.username, M.chatOf.get(id)), result => rpcOn(L, W(id), 'ai_tool', { id: bare(id), n: b.n, result }));
     }
     if (p.startsWith('/api/tai/code')) {   // Code mode (Dec 16 2026): the site owner asks the Mac AI to change one of his projects; live only when he presses Make it live
       if (!me.admin) return H.json(403, { error: 'Code mode is only for the site owner.' });

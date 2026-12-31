@@ -8,6 +8,7 @@
 // The chat itself is not stored or logged here. Staff logins are only READ here; the screen saves them with the same request Setup > Logins uses.
 import { addDays, clip, now, err } from './hotel-rules.js';
 import * as HP from './hotel-help.js';
+import * as SR from './hotel-setupread.js';   // SET-UP AI HELPERS (Dec 30 2026): a photo of a price list or a tax notice, the hotel's website, help with an import
 
 export const MAX_AT_ONCE = 300, MAX_PRICE = 5000, MAX_PCT = 50, MAX_TEXT = 6000;
 
@@ -111,6 +112,14 @@ function kindAt(w, i, types) {
   if (best && (!g || best.n >= g.n)) return best;
   return g;
 }
+
+// SET-UP AI HELPERS (Dec 30 2026), start: a room type NAME as printed on a price list or a website -> a kind, or null when any word of it is not known.
+export function kindOfName(name, types) {
+  const s = String(name || '').trim(); if (!s || s.length > 60 || /[<>{}=@]/.test(s)) return null;
+  const w = spoken(words(s)).filter(x => x !== ',' && !/^(room|rooms|rm|std|standard|regular|bedroom|-)$/.test(x)), k = w.length ? kindAt(w, 0, types) : null;
+  return k && k.n === w.length ? k.kind : null;
+}
+// SET-UP AI HELPERS, end
 
 /* ============================================================ reading a message ============================================================ */
 const FILL = new Set(('put it them as a an the make is are be been being should will would shall set setup to and also please room rooms number numbers numbered our we have has had i got get of those these this that one ones into with bed beds bedded now then so ok okay yes add adding added change changed for on in at type types kind kinds each every just its they there from my me can you uh um well like here new both too is do does want need needs going gonna hotel motel inn property called same all only actually really going there\'s theres thats size sized nightly night per a week daily rate rates price prices priced cost costs charge charges charging dollars bucks cents non - = , $ % . '
@@ -573,6 +582,7 @@ export function cleanChanges(list) {
     else if (c.do === 'adjust') { const kind = c.kind === 'all' ? 'all' : cleanKind(c.kind), by = Number(c.by); if (kind && by > 0 && by <= 1e6) out.push({ do: 'adjust', kind, by, pct: !!c.pct, down: !!c.down }); }
     else if (c.do === 'removeType') { const kind = cleanKind(c.kind); if (kind) out.push({ do: 'removeType', kind }); }
     else if (c.do === 'sample') out.push({ do: 'sample' });
+    else if (c.do === 'type') { const kind = cleanKind(c.kind); if (kind) out.push({ do: 'type', kind }); }   // SET-UP AI HELPERS: a room type by name only (from the hotel's website); its price is asked
     else if (c.do === 'tax') { const pct = Number(c.pct); if (Number.isFinite(pct) && pct >= 0 && pct <= MAX_PCT) out.push({ do: 'tax', label: Object.values(TAXLABEL).includes(c.label) ? c.label : '', pct: Math.round(pct * 1000) / 1000 }); }
     else if (c.do === 'notax') out.push({ do: 'notax' });
     else if (c.do === 'hotel') { const h = { do: 'hotel' }; for (const [k, n] of [['name', 80], ['phone', 40], ['address', 200], ['city', 60], ['state', 30], ['zip', 15]]) if (typeof c[k] === 'string' && clip(c[k], n)) h[k] = clip(c[k], n); if (Object.keys(h).length > 1) out.push(h); }
@@ -607,6 +617,7 @@ export function plan(c, info, changes, answers) {
   const booked = info.booked || new Set(), bookedTypes = info.bookedTypes || new Set();
   const types = c.types.map(t => ({ ...t })), rooms = c.rooms.map(r => ({ ...r })), taxes = (c.taxes || []).map(t => ({ ...t })), was = new Map(), problems = [], logins = [], priced = new Set(), newCodes = new Set(), mentioned = new Set(), hotel = {};
   let question = null, noTax = false, sampleGone = false;
+  const named = new Set();   // SET-UP AI HELPERS: new room types asked for by name only; they are kept also with no room and no price yet
   const fresh = untouched(c, info.anyRes), byNo = no => rooms.find(r => r.no === no), typeOf = code => types.find(t => t.code === code), tname = code => (typeOf(code) || {}).name || code;
   const ask = q => { if (!question) question = q; };
   const busy = new Map();   // reason -> rooms
@@ -732,10 +743,11 @@ export function plan(c, info, changes, answers) {
       else if (bookedTypes.has(code)) problems.push(tname(code) + (visit ? ' cannot be removed from here. Ask the hotel.' : ' is used by a reservation, so it stays.'));
       else if (types.length === 1) problems.push('The hotel needs at least one room type.');
       else types.splice(types.findIndex(t => t.code === code), 1);
+    } else if (ch.do === 'type') { const code = resolve(ch.kind); if (code && newCodes.has(code)) named.add(code);   // SET-UP AI HELPERS
     } else if (ch.do === 'sample') {
       if (!fresh) problems.push('There are no sample rooms any more: these rooms are yours. Tell me the numbers to remove.'); else sampleGone = true;
     } else if (ch.do === 'tax') {
-      let t = ch.label ? taxes.find(x => x.name === ch.label) || taxes.find(x => taxWord(ch.label).test(x.name)) : null;
+      let t = ch.label ? taxes.find(x => x.name === ch.label) || taxes.find(x => taxWord(ch.label).test(x.name) && !x.taken /* SET-UP AI HELPERS: not a line another tax on this card took */) : null;
       if (!t && !ch.label) { t = taxes.find(x => x.name === 'Room Tax') || taxes.find(x => !x.pct) || taxes[0]; if (t) { t.name = 'Room Tax'; for (const o of taxes) if (o !== t) o.pct = 0; } }
       if (!t) { t = taxes.find(x => !x.pct && !x.taken); if (t) t.name = ch.label; }
       if (!t) { let i = 1; while (taxes.some(x => x.code === 'T' + i)) i++; t = { code: 'T' + i, name: ch.label || 'Room Tax', pct: 0 }; taxes.push(t); }
@@ -759,7 +771,7 @@ export function plan(c, info, changes, answers) {
   // a new room type needs a price: asked once, "skip" leaves it at 0
   for (const t of types) if (newCodes.has(t.code) && !priced.has(t.code) && !(answers.noPrice || []).includes(t.code)) ask({ id: 'price:' + t.code, text: 'What is the price a night for ' + t.name + '?', buttons: [{ label: 'Skip for now', answer: { noPrice: [...(answers.noPrice || []), t.code] } }] });
   // a new type that ended up with no room and no price is not made
-  if (!question) for (let i = types.length - 1; i >= 0; i--) { const t = types[i]; if (newCodes.has(t.code) && !priced.has(t.code) && !rooms.some(r => r.type === t.code)) types.splice(i, 1); }
+  if (!question) for (let i = types.length - 1; i >= 0; i--) { const t = types[i]; if (newCodes.has(t.code) && !priced.has(t.code) && !named.has(t.code) && !rooms.some(r => r.type === t.code)) types.splice(i, 1); }
 
   for (const r of rooms) if (r.connects && !rooms.some(x => x.no === r.connects)) r.connects = '';
   const changedNos = rooms.filter(r => { const o = c.rooms.find(x => x.no === (was.get(r.no) || r.no)); return !o || was.has(r.no) || ['type', 'floor', 'nosmoke', 'accessible', 'rentLast'].some(k => String(o[k] || '') !== String(r[k] || '')); }).length;
@@ -875,6 +887,8 @@ export function op(core, a, req, c, { stp }) {
   stp();   // owner, manager, or a login the owner allowed to change Setup: the same rule as the Setup pages
   const act = a.act, me = req.me, visit = !!req.setupVisit, show = (ch, an, extra) => view(core, c, ch, an, extra, req), ok = x => ({ status: 200, json: { ok: true, ...x } });
   if (act === 'state') return ok({ state: status(core, c, req) });
+  // SET-UP AI HELPERS (hotel-setupread.js, hotel-setupsite.js). None of them is part of a setup visit: hotel-setupvisit.js refuses these acts first.
+  if (SR.ACTS.has(act)) { if (visit) throw err(403, SR.NOT_IN_VISIT); return SR.op(core, a, req, c, { show, ok, ai: aiOk(req), limited, state: () => status(core, c, req) }); }
   if (act === 'photo') {   // a photo of a room list, read on the AI PC (never on the Mac): only when allowed, and only after the person said yes on the screen
     if (!visit && !aiOk(req)) throw err(403, 'The AI is off for this hotel, so I cannot read photos. Type or paste the list instead.');
     if (a.consent !== true) throw err(400, 'Say yes first: the photo is read by the AI computer.');
@@ -940,6 +954,7 @@ export function op(core, a, req, c, { stp }) {
     if (lost.length) throw err(409, 'There is a reservation for ' + lost.map(t => t.name).join(', ') + ' now, so I did not undo. Nothing was changed.');
     const config = {}; for (const k of u.keys) if (k in b) config[k] = b[k];
     if (config.rooms) config.rooms = b.rooms.map(r => fwd[r.no] ? { ...r, was: fwd[r.no] } : r);
+    if (config.types) config.types = config.types.map(t => ({ ...t, weekly: t.weekly || 0 }));   // SET-UP AI HELPERS: a type that had no weekly price gets none again (the Setup save keeps a weekly price that is not named)
     const r = save(core, req, config, a); if (r.status !== 200) return r;
     core.setKv('setupchat_undo', list.filter(x => x !== u)); core.setKv('setupchat_priced', u.priced); core.setKv('setupchat_notax', u.noTax);
     return ok({ undone: true });
@@ -1067,8 +1082,9 @@ function photoNotes(p, c, fresh) {
     ...(gone.length ? ['I saw no ' + (gone.length === 1 ? 'room ' : 'rooms ') + ranges(gone) + ' between the others. If you have ' + them(gone) + ', tell me, like “' + gone[0] + ' king”.'] : []),
   ];
 }
-export async function run(core, task, aiFn) {
+export async function run(core, task, aiFn, fetchFn) {
   const c = core.cfg(), show = (ch, an, extra) => view(core, c, ch, an, extra, { setupVisit: !!task.visit, hotel: {} });
+  if (task.helper) return SR.run(core, task, aiFn, fetchFn, show);   // SET-UP AI HELPERS
   if (task.way) { try { const v = await aiFn('listStatus', {}); return { way: v && v.way === 'strips' ? 'strips' : v && v.way === 'off' ? 'off' : 'copy' }; } catch (e) { return { way: e && e.off ? 'off' : 'copy' }; } }
   if (task.image) {   // strip = a small piece for AI PC version 3 (the ordinary picture job); otherwise version 4 copies the piece line by line
     let v; try { v = task.strip ? await aiFn('vision', { image: task.image }) : await aiFn('list', { image: task.image, prompt: LIST_ASK }); }
