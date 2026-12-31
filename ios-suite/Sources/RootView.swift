@@ -18,7 +18,17 @@ struct RootView: View {
         // the whole window: the keyboard makes the free space shorter, not the window
         GeometryReader { g in
             let e = g.safeAreaInsets
-            screen(Logic.frame(regularWidth: width == .regular, window: CGSize(width: g.size.width + e.leading + e.trailing, height: g.size.height + e.top + e.bottom)))
+            let window = CGSize(width: g.size.width + e.leading + e.trailing, height: g.size.height + e.top + e.bottom)
+            screen(Logic.frame(regularWidth: width == .regular, window: window))
+                .onChange(of: window.width) { _ in keyboardAgain() }
+        }
+    }
+
+    /// Opening or closing an iPhone Duo can say "keyboard shows" with no "keyboard hides" after it (seen on the simulator, Dec 31 2026): the
+    /// "Apps" row then stayed away. So once the window has its new size, look whether a keyboard is really there.
+    private func keyboardAgain() {
+        for wait in [0.8, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if typing && !Keys.up { typing = false } }
         }
     }
 
@@ -53,7 +63,7 @@ struct RootView: View {
         }
         .tint(Theme.amber)
         .preferredColorScheme(.dark)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in if Keys.real(n) { typing = true } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .onChange(of: phase) { p in model.phaseChanged(p) }
         .onOpenURL { model.receive($0) }
@@ -99,6 +109,19 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(still ? nil : .easeOut(duration: 0.16), value: model.screen)
+    }
+}
+
+/// The keyboard on the screen.
+@MainActor
+enum Keys {
+    /// A notice about a keyboard with no height (none is on the screen) is not one.
+    static func real(_ n: Notification) -> Bool {
+        ((n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.height ?? 300) > 80
+    }
+    static var up: Bool {
+        guard let w = Presenter.window else { return false }
+        return w.keyboardLayoutGuide.layoutFrame.height > w.safeAreaInsets.bottom + 80
     }
 }
 

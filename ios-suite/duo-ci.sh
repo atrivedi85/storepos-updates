@@ -39,7 +39,7 @@ run "books open" "(function(){var L=window.ledgerDeskApp;if(!L||!L.S)return 0;L.
 run "made-up entries" "(function(){var b=document.querySelector('[data-act=loadSample]');if(!b)return 0;b.click();[].forEach.call(document.querySelectorAll('button'),function(x){if(x.textContent.trim()==='Not now')x.click()});return 1})()"
 sleep 6
 run "half-typed words" "(function(){document.getElementById('quickQuery').value='rent';return 1})()"
-MARK=$(get mark); echo "mark $MARK"; pic duo-closed-ledger
+SIZE=$(get page); MARK=$(get mark); echo "mark $MARK"; pic duo-closed-ledger
 case "$(get width)" in compact) ;; *) bad "closed should be compact" ;; esac
 [ "$(get scale)" = 1.0 ] || bad "closed: normal letters"
 same() { [ "$(get mark)" = "$MARK" ] || bad "$1: the page was loaded again"; [ "$(get typed)" = rent ] || bad "$1: the typed words are gone"; }
@@ -54,6 +54,7 @@ open open upright; same "open upright"; pic duo-open-upright-ledger-transactions
 run "dashboard" "(function(){ledgerDeskApp.go('dashboard');return 1})()"; pic duo-open-upright-ledger
 open closed upright; same "closed again"; pic duo-closed-again-ledger
 [ "$(get width)" = compact ] || bad "closed again should be compact"
+[ "$(get page)" = "$SIZE" ] || bad "closed again: the page is $(get page), it was $SIZE (is the Apps row there?)"
 open open sideways; same "open again"
 xcrun simctl spawn "$DUO" "$FOLD" angle 120; sleep 5; echo "half folded: $(now)"; pic duo-half-folded-ledger
 xcrun simctl spawn "$DUO" "$FOLD" angle 180; sleep 3

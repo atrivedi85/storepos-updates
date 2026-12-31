@@ -260,12 +260,25 @@ final class WebTests: XCTestCase {
             let kept = try await web.evaluateJavaScript("(document.getElementById('kept')||{}).value||'lost'") as? String
             XCTAssertEqual(kept, "half a sentence", name)
         }
+        /// The "Apps" row under the page: the page ends above it.
+        func row() -> Bool { let gap = w.bounds.height - w.safeAreaInsets.bottom - web.convert(web.bounds, to: w).maxY; return gap > 40 && gap < 60 }
+        func keyboard(_ height: CGFloat) {
+            NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: CGRect(x: 0, y: 5000, width: 466, height: height))])
+        }
         try await check("closed", 466, 678, regular: false)
+        try await until("the row, closed") { row() }
+        keyboard(0)
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertTrue(row(), "a keyboard with no height is none")
+        keyboard(300)
+        try await until("the row makes room for the keyboard") { !row() }
         try await check("open sideways", 951, 669, regular: true)
         try await check("open upright", 669, 951, regular: true)
         try await check("half of the open screen", 475, 669, regular: false)
         try await check("open sideways again", 951, 669, regular: true)
         try await check("closed again", 466, 678, regular: false)
+        try await until("the row is back, though nobody said that the keyboard went") { row() }
     }
 
     /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.
