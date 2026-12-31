@@ -236,7 +236,7 @@ function download(p) {
 function shell(title, sub, back) {
   app.innerHTML = '<div class="top">' + back + STAR + '<h1>' + esc(title) + '<small>' + esc(sub) + '</small></h1></div><main><div class="wrap" id="body"></div></main>' +
     '<div class="comp"><div class="box"><textarea id="in" rows="1" maxlength="4000" aria-label="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '" placeholder="' + esc(open ? 'Say what to change or add' : 'What do you want to build?') + '"></textarea><span class="micsec" id="micSec" role="status" hidden></span><button class="mic" id="mic" type="button" aria-label="Speak instead of typing" title="Speak instead of typing" hidden>' + MIC + '</button><button class="send" id="send" type="button"></button></div>' +
-    '<p>The AI can make mistakes. Your apps are kept in this browser on this device and never touch anyone else\'s.</p></div>' + tabsHtml();
+    '<p>The AI can make mistakes. Your apps are kept in this browser on this device. Your AI computer holds a copy only while it builds.</p></div>' + tabsHtml();
   const ab = $('[data-lkapps]'); if (ab) ab.onclick = () => { const a = appBridge(); if (a) { try { a.showApps(); } catch (e) { /* the app is closing */ } } };
   tellApp();
   // "Mac: Free / Busy" gauge, the same one the chat page has (owner, Dec 30 2026: on this page you could not tell if the AI was working or how busy it is).
