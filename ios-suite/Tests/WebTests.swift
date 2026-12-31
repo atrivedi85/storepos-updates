@@ -223,6 +223,49 @@ final class WebTests: XCTestCase {
         XCTAssertFalse(model.showApps, "not over the lock")
     }
 
+    /// The real screen in windows the size of an iPhone Duo: closed, open sideways, open upright, half of the open screen, and back.
+    /// The page is never loaded again, what was typed stays, and it always hears its real size. (duo-ci.sh does the same on the real simulator.)
+    func testOpeningAndClosingWhileInUse() async throws {
+        guard #available(iOS 17.0, *) else { return }
+        let model = AppModel()
+        model.showDemo("ledger")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let w = UIWindow(windowScene: scene)
+        w.rootViewController = UIHostingController(rootView: RootView(model: model))
+        w.makeKeyAndVisible()
+        window = w
+        let web = try XCTUnwrap(model.panes[.ledger]).web
+        try await until("page", seconds: 60) { model.panes[.ledger]?.loadedOnce == true && !web.isLoading }
+        let typed = "(function(){var t=document.createElement('textarea');t.id='kept';document.body.appendChild(t);t.value='half a sentence';return 1})()"
+        _ = try await web.evaluateJavaScript(typed)
+
+        func check(_ name: String, _ width: CGFloat, _ height: CGFloat, regular: Bool) async throws {
+            w.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
+            w.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            let safe = w.safeAreaInsets
+            let room = width - safe.left - safe.right - (regular ? 72 : 0)
+            try await until("\(name): the page gets \(room), has \(web.bounds.width)") { abs(web.bounds.width - room) < 1 }
+            let left = web.convert(web.bounds, to: w).minX - safe.left
+            XCTAssertEqual(left, regular ? 72 : 0, accuracy: 1, "\(name): the rail")
+            let zoom = Logic.pageZoom(.ledger, page: room, frame: Logic.frame(regularWidth: regular, window: w.bounds.size))
+            XCTAssertEqual(web.pageZoom, zoom, accuracy: 0.002, name)
+            var hears = 0.0
+            for _ in 0..<50 where abs(hears - Double(room / zoom)) > 2 {
+                hears = ((try await web.evaluateJavaScript("innerWidth")) as? Double) ?? 0
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            XCTAssertEqual(hears, Double(room / zoom), accuracy: 2, "\(name): the page's own idea of its width")
+            let kept = try await web.evaluateJavaScript("(document.getElementById('kept')||{}).value||'lost'") as? String
+            XCTAssertEqual(kept, "half a sentence", name)
+        }
+        try await check("closed", 466, 678, regular: false)
+        try await check("open sideways", 890, 626, regular: true)
+        try await check("open upright", 626, 890, regular: true)
+        try await check("half of the open screen", 445, 626, regular: false)
+        try await check("open sideways again", 890, 626, regular: true)
+        try await check("closed again", 466, 678, regular: false)
+    }
+
     /// App Store rules: no links or words about other platforms, and no free-trial offer, inside the app.
     func testNoStoreOffersInside() async throws {
         let body = "<a id=a href='/ai/android'>Android app</a><a id=b href='https://github.com/atrivedi85/storepos-updates/releases/download/x.exe'>Desktop app</a>"

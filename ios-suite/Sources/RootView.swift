@@ -15,14 +15,22 @@ struct RootView: View {
     @State private var afterApps: (() -> Void)?
 
     var body: some View {
-        let rail = width == .regular
-        ZStack {
+        // the whole window: the keyboard makes the free space shorter, not the window
+        GeometryReader { g in
+            let e = g.safeAreaInsets
+            screen(Logic.frame(regularWidth: width == .regular, window: CGSize(width: g.size.width + e.leading + e.trailing, height: g.size.height + e.top + e.bottom)))
+        }
+    }
+
+    private func screen(_ frame: Logic.Frame) -> some View {
+        let rail = frame.rail
+        return ZStack {
             Theme.night.ignoresSafeArea()
             HStack(spacing: 0) {
-                if model.switcher && rail { Rail(model: model) }
+                if model.switcher && rail { Rail(model: model, width: frame.railWidth) }
                 VStack(spacing: 0) {
                     if model.screen == .page { PageBar(model: model) }
-                    content
+                    content(frame)
                     if let file = model.saved { SavedBar(model: model, file: file) }
                     if model.screen == .signIn, let gate = model.gate {
                         PageFoot(pane: gate) {
@@ -79,12 +87,12 @@ struct RootView: View {
     }
 
     /// Every page that was opened stays in the tree (only hidden), so a half-edited PDF or a half-typed question is kept.
-    private var content: some View {
+    private func content(_ frame: Logic.Frame) -> some View {
         ZStack {
             if let g = model.gate { PaneView(pane: g, shown: model.screen == .signIn) }
             if let p = model.page { PaneView(pane: p, shown: model.screen == .page) }
             ForEach(Tool.allCases) { t in
-                if let p = model.panes[t] { PaneView(pane: p, shown: model.screen == .tool && model.current == t) }
+                if let p = model.panes[t] { PaneView(pane: p, shown: model.screen == .tool && model.current == t, frame: frame) }
             }
             if model.screen == .home { HomeView(model: model).transition(.opacity) }
             if model.screen == .loading { LoadingView() }
@@ -291,6 +299,7 @@ struct AppsRow: View {
 /// The same choices down the left side on a wide screen.
 struct Rail: View {
     @ObservedObject var model: AppModel
+    var width: CGFloat = 92
 
     var body: some View {
         VStack(spacing: 12) {
@@ -299,7 +308,7 @@ struct Rail: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 16)
-        .frame(width: 92)
+        .frame(width: width)
         .background(Theme.night.ignoresSafeArea())
         .overlay(alignment: .trailing) { Theme.line.frame(width: 0.5).ignoresSafeArea() }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -428,10 +437,11 @@ struct LockView: View {
 struct PaneView: View {
     @ObservedObject var pane: WebPane
     let shown: Bool
+    var frame: Logic.Frame?
 
     var body: some View {
         ZStack(alignment: .top) {
-            WebContainer(web: pane.web)
+            WebContainer(web: pane.web, tool: pane.tool, frame: frame)
             if !pane.loadedOnce && !pane.failed {
                 VStack(spacing: 16) {
                     ProgressView().tint(Theme.mist)
@@ -479,21 +489,41 @@ struct OfflineView: View {
 
 struct WebContainer: UIViewRepresentable {
     let web: WKWebView
+    var tool: Tool?
+    var frame: Logic.Frame?
 
-    func makeUIView(context: Context) -> UIView {
-        let box = UIView()
+    /// Gives the page all the room, and the size of its letters that goes with that room, also while the window changes.
+    final class Box: UIView {
+        var web: WKWebView?
+        var zoom: (CGFloat) -> CGFloat = { _ in 1 }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let web = web, web.superview === self, bounds.width > 0 else { return }
+            if web.frame != bounds { web.frame = bounds }
+            let z = zoom(bounds.width)
+            if abs(web.pageZoom - z) > 0.0005 { web.pageZoom = z }
+        }
+    }
+
+    func makeUIView(context: Context) -> Box {
+        let box = Box()
         box.backgroundColor = Theme.nightUI
-        attach(box)
+        update(box)
         return box
     }
 
-    func updateUIView(_ box: UIView, context: Context) { if web.superview !== box { attach(box) } }
+    func updateUIView(_ box: Box, context: Context) { update(box) }
 
-    private func attach(_ box: UIView) {
-        box.subviews.forEach { $0.removeFromSuperview() }
-        web.frame = box.bounds
-        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        box.addSubview(web)
+    private func update(_ box: Box) {
+        box.zoom = { width in frame.map { Logic.pageZoom(tool, page: width, frame: $0) } ?? 1 }
+        if web.superview !== box {
+            box.subviews.forEach { $0.removeFromSuperview() }
+            box.web = web
+            web.frame = box.bounds
+            web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            box.addSubview(web)
+        }
+        box.setNeedsLayout()
     }
 }
 

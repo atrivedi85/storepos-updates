@@ -1,15 +1,14 @@
 #!/bin/bash
 # Run by ios.yml for the Trivedi app (after `xcodegen generate`): tests on an iPhone simulator, then screenshots of
-# made-up screens (debug build, launch argument -demo ...) on a 6.9" iPhone and a 13" iPad. Nothing is signed or uploaded.
+# made-up screens (debug build, launch argument -demo ...) on a 6.9" iPhone and a 13" iPad (iPhone Duo: duo-ci.sh). Nothing is signed or uploaded.
 #   bash ios-suite/ci.sh <derived data folder> <output folder>
 set -euo pipefail
 DD="$1"; OUT="$2"; BID=com.trivedipos.suite
 mkdir -p "$OUT"
 cd "$(dirname "$0")"
-RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(sorted(r,key=lambda x:[int(v) for v in x['version'].split('.')])[-1]['identifier'])")
-pick() { xcrun simctl list devicetypes -j | python3 -c "import json,sys,re; t=[d for d in json.load(sys.stdin)['devicetypes'] if re.search(sys.argv[1], d['name'])]; print(t[-1]['identifier'])" "$1"; }
-PHONE=$(xcrun simctl create suite-phone "$(pick 'iPhone 1[6-9] Pro Max|iPhone 2[0-9] Pro Max')" "$RT")
-PAD=$(xcrun simctl create suite-pad "$(pick 'iPad Pro.*13')" "$RT")
+. ../ios-shared/duo/duo.sh
+PHONE=$(new_sim suite-phone '^iPhone 1[6-9] Pro Max$|^iPhone 2[0-9] Pro Max$')
+PAD=$(new_sim suite-pad '^iPad Pro 13|^iPad Pro.*13')
 xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE"
 
 xcodebuild test -project Trivedi.xcodeproj -scheme Trivedi -destination "id=$PHONE" -derivedDataPath "$DD" \

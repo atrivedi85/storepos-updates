@@ -102,6 +102,32 @@ enum Logic {
         return c.url ?? url
     }
 
+    // MARK: - how the window is laid out (never by the kind of device or which way it is turned: only by the room there is)
+
+    /// What the frame around the pages looks like in a window. iPhone Duo open (iOS says "regular" width and height), and an iPad: the apps
+    /// down the left side. Every other iPhone, iPhone Duo closed, and half of a shared screen ("compact" width): the bottom row or tabs.
+    struct Frame: Equatable {
+        let rail: Bool
+        let railWidth: CGFloat
+        /// iPhone Duo open: wide, but much shorter than any iPad. The rail is slimmer there and pages get a little more room.
+        let small: Bool
+    }
+
+    static func frame(regularWidth: Bool, window: CGSize) -> Frame {
+        let small = regularWidth && min(window.width, window.height) < 700      // the smallest iPad is 744
+        return Frame(rail: regularWidth, railWidth: small ? 72 : 92, small: small)
+    }
+
+    /// iPhone Duo open and held sideways: Ledger Desk and TrivediAI show their computer layout from about 860 wide, a little more than there
+    /// is beside the rail, so the page is drawn slightly smaller (never under 85%). Held upright there is far too little room for it:
+    /// the page keeps its normal letters. Everywhere else 1.
+    static func pageZoom(_ tool: Tool?, page width: CGFloat, frame: Frame) -> CGFloat {
+        guard frame.small, tool == .ledger || tool == .ai, width < desktopWidth else { return 1 }
+        let zoom = (width / desktopWidth * 1000).rounded(.down) / 1000
+        return zoom < 0.85 ? 1 : zoom
+    }
+    static let desktopWidth: CGFloat = 864
+
     // MARK: - the "Apps" row under a page
 
     /// TrivediAI's page shows its own tabs on a phone, with an "Apps" button at the end that opens the app's list (it says so through

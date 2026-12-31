@@ -9,7 +9,7 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-26   # Xcode 27 needs macOS 26.6+; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
+    runs-on: xcode-27   # macOS 27 with Xcode 27.x. 27.1+ fills an open iPhone Duo; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
     strategy:
       fail-fast: false
       matrix:
@@ -27,12 +27,8 @@ jobs:
             scheme: Trivedi
     steps:
       - uses: actions/checkout@v4
-      - name: Use the newest Xcode (27+ once GitHub has it; Apple refuses uploads built with older SDKs)
-        run: |
-          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
-          xcodebuild -version
-          V=$(xcodebuild -version | awk 'NR==1{split($2,a,".");print a[1]}'); if [ "${V:-0}" -lt 27 ]; then echo "::warning::Built with Xcode $V. From April 2027 Apple only accepts apps built with Xcode 27 (iOS 27 SDK) or later. GitHub's macos-26 Mac does not have Xcode 27 yet."; fi
+      - name: Use the newest released Xcode, 27.1 or later (never a beta, Apple refuses those)
+        run: bash ios-shared/pick-xcode.sh
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Make the Xcode project
@@ -50,15 +46,35 @@ jobs:
         if: matrix.app == 'ios-suite'
         timeout-minutes: 45
         run: bash ios-suite/ci.sh "$RUNNER_TEMP/dd-test" "$RUNNER_TEMP/suite"
-      - name: Keep the Trivedi screenshots and test results
-        if: matrix.app == 'ios-suite' && !cancelled()
+      - uses: actions/setup-node@v4   # runs this branch's website on the Mac for the next step
+        if: matrix.app == 'ios-suite' && github.ref != 'refs/heads/main'
+        with:
+          node-version: 22
+      # Test branches only, so a change in Xcode's folding simulator can never stand in the way of a release
+      - name: Open and close it on an iPhone Duo (Trivedi, test branches)
+        if: matrix.app == 'ios-suite' && github.ref != 'refs/heads/main'
+        timeout-minutes: 45
+        run: |
+          sudo mkdir -p /opt/npm-tools && sudo chown "$USER" /opt/npm-tools
+          npm install --prefix /opt/npm-tools --no-audit --no-fund ws@8
+          bash cloud/build-public.sh
+          bash ios-suite/duo-ci.sh "$RUNNER_TEMP/dd-test/Build/Products/Debug-iphonesimulator/Trivedi.app" "$RUNNER_TEMP/suite"
+      # The other apps: only their first screen, on a folding iPhone (closed, open) and a normal one, to see that nothing is broken there
+      - name: Look at it on an iPhone Duo (test branches)
+        if: matrix.app != 'ios-suite' && github.ref != 'refs/heads/main'
+        timeout-minutes: 30
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          bash ios-shared/duo/look.sh "$APP" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" "$RUNNER_TEMP/suite"
+      - name: Keep the screenshots and test results
+        if: ${{ !cancelled() && (matrix.app == 'ios-suite' || github.ref != 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: suite-ios-screenshots
+          name: ${{ matrix.app == 'ios-suite' && 'suite-ios-screenshots' || format('{0}-screenshots', matrix.app) }}
           path: ${{ runner.temp }}/suite
           if-no-files-found: warn
-      - name: Note where the Trivedi screenshots are (test branches)
-        if: matrix.app == 'ios-suite' && !cancelled() && github.ref != 'refs/heads/main'
+      - name: Note where the screenshots are (test branches)
+        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,7 +125,7 @@ jobs:
     # The API key must have the Admin role (needed for Apple-managed distribution certificates).
     needs: [build, secrets-check]
     if: ${{ !cancelled() && needs.secrets-check.outputs.ok == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
-    runs-on: macos-26   # Xcode 27 needs macOS 26.6+; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
+    runs-on: xcode-27   # macOS 27 with Xcode 27.x. 27.1+ fills an open iPhone Duo; Apple requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725)
     strategy:
       fail-fast: false
       matrix:
@@ -139,13 +155,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         if: env.SKIP != 'true'
-      - name: Use the newest Xcode (27+ once GitHub has it; Apple refuses uploads built with older SDKs)
+      - name: Use the newest released Xcode, 27.1 or later (never a beta, Apple refuses those)
         if: env.SKIP != 'true'
-        run: |
-          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
-          xcodebuild -version
-          V=$(xcodebuild -version | awk 'NR==1{split($2,a,".");print a[1]}'); if [ "${V:-0}" -lt 27 ]; then echo "::warning::Built with Xcode $V. From April 2027 Apple only accepts apps built with Xcode 27 (iOS 27 SDK) or later. GitHub's macos-26 Mac does not have Xcode 27 yet."; fi
+        run: bash ios-shared/pick-xcode.sh
       - name: Install XcodeGen
         if: env.SKIP != 'true'
         run: brew install xcodegen

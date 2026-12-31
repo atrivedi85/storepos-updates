@@ -297,6 +297,9 @@ final class AppModel: ObservableObject, PaneHost {
     }
 
     func pane(_ pane: WebPane, follow url: URL, type: WKNavigationType) -> Bool {
+        #if DEBUG
+        if demo && url.host == "localhost" { return false }          // ci.sh's own copy of the website
+        #endif
         let r = Logic.route(url.absoluteString)
         let signingIn = pane === gate
         let back = type == .backForward
@@ -544,7 +547,13 @@ final class AppModel: ObservableObject, PaneHost {
                 p.web.loadHTMLString(html, baseURL: URL(string: t.url.absoluteString + "demo"))
             }
         }
+        watchLayout()
         switch d {
+        case "real":                                    // ci.sh's own copy of the real website, with made-up books (demo-server.mjs)
+            let t = Tool(rawValue: defaults.string(forKey: "tool") ?? "") ?? .ledger
+            let p = WebPane(kind: PaneKind(rawValue: t.rawValue)!, host: self)
+            panes[t] = p; current = t; screen = .tool
+            if let u = defaults.string(forKey: "at").flatMap(URL.init(string:)) { p.load(u) }
         case "signin":                                  // the website's real sign-in page (public, nothing is typed)
             knowAccess = false; enabled = []; openSignIn()
         case "ledger", "pdf", "ai", "saved", "one":
@@ -574,6 +583,37 @@ final class AppModel: ObservableObject, PaneHost {
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); quick(q) }
         default:
             screen = .home
+        }
+    }
+    
+    /// For ci.sh: writes the window, the page's real size and a mark that is lost when a page is loaded again to Documents/layout.log each
+    /// time one of them changes, and runs what is put in Documents/do.js in the open page. That is how folding is checked from outside.
+    private func watchLayout() {
+        let folder = WebPane.downloadFolder, log = folder.appendingPathComponent("layout.log"), todo = folder.appendingPathComponent("do.js")
+        try? FileManager.default.removeItem(at: log)
+        let probe = "(function(){var s=document.getElementById('ledgerSidebar'),c=s&&getComputedStyle(s),q=document.getElementById('quickQuery')||document.getElementById('q');window.__mark=window.__mark||String(Math.random()).slice(2,8);return 'page='+innerWidth+'x'+innerHeight+' mark='+window.__mark+' typed='+(q?q.value:'')+' menu='+(s?c.visibility+'/'+c.position:'none')+' wide='+document.documentElement.scrollWidth+' class='+document.documentElement.className.split(' ').join('.')+' y='+Math.round((document.getElementById('main')||{}).scrollTop||0)})()"
+        Task {
+            var last = ""
+            while true {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard let w = Presenter.window else { continue }
+                let i = w.safeAreaInsets, t = w.traitCollection
+                var line = "window=\(Int(w.bounds.width))x\(Int(w.bounds.height)) width=\(t.horizontalSizeClass == .regular ? "regular" : "compact") height=\(t.verticalSizeClass == .regular ? "regular" : "compact") safe=\(Int(i.top)),\(Int(i.left)),\(Int(i.bottom)),\(Int(i.right))"
+                if let web = visiblePane?.web {
+                    let f = web.convert(web.bounds, to: w)
+                    line += " web=\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height)) zoom=\(web.pageZoom)"
+                    if let js = try? String(contentsOf: todo, encoding: .utf8) {
+                        try? FileManager.default.removeItem(at: todo)
+                        let r = try? await web.evaluateJavaScript(js)
+                        line += " did=\(r.map { "\($0)" } ?? "failed")"
+                    }
+                    line += " " + (((try? await web.evaluateJavaScript(probe)) as? String) ?? "page=?")
+                }
+                if line == last { continue }
+                last = line
+                let old = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+                try? (old + line + "\n").write(to: log, atomically: true, encoding: .utf8)
+            }
         }
     }
     #endif
