@@ -184,7 +184,12 @@ final class WebTests: XCTestCase {
         func row() -> Bool { bottom() < safe - 40 && bottom() > safe - 60 }
 
         try await until("no row, \(bottom()) of \(safe)") { ai.pageTabs.showing && noRow() }
-        let gap = try await js(ai, "Math.round(innerHeight-document.getElementById('lktabs').getBoundingClientRect().bottom)")
+        // the page itself hears of its new height a moment after the app gave it
+        var gap = ""
+        for _ in 0..<50 where gap != "0" {
+            gap = try await js(ai, "Math.round(innerHeight-document.getElementById('lktabs').getBoundingClientRect().bottom)")
+            if gap != "0" { try await Task.sleep(nanoseconds: 100_000_000) }
+        }
         XCTAssertEqual(gap, "0", "the page's tabs sit at its bottom")
 
         // its "Apps" button opens the list
