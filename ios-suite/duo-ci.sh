@@ -32,7 +32,7 @@ open() { sleep 3; duo_pose "$DUO" "$@"; sleep 5; echo "  $(now)"; }
 pic() { duo_shot "$DUO" "$OUT/$1.png"; }
 
 # --- the real Ledger Desk with made-up books, in use while the phone is opened and closed
-start home; duo_pose "$DUO" closed portrait
+start home; duo_pose "$DUO" closed upright
 start real -tool ledger -at "$WEB/signin?next=%2Fbooks%2F"
 run "sign in" "(function(){var u=document.getElementById('user'),p=document.getElementById('pw'),g=document.getElementById('go');if(!u||!p||!g||document.readyState!=='complete')return 0;u.value='sam';p.value='made up words 1';g.click();return 1})()"
 run "books open" "(function(){var L=window.ledgerDeskApp;if(!L||!L.S)return 0;L.go('dashboard');return 1})()"
@@ -44,16 +44,16 @@ case "$(get width)" in compact) ;; *) bad "closed should be compact" ;; esac
 [ "$(get zoom)" = 1.0 ] || bad "closed: normal letters"
 same() { [ "$(get mark)" = "$MARK" ] || bad "$1: the page was loaded again"; [ "$(get typed)" = rent ] || bad "$1: the typed words are gone"; }
 
-open open landscape-left; same "open sideways"; pic duo-open-sideways-ledger
+open open sideways; same "open sideways"; pic duo-open-sideways-ledger
 [ "$(get width)" = regular ] || bad "open should be regular"
 W=$(get page | cut -dx -f1); [ "$W" -ge 821 ] || bad "open sideways: Ledger Desk gets $W, its computer layout needs 821"
 case "$(get menu)" in visible/*) ;; *) bad "open sideways: no side menu" ;; esac
 run "transactions" "(function(){ledgerDeskApp.go('register');return 1})()"; pic duo-open-sideways-ledger-transactions
-open open portrait; same "open upright"; pic duo-open-upright-ledger-transactions
+open open upright; same "open upright"; pic duo-open-upright-ledger-transactions
 run "dashboard" "(function(){ledgerDeskApp.go('dashboard');return 1})()"; pic duo-open-upright-ledger
 open closed; same "closed again"; pic duo-closed-again-ledger
 [ "$(get width)" = compact ] || bad "closed again should be compact"
-open open landscape-left; same "open again"
+open open sideways; same "open again"
 xcrun simctl spawn "$DUO" "$FOLD" angle 120; sleep 5; echo "half folded: $(now)"; pic duo-half-folded-ledger
 xcrun simctl spawn "$DUO" "$FOLD" angle 180; sleep 3
 cp "$DATA/layout.log" "$OUT/layout-ledger.txt"
@@ -61,15 +61,15 @@ cp "$DATA/layout.log" "$OUT/layout-ledger.txt"
 # --- the other screens of the app, made-up
 for s in home pdf ai; do start "$s"; echo "$s sideways $(now)"; pic "duo-open-sideways-$s"; done
 start profile; sleep 3; pic duo-open-sideways-account
-open open portrait
+open open upright
 for s in home pdf ai; do start "$s"; echo "$s upright $(now)"; pic "duo-open-upright-$s"; done
-start home; open closed portrait
+start home; open closed upright
 for s in home pdf aitabs profile; do start "$s"; sleep 2; echo "$s closed $(now)"; pic "duo-closed-$s"; done
 # the real TrivediAI page (signed in by the cookie from above)
 start real -tool ai -at "$WEB/ai/"; sleep 6; echo "ai closed $(now)"; pic duo-closed-ai-real
 MARK=$(get mark)
-open open landscape-left; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-sideways-ai-real
-open open portrait; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-upright-ai-real
+open open sideways; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-sideways-ai-real
+open open upright; [ "$(get mark)" = "$MARK" ] || bad "TrivediAI was loaded again"; pic duo-open-upright-ai-real
 cp "$DATA/layout.log" "$OUT/layout-ai.txt"
 echo "=== everything the pages heard"; cat "$OUT"/layout-*.txt
 sips -g pixelWidth -g pixelHeight "$OUT"/duo-*.png | grep -v '^$'

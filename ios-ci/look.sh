@@ -8,9 +8,9 @@ mkdir -p "$OUT"; duo_build
 DUO=$(new_sim look-duo '^iPhone Duo$')
 xcrun simctl boot "$DUO"; xcrun simctl bootstatus "$DUO" >/dev/null
 xcrun simctl install "$DUO" "$APP"; xcrun simctl launch "$DUO" "$BID"; sleep 25
-duo_pose "$DUO" closed portrait; sleep 5; duo_shot "$DUO" "$OUT/duo-closed.png"
-duo_pose "$DUO" open landscape-left; sleep 6; duo_shot "$DUO" "$OUT/duo-open-sideways.png"
-duo_pose "$DUO" open portrait; sleep 6; duo_shot "$DUO" "$OUT/duo-open-upright.png"
+duo_pose "$DUO" closed upright; sleep 5; duo_shot "$DUO" "$OUT/duo-closed.png"
+duo_pose "$DUO" open sideways; sleep 6; duo_shot "$DUO" "$OUT/duo-open-sideways.png"
+duo_pose "$DUO" open upright; sleep 6; duo_shot "$DUO" "$OUT/duo-open-upright.png"
 duo_pose "$DUO" closed; sleep 5; duo_shot "$DUO" "$OUT/duo-closed-again.png"
 xcrun simctl spawn "$DUO" launchctl list | grep -q "$BID" && echo "$BID is still running after open and close" || { echo "$BID stopped"; exit 1; }
 xcrun simctl shutdown "$DUO"

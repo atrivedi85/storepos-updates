@@ -31,7 +31,7 @@ for d in json.load(sys.stdin)["result"]["displays"]:
         print(d["name"].replace(" ", "_"), "outer" if d.get("primary") else "inner", "%sx%s" % (s[0], s[1]), d.get("currentOrientation")); break' 2>/dev/null || true
 }
 
-# duo_pose <simulator> open|closed [portrait|landscape-left]   (an app must be running: the Home Screen can ignore a first fold)
+# duo_pose <simulator> open|closed [sideways|upright]   (Apple counts from the closed phone: opened like a book it is "portrait", yet wide. An app must be running: the Home Screen can ignore a first fold)
 duo_pose() {
   local want=outer angle=0 i
   [ "$2" = open ] && { want=inner; angle=180; }
@@ -41,7 +41,10 @@ duo_pose() {
     case "$(duo_screen "$1")" in *" $want "*) break ;; esac
   done
   case "$(duo_screen "$1")" in *" $want "*) ;; *) echo "the iPhone Duo simulator did not get $2"; xcrun devicectl device info displays -d "$1" || true; return 1 ;; esac
-  if [ -n "${3:-}" ]; then xcrun simctl spawn "$1" "$FOLD" turn "$3"; sleep 3; fi
+  case "$2 ${3:-}" in
+    "open sideways"|"closed upright") xcrun simctl spawn "$1" "$FOLD" turn portrait; sleep 3 ;;
+    "open upright"|"closed sideways") xcrun simctl spawn "$1" "$FOLD" turn landscape-left; sleep 3 ;;
+  esac
   echo "iPhone Duo $2 ${3:-}: $(duo_screen "$1")"
 }
 
