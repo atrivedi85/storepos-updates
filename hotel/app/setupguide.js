@@ -78,15 +78,17 @@ function sgStepBody(g, s) {
     h += sgBtn(s.done ? '✓ You said this looks right' : 'Yes, this looks right', 'mark', ' data-key="times"' + (s.done ? ' disabled' : ''), s.done ? '' : 'green') + sgBtn('Change the time zone', 'tzopen') + '</div>';
     if (SG.tz) h += `<div class="sgtz">${g.tzBlock ? `<p class="sgwarn">${esc(g.tzBlock)}</p>` : `<label for="sgTz">New time zone</label><select id="sgTz">${g.zones.map(z => `<option value="${esc(z.id)}"${z.id === g.tz ? ' selected' : ''}>${esc(z.name)}</option>`).join('')}</select>${sgBtn('Change the time zone now', 'tz', '', 'blue')}<p class="hint">The night audit and the hotel’s day go by this clock. It can only be changed while no guest is checked in.</p>`}</div>`;
     h += sgSelf('Change the check-in or check-out time on the Property page' + self, 'property');
-  } else if (id === 'rooms') h += (chat ? sgBtn('💬 Set up my rooms by chat', 'chat', ' data-step="rooms"', 'blue') : '') + '</div><p class="hint">Say it like “101 to 110 king, 111 to 120 two queens”, or send a photo of your room list.</p>' + sgSelf('Add them myself on the Rooms page' + self, 'rooms');
+  } else if (id === 'rooms') h += (g.askRooms ? sgBtn('Yes, these rooms are right', 'mark', ' data-key="rooms"', 'green') : '') + (chat ? sgBtn(g.askRooms ? '💬 Change my rooms by chat' : '💬 Set up my rooms by chat', 'chat', ' data-step="rooms"', g.askRooms ? '' : 'blue') : '') + '</div>' + (g.askRooms ? sgTplRooms(g) : '') + '<p class="hint">Say it like “101 to 110 king, 111 to 120 two queens”, or send a photo of your room list.</p>' + sgSelf('Add them myself on the Rooms page' + self, 'rooms');
   else if (id === 'prices') {
     const sample = g.priceTypes.some(t => t.sample), ready = g.steps[2].done && g.priceTypes.every(t => t.rate > 0);
     h += (sample && ready ? sgBtn('Yes, these prices are right', 'mark', ' data-key="prices"', 'green') : '') + (chat && g.steps[2].done ? sgBtn('💬 Tell the chat my prices', 'chat', ' data-step="prices"', sample && ready ? '' : 'blue') : '') + (sgAI('rates') ? sgBtn('📷 Take a photo of your price list', 'ai', ' data-k="rates"') : '') + '</div>' + sgSelf('Type them myself on the Room Types and Rates page' + self, 'types');
-  } else if (id === 'taxes') h += (chat ? sgBtn('💬 Tell the chat my taxes', 'chat', ' data-step="taxes"', 'blue') : '') + (sgAI('taxes') ? sgBtn('📷 Take a photo of a tax notice or receipt', 'ai', ' data-k="taxes"') : '') + (s.done ? (g.noTax ? sgBtn('We do charge tax (take “no tax” back)', 'mark', ' data-key="noTax" data-off="1"') : '') : sgBtn('We charge no tax', 'mark', ' data-key="noTax"')) + '</div><p class="hint">Not sure of your percent? It is on your tax notice, or ask your accountant.</p>' + sgSelf('Type them myself on the Taxes page' + self, 'taxes');
+  } else if (id === 'taxes') h += (g.askTaxes ? sgBtn('Yes, these taxes are right', 'mark', ' data-key="taxes"', 'green') : '') + (chat ? sgBtn('💬 Tell the chat my taxes', 'chat', ' data-step="taxes"', g.askTaxes ? '' : 'blue') : '') + (sgAI('taxes') ? sgBtn('📷 Take a photo of a tax notice or receipt', 'ai', ' data-k="taxes"') : '') + (s.done ? (g.noTax ? sgBtn('We do charge tax (take “no tax” back)', 'mark', ' data-key="noTax" data-off="1"') : '') : g.askTaxes ? '' : sgBtn('We charge no tax', 'mark', ' data-key="noTax"')) + '</div>' + (g.askTaxes ? '<p class="sgtpl">These taxes came ready-made with your hotel. Check each percent against your tax notice. You are responsible for the right tax.</p>' : '') + '<p class="hint">Not sure of your percent? It is on your tax notice, or ask your accountant.</p>' + sgSelf('Type them myself on the Taxes page' + self, 'taxes');
   else if (id === 'pay') h += sgBtn(s.done ? '✓ You said this looks right' : 'Yes, this looks right', 'mark', ' data-key="pay"' + (s.done ? ' disabled' : ''), s.done ? '' : 'green') + '</div><p class="hint">These are ready from day one. You pick one each time a guest pays.</p>' + sgSelf('Add or rename one on the Posting Codes page' + self, 'codes');
   else if (id === 'final') h += '</div>' + sgFinal(g, s);
   return h;
 }
+// A hotel made from the ready-made template: every room number, by kind of room, so a person can check them before "Yes, these rooms are right"
+const sgTplRooms = g => `<div class="sgtpl"><b>These rooms came ready-made with your hotel. Are they your real rooms?</b><ul class="sgrooms">${(g.roomList || []).filter(t => t.n > 0).map(t => `<li><b>${esc(t.name)}</b> (${t.n}): ${esc(t.nos)}</li>`).join('')}</ul></div>`;
 function sgFinal(g, s) {
   if (g.missing.length) return `<ul class="sgmiss">${g.steps.slice(0, 6).filter(x => !x.done).map(x => `<li><a href="#" data-sg="step" data-id="${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>`;
   if (s.done) return '';
@@ -198,3 +200,49 @@ setInterval(() => {
   sgPill();
   if (SG.resume && !$('#modal').innerHTML.trim() && !sgDown()) { SG.resume = false; if (sgMay()) sgOpen(); }
 }, 500);
+
+/* ---------- Warn first: the first reservation or check-in makes a private hotel live (owner, Dec 31 2026) ----------
+   The server is unchanged: it makes a private hotel live, for good, the moment its first reservation or check-in is saved, and that ends
+   set-up help (goLive in cloud/src/hotel-dir.js). Here the person is told BEFORE that happens, once, and "Yes" carries on with what they pressed.
+     1. startWiz (app.js): every way into the Walk-In / Create Reservation form passes through it (Home buttons on the computer and the simple
+        phone Home, the Create menu, quick links, a click on the Tape Chart or the room list, "+ reservation" in a group, the scan-ID walk-in,
+        the end of the set-up chat, the guide's own two buttons). AI Check-in and Catch up ask when they are opened.
+     2. api() (app.js): the last net. Any request that would save a first reservation (walkIn, a new resSave, aiCheckIn, groupImport, an import
+        of bookings) asks first if nobody has said yes yet, whatever screen it came from.
+   Never for a hotel that is not private, one that is already live, or the master. Nothing is blocked: after "Yes" it goes on. */
+const LV = { at: 0, p: null };
+const LV_OPS = ['walkIn', 'aiCheckIn', 'groupImport'];
+const lvSoon = () => !!S && !!S.me && !S.me.master && typeof pvPrivate === 'function' && pvPrivate() && !!PV.h.setup && !PV.h.setup.live;
+// must the question still be asked? (not again inside the form they said yes for, and not twice within a few minutes)
+const lvNeed = () => lvSoon() && !(typeof ED !== 'undefined' && ED && ED.lvYes) && Date.now() - LV.at > 15 * 60000;
+function lvAsk() {
+  if (LV.p) return LV.p;
+  return LV.p = (async () => {
+    // another desk may have made the first reservation a minute ago: ask the server before warning for nothing
+    try { if (!sgDown()) { const w = await api('/auth/whoami'); if (S && w.hotel && PV.h && w.hotel.id === PV.h.id) pvFrom(w); } } catch (e) { /* no answer: warn all the same */ }
+    if (!lvSoon()) return true;
+    return new Promise(done => {
+      const old = $('#lvBox'); if (old) old.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div class="mback lvback" id="lvBox"><div class="mbox sm lvbox" role="alertdialog" aria-modal="true" aria-labelledby="lvT" aria-describedby="lvM">
+        <div class="lvt" id="lvT">This makes your hotel live</div>
+        <p class="sgwarn" id="lvM">Going live ends set-up help: support can no longer set up your rooms and prices for you.</p>
+        <p class="lvq">Your first reservation or check-in makes the hotel live for good. Continue?</p>
+        <div class="lvbtns"><button type="button" class="btn sgbig" id="lvNo">Not yet</button><button type="button" class="btn green sgbig" id="lvYes">Yes, go live and continue</button></div>
+        ${sgMay() ? '<button type="button" class="sglink" id="lvGuide">◀ Back to the set-up guide</button>' : ''}</div></div>`);
+      const box = $('#lvBox'), end = (v, guide) => { box.remove(); window.removeEventListener('keydown', key, true); if (v) LV.at = Date.now(); done(v); if (guide) sgOpen('final'); };
+      const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } };
+      window.addEventListener('keydown', key, true);
+      $('#lvYes').onclick = () => end(true); $('#lvNo').onclick = () => end(false); if ($('#lvGuide')) $('#lvGuide').onclick = () => end(false, true);
+      $('#lvNo').focus();
+    });
+  })().finally(() => { LV.p = null; });
+}
+// Run fn now, or after "Yes" when the warning is due. "Not yet" runs nothing.
+function lvGate(fn) { if (!lvNeed()) return fn(); lvAsk().then(yes => { if (yes) fn(); }); }
+// api() asks before a request that would save the hotel's first reservation, and notes afterwards that the hotel is live now.
+const lvFirst = (path, body) => path === '/op' && !!body && (LV_OPS.includes(body.op) || (body.op === 'resSave' && !(body.a && Number(body.a.id))) || (body.op === 'importRun' && !!body.a && !['guests', 'companies'].includes(body.a.kind)));
+async function lvApi(path, body) {
+  if (!lvFirst(path, body) || !lvNeed()) return;
+  if (!(await lvAsk())) { const e = new Error('Not saved. Your hotel is not live yet.'); e.cancelled = true; throw e; }
+}
+function lvSaved(path, body, j) { if (lvFirst(path, body) && lvSoon() && j && !j.queued) { PV.h.setup = { ...PV.h.setup, live: true, open: false, on: false }; PV.at = 0; SG.at = 0; } }

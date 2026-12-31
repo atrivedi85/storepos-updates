@@ -30,7 +30,10 @@ const wiz = async (pg, o = {}) => {
   await pg.click('[data-act=wizNext]'); await pg.waitForSelector('[data-act=saveRes]'); await pg.click('[data-act=saveRes]');
 };
 await step('setup: a walk-in guest (checked in)', async () => {
-  await go(p, '[data-act=walkIn]'); await p.waitForSelector('#r_arrive:disabled'); await wiz(p, { type: 'NK', room: '102', guest: { last: 'Printer', first: 'Paula', dob: '1990-01-01' } });
+  await go(p, '[data-act=walkIn]');
+  // a new private hotel that is not live yet is asked first ("This makes your hotel live", setupguide.js, Dec 31 2026): its owner says yes
+  if (await p.evaluate(() => typeof lvSoon === 'function' && lvSoon() && !ED)) { await p.waitForSelector('#lvBox'); await p.click('#lvYes'); }
+  await p.waitForSelector('#r_arrive:disabled'); await wiz(p, { type: 'NK', room: '102', guest: { last: 'Printer', first: 'Paula', dob: '1990-01-01' } });
   await p.waitForTimeout(1500); await p.evaluate(() => { document.querySelector('#modal').innerHTML = ''; ED = null; FO = null; }); await p.evaluate(() => refresh());
   const n = await p.evaluate(() => S.res.filter(r => r.status === 'inhouse').length); if (!n) throw new Error('nobody in house');
 });

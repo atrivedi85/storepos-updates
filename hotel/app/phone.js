@@ -53,10 +53,10 @@ window.hotelAndroidScan = (text, err) => {
   const g = parseLicense(text);
   if (!g.last) return toast('That did not read as an ID barcode. Scan the large barcode on the back of the card.', true);
   if (mode === 'ai') { if (typeof aiScanGot === 'function') aiScanGot(g); return; }
-  if (mode === 'walk') openNew('walkin');
+  const fill = () => { scanFill(g); toast('ID read: ' + [g.first, g.last].filter(Boolean).join(' ') + '.' + (mode === 'walk' ? ' Now pick the room.' : '')); };
+  if (mode === 'walk') return typeof lvGate === 'function' ? lvGate(() => { openNew('walkin'); fill(); }) : (openNew('walkin'), fill());   // setupguide.js: a private hotel that is not live is warned first
   else if (!ED) return;
-  scanFill(g);
-  toast('ID read: ' + [g.first, g.last].filter(Boolean).join(' ') + '.' + (mode === 'walk' ? ' Now pick the room.' : ''));
+  fill();
 };
 // The Scan ID button inside a reservation: the phone's camera instead of a barcode gun. Returns false when this is not the app.
 function phScanFill() {
@@ -65,7 +65,7 @@ function phScanFill() {
 }
 function phScanNew() {
   if (phApp() && typeof appBridge().scanId !== 'undefined') { PH.scanMode = 'walk'; phCall('scanId'); return; }
-  openNew('walkin'); scanBox();   // a browser: type or paste the barcode text, or use a scanner gun
+  const go = () => { openNew('walkin'); scanBox(); }; if (typeof lvGate === 'function') lvGate(go); else go();   // (setupguide.js warns a private hotel that is not live first) a browser: type or paste the barcode text, or use a scanner gun
 }
 
 /* ---------- the Back button of the app ---------- */
