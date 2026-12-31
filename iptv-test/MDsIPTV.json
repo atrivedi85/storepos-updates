@@ -1,1 +1,1 @@
-{"version": "8.5", "notes": "Less freezing: the app loads more video before it plays, waits for a slow connection instead of restarting, and reconnects with a fresh link at the same spot."}
+{"version": "8.6", "notes": "Edit keeps your saved provider details. New refresh button next to the pen. Channels refresh by themselves when you open the app or turn the TV back on."}
