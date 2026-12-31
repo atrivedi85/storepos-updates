@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pictures of an app's first screen on the iPhone Duo simulator (closed, open sideways, open upright) and a normal iPhone. Nothing is signed or uploaded.
-#   bash ios-shared/duo/look.sh <built .app> <bundle id> <output folder>
+#   bash ios-ci/look.sh <built .app> <bundle id> <output folder>
 set -euo pipefail
 APP="$1"; BID="$2"; OUT="$3"
 . "$(dirname "$0")/duo.sh"

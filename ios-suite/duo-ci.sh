@@ -5,7 +5,7 @@
 set -euo pipefail
 APP="$1"; OUT="$2"; BID=com.trivedipos.suite; WEB=http://localhost:8787
 cd "$(dirname "$0")/.."
-. ios-shared/duo/duo.sh
+. ios-ci/duo.sh
 mkdir -p "$OUT"; duo_build
 QA_PLAIN_COOKIES=1 node --import ./cloud/test/hooks.mjs ios-suite/demo-server.mjs 8787 > "$OUT/demo-server.log" 2>&1 &
 SERVER=$!; trap 'kill $SERVER 2>/dev/null || true' EXIT

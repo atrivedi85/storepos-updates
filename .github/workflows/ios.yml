@@ -3,7 +3,7 @@ name: iPhone / iPad apps (Hotel Desk, PdfStudio, Store POS, PhoneVault, Trivedi)
 # The signed TestFlight upload runs only when the Apple secrets exist (see ios-hotel/README.md): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   push:
-    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-phonevault/**', 'ios-suite/**', 'ios-shared/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
+    paths: ['ios-hotel/**', 'ios-pdfstudio/**', 'ios-storepos/**', 'ios-phonevault/**', 'ios-suite/**', 'ios-shared/**', 'ios-ci/**', 'source/app/index.html', 'source/app/android-shim.js', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest released Xcode, 27.1 or later (never a beta, Apple refuses those)
-        run: bash ios-shared/pick-xcode.sh
+        run: bash ios-ci/pick-xcode.sh
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Make the Xcode project
@@ -65,7 +65,7 @@ jobs:
         timeout-minutes: 30
         run: |
           APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
-          bash ios-shared/duo/look.sh "$APP" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" "$RUNNER_TEMP/suite"
+          bash ios-ci/look.sh "$APP" "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" "$RUNNER_TEMP/suite"
       - name: Keep the screenshots and test results
         if: ${{ !cancelled() && (matrix.app == 'ios-suite' || github.ref != 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
@@ -157,7 +157,7 @@ jobs:
         if: env.SKIP != 'true'
       - name: Use the newest released Xcode, 27.1 or later (never a beta, Apple refuses those)
         if: env.SKIP != 'true'
-        run: bash ios-shared/pick-xcode.sh
+        run: bash ios-ci/pick-xcode.sh
       - name: Install XcodeGen
         if: env.SKIP != 'true'
         run: brew install xcodegen

@@ -6,7 +6,7 @@ set -euo pipefail
 DD="$1"; OUT="$2"; BID=com.trivedipos.suite
 mkdir -p "$OUT"
 cd "$(dirname "$0")"
-. ../ios-shared/duo/duo.sh
+. ../ios-ci/duo.sh
 PHONE=$(new_sim suite-phone '^iPhone 1[6-9] Pro Max$|^iPhone 2[0-9] Pro Max$')
 PAD=$(new_sim suite-pad '^iPad Pro 13|^iPad Pro.*13')
 xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE"

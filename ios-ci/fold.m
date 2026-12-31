@@ -1,4 +1,5 @@
 // Test helper, never part of an app: opens, closes and turns the iPhone Duo SIMULATOR from ci.sh. Xcode's Device Hub has buttons for it but
+// (Not in ios-shared: everything in there is built into the apps.)
 // there is no simctl command, so this sends the simulator the same message those buttons send (a private one: it may change with a new Xcode).
 // The message was worked out by Artem Novichkov's "hinge" (MIT licence, https://github.com/artemnovichkov/hinge).
 //   xcrun simctl spawn <simulator> fold angle 0|180      xcrun simctl spawn <simulator> fold turn portrait|landscape-left|landscape-right
