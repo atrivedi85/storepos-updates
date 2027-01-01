@@ -15,6 +15,7 @@
 import * as nc from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { dnrClean, dnrCanRemove } from './hotel-dnr.js';
+import * as SA from './hotel-supportalert.js';   // tells the master when a private hotel lets support in
 
 // Setup help until the hotel goes live (private hotels): while a hotel is being set up, its owner may let support (the master) set up
 // rooms, room types, prices, taxes, address and phone, and nothing else (hotel-setupvisit.js). "Live" closes it.
@@ -535,7 +536,7 @@ export class DirectoryCore {
         const hours = Number(b.hours); if (hours !== 1 && hours !== 24) throw err(400, 'Pick 1 hour or 24 hours.');
         h.support = { until: now() + hours * 36e5, at: now(), by: clip(me.name || me.email, 80), hours }; this.saveHotel(h);
         this.visit(h.id, 'grant', h.support.by + ' let support in for ' + (hours === 1 ? '1 hour' : '24 hours') + '.'); this.log(me.email, 'let support into ' + h.id + ' for ' + hours + ' h');
-        return ok({ support: { until: h.support.until, hours, by: h.support.by } });
+        return { ...ok({ support: { until: h.support.until, hours, by: h.support.by } }), alert: SA.letIn(h, h.support.by) };   // hotel.js sends it; the owner does not wait for it
       }
       if (h.support) { delete h.support; this.saveHotel(h); this.visit(h.id, 'revoke', clip(me.name || me.email, 80) + ' stopped the support access.'); this.log(me.email, 'stopped support access to ' + h.id); }
       this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE as_hotel=? AND email IN (SELECT email FROM d_users WHERE hotel='')", h.id);
@@ -803,6 +804,7 @@ export class DirectoryCore {
       this.leaveVisit(s, oh.id); if (this.isPrivate(oh)) this.visit(oh.id, 'open', 'Support opened the hotel (' + clip(me.name || me.email, 80) + ').');
       this.sql.exec('UPDATE d_sessions SET as_hotel=? WHERE h=?', b.id, s.key); return ok(); }
     if (p === '/master/close' && POST) { this.leaveVisit(s); this.sql.exec("UPDATE d_sessions SET as_hotel='' WHERE h=?", s.key); return ok(); }
+    if (p === '/master/phone' && POST) { const { alert, code, error, ...x } = await SA.phone(this, me, b); if (error) throw err(code, error); return { status: 200, json: x, ...(alert ? { alert } : {}) }; }   // "Alert my phone" on the Hotels page
     if (p === '/master/mail' && POST) {
       const m = this.kv('mail', null) || {}; const user = clip(b.user, 120);
       if (user && !validEmail(user.toLowerCase())) throw err(400, 'Type the e-mail address that sends the messages.');

@@ -1039,6 +1039,7 @@ await t('sign out ends the session; no password or mail password is stored in pl
 { const WNT = await import('./whatsnew.test.mjs'); n += WNT.count; }   // the "What's new" box once per update, the bell entry and dot, no box on the kiosk (pretend browser)
 { const OVT = await import('./overview.test.mjs'); n += OVT.count; }   // Owner view across hotels + widget numbers: same figures as the reports, only hotels the login may open, housekeeping refused
 { const VT = await import('./voice.test.mjs'); n += VT.count; }   // voice to text on the AI PC: status flag, hint words, 3-minute limit, rate limit, off / old AI PC, nothing logged
+{ const SAT = await import('./supportalert.test.mjs'); n += SAT.count; }   // the master is told when a private hotel lets support in
 { const PV = await import('./private.test.mjs'); n += PV.count; }   // private hotels: the seller cannot open or see them without the owner's OK; "add your own hotel" (its own website stand-in and hotels)
 { const OM = await import('./ownmail.test.mjs'); n += OM.count; }   // a hotel that is not private can send from its own e-mail account (Dec 29 2026)
 { const HL = await import('./help.test.mjs'); n += HL.count; }   // Help: the written how-to guide for every hotel and login, help from a picture (stand-in AI)

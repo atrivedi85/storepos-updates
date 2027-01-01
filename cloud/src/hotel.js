@@ -7,6 +7,7 @@ import { weatherGet } from './hotel-weather.js';
 import { moneyByDay } from './hotel-money.js';
 import { groceryByDay } from './hotel-grocery.js';
 import { prepare as pushPrepare } from './hotel-push.js';
+import * as SA from './hotel-supportalert.js';
 import { DurableObject } from 'cloudflare:workers';
 import { HotelCore } from './hotel-core.js';
 import { DirectoryCore } from './hotel-dir.js';
@@ -158,6 +159,7 @@ export class Hotel extends DurableObject {
       if (r.json && r.json.wipe) {   // erased for good (Erase now, /master/binErase): its own stored data is wiped too
         const id = r.json.wipe; delete r.json.wipe; try { await this.env.HOTEL.get(this.env.HOTEL.idFromName('h:' + id)).fetch(new Request(u.origin + '/hotel/api/wipe', { method: 'POST', headers: { 'x-hd-kind': 'wipe', 'x-hd-internal': '1' } })); r.json.wiped = true; } catch (e) { r.json.wiped = false; }
       }
+      if (r.alert && r.status === 200) { const job = SA.send(this.dir, r.alert, { fcmKey: (this.env && this.env.HOTEL_FCM_KEY) || '', fetchFn: (a, b) => fetch(a, b), origin: u.origin }); try { this.ctx.waitUntil(job); } catch (e) { /* it still runs */ } }   // a private hotel let support in: tell the master (hotel-supportalert.js)
       return out(r.status, r.json, r.cookie);
     }
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-hd-who') || '')); } catch (e) { /* not signed in */ }

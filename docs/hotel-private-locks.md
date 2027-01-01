@@ -101,6 +101,7 @@ The master may use the set-up chat for a private hotel he has **not** opened: ro
 | /account/* writes while the master has a private hotel open | all refused |
 | /account/users /userSave /accessRole /accessRemove /userPassword /userEmail /userInvite from another hotel | private hotels are not offered; a login that can open a private hotel can only be changed by its own people |
 | /account/privacy /privacyAck /supportOpen /supportClose /setupHide | the hotel's own owner only |
+| /master/phone | the master only: his own phones and browsers for the "a hotel let you in" alert (`cloud/src/hotel-supportalert.js`). /supportOpen tells him the hotel's name, how long and until when; it opens nothing |
 | /internal/access (My account, TrivediAI) | left out for the master; for others TrivediAI needs the AI switch |
 | /internal/hotels | marked private; the timer still runs them, Back Office and AI training leave them out |
 | /internal/mail (shared mail account) | refused |
