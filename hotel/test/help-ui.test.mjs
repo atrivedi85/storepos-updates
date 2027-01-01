@@ -91,9 +91,23 @@ try {
     await o.waitForSelector('#asBox ol.ashelp'); assert.match(await text(o, '#asLog .asa'), /cashier shift/i); await close(o);
     await o.evaluate(() => { view.name = 'setup'; view.setup = 'taxes'; SD = null; render(); }); await o.waitForSelector('main .hlppage'); await o.click('main .hlppage'); await o.waitForSelector('#asBox'); assert.match(await text(o, '#asLog'), /Set up taxes/); await close(o);
   });
+  await t('the owner lets support in from Help, and stops it there; the desk is told to ask the owner; support and a hotel that is not private have no button', async () => {
+    const top = async p => { await p.evaluate(() => { ASK.items = []; }); await p.locator('[data-as=help]:visible').first().click(); await p.waitForSelector('#asBox [data-pv=helpin]'); };
+    const now = () => o.evaluate(async () => (await api('/account/privacy')).support);
+    await top(o); assert.equal(await o.locator('#asBox .pvhelpin').count(), 0); await shot(o, 'hdhelp-5-support-button');
+    await o.click('#asBox [data-pv=helpin]'); assert.match(await text(o, '#asBox .pvhelpin'), /support can see everything.*turns off by itself.*Let support in for 1 hour.*For 24 hours/); assert.equal(await now(), null, 'opening the box lets nobody in'); await shot(o, 'hdhelp-6-support-ask');
+    await o.click('#asBox [data-pv=let][data-h="1"]'); await o.waitForSelector('#asBox [data-pv=stop]'); assert.equal((await now()).hours, 1); assert.match(await text(o, '#asBox .pvhelpin'), /can open your hotel until .*Stop now/); assert.equal(await o.locator('.pvstrip').count(), 1); await shot(o, 'hdhelp-7-support-on');
+    await o.click('#asBox [data-pv=stop]'); await o.waitForSelector('#asBox [data-pv=let]'); assert.equal(await now(), null); assert.equal(await o.locator('.pvstrip').count(), 0);
+    await close(o); await top(o); assert.equal(await o.locator('#asBox .pvhelpin').count(), 0, 'folded again the next time'); await close(o);
+    await o.evaluate(async () => { window._dl = (await api('/account/userSave', { email: 'dee@example.com', name: 'Dee Desk', role: 'desk' })).link; });
+    const d = await person(); await choosePassword(d, await o.evaluate(() => window._dl), 'deskpassword12'); await calm(d); await top(d); await d.click('#asBox [data-pv=helpin]');
+    assert.match(await text(d, '#asBox .pvhelpin'), /Only the owner can let support in/); assert.equal(await d.locator('#asBox [data-pv=let]').count(), 0);
+    const other = await d.evaluate(() => { const h = PV.h, m = S.me; PV.h = { ...h, private: false }; const notPrivate = pvHelpBtn(); PV.h = h; S.me = { ...m, master: true }; const support = pvHelpBtn(); S.me = m; return [notPrivate, support]; }); assert.deepEqual(other, ['', '']);
+    await d.context().close();
+  });
   await t('on a phone (390 wide): a Help tile, big buttons, nothing sideways, and Take me there works', async () => {
     await o.setViewportSize(PHONE); await o.evaluate(() => { localStorage.setItem('hd_screen', 'phone'); view.name = 'home'; PH.screen = 'home'; ASK.items = []; render(); }); await o.waitForSelector('.phtile[data-as=help]');
-    await o.click('.phtile[data-as=help]'); await o.waitForSelector('#asBox .hlpbig'); await askBox(o, 'how do i check out');
+    await o.click('.phtile[data-as=help]'); await o.waitForSelector('#asBox .hlpbig'); await o.click('#asBox [data-pv=helpin]'); await o.locator('#asBox .pvhelpin').scrollIntoViewIfNeeded(); await shot(o, 'hdhelp-8-support-phone'); await askBox(o, 'how do i check out');
     await shot(o, 'hdhelp-4-phone');
     const w = await o.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth, document.querySelector('#asBox .mbox').getBoundingClientRect().right]); assert.ok(w[0] <= w[1] && w[2] <= 391, 'sideways: ' + w);
     for (const h of await o.locator('#asBox .hlpgo, #asBox .hlpcam, #asBox #asGo').evaluateAll(l => l.map(x => x.getBoundingClientRect().height))) assert.ok(h >= 40, 'a button is ' + h + 'px');

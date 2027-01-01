@@ -7,6 +7,8 @@
 'use strict';
 // id = date + a letter (a later id is newer). Newest first. "hk" = the one-line version for housekeepers (optional).
 const WN_LIST = [
+  { id: '20270101a', date: '2027-01-01', tag: 'Update 1 Jan', title: 'Let support in, right from Help', hk: 'New: the owner can let support in from Help. Nothing changes in your screen.',
+    lines: ['Need help from support? Open Help and press "Let support in". It is for the owner of a private hotel.', 'Pick 1 hour or 24 hours. It turns off by itself, and "Stop now" ends it at once.', 'It is the same switch as in Hotel Configuration, "Who can see my hotel". Every visit is still listed there.'] },
   { id: '20261231a', date: '2026-12-31', tag: 'Update 31 Dec', title: 'A warning before a new hotel goes live, and managers can change the time zone', hk: 'New: a warning before a new hotel goes live. Nothing changes in your screen.',
     lines: ['A private hotel that is not live yet now asks before its first Walk-In or reservation: "This makes your hotel live".', 'Going live ends set-up help. Press "Not yet" to keep setting up, or "Yes, go live and continue".', 'A hotel that starts with ready-made rooms, prices and taxes now starts at 0%. Check each one in the set-up guide and press "Yes, these are right".', 'Managers can now change the hotel\u2019s time zone in step 2 of the guide, like the owner.', 'Nothing changes for hotels that are already running.'] },
   { id: '20261230g', date: '2026-12-30', tag: 'Update 30 Dec', title: 'A set-up guide for new hotels, from 0 to 100%', hk: 'New: a set-up guide for owners of new hotels. Nothing changes in your screen.',

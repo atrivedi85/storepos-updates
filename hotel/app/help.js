@@ -43,7 +43,7 @@ const hlpDoes = id => { const t = hlpTopic(id), d = t && t.act; return d && !(d.
 async function hlpOpen(o) {
   o = o || {}; if (!S) return;
   const keys = hlpWhere();
-  if (!asBox()) asOpen();
+  if (!asBox()) { if (typeof PV === 'object') PV.helpOpen = false; asOpen(); }
   HLP.keys = keys; HLP.all = false;
   try { await hlpLoad(); } catch (e) { toast(e.message, true); return; }
   if (o.id && hlpTopic(o.id)) ASK.items.push(hlpItem(hlpTopic(o.id)));
@@ -62,6 +62,7 @@ function hlpStart() {
   return `<div class="hlpstart">${here.length ? `<p class="hint">For the page you are on:</p><div class="asex">${here.map(chip).join('')}</div>` : ''}
     ${d.ask ? '<button type="button" class="btn blue hlpbig" data-as="pick">📷 Show me a picture of where you are stuck</button>' : ''}
     ${typeof sgHelpBtn === 'function' ? sgHelpBtn() : ''}
+    ${typeof pvHelpBtn === 'function' ? pvHelpBtn() : ''}
     <button type="button" class="btn hlpbig" data-as="all">${HLP.all ? 'Hide the how-to list' : '📖 All how-to guides'}</button>
     ${HLP.all ? `<div class="asex">${d.topics.map(chip).join('')}</div>` : ''}</div>`;
 }

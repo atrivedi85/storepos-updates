@@ -237,7 +237,7 @@ export const TOPICS = [
     tip: 'Only the owner of the hotel sees this.',
     go: 'whosees', who: 'owner', priv: true, errs: ['this hotel is private', 'the ai is off'], see: ['Who can see my hotel', 'Use the AI features'] },
   { id: 'support', title: 'Let support into your hotel', words: ['support', 'let support in', 'need help from you', 'contact support', 'call support', 'give access to support', 'seller help'],
-    steps: ['Click "Manage" → "Hotel Configuration", then "Who can see my hotel".', 'Click "Let support in for 1 hour" or "For 24 hours".', 'Tell the person who helps you that you did it.', '"Stop now" closes it again at once.'],
+    steps: ['Open "Help" and press "Let support in".', 'Press "Let support in for 1 hour" or "For 24 hours".', 'Tell the person who helps you that you did it.', '"Stop now" closes it again at once.'],
     tip: 'Support can help at the desk, but cannot change logins, download your data or use the AI.',
     go: 'whosees', who: 'owner', priv: true, see: ['Let support in', 'Stop now'] },
   { id: 'firstres', title: 'Make your first reservation', words: ['first reservation', 'first booking', 'test reservation', 'try it', 'first guest'],

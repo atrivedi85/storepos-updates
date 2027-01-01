@@ -60,6 +60,21 @@ function pvStrip() {
   return `<div class="pvstrip" role="status"><span>Support can open this hotel until <b>${esc(pvWhen(PV.h.support.until))}</b></span>${pvOwner() ? '<button type="button" class="pvstop" data-pv="stop">Stop</button>' : ''}</div>`;
 }
 
+/* ---------- Help > Let support in (owner asked, Jan 1 2027): the same switch as in "Who can see my hotel", where people look first ---------- */
+// Only in a private hotel: support can open the other ones already. Never for support itself. Staff who are not the owner are told whom to ask.
+function pvHelpBtn() {
+  if (!pvPrivate() || S.me.master) return '';
+  const s = PV.h.support, on = !!(s && pvOn(s.until)), own = pvOwner(), open = PV.helpOpen || (on && own);
+  const box = !open ? '' : !own
+    ? '<div class="card pvc pvhelpin"><p>Only the owner can let support in. Ask the owner to open <b>Help</b> and press <b>Let support in</b>.</p></div>'
+    : `<div class="card pvc pvhelpin" role="status">${on
+      ? `<p><b>Support can open your hotel until ${esc(pvWhen(s.until))}.</b> Tell the person who helps you that you did it.</p><div class="pvbtns"><button type="button" class="btn red" data-pv="stop">Stop now</button></div>`
+      : '<p>While it is on, support can see everything in your hotel. It turns off by itself, and you can stop it any time.</p><div class="pvbtns"><button type="button" class="btn blue" data-pv="let" data-h="1">Let support in for 1 hour</button><button type="button" class="btn" data-pv="let" data-h="24">For 24 hours</button></div>'}</div>`;
+  return `<button type="button" class="btn hlpbig" data-pv="helpin" aria-expanded="${open}">🛟 ${on ? 'Support is let in' : 'Let support in'}</button>${box}`;
+}
+// Draw the top of Help again after a change, if it is what the person is looking at.
+const pvHelpDraw = () => { if ($('#asBox') && $('#asBox [data-pv=helpin]')) { ASK.start = true; asDraw(); ASK.start = false; } };
+
 /* ---------- Setup > Who can see my hotel ---------- */
 const PV_NAME = 'Who can see my hotel';
 const pvSetupLink = () => pvOwner() ? `<a href="#" data-pv="open" data-tab="whosees">${PV_NAME}</a>` : omCan() ? `<a href="#" data-pv="mailwin">${OM_NAME}</a>` : '';
@@ -142,7 +157,7 @@ async function pvAct(a, el) {
   if (PV.busy) return; PV.busy = true; if (el) el.disabled = true;
   const mail = a.startsWith('mail');
   try {
-    if (a === 'let') { await api('/account/supportOpen', { hours: +el.dataset.h }); toast('Support is let in. You can stop it at any time.'); }
+    if (a === 'let') { const r = await api('/account/supportOpen', { hours: +el.dataset.h }); if (PV.h) PV.h.support = r.support; toast('Support is let in. You can stop it at any time.'); }
     else if (a === 'shOn' || a === 'shOff') { const r = await api('/account/setupHelp', { on: a === 'shOn' }); PV.h.setup = r.setup; toast(a === 'shOn' ? 'Support can help set up your hotel now.' : 'Setup help is off. Support cannot set up your hotel.'); }
     else if (a === 'golive') { if (!confirm('Go live now? Setup help closes: support can no longer set up your hotel.')) return; const r = await api('/account/goLive', {}); PV.h.setup = r.setup; toast('Your hotel is live. Setup help is closed.'); }
     else if (a === 'stop') { await api('/account/supportClose', {}); PV.h.support = null; toast('Stopped. Support cannot open your hotel now.'); }
@@ -150,7 +165,7 @@ async function pvAct(a, el) {
     else if (a === 'mailTest') { err('#pv_mailmsg', 'Sending…'); const r = await op('mailOwnTest', {}); if (r && r.sent === false) throw new Error('The test e-mail could not be sent. ' + (r.error || 'Check the address and the app password.')); err('#pv_mailmsg', ''); toast(r && r.to ? 'Test e-mail sent to ' + r.to + '.' : 'Test e-mail sent.'); }
     else if (a === 'mailClear') { if (!confirm($('#omWin') ? 'Remove this e-mail account? E-mails to guests go through the shared Hotel Desk account again.' : 'Remove your e-mail account? E-mails with guests or money in them will not be sent.')) return; await op('mailOwnClear', {}); toast('E-mail account removed.'); }
     if ($('#pvWin')) await pvDraw(); else if ($('#omWin')) await omDraw();
-    render();
+    render(); pvHelpDraw();
   } catch (e) { err(mail ? '#pv_mailmsg' : $('#pv_err') ? '#pv_err' : '', pvPlain(e)); }
   finally { PV.busy = false; if (el) el.disabled = false; }
 }
@@ -280,6 +295,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-pv]'); if (!el) return; e.preventDefault(); const a = el.dataset.pv;
   if (a === 'ack') return pvAck();
   if (a === 'open') return pvOpen();
+  if (a === 'helpin') { PV.helpOpen = !PV.helpOpen; return pvHelpDraw(); }
   if (a === 'mailwin') return omOpen();
   if (a === 'signout') return pvSignOut();
   if (a === 'hide') return pvHide();
