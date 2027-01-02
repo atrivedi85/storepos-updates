@@ -234,7 +234,7 @@ export async function aiUser(L, req, p, me, H) {
       const mi = mediaInfo(L);
       const mediaSt = media ? (mi ? { ready: !!mi.ready, image: !!mi.image, video: !!mi.video, why: String(mi.why || '').slice(0, 200) } : { ready: false, image: false, video: false, why: 'Update Trivedi Home on the Mac to make pictures and video.' }) : null;
       const ai2 = (studioInfo(L) || {}).ad || null;   // ads and Code mode: the Mac only
-      const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
+      const ad = media ? (ai2 ? { ready: !!ai2.ready, voice: !!ai2.voice, captions: !!ai2.captions, ...(ai2.cinema ? { cinema: true } : {}), why: String(ai2.why || '').slice(0, 200) } : { ready: false, voice: false, captions: false, why: 'Update Trivedi Home on the Mac to make ads.' }) : null;
       const di = (studioInfo(L) || {}).doc || null;   // Document mode (Dec 19 2026): everyone with TrivediAI chat; made on the Mac
       const doc = di ? { ready: !!di.ready, why: String(di.why || '').slice(0, 200) } : { ready: false, why: 'Update Trivedi Home on the Mac to make documents.' };
       const ci = (studioInfo(L) || {}).code || null;   // Code mode: the site owner only
@@ -643,7 +643,7 @@ export async function aiUser(L, req, p, me, H) {
         if (script.length < 10) return H.json(400, { error: 'Paste the script of the ad (what it should say or show).' });
         if (script.length > 6000) return H.json(400, { error: 'That script is too long. Keep it under 6,000 letters.' });
         const no = checkPrompt(script); if (no) return refused(L, me, H, no, 'ad');
-        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)), photos: b.photos === 'still' ? 'still' : 'move' }));
+        const body = new TextEncoder().encode(JSON.stringify({ script, shape: ['tall', 'wide', 'square'].includes(b.shape) ? b.shape : 'tall', length: Math.max(8, Math.min(180, Number(b.length) || 30)), voice: ['man', 'woman', 'upload', 'none'].includes(b.voice) ? b.voice : 'woman', pics: Math.max(0, Math.min(8, Number(b.pics) || 0)), photos: b.photos === 'still' ? 'still' : 'move', ...(b.style === 'cinema' || b.style === 'normal' ? { style: b.style } : {}) }));   // style: Cinematic (home/agent/cinema.py); none = the Mac looks for the word in the request (the Android app)
         const r = (await studioRpc(L, 'ad_new', WHO, body)).data;
         L.log(me.username, 'TrivediAI: asked the Mac to plan an ad');
         return H.json(200, r);
@@ -658,7 +658,7 @@ export async function aiUser(L, req, p, me, H) {
       if (p === '/api/tai/ad/start' && req.method === 'POST') { const b = await H.jbody(); return H.json(200, (await studioRpc(L, 'start', { ...WHO, job: jobId(b.job) })).data); }
       if (p === '/api/tai/ad/job' && req.method === 'GET') return H.json(200, (await studioRpc(L, 'ad_job', { ...WHO, job: jobId(url.searchParams.get('job')) })).data);
       if (p === '/api/tai/ad/go' && req.method === 'POST') {
-        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '' })) : [];
+        const b = await H.jbody(120000), scenes = Array.isArray(b.scenes) ? b.scenes.slice(0, 40).map(x => ({ say: String((x && x.say) || '').slice(0, 600), show: String((x && x.show) || '').slice(0, 600), caption: String((x && x.caption) || '').slice(0, 60), seconds: Number(x && x.seconds) || 4, photo: /^[pugfi]\d{1,3}$/.test(String((x && x.photo) || '')) ? String(x.photo) : '', ...(['wide', 'medium', 'close'].includes(x && x.size) ? { size: x.size } : {}), ...(['in', 'out', 'side', 'still'].includes(x && x.move) ? { move: x.move } : {}), ...(x && x.turn === true ? { turn: true } : {}) })) : [];
         if (!scenes.length) return H.json(400, { error: 'Keep at least one scene.' });
         const no = checkPrompt(...scenes.flatMap(x => [x.say, x.show, x.caption])); if (no) return refused(L, me, H, no, 'ad');
         return H.json(200, (await studioRpc(L, 'ad_go', WHO, new TextEncoder().encode(JSON.stringify({ job: jobId(b.job), scenes, photos: ['move', 'still'].includes(b.photos) ? b.photos : undefined })))).data);

@@ -14,7 +14,7 @@ import datetime
 import unicodedata
 import base64, ipaddress, json, math, mimetypes, os, re, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-VERSION = '1.39.0'   # 1.39.0 (Dec 30 2026): Ledger Desk in TrivediAI (books_ask, answered by the person's own page after their OK) and My code builds that keep going on the Mac with the page closed (mybuild_*). 1.38.0 (Dec 30 2026): connectors for Google Drive (look only), Sonos and Spotify; music is changed only when the person's own message asks, never after other people's text was read. 1.37.0 (Dec 25 2026): an answer never comes back empty: a model that looked things up and then wrote nothing (gpt-oss, 3 of 4 times) is asked again without any mention of tools, then with short thinking, then another chat model writes it from what was found; its private notes about calling tools are never shown. 1.36.0 (Dec 24 2026): GitHub lookups, read only (github_projects / changes / runs / issues / read) for a person who connected their own GitHub under Plugins. 1.35.0 (Dec 22 2026): Ledger Desk "Look up payees" (payee_start / payee_read / payee_stop): searches the cleaned payee names on the internet and suggests one of the books' categories; one job at a time, waits for chat, keeps nothing, no names in the log. 1.34.0 (Dec 22 2026): a person can add his OWN video in Chat and say what to change (cut, speed, words, music, voice, sound, light, shape; what is inside it only up to 10 s); before, only videos made here could be changed. 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
+VERSION = '1.40.0'   # 1.40.0 (Jan 2 2027): the Ad Maker's "Cinematic" style (cinema.py): a directed plan, one film look, music that drops under the voice, a hit at the turn, and a look at the finished frames. 1.39.0 (Dec 30 2026): Ledger Desk in TrivediAI (books_ask, answered by the person's own page after their OK) and My code builds that keep going on the Mac with the page closed (mybuild_*). 1.38.0 (Dec 30 2026): connectors for Google Drive (look only), Sonos and Spotify; music is changed only when the person's own message asks, never after other people's text was read. 1.37.0 (Dec 25 2026): an answer never comes back empty: a model that looked things up and then wrote nothing (gpt-oss, 3 of 4 times) is asked again without any mention of tools, then with short thinking, then another chat model writes it from what was found; its private notes about calling tools are never shown. 1.36.0 (Dec 24 2026): GitHub lookups, read only (github_projects / changes / runs / issues / read) for a person who connected their own GitHub under Plugins. 1.35.0 (Dec 22 2026): Ledger Desk "Look up payees" (payee_start / payee_read / payee_stop): searches the cleaned payee names on the internet and suggests one of the books' categories; one job at a time, waits for chat, keeps nothing, no names in the log. 1.34.0 (Dec 22 2026): a person can add his OWN video in Chat and say what to change (cut, speed, words, music, voice, sound, light, shape; what is inside it only up to 10 s); before, only videos made here could be changed. 1.33.0 (Dec 22 2026): TrivediAI for Restaurant Desk - a plain chat for another program (ai_raw_models / ai_raw_start / ai_raw_read / ai_raw_stop): only the caller's messages and tools, tool calls handed back and never run here, only tool-calling models and never an uncensored one, its own limit (config rawMax, 2), nothing kept after delivery. 1.32.0 (Dec 21 2026): safety for a 13+ app - uncensored (abliterated) models are never picked or offered unless the website says the owner switched them on, and the document, ad and website-building planners get the safety rules. 1.31.0 (Dec 21 2026): the chat AI can read the person's connected Gmail / mailbox and calendar (mail_search, mail_read, mail_unread_summary, calendar_events, calendar_today, calendar_next; run by the website), save an e-mail DRAFT when asked (mail_draft; it can never send), a "how's my day" brief, and after reading them no web / browser / schedule / memory tool in that answer; 'delete_jobs' - removes the pictures / videos / documents of chats erased by a password reset. 1.30.0 (Dec 21 2026): 'delete_user' - when a Trivedi account is deleted the website has this computer remove that person's pictures, videos, documents, uploads, brand kit and helper step log. 1.29.1 (Dec 20 2026): a chat round that thinks over 5 minutes / 30,000 characters without answering is stopped and tried once with short thinking (qwen3.6 ran away for 13-36 minutes and blocked the Mac); the app tools get today's dates outright. release of 1.29.0 and 1.28.6 together. 1.29.0 (Dec 20 2026): TrivediAI app connections - read-only lookups in Hotel Desk, Store POS and Back Office (hotel_numbers, hotel_stays, store_sales, office_payouts), run by the website as the signed-in person. 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints. 1.28.6: a plain "remind me tomorrow at 3pm ..." / "every Monday at 9 ..." is scheduled from the person's own words without the model (sched_direct); a schedule_task call written as text (gpt-oss, "tomorrow at 3pm") is never shown and is asked for again as a real tool call. 1.28.5 1.28.5 (Dec 20 2026): a model stuck in Ollama's 'Stopping...' is stopped before a code / video job (it made Code mode time out). 1.28.4 1.28.4 (Dec 20 2026): browser / computer steps capped at 700 tokens + one retry (qwen3-vl wrote 25,000 tokens on the real UniFi page), step log data/agent-steps.jsonl, icon_guard understands typos and ignores tick boxes. 1.28.3: 1.28.3 (Dec 19 2026): icon_guard hovers unnamed icons when nothing on the page names the task's word; release of the busy gauge (1.28.1), chat takeover of browser/PC (1.28.0) and desktop icon hints.
 # 1.27.3 (Dec 19 2026): browser helper understands icon-only buttons: icon hints, numbers on the screenshot, hover to read tooltips. 1.27.2 (Dec 19 2026): browser helper goes where the person's words point (alarm -> Alarm Manager), no unasked filter changes, done only with a real answer. 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
 # 1.28.1 (Dec 19 2026): answers how busy the Mac is (processor, graphics, memory, jobs) for the gauge on trivedipos.com/ai (load_stats.py).
 # 1.27.1 (Dec 19 2026): remember is called once per turn and leaked reasoning becomes one short line; schedule_task is called without asking about the time zone or to confirm.
@@ -25,6 +25,10 @@ try:
 except ImportError:   # an old copy of the Mac set-up without mem_tools.py: chat works, just without memory
     import types
     mem_tools = types.SimpleNamespace(mem_tools=lambda on: [], MEM_NAMES=(), MEM_SYSTEM='', mem_call=lambda *a: '', mem_since=lambda a, f: ([], 0))
+try:
+    import cinema   # the Ad Maker's "Cinematic" style (Jan 2 2027), next to this file
+except ImportError:   # an old copy without cinema.py: normal ads only
+    cinema = None
 CFG_PATH = os.environ.get('TRIVEDI_HOME_CONFIG') or os.path.join(HERE, 'config.json')
 POLLERS = 4                      # how many "anything for me?" calls wait at the same time
 MAX_FILE = 8 * 1024 ** 3
@@ -118,7 +122,7 @@ def all_jobs():
 
 
 def public(j):
-    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'script', 'pics', 'sources', 'did', 'docKind', 'docTitle')
+    keep = ('id', 'name', 'kind', 'state', 'made', 'started', 'ended', 'progress', 'note', 'error', 'quality', 'prompt', 'shape', 'seconds', 'eta', 'w', 'h', 'phase', 'scenes', 'lang', 'voice', 'length', 'style', 'look', 'script', 'pics', 'sources', 'did', 'docKind', 'docTitle')
     o = {k: j.get(k) for k in keep}
     o['files'] = {k: {'name': v.get('name'), 'size': v.get('size'), 'got': v.get('got'), 'type': v.get('type')} for k, v in (j.get('files') or {}).items()}
     return o
@@ -3478,7 +3482,7 @@ def ad_ready():
     if not os.access(a.get('ffmpeg') or '', os.X_OK):
         return {'ready': False, 'why': 'Run the Ad Maker set-up file on the Mac first (ffmpeg is missing).'}
     voice = os.access(a.get('python') or '', os.X_OK) and os.path.isfile(a.get('tts') or '')
-    return {'ready': True, 'why': '', 'voice': bool(voice), 'captions': os.access(a.get('caption') or '', os.X_OK)}
+    return {'ready': True, 'why': '', 'voice': bool(voice), 'captions': os.access(a.get('caption') or '', os.X_OK), 'cinema': bool(cinema)}
 
 
 # brand kit: data/brand/<kind><ext>
@@ -3582,7 +3586,7 @@ def clean_scenes(raw):
         if photo and not re.fullmatch(r'[pugfi]\d{1,3}', photo):   # p/g/f/i = a website / Google Maps / Facebook / Instagram photo, u = a picture uploaded with this ad
             photo = ''
         if show:
-            out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec, 'photo': photo})
+            out.append({'say': say, 'show': show, 'caption': cap, 'seconds': sec, 'photo': photo, **(cinema.extras(sc) if cinema else {})})
     return out
 
 
@@ -4270,6 +4274,8 @@ def op_ad_new(a, body):
          'shape': b.get('shape') if b.get('shape') in AD_OUT else 'tall', 'length': max(8, min(180, int(b.get('length') or 30))),
          'voice': voice, 'pics': max(0, min(8, int(b.get('pics') or 0))), 'made': int(time.time() * 1000), 'files': {}, 'scenes': [], 'progress': 0,
          'photos': 'still' if b.get('photos') == 'still' else 'move'}   # Dec 18 2026: his photos come to life (people move) unless he picks "still"
+    if cinema and cinema.wanted(b.get('style'), script):
+        j['style'] = 'cinema'
     j.update(state='new' if (voice == 'upload' or j['pics']) else 'waiting', note='Waiting for your files' if (voice == 'upload' or j['pics']) else 'Waiting for its turn')
     save_job(j)
     if j['state'] == 'waiting':
@@ -4292,6 +4298,8 @@ def op_ad_go(a, body):
             raise ValueError('Keep at least one scene.')
         if b.get('photos') in ('move', 'still'):
             j['photos'] = b['photos']
+        if j.get('style') == 'cinema' and cinema:   # he may have dropped or changed scenes: still no two same shots in a row and one turn
+            sc = cinema.direct(sc)
         j.update(scenes=sc, phase='make', state='waiting', progress=0, note='Waiting for its turn', error='')
         save_job(j)
     WORK.set()
@@ -4383,6 +4391,10 @@ def site_prompt(j, logf):
         return ''
 
 
+def is_cinema(j):
+    return bool(cinema) and j.get('style') == 'cinema'
+
+
 def run_ad_plan(j, logf):
     model = plan_model()
     if not model:
@@ -4400,15 +4412,16 @@ def run_ad_plan(j, logf):
         pics = ('\nPHOTOS (real photos of this business). Add "photo" to each scene: the id of the photo whose place and people best fit what that scene '
                 'says and shows (instructor words: a photo with an instructor or the lanes; the shop: a photo of the shop). Use each photo at most once; '
                 '"" if none fits. Write "show" for the photo you picked.\n' + '\n'.join('- %s: %s' % (pid, ab) for pid, ab in about) + '\n\n')
-    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']]) + SAFETY_PLAN},
+    msgs = [{'role': 'system', 'content': PLAN_RULES.format(length=j['length'], body=max(4, j['length'] - 4), n=n, wps=WPS, w4=int(4 * WPS), words=words, shape={'tall': 'a tall phone', 'wide': 'a wide', 'square': 'a square'}[j['shape']]) + (cinema.RULES if is_cinema(j) else '') + SAFETY_PLAN},
             {'role': 'user', 'content': business_info(j, logf) + pics + 'SCRIPT:\n' + j['script']}]
-    scenes, last = [], ''
+    scenes, last, look = [], '', ''
     for attempt in range(2):
         try:
             with ollama('/api/chat', {'model': model, 'messages': msgs, 'stream': False, 'format': 'json', 'keep_alive': '5m', 'options': {'temperature': 0.4}}, timeout=900) as r:
                 text = (json.loads(r.read()).get('message') or {}).get('content') or ''
             last = text[:300]
             scenes = clean_scenes((json.loads(text) or {}).get('scenes'))
+            look = (json.loads(text) or {}).get('look')
         except Exception as x:
             last = str(x)[:200]
         said = sum(len(sc['say'].split()) for sc in scenes)
@@ -4425,6 +4438,8 @@ def run_ad_plan(j, logf):
             sc['seconds'] = round(max(2.5, sc['seconds'] * body / got), 1)
     if not scenes:
         return 'failed', 'The AI could not split the script into scenes. Try again or shorten the script. (' + last + ')'
+    if is_cinema(j):
+        scenes = cinema.direct(scenes)
     matched = match_photos(model, scenes, about, logf) if about else []
     with LOCK:
         jj = read_job(j['id'])
@@ -4446,6 +4461,8 @@ def run_ad_plan(j, logf):
                 if not sc.get('photo') and rest:
                     sc['photo'] = rest.pop(0)
         jj.update(scenes=scenes, planModel=model)
+        if is_cinema(j):
+            jj['look'] = cinema.look_of(look)
         save_job(jj)
     if j.get('photos', 'move') == 'move':        # Dec 18 2026: each photo scene gets a sentence of what MOVES in that photo (read by the picture reader)
         bd = job_brand_dir(j)
@@ -4625,12 +4642,33 @@ def run_cli(cmd, logf):
         RUNNING['proc'] = None
 
 
+def check_frame(video, secs, d, logf):
+    """Cinematic: the picture reader looks at the middle of a finished scene. '' = fine, 'top' = the words cover a face, 'dark' = hard to read."""
+    names = [m['name'] for m in (ai_models() or [])]
+    want = (CFG.get('code') or {}).get('vision') or 'qwen3-vl:30b'
+    eyes = want if want in names else next((n for n in names if re.search(r'(^|[-:_])vl\b|vision|llava', n, re.I)), None)
+    if not eyes:
+        return ''
+    shot = os.path.join(d, 'look.jpg')
+    try:
+        ffmpeg(['-ss', '%.2f' % (secs / 2), '-i', video, '-frames:v', '1', '-vf', 'scale=-2:900', '-update', '1', shot], logf, timeout=60)
+        with open(shot, 'rb') as fh:
+            img = base64.b64encode(fh.read()).decode()
+        with ollama('/api/chat', {'model': eyes, 'messages': [{'role': 'user', 'content': cinema.LOOK_ASK, 'images': [img]}], 'stream': False, 'format': 'json', 'keep_alive': '1m', 'options': {'temperature': 0, 'num_predict': 300}}, timeout=180) as r:
+            fix = cinema.frame_fix((json.loads(r.read()).get('message') or {}).get('content') or '')
+        logf.write(('\nlook at the words: ' + (fix or 'fine') + '\n').encode())
+        return fix
+    except Exception as x:
+        logf.write(('\nlook at the words: ' + str(x)[:200] + '\n').encode())
+        return ''
+
+
 def run_ad_make(j, d, logf):
     a, m = ad_cfg(), media_cfg()
     jid, scenes, shape = j['id'], j['scenes'], j['shape']
     W, H = AD_OUT[shape]
     gw, gh = AD_GEN[shape]
-    n = len(scenes)
+    n, cine, look = len(scenes), is_cinema(j), j.get('look') or 'warm'
     free_chat_memory(logf)
     # 1. the voice: one file per scene (AI), or the owner's recording shared out by how much each scene says
     durs = [sc['seconds'] for sc in scenes]
@@ -4685,6 +4723,8 @@ def run_ad_make(j, d, logf):
             fr = int(math.ceil(durs[i] * 25)) + 2
             move = ["z='min(zoom+0.0009,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'", "z='1.15-0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
                     "z=1.12:x='(iw-iw/zoom)*on/%d':y='ih/2-(ih/zoom/2)'" % fr, "z=1.12:x='(iw-iw/zoom)*(1-on/%d)':y='ih/2-(ih/zoom/2)'" % fr][i % 4]
+            if cine:
+                move = cinema.zoom(sc.get('move'), fr)
             # the whole photo in the middle over a blurred copy of itself (a wide website photo in a tall ad loses nothing at the sides)
             fc = ('[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=30:4,eq=brightness=-0.12[bg];'
                   '[b]scale=%d:%d:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,zoompan=%s:d=%d:s=%dx%d:fps=25,setsar=1[v]') % (W * 2, H * 2, W * 2, H * 2, W * 2, H * 2, move, fr, W, H)
@@ -4694,7 +4734,7 @@ def run_ad_make(j, d, logf):
         if not os.path.isfile(pic):
             ad_step(jid, base, 'Scene %d of %d: picture' % (i + 1, n))
             code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['imageModel'],
-                            '--prompt', sc['show'] + ' Photorealistic, professional commercial photography, no text, no letters, no logos.', '--width', str(gw), '--height', str(gh), '--output', pic], logf)
+                            '--prompt', sc['show'] + (cinema.picture_words(sc, look) if cine else ' Photorealistic, professional commercial photography, no text, no letters, no logos.'), '--width', str(gw), '--height', str(gh), '--output', pic], logf)
             if cancelled(jid):
                 return 'cancelled', ''
             if code != 0 or not os.path.isfile(pic):
@@ -4702,7 +4742,7 @@ def run_ad_make(j, d, logf):
         if not os.path.isfile(vid):
             ad_step(jid, base + per * 0.2, 'Scene %d of %d: video' % (i + 1, n))
             code = run_cli([*cli_cmd(m), 'generate', '--local', '--no-download-missing', '--disable-preview', '--models-dir', m['modelsDir'], '--model', m['videoModel'],
-                            '--prompt', sc['show'] + ' Smooth, slow cinematic camera movement, natural motion.', '--width', str(gw), '--height', str(gh),
+                            '--prompt', sc['show'] + (cinema.video_words(sc) if cine else ' Smooth, slow cinematic camera movement, natural motion.'), '--width', str(gw), '--height', str(gh),
                             '--frames', str(video_frames(min(10, durs[i]))), '--video-format', 'h264', '--image', pic, '--crop', '--output', vid], logf)
             if cancelled(jid):
                 return 'cancelled', ''
@@ -4715,29 +4755,51 @@ def run_ad_make(j, d, logf):
     if not end:
         end = auto_end_card(W, H, d, logf, bd)
     enc, parts = h264(logf), []
+    fixes = cinema.match([cinema.measure(a['ffmpeg'], os.path.join(d, 's%d.mp4' % (i + 1))) for i in range(n)]) if cine else []
     for i, sc in enumerate(scenes):
         cap = None
         if sc['caption'] and os.access(a.get('caption') or '', os.X_OK):
             cap = os.path.join(d, 'cap%d.png' % (i + 1))
             if subprocess.run([a['caption'], '--text', sc['caption'], '--width', str(W), '--height', str(H), '--out', cap], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60).returncode != 0 or not os.path.isfile(cap):
                 cap = None
-        ins, fc = ['-i', os.path.join(d, 's%d.mp4' % (i + 1))], '[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=25,setsar=1,tpad=stop_mode=clone:stop_duration=10[v0]' % (W, H, W, H)
-        last = 'v0'
-        if cap:
-            ins += ['-i', cap]
-            fc += ';[v0][%d:v]overlay=0:0[v1]' % (len(ins) // 2 - 1)
-            last = 'v1'
-        if logo:
-            ins += ['-i', logo]
-            fc += ';[%d:v]scale=%d:-1[lg];[%s][lg]overlay=%d:%d[v2]' % (len(ins) // 2 - 1, int(W * 0.11), last, int(W * 0.03), int(H * 0.03))   # Dec 18 2026: small corner logo (was 30% wide); the full logo is on the ending card
-            last = 'v2'
         out = os.path.join(d, 'part%d.mp4' % (i + 1))
-        ffmpeg(ins + ['-filter_complex', fc, '-map', '[%s]' % last, '-t', '%.2f' % durs[i], '-an'] + enc + [out], logf)
+
+        def part(tone='', fix=''):   # one finished scene. tone: the film look (Cinematic); fix: what the look at the frames asked for
+            ins, fc = ['-i', os.path.join(d, 's%d.mp4' % (i + 1))], '[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=25,setsar=1,tpad=stop_mode=clone:stop_duration=10%s[v0]' % (W, H, W, H, ',' + tone if tone else '')
+            last = 'v0'
+            if cap:
+                ins += ['-i', cap]
+                fc += ';[v0][%d:v]overlay=0:%d[v1]' % (len(ins) // 2 - 1, -int(H * 0.62) if fix == 'top' else 0)
+                last = 'v1'
+                if fix == 'dark':    # the same caption once more on top: its see-through box gets darker
+                    ins += ['-i', cap]
+                    fc += ';[v1][%d:v]overlay=0:0[v1d]' % (len(ins) // 2 - 1)
+                    last = 'v1d'
+            if logo:
+                ins += ['-i', logo]
+                fc += ';[%d:v]scale=%d:-1[lg];[%s][lg]overlay=%d:%d[v2]' % (len(ins) // 2 - 1, int(W * 0.11), last, int(W * 0.03), int(H * 0.03))   # Dec 18 2026: small corner logo (was 30% wide); the full logo is on the ending card
+                last = 'v2'
+            ffmpeg(ins + ['-filter_complex', fc, '-map', '[%s]' % last, '-t', '%.2f' % durs[i], '-an'] + enc + [out], logf)
+        if cine:
+            tone = cinema.grade(fixes[i], look)
+            try:
+                part(tone)
+            except RuntimeError:     # this Mac's ffmpeg does not know one of the look's steps: the scene without the look is better than no ad
+                logf.write(b'\ncinematic look did not work here; this scene is shown without it\n')
+                tone = ''
+                part()
+            if cap:
+                ad_step(jid, 96, 'Checking the words on scene %d' % (i + 1))
+                fix = check_frame(out, durs[i], d, logf)
+                if fix:
+                    part(tone, fix)
+        else:
+            part()
         parts.append(out)
     end_len = 0.0
     if end:
         out = os.path.join(d, 'part_end.mp4')
-        fit = 'scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=white,fps=25,setsar=1' % (W, H, W, H)
+        fit = 'scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=white,fps=25,setsar=1' % (W, H, W, H) + (',fade=t=in:d=0.5' if cine else '')
         if os.path.splitext(end)[1].lower() in VID:
             end_len = min(10.0, media_seconds(end, logf) or 4.0)
             ffmpeg(['-i', end, '-vf', fit, '-t', '%.2f' % end_len, '-an'] + enc + [out], logf)
@@ -4767,6 +4829,7 @@ def run_ad_make(j, d, logf):
             t += durs[i]
         labels = ''.join('[l%s]' % p.split('[l')[-1].rstrip(']') for p in pieces)
         mix.append(';'.join(pieces) + ';' + labels + 'amix=inputs=%d:normalize=0,apad[vo]' % len(pieces))
+    kmu = k if music else None
     if music:
         ins += ['-stream_loop', '-1', '-i', music]
         vol = 0.18 if mix else 0.7
@@ -4774,7 +4837,10 @@ def run_ad_make(j, d, logf):
         k += 1
     final = os.path.join(d, 'result.mp4')
     args = list(ins)
-    if mix:
+    film = cinema.sound('vo' if any('[vo]' in x for x in mix) else None, kmu, cinema.turn_at(scenes, durs), total) if cine and mix else ''
+    if film:
+        args += ['-filter_complex', ';'.join([x for x in mix if '[vo]' in x] + [film]), '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k']
+    elif mix:
         have = [x for x in ('[vo]', '[mu]') if any(x in s for s in mix)]
         fc = ';'.join(mix) + ';' + ''.join(have) + ('amix=inputs=%d:normalize=0:duration=longest' % len(have) if len(have) > 1 else 'anull') + ',atrim=0:%.2f[aout]' % total
         args += ['-filter_complex', fc, '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k']

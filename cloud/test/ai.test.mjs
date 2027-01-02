@@ -420,11 +420,11 @@ test('TrivediAI pictures and video: only the site owner; made on the Mac; play, 
 
 
 test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with voice, captions, logo, music and ending card', async () => {
-  const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.ad, { ready: true, voice: true, captions: true, why: '' });
+  const st = (await owner.call('GET', '/api/tai/status')).data; assert.deepEqual(st.ad, { ready: true, voice: true, captions: true, cinema: true, why: '' });
   assert.equal((await staff.call('GET', '/api/tai/status')).data.ad, undefined);   // no TrivediAI at all: refused
   assert.equal((await staff.call('POST', '/api/tai/ad', { script: 'A long enough script here' })).status, 403);
   assert.equal((await staff.call('GET', '/api/tai/brand')).status, 403);
-  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.ad, { ready: true, voice: true, captions: true, why: '' });   // member1 has the pictures switch
+  assert.deepEqual((await member.call('GET', '/api/tai/status')).data.ad, { ready: true, voice: true, captions: true, cinema: true, why: '' });   // member1 has the pictures switch
   assert.equal((await member.call('GET', '/api/tai/brand')).status, 200);
 
   // the brand kit: saved once on the Mac
@@ -445,6 +445,14 @@ test('TrivediAI Ad Maker: brand kit, a plan to check, then the ad is made with v
   assert.equal(plan.lang, 'gu'); assert.equal(plan.scenes.length, 3); assert.equal(plan.scenes[0].caption, 'ઉના → જૂનાગઢ');
   assert.match(planned[planned.length - 1].messages[1].content, /ફ્લાયફાસ્ટ/); assert.equal(planned[planned.length - 1].model, 'sample-coder:latest', 'no gpt-oss on this stand-in: the first model plans');
   assert.equal(cliCalls().filter(c => arg(c, '--prompt').startsWith('A delivery truck')).length, 0, 'nothing made before Make is pressed');
+
+  // Cinematic (Jan 2 2027): picked on the page, or asked for in words (the Android app); the plan gets the film rules, every scene a shot and a move, and one turn
+  assert.equal(plan.style, null, 'a normal ad'); assert.ok(!/CINEMATIC STYLE/.test(planned[planned.length - 1].messages[0].content));
+  for (const ask of [{ script, style: 'cinema' }, { script: 'Make a cinematic ad for BlueKite parcels.' }]) {
+    const c = await owner.call('POST', '/api/tai/ad', { ...ask, shape: 'tall', length: 12, voice: 'woman' }); const cp = await adState(owner, c.data.job.id, ['review', 'failed']); assert.equal(cp.state, 'review', cp.error);
+    assert.equal(cp.style, 'cinema'); assert.match(planned[planned.length - 1].messages[0].content, /CINEMATIC STYLE/); assert.ok(cp.scenes.every((x, i) => x.size && x.move && (!i || x.size !== cp.scenes[i - 1].size))); assert.equal(cp.scenes.filter(x => x.turn).length, 1);
+    await owner.call('POST', '/api/tai/ad/cancel', { job: cp.id });
+  }
 
   // round 2: the owner edits a caption and drops a scene, then Make
   const sc = plan.scenes.slice(0, 2); sc[1].caption = 'Fast. Safe.';

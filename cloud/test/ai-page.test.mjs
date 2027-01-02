@@ -490,6 +490,18 @@ test('phone: the ad options are one button and a sheet with every choice; the li
   } finally { p.close(); }
 });
 
+test('Cinematic: the choice shows only when the Mac has it; it is sent, and the plan names the shots', async () => {
+  const old = await openPage(OK, { phone: true, status: { ad: { ready: true, voice: true } } });
+  try { q1(old, '#clip').click(); q1(old, '#tlist [data-tmode="ad"]').click(); assert.equal(q1(old, '#adStyleL').hidden, true); } finally { old.close(); }
+  const p = await openPage(OK, { phone: true, status: { ad: { ready: true, voice: true, cinema: true } } });
+  try {
+    q1(p, '#clip').click(); q1(p, '#tlist [data-tmode="ad"]').click(); assert.equal(q1(p, '#adStyleL').hidden, false); q1(p, '#adSum').click();
+    assert.deepEqual([...p.w.document.querySelectorAll('#adbody legend')].map(x => x.textContent), ['Style', 'Shape', 'Length', 'Voice', 'Your photos']);
+    q1(p, '[data-adv="adStyle"][data-v="cinema"]').click(); assert.equal(q1(p, '#adStyle').value, 'cinema'); assert.match(q1(p, '#adSumT').textContent, /^Cinematic · Tall/);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
 test('uncensored models switch: only the owner with such a model sees it, off at first, and it asks the server', async () => {
   const none = await openPage(OK, { status: { admin: true, uncensored: { on: false, count: 0 } } });
   try { assert.ok(!q1(none, '#uncSw')); } finally { none.close(); }

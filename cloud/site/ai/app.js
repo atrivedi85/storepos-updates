@@ -293,7 +293,7 @@ function shell() {
           <label class="opt" id="shapeL">Shape <select id="shape"><option value="auto">Automatic</option><option value="wide">Wide</option><option value="square">Square</option><option value="tall">Tall (phone)</option></select></label>
           <label class="opt" id="secsL">Length <select id="secs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option></select></label>
           <span class="adopts" id="docOpts" hidden><label class="opt">Make a <select id="docKind"><option value="auto">Let the AI pick</option><option value="word">Word document</option><option value="excel">Excel spreadsheet</option><option value="powerpoint">PowerPoint slides</option><option value="pdf">PDF</option></select></label></span>
-          <span class="adopts" id="adOpts"><button type="button" class="adsum" id="adSum" aria-haspopup="dialog"><b>Ad settings</b><span id="adSumT"></span></button><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
+          <span class="adopts" id="adOpts"><button type="button" class="adsum" id="adSum" aria-haspopup="dialog"><b>Ad settings</b><span id="adSumT"></span></button><label class="opt" id="adStyleL" hidden>Style <select id="adStyle"><option value="normal">Normal</option><option value="cinema">Cinematic</option></select></label><label class="opt">Shape <select id="adShape"><option value="tall">Tall (phone)</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
           <label class="opt">Length <select id="adLen"><option value="15">About 15 s</option><option value="30">About 30 s</option><option value="60">About 1 min</option><option value="90">About 1½ min</option></select></label>
           <label class="opt">Voice <select id="adVoice"><option value="woman">AI voice, woman</option><option value="man">AI voice, man</option><option value="upload">My recording</option><option value="none">No voice</option></select></label>
           <label class="opt">Your photos <select id="adPhotos"><option value="move">Bring to life (people move)</option><option value="still">Show as they are</option></select></label>
@@ -364,7 +364,7 @@ function shell() {
     const dv = e.target.closest('[data-cdiff]'); if (dv) { const m = findMedia(dv.dataset.cdiff); if (m) showDiff(m, dv); return; }
     const mk = e.target.closest('[data-make]'); if (mk) { const m = findMedia(mk.dataset.make); if (m) makeAd(m, mk); return; }
     const rm = e.target.closest('[data-drop]'); if (rm) { const m = findMedia(rm.dataset.drop); if (m && m.plan && m.plan.length > 1) { m.plan.splice(Number(rm.dataset.i), 1); save(); drawThread(true); } return; }
-    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.up) { const q = $('#q'); q.value = (m.ask && m.ask.prompt) || ''; q.dispatchEvent(new Event('input')); if (mode !== 'chat') { mode = 'chat'; drawModes(); } alert('Add your video again with the + button, then press Send.'); return; } if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
+    const ag = e.target.closest('[data-again]'); if (ag) { const m = findMedia(ag.dataset.again); if (m && m.up) { const q = $('#q'); q.value = (m.ask && m.ask.prompt) || ''; q.dispatchEvent(new Event('input')); if (mode !== 'chat') { mode = 'chat'; drawModes(); } alert('Add your video again with the + button, then press Send.'); return; } if (m && m.ask && m.mode === 'ad') { mode = 'ad'; picked = true; drawModes(); $('#adShape').value = m.ask.shape; $('#adLen').value = String(m.ask.length); $('#adVoice').value = m.ask.voice === 'upload' ? 'woman' : m.ask.voice; if (m.ask.photos) $('#adPhotos').value = m.ask.photos; $('#adStyle').value = m.ask.style === 'cinema' ? 'cinema' : 'normal'; send(m.ask.prompt); return; } if (m && m.ask && m.mode === 'doc') { mode = 'doc'; picked = true; drawModes(); $('#docKind').value = m.ask.kind || 'auto'; docCtx = m.ask.context || ''; send(m.ask.prompt); return; } if (m && m.ask) { againing = true; mode = m.mode; picked = true; shape = m.ask.shape || 'auto'; secs = m.ask.seconds || 5; if ($('#shape')) $('#shape').value = shape; if ($('#secs')) $('#secs').value = String(secs); drawModes(); send(m.ask.prompt); } return; }
     const b = e.target.closest('[data-copy]'); if (b) { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); } const io = e.target.closest('[data-ido]'); if (io) { const k = io.dataset.ido, q = $('#q'); if (k === 'doc') $('#modes [data-mode="doc"]').click(); else if (k === 'photo') $('#pmFiles').click(); else { q.value = io.dataset.say; q.dispatchEvent(new Event('input')); } if (k !== 'photo') q.focus(); return; }
     const i = e.target.closest('[data-idea]'); if (i) { const t = i.dataset.idea; if (/:\s$/.test(t) && phone()) { $('#q').value = t; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } else send(t); } });
   $('#model').onchange = () => { localStorage.setItem('tai.model', $('#model').value); drawModelName(); };
@@ -670,9 +670,10 @@ function adBub(m) {
   let body = '';
   if (m.state === 'review' && m.plan) {
     const n = m.plan.length, mv = (m.ask && m.ask.photos) !== 'still', hasPh = m.plan.some(sc => sc.photo), mins = Math.max(2, Math.round(m.plan.reduce((t, sc) => t + (sc.photo && !mv ? 0.5 : 3.5), 0)));   // a moving scene: about 3.5 min on the Mac
-    body = '<div class="plan"><p><b>Here is the plan: ' + n + ' scene' + (n > 1 ? 's' : '') + '.</b> Change anything you like, then press Make. Making it takes about ' + mins + ' minutes on the Mac.</p>' +
+    body = '<div class="plan"><p><b>Here is the ' + (m.ask && m.ask.style === 'cinema' ? 'Cinematic ' : '') + 'plan: ' + n + ' scene' + (n > 1 ? 's' : '') + '.</b> Change anything you like, then press Make. Making it takes about ' + mins + ' minutes on the Mac.</p>' +
       (hasPh ? '<label class="opt">Your photos <select data-adph="' + id + '"><option value="move"' + (mv ? ' selected' : '') + '>Bring to life (people move)</option><option value="still"' + (mv ? '' : ' selected') + '>Show as they are</option></select></label>' : '') +
       m.plan.map((sc, i) => '<div class="scene"><div class="sn">' + (i + 1) + '</div><div class="sf">' +
+        (sc.size ? '<p class="hint">' + esc({ wide: 'Wide shot', medium: 'Medium shot', close: 'Close-up' }[sc.size] || '') + ', ' + esc({ in: 'camera moves in', out: 'camera pulls back', side: 'camera glides sideways', still: 'camera stays still' }[sc.move] || '') + (sc.turn ? '. <b>The big moment</b>' : '') + '</p>' : '') +
         '<label>What we see <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="show">' + esc(sc.show) + '</textarea></label>' +
         (m.ask && m.ask.voice !== 'none' ? '<label>What is said <textarea rows="2" data-k="' + id + '" data-i="' + i + '" data-f="say">' + esc(sc.say) + '</textarea></label>' : '') +
         '<label>Words on screen <input data-k="' + id + '" data-i="' + i + '" data-f="caption" value="' + esc(sc.caption) + '" placeholder="None"></label>' +
@@ -779,6 +780,7 @@ async function send(text, o) {
   if (filesOn() && mode === 'files') return sendFiles(text);
   if (docOn() && mode === 'doc') return sendDoc(text);
   if (mediaOn() && mode === 'ad') return sendAd(text);
+  const cin = cineAsk(text); if (cin && !busy) return sendAd(text, cin);
   if (text && editsNow()) { const e = editable(); attach = { from: e.job, name: e.mode === 'ad' ? 'the ad above' : 'the video above', video: true, edit: true }; mode = 'video'; return sendMedia(text); }
   if (mediaOn() && (mode === 'image' || mode === 'video')) return sendMedia(text);
   if (ownVid()) {
@@ -889,10 +891,12 @@ function oldGuess() {
 }
 /* ----- Ad settings on a phone (Dec 21 2026): one button that says what is picked, and a sheet with every choice in full.
    The four lists (#adShape ...) stay the only place the values live, so a computer shows them as before. ----- */
+const cineOn = () => !!(ST && ST.ad && ST.ad.cinema);   // the Mac has the Cinematic style (Trivedi Home 1.40.0)
+const adPicks = () => (cineOn() ? [['adStyle', 'Style']] : []).concat(AD_PICKS);
 const AD_PICKS = [['adShape', 'Shape'], ['adLen', 'Length'], ['adVoice', 'Voice'], ['adPhotos', 'Your photos']];
-function drawAdSum() { const el = $('#adSumT'); if (el) el.textContent = AD_PICKS.slice(0, 3).map(([id]) => { const s = $('#' + id); return s.options[s.selectedIndex].textContent; }).join(' · '); }
+function drawAdSum() { const el = $('#adSumT'); if (el) el.textContent = (cineOn() && $('#adStyle').value === 'cinema' ? [['adStyle']] : []).concat(AD_PICKS.slice(0, 3)).map(([id]) => { const s = $('#' + id); return s.options[s.selectedIndex].textContent; }).join(' · '); }
 function drawAdSheet() {
-  $('#adbody').innerHTML = AD_PICKS.map(([id, name]) => { const s = $('#' + id); return '<fieldset class="adset"><legend>' + name + '</legend><div role="radiogroup" aria-label="' + name + '">' +
+  $('#adbody').innerHTML = adPicks().map(([id, name]) => { const s = $('#' + id); return '<fieldset class="adset"><legend>' + name + '</legend><div role="radiogroup" aria-label="' + name + '">' +
     [...s.options].map(o => '<button type="button" role="radio" aria-checked="' + (o.value === s.value) + '" data-adv="' + id + '" data-v="' + esc(o.value) + '">' + esc(o.textContent) + '</button>').join('') + '</div></fieldset>'; }).join('') +
     '<div class="acts"><button type="button" class="btn line" data-adkit>Brand kit</button><span class="tsp"></span><button type="button" class="btn sun" data-addone>Done</button></div>';
 }
@@ -907,7 +911,7 @@ function drawModes() {
   if (!modesOn()) return;
   drawAdSum();
   const ed = editsNow(); document.querySelectorAll('#modes [data-mode]').forEach(b => { const on = b.dataset.mode === mode && !ed; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files' || mode === 'doc'; $('#docOpts').hidden = mode !== 'doc'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files';
+  $('#shapeL').hidden = mode === 'chat' || mode === 'ad' || mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files' || mode === 'doc'; $('#docOpts').hidden = mode !== 'doc'; $('#secsL').hidden = mode !== 'video'; $('#adOpts').hidden = mode !== 'ad'; if ($('#adStyleL')) $('#adStyleL').hidden = !cineOn(); if ($('#codeOpts')) $('#codeOpts').hidden = mode !== 'code'; $('#clip').hidden = mode === 'code' || mode === 'browser' || mode === 'computer' || mode === 'build' || mode === 'files';
   if (mode === 'code' && !codeOn()) mode = 'chat';
   if (mode === 'ad' && !adOn()) mode = 'chat';
   if (mode === 'browser' && !deskAllowed()) mode = 'chat';
@@ -1482,19 +1486,26 @@ async function upload(url, file, onPct) {
     off += piece.size; if (onPct) onPct(Math.round(off / file.size * 100));
   }
 }
-async function sendAd(text) {
+/* "Make it cinematic" in the chat (Jan 2 2027): right after an ad, the same ad again in the Cinematic style; "make a cinematic ad / video about ...": a new one. */
+const CINE = /\bcinematic\b/i, CINENEW = /\b(make|create|do|build|produce|want|need)\b[^.?!]{0,80}\b(ad|advert|advertisement|commercial|promo|trailer|film|movie|video|reel)\b/i;
+function cineAsk(text) {
+  if (!cineOn() || !adOn() || !ST.ad.ready || mode !== 'chat' || attach || docs.length || pics.length || !CINE.test(text)) return null;
+  const e = editable(); if (e && e.mode === 'ad' && e.ask && text.length < 80 && !(e.picNames || []).length && e.ask.voice !== 'upload') return { ...e.ask, style: 'cinema' };
+  return CINENEW.test(text) ? { prompt: text, shape: 'tall', length: 30, voice: ST.ad.voice ? 'woman' : 'none', photos: 'move', style: 'cinema' } : null;
+}
+async function sendAd(text, again) {
   if (text.length < 10) { $('#q').focus(); return; }
-  const voice = $('#adVoice').value, a = attach;
+  const voice = again ? again.voice : $('#adVoice').value, a = attach;
   if (voice === 'upload' && !(a && a.audio && a.file)) { drawModes(); $('#clip').focus(); return; }
   if (!cur) { cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), msgs: [], proj: newProj }; chats.unshift(cur); newProj = ''; }
-  const ask = { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice, photos: $('#adPhotos').value };
+  const ask = again || { prompt: text, shape: $('#adShape').value, length: Number($('#adLen').value), voice, photos: $('#adPhotos').value, ...(cineOn() ? { style: $('#adStyle').value === 'cinema' || CINE.test(text) ? 'cinema' : 'normal' } : {}) };
   const pics = more.slice();
   const md = { key: 'k' + Date.now().toString(36), mode: 'ad', phase: 'plan', state: voice === 'upload' || pics.length ? 'uploading' : 'waiting', ask, picNames: pics.map(p => p.name) };
   cur.msgs.push({ role: 'user', content: text, ask: 'ad', pics: pics.length || undefined }); cur.msgs.push({ role: 'assistant', content: '', media: md });
   attach = null; more = []; $('#q').value = ''; $('#q').style.height = 'auto'; drawAtt();
   drawChats(); drawThread(); save();
   try {
-    const r = await api('POST', 'ad', { script: text, shape: ask.shape, length: ask.length, voice, pics: pics.length, photos: ask.photos });
+    const r = await api('POST', 'ad', { script: ask.prompt, style: ask.style, shape: ask.shape, length: ask.length, voice, pics: pics.length, photos: ask.photos });
     md.job = r.job.id; save();
     if (voice === 'upload') await upload('/api/tai/ad/upload?job=' + md.job, a.file, p => { md.pct = p; drawThread(true); });
     for (const [i, f] of pics.entries()) await upload('/api/tai/ad/upload?job=' + md.job + '&kind=pic' + (i + 1), f.file, p => { md.pct = p; drawThread(true); });
