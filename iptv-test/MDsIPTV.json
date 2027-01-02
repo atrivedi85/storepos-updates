@@ -1,1 +1,1 @@
-{"version": "8.6", "notes": "Edit keeps your saved provider details. New refresh button next to the pen. Channels refresh by themselves when you open the app or turn the TV back on."}
+{"version": "8.7", "notes": "Casting to a TV (Google Cast) repaired: the TV gets its own video link, live channels keep going, and the picture comes back to your phone afterwards. Turn casting on in Setup."}
